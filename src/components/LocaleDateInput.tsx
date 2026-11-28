@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { getIntlLocale, pickLocalized } from '../utils/i18nUtils';
 import {
+  computeDatePickerPosition,
   formatIsoToLocaleDate,
   formatTypingDateInput,
   getCalendarDaysGrid,
@@ -10,6 +12,7 @@ import {
   getDateSeparator,
   parseLocaleDateToIso,
 } from '../utils/dateInputUtils';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface LocaleDateInputProps {
   id?: string;
@@ -33,6 +36,11 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
   const { lang } = useI18n();
   const separator = getDateSeparator(lang);
   const placeholder = getDatePlaceholder(lang);
+  const reactId = useId();
+  const noAutofillProps = useMemo(
+    () => getNoAutofillProps(`locale-date-${id || testId || reactId}`, 'sensitive'),
+    [id, testId, reactId]
+  );
 
   const [displayText, setDisplayText] = useState(() => formatIsoToLocaleDate(value, lang));
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -48,7 +56,29 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
 
   const [viewYear, setViewYear] = useState(initialDate.year);
   const [viewMonthZero, setViewMonthZero] = useState(initialDate.monthZero);
+  const [coords, setCoords] = useState<{ top: number; left: number; openUpward: boolean }>({
+    top: 0,
+    left: 0,
+    openUpward: false,
+  });
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+
+  const updatePosition = useCallback(() => {
+    const containerEl = containerRef.current;
+    if (!containerEl) return;
+    const triggerRect = containerEl.getBoundingClientRect();
+    const popupWidth = popupRef.current?.offsetWidth || 256;
+    const popupHeight = popupRef.current?.offsetHeight || 296;
+    const next = computeDatePickerPosition({
+      triggerRect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      popupWidth,
+      popupHeight,
+    });
+    setCoords(next);
+  }, []);
 
   useEffect(() => {
     setDisplayText(formatIsoToLocaleDate(value, lang));
@@ -60,12 +90,22 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
     setViewMonthZero(initialDate.monthZero);
   }, [isCalendarOpen, initialDate.year, initialDate.monthZero]);
 
+  useLayoutEffect(() => {
+    if (!isCalendarOpen) return;
+    updatePosition();
+  }, [isCalendarOpen, viewYear, viewMonthZero, updatePosition]);
+
   useEffect(() => {
     if (!isCalendarOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsCalendarOpen(false);
+      const target = e.target as Node;
+      if (
+        containerRef.current?.contains(target) ||
+        popupRef.current?.contains(target)
+      ) {
+        return;
       }
+      setIsCalendarOpen(false);
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -73,13 +113,20 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
         setIsCalendarOpen(false);
       }
     };
+    const handleViewportChange = () => {
+      updatePosition();
+    };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
     return () => {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
     };
-  }, [isCalendarOpen]);
+  }, [isCalendarOpen, updatePosition]);
 
   const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const nextFormatted = formatTypingDateInput(e.target.value, displayText, separator);
@@ -181,6 +228,7 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
         onBlur={handleBlur}
         placeholder={placeholder}
         maxLength={10}
+        {...noAutofillProps}
         className={`${className} pr-10 tabular-nums`}
       />
       <button
@@ -198,24 +246,35 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
         <Calendar className="w-4 h-4" />
       </button>
 
-      {isCalendarOpen && (
-        <div
-          role="dialog"
-          aria-label={monthTitle}
-          className="absolute right-0 bottom-full mb-1.5 z-50 w-64 rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-2xl p-3 space-y-2.5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={handlePrevMonth}
-              aria-label="Previous month"
-              className="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-xs font-bold capitalize text-[var(--foreground)]">
-              {monthTitle}
-            </span>
+      {isCalendarOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popupRef}
+            role="dialog"
+            aria-label={monthTitle}
+            data-testid={testId ? `${testId}-calendar` : 'locale-date-picker-calendar'}
+            data-placement={coords.openUpward ? 'top' : 'bottom'}
+            style={{
+              position: 'fixed',
+              top: coords.top,
+              left: coords.left,
+              zIndex: 9999,
+            }}
+            className="w-64 max-w-[calc(100vw-16px)] rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-2xl p-3 space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={handlePrevMonth}
+                aria-label="Previous month"
+                className="p-1 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-bold capitalize text-[var(--foreground)]">
+                {monthTitle}
+              </span>
             <button
               type="button"
               onClick={handleNextMonth}
@@ -297,8 +356,9 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
               })}
             </button>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 };

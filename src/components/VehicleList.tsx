@@ -14,7 +14,6 @@ import {
   LayoutGrid,
   List,
   Edit,
-  Menu,
   Crown,
   Plus,
 } from 'lucide-react';
@@ -54,6 +53,7 @@ import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
 import { resolveVehicleQuickFlags } from '../utils/quickListUtils';
 import { QuickVehicleExpenseModal } from './QuickVehicleExpenseModal';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface VehicleListProps {
   vehicles: Vehicle[];
@@ -79,7 +79,6 @@ interface VehicleListProps {
   onSeedData: () => void;
   isSeeding: boolean;
   featureFlags?: FeatureFlagsConfig;
-  onOpenMobileSidebar?: () => void;
   vehicleLimit?: number;
   totalOwnedVehiclesCount?: number;
   currentPlanName?: string;
@@ -106,7 +105,6 @@ export const VehicleList: React.FC<VehicleListProps> = ({
   onOpenSellModal,
   onSeedData,
   isSeeding,
-  onOpenMobileSidebar,
   vehicleLimit,
   totalOwnedVehiclesCount,
   currentPlanName = 'Starter',
@@ -308,17 +306,6 @@ export const VehicleList: React.FC<VehicleListProps> = ({
         className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          {onOpenMobileSidebar && (
-            <button
-              type="button"
-              data-testid="sidebar-mobile-trigger"
-              onClick={onOpenMobileSidebar}
-              aria-label={t('openNavMenu')}
-              className="lg:hidden p-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)] transition shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-          )}
           <div className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
             {isSoldView ? <Archive className="w-4 h-4" /> : <Car className="w-4 h-4" />}
           </div>
@@ -420,6 +407,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
             <input
               type="text"
               data-testid="inventory-search-input"
+              {...getNoAutofillProps('inventory-search-input', 'standard')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('searchPlaceholder')}

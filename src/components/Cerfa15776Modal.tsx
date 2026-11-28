@@ -59,6 +59,7 @@ import { CerfaLivePreviewSheet } from './CerfaLivePreviewSheet';
 import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
 import { useI18n } from '../i18n/I18nContext';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface Cerfa15776ModalProps {
   isOpen: boolean;
@@ -757,6 +758,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-reg"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-reg', 'sensitive')}
                 placeholder="AB-123-CD"
                 value={formData.vehicle.registrationNumber}
                 onChange={(e) =>
@@ -778,6 +780,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-vin"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-vin', 'sensitive')}
                 value={formData.vehicle.vin}
                 onChange={(e) => updateVehicleField('vin', e.target.value.toUpperCase())}
                 className={getInputClass(Boolean(errors.vin))}
@@ -796,6 +799,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-first-reg"
                 type="date"
                 required
+                {...getNoAutofillProps('cerfa-first-reg', 'sensitive')}
                 value={formData.vehicle.firstRegistrationDate}
                 onChange={(e) => updateVehicleField('firstRegistrationDate', e.target.value)}
                 className={getInputClass(Boolean(errors.firstRegistrationDate))}
@@ -812,6 +816,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-make"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-make', 'standard')}
                 value={formData.vehicle.make}
                 onChange={(e) => updateVehicleField('make', e.target.value.toUpperCase())}
                 className={getInputClass(Boolean(errors.make))}
@@ -829,6 +834,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-d2"
                 type="text"
+                {...getNoAutofillProps('cerfa-d2', 'standard')}
                 value={formData.vehicle.typeVariantVersion}
                 onChange={(e) => updateVehicleField('typeVariantVersion', e.target.value)}
                 className={inputClass}
@@ -915,6 +921,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-d3"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-d3', 'standard')}
                 value={formData.vehicle.commercialDesignation}
                 onChange={(e) =>
                   updateVehicleField('commercialDesignation', e.target.value.toUpperCase())
@@ -936,6 +943,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 type="number"
                 required
                 min={0}
+                {...getNoAutofillProps('cerfa-mileage', 'standard')}
                 value={formData.vehicle.mileage}
                 onChange={(e) =>
                   updateVehicleField(
@@ -1015,6 +1023,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   <input
                     id="cerfa-formula"
                     type="text"
+                    {...getNoAutofillProps('cerfa-formula', 'sensitive')}
                     placeholder="20..."
                     value={formData.vehicle.formulaNumber}
                     onChange={(e) =>
@@ -1035,6 +1044,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   <input
                     id="cerfa-cert-date"
                     type="date"
+                    {...getNoAutofillProps('cerfa-cert-date', 'sensitive')}
                     value={formData.vehicle.certificateDate}
                     onChange={(e) => updateVehicleField('certificateDate', e.target.value)}
                     className={getInputClass(Boolean(errors.formulaOrCertificateDate))}
@@ -1057,6 +1067,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   id="cerfa-absence-reason"
                   type="text"
                   required
+                  {...getNoAutofillProps('cerfa-absence-reason', 'sensitive')}
                   placeholder={L(
                     'Ex: Déclaration de perte jointe...',
                     'Напр.: Приложено заявление об утере...',
@@ -1231,6 +1242,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-seller-name"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-seller-name', 'sensitive')}
                 value={formData.seller.nameOrCompany}
                 onChange={(e) => updateSellerField('nameOrCompany', e.target.value)}
                 placeholder={
@@ -1258,6 +1270,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 type="text"
                 required={formData.seller.entityType === 'morale'}
                 disabled={formData.seller.entityType === 'physique'}
+                {...getNoAutofillProps('cerfa-seller-siret', 'sensitive')}
                 value={formData.seller.entityType === 'physique' ? '' : formData.seller.siret}
                 onChange={(e) => updateSellerField('siret', e.target.value)}
                 placeholder={
@@ -1284,6 +1297,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-seller-num"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-seller-num', 'sensitive')}
                 value={formData.seller.streetNumber}
                 onChange={(e) => updateSellerField('streetNumber', e.target.value)}
                 className={getInputClass(Boolean(errors.sellerStreetNumber))}
@@ -1296,6 +1310,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-seller-ext"
                 type="text"
+                {...getNoAutofillProps('cerfa-seller-ext', 'sensitive')}
                 value={formData.seller.streetExtension}
                 onChange={(e) => updateSellerField('streetExtension', e.target.value)}
                 className={inputClass}
@@ -1308,6 +1323,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-seller-type"
                 type="text"
+                {...getNoAutofillProps('cerfa-seller-type', 'sensitive')}
                 placeholder={L('Rue, Avenue...', 'ул., пр-т...', 'փ., պող...', 'ქ., გამზ...')}
                 value={formData.seller.streetType}
                 onChange={(e) => updateSellerField('streetType', e.target.value)}
@@ -1322,6 +1338,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-seller-street"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-seller-street', 'sensitive')}
                 value={formData.seller.streetName}
                 onChange={(e) => updateSellerField('streetName', e.target.value)}
                 className={getInputClass(Boolean(errors.sellerStreetName))}
@@ -1338,6 +1355,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-seller-zip"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-seller-zip', 'sensitive')}
                 value={formData.seller.postalCode}
                 onChange={(e) => updateSellerField('postalCode', e.target.value)}
                 className={getInputClass(Boolean(errors.sellerCity))}
@@ -1351,6 +1369,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-seller-city"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-seller-city', 'sensitive')}
                 value={formData.seller.city}
                 onChange={(e) => updateSellerField('city', e.target.value)}
                 className={getInputClass(Boolean(errors.sellerCity))}
@@ -1367,6 +1386,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-sale-date"
                 type="date"
                 required
+                {...getNoAutofillProps('cerfa-sale-date', 'sensitive')}
                 value={formData.seller.saleDate}
                 onChange={(e) => updateSellerField('saleDate', e.target.value)}
                 className={getInputClass(Boolean(errors.saleDate))}
@@ -1379,6 +1399,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-sale-time"
                 type="time"
+                {...getNoAutofillProps('cerfa-sale-time', 'sensitive')}
                 value={formData.seller.saleTime}
                 onChange={(e) => updateSellerField('saleTime', e.target.value)}
                 className={inputClass}
@@ -1392,6 +1413,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-seller-fait-a"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-seller-fait-a', 'sensitive')}
                 value={formData.seller.signingCity}
                 onChange={(e) => updateSellerField('signingCity', e.target.value)}
                 className={getInputClass(Boolean(errors.sellerSigningCity))}
@@ -1404,6 +1426,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-seller-fait-le"
                 type="date"
+                {...getNoAutofillProps('cerfa-seller-fait-le', 'sensitive')}
                 value={formData.seller.signingDate}
                 onChange={(e) => updateSellerField('signingDate', e.target.value)}
                 className={inputClass}
@@ -1416,6 +1439,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
+                autoComplete="off"
                 checked={formData.seller.certifyAdminSituation}
                 onChange={(e) => updateSellerField('certifyAdminSituation', e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
@@ -1432,6 +1456,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
+                autoComplete="off"
                 checked={formData.seller.certifyNoTransformation}
                 onChange={(e) => updateSellerField('certifyNoTransformation', e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
@@ -1448,6 +1473,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             <label className="flex items-start gap-2.5 cursor-pointer pt-1 border-t border-[var(--border)]">
               <input
                 type="checkbox"
+                autoComplete="off"
                 checked={formData.seller.opposeProspecting}
                 onChange={(e) => updateSellerField('opposeProspecting', e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
@@ -1536,6 +1562,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-buyer-name"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-buyer-name', 'sensitive')}
                 value={formData.buyer.nameOrCompany}
                 onChange={(e) => updateBuyerField('nameOrCompany', e.target.value)}
                 className={getInputClass(Boolean(errors.buyerName))}
@@ -1549,6 +1576,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 <input
                   id="cerfa-buyer-siret"
                   type="text"
+                  {...getNoAutofillProps('cerfa-buyer-siret', 'sensitive')}
                   value={formData.buyer.siret}
                   onChange={(e) => updateBuyerField('siret', e.target.value)}
                   className={inputClass}
@@ -1564,6 +1592,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                     id="cerfa-buyer-birth-date"
                     type="date"
                     required
+                    {...getNoAutofillProps('cerfa-buyer-birth-date', 'sensitive')}
                     value={formData.buyer.birthDate}
                     onChange={(e) => updateBuyerField('birthDate', e.target.value)}
                     className={getInputClass(Boolean(errors.buyerBirthDate))}
@@ -1576,6 +1605,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   <input
                     id="cerfa-buyer-birth-place"
                     type="text"
+                    {...getNoAutofillProps('cerfa-buyer-birth-place', 'sensitive')}
                     value={formData.buyer.birthPlace}
                     onChange={(e) => updateBuyerField('birthPlace', e.target.value)}
                     className={inputClass}
@@ -1594,6 +1624,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-buyer-num"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-buyer-num', 'sensitive')}
                 value={formData.buyer.streetNumber}
                 onChange={(e) => updateBuyerField('streetNumber', e.target.value)}
                 className={getInputClass(Boolean(errors.buyerStreetNumber))}
@@ -1606,6 +1637,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-buyer-ext"
                 type="text"
+                {...getNoAutofillProps('cerfa-buyer-ext', 'sensitive')}
                 value={formData.buyer.streetExtension}
                 onChange={(e) => updateBuyerField('streetExtension', e.target.value)}
                 className={inputClass}
@@ -1618,6 +1650,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-buyer-type"
                 type="text"
+                {...getNoAutofillProps('cerfa-buyer-type', 'sensitive')}
                 placeholder={L('Rue, Square...', 'ул., пер...', 'փ., նրբ...', 'ქ., შეს...')}
                 value={formData.buyer.streetType}
                 onChange={(e) => updateBuyerField('streetType', e.target.value)}
@@ -1632,6 +1665,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-buyer-street"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-buyer-street', 'sensitive')}
                 value={formData.buyer.streetName}
                 onChange={(e) => updateBuyerField('streetName', e.target.value)}
                 className={getInputClass(Boolean(errors.buyerStreetName))}
@@ -1648,6 +1682,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-buyer-zip"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-buyer-zip', 'sensitive')}
                 value={formData.buyer.postalCode}
                 onChange={(e) => updateBuyerField('postalCode', e.target.value)}
                 className={getInputClass(Boolean(errors.buyerCity))}
@@ -1661,6 +1696,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 id="cerfa-buyer-city"
                 type="text"
                 required
+                {...getNoAutofillProps('cerfa-buyer-city', 'sensitive')}
                 value={formData.buyer.city}
                 onChange={(e) => updateBuyerField('city', e.target.value)}
                 className={getInputClass(Boolean(errors.buyerCity))}
@@ -1676,6 +1712,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-buyer-fait-a"
                 type="text"
+                {...getNoAutofillProps('cerfa-buyer-fait-a', 'sensitive')}
                 value={formData.buyer.signingCity}
                 onChange={(e) => updateBuyerField('signingCity', e.target.value)}
                 className={inputClass}
@@ -1688,6 +1725,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               <input
                 id="cerfa-buyer-fait-le"
                 type="date"
+                {...getNoAutofillProps('cerfa-buyer-fait-le', 'sensitive')}
                 value={formData.buyer.signingDate}
                 onChange={(e) => updateBuyerField('signingDate', e.target.value)}
                 className={inputClass}
@@ -1699,6 +1737,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
+                autoComplete="off"
                 checked={formData.buyer.certifyAcquire}
                 onChange={(e) => updateBuyerField('certifyAcquire', e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
@@ -1715,6 +1754,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
                 type="checkbox"
+                autoComplete="off"
                 checked={formData.buyer.certifyInformedAdmin}
                 onChange={(e) => updateBuyerField('certifyInformedAdmin', e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
@@ -1731,6 +1771,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             <label className="flex items-start gap-2.5 cursor-pointer pt-1 border-t border-[var(--border)]">
               <input
                 type="checkbox"
+                autoComplete="off"
                 checked={formData.buyer.opposeProspecting}
                 onChange={(e) => updateBuyerField('opposeProspecting', e.target.checked)}
                 className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"

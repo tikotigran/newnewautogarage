@@ -41,6 +41,11 @@ import {
 } from 'lucide-react';
 import { ThemedSelect } from './ThemedSelect';
 import {
+  FORM_NO_AUTOFILL_PROPS,
+  getNoAutofillProps,
+  SELECT_NO_AUTOFILL_PROPS,
+} from '../utils/formAutofillUtils';
+import {
   ButtonBorderRadius,
   CardPaddingDensity,
   DynamicExpenseCategory,
@@ -1334,6 +1339,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  {...getNoAutofillProps('admin-users-search', 'standard')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={L(
@@ -1396,6 +1402,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <input
                           type="number"
                           aria-label={`Vehicle limit for ${acc.garageName}`}
+                          {...getNoAutofillProps(`admin-vehicle-limit-${acc.uid}`, 'standard')}
                           value={acc.vehicleLimit}
                           onChange={(e) =>
                             updateUserAccount(acc.uid, {
@@ -2014,6 +2021,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               <div className="flex items-center gap-2 shrink-0">
                                 <input
                                   type="color"
+                                  autoComplete="off"
                                   aria-label={`${mode} ${row.cssVar} color picker`}
                                   value={safePickerVal}
                                   onChange={(e) =>
@@ -2024,6 +2032,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 <input
                                   type="text"
                                   aria-label={`${mode} ${row.cssVar} hex value`}
+                                  {...getNoAutofillProps(`admin-palette-${mode}-${row.key}`, 'standard')}
                                   value={value}
                                   maxLength={9}
                                   onChange={(e) =>
@@ -2270,6 +2279,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <input
                         type="text"
                         aria-label={`Quick edit ${selectedTypedKey} FR`}
+                        {...getNoAutofillProps('admin-quick-edit-fr', 'standard')}
                         value={selectedOverrideEntry?.fr ?? ''}
                         onChange={(e) =>
                           handleTextOverrideChange(selectedTypedKey, 'fr', e.target.value)
@@ -2285,6 +2295,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <input
                         type="text"
                         aria-label={`Quick edit ${selectedTypedKey} RU`}
+                        {...getNoAutofillProps('admin-quick-edit-ru', 'standard')}
                         value={selectedOverrideEntry?.ru ?? ''}
                         onChange={(e) =>
                           handleTextOverrideChange(selectedTypedKey, 'ru', e.target.value)
@@ -2300,6 +2311,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <input
                         type="text"
                         aria-label={`Quick edit ${selectedTypedKey} HY`}
+                        {...getNoAutofillProps('admin-quick-edit-hy', 'standard')}
                         value={selectedOverrideEntry?.hy ?? ''}
                         onChange={(e) =>
                           handleTextOverrideChange(selectedTypedKey, 'hy', e.target.value)
@@ -2315,6 +2327,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <input
                         type="text"
                         aria-label={`Quick edit ${selectedTypedKey} KA`}
+                        {...getNoAutofillProps('admin-quick-edit-ka', 'standard')}
                         value={selectedOverrideEntry?.ka ?? ''}
                         onChange={(e) =>
                           handleTextOverrideChange(selectedTypedKey, 'ka', e.target.value)
@@ -2330,6 +2343,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <div className="flex items-center gap-1.5">
                         <input
                           type="color"
+                          autoComplete="off"
                           aria-label={`Quick edit ${selectedTypedKey} color`}
                           value={
                             selectedOverrideEntry?.color &&
@@ -2640,6 +2654,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-name-${plan.id}`}
                                 data-testid={`admin-plan-name-${plan.id}`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-name-fr-${plan.id}`, 'standard')}
                                 value={plan.nameFr ?? plan.name}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2665,6 +2680,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 type="number"
                                 min={0}
                                 step="1"
+                                {...getNoAutofillProps(`admin-plan-price-${plan.id}`, 'standard')}
                                 value={plan.priceMonthly}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2689,6 +2705,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-name-${plan.id}-ru`}
                                 data-testid={`admin-plan-name-${plan.id}-ru`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-name-ru-${plan.id}`, 'standard')}
                                 value={plan.nameRu ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2710,6 +2727,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-name-${plan.id}-hy`}
                                 data-testid={`admin-plan-name-${plan.id}-hy`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-name-hy-${plan.id}`, 'standard')}
                                 value={plan.nameHy ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2731,6 +2749,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-name-${plan.id}-ka`}
                                 data-testid={`admin-plan-name-${plan.id}-ka`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-name-ka-${plan.id}`, 'standard')}
                                 value={plan.nameKa ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2761,6 +2780,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-tagline-${plan.id}-fr`}
                                 data-testid={`admin-plan-tagline-${plan.id}-fr`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-tagline-fr-${plan.id}`, 'standard')}
                                 value={plan.taglineFr ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2782,6 +2802,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-tagline-${plan.id}-ru`}
                                 data-testid={`admin-plan-tagline-${plan.id}-ru`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-tagline-ru-${plan.id}`, 'standard')}
                                 value={plan.taglineRu ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2803,6 +2824,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-tagline-${plan.id}-hy`}
                                 data-testid={`admin-plan-tagline-${plan.id}-hy`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-tagline-hy-${plan.id}`, 'standard')}
                                 value={plan.taglineHy ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2824,6 +2846,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 id={`admin-plan-tagline-${plan.id}-ka`}
                                 data-testid={`admin-plan-tagline-${plan.id}-ka`}
                                 type="text"
+                                {...getNoAutofillProps(`admin-plan-tagline-ka-${plan.id}`, 'standard')}
                                 value={plan.taglineKa ?? ''}
                                 onChange={(e) =>
                                   updatePlanDraft(plan.id, (curr) => ({
@@ -2849,6 +2872,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer select-none">
                               <input
                                 type="checkbox"
+                                autoComplete="off"
                                 data-testid={`admin-plan-unlimited-${plan.id}`}
                                 checked={isUnlimited}
                                 onChange={(e) =>
@@ -2867,6 +2891,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             min={1}
                             max={9998}
                             disabled={isUnlimited}
+                            {...getNoAutofillProps(`admin-plan-limit-${plan.id}`, 'standard')}
                             value={isUnlimited ? '' : (plan.vehicleLimit ?? 5)}
                             placeholder={isUnlimited ? L('∞ Illimité', '∞ Безлимит', '∞ Անսահմանափակ', '∞ ულიმიტო') : '5'}
                             onChange={(e) => {
@@ -2922,6 +2947,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   </span>
                                   <input
                                     type="checkbox"
+                                    autoComplete="off"
                                     data-testid={`admin-plan-module-${plan.id}-${mod.key}`}
                                     checked={checked}
                                     onChange={() => handleTogglePlanModule(plan.id, mod.key)}
@@ -2962,6 +2988,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   type="text"
                                   data-testid={`admin-plan-feature-${plan.id}-${idx}`}
                                   aria-label={`${getPlanDisplayName(plan, planFeaturesLang)} feature ${idx + 1} (${planFeaturesLang.toUpperCase()})`}
+                                  {...getNoAutofillProps(`admin-plan-feature-${plan.id}-${idx}`, 'standard')}
                                   value={feat}
                                   onChange={(e) =>
                                     handleUpdatePlanFeature(
@@ -3193,6 +3220,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           data-testid="admin-cerfa-offset-x"
                           type="number"
                           step="0.5"
+                          {...getNoAutofillProps('admin-cerfa-offset-x', 'standard')}
                           value={currentOffsets.offsetX}
                           onChange={(e) =>
                             updateCurrentOffsets({ offsetX: Number(e.target.value) || 0 })
@@ -3213,6 +3241,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           data-testid="admin-cerfa-offset-y"
                           type="number"
                           step="0.5"
+                          {...getNoAutofillProps('admin-cerfa-offset-y', 'standard')}
                           value={currentOffsets.offsetY}
                           onChange={(e) =>
                             updateCurrentOffsets({ offsetY: Number(e.target.value) || 0 })
@@ -3233,6 +3262,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           data-testid="admin-cerfa-font-delta"
                           type="number"
                           step="0.5"
+                          {...getNoAutofillProps('admin-cerfa-font-delta', 'standard')}
                           value={currentOffsets.fontSizeDelta}
                           onChange={(e) =>
                             updateCurrentOffsets({ fontSizeDelta: Number(e.target.value) || 0 })
@@ -3251,7 +3281,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           'Calibration précise des coordonnées (pt)',
                           'Точная калибровка координат поля (pt)',
                           'Դաշտի կոորդինատների ճշգրիտ կալիբրացիա (pt)',
-                          'ველის კოორდინატების ზუსტი კალიბრაცია (pt)'
+                          'ველის კოորդინატების ზუსტი კალიბრაცია (pt)'
                         )}
                       </h2>
                       <p className="text-[11px] text-slate-400 mt-0.5">
@@ -3275,6 +3305,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <select
                           id="admin-cerfa-field-select"
                           data-testid="admin-cerfa-field-select"
+                          {...SELECT_NO_AUTOFILL_PROPS}
                           value={selectedCerfa15776Path}
                           onChange={(e) => setSelectedCerfa15776Path(e.target.value)}
                           className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
@@ -3305,6 +3336,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               data-testid="admin-cerfa-field-x"
                               type="number"
                               step="0.5"
+                              {...getNoAutofillProps('admin-cerfa-field-x', 'standard')}
                               value={activeFieldValues.x}
                               onChange={(e) =>
                                 updateSelectedFieldCoords({ x: Number(e.target.value) || 0 })
@@ -3325,6 +3357,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               data-testid="admin-cerfa-field-y"
                               type="number"
                               step="0.5"
+                              {...getNoAutofillProps('admin-cerfa-field-y', 'standard')}
                               value={activeFieldValues.y}
                               onChange={(e) =>
                                 updateSelectedFieldCoords({ y: Number(e.target.value) || 0 })
@@ -3347,6 +3380,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               step="0.5"
                               min={4}
                               max={20}
+                              {...getNoAutofillProps('admin-cerfa-field-size', 'standard')}
                               value={activeFieldValues.size}
                               onChange={(e) =>
                                 updateSelectedFieldCoords({
@@ -3372,6 +3406,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 step="0.1"
                                 min={4}
                                 max={30}
+                                {...getNoAutofillProps('admin-cerfa-field-stepx', 'standard')}
                                 value={activeFieldValues.stepX}
                                 onChange={(e) =>
                                   updateSelectedFieldCoords({
@@ -3506,6 +3541,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             {/* Create / Edit Category Form */}
             <form
               onSubmit={handleSaveCategory}
+              {...FORM_NO_AUTOFILL_PROPS}
               className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4"
             >
               <div className="flex items-center justify-between">
@@ -3535,6 +3571,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="text"
                     required
                     data-testid="admin-cat-fr-input"
+                    {...getNoAutofillProps('admin-cat-fr', 'standard')}
                     value={catFormFr}
                     onChange={(e) => setCatFormFr(e.target.value)}
                     placeholder="ex. Expertise / Diagnostic"
@@ -3549,6 +3586,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="text"
                     required
                     data-testid="admin-cat-ru-input"
+                    {...getNoAutofillProps('admin-cat-ru', 'standard')}
                     value={catFormRu}
                     onChange={(e) => setCatFormRu(e.target.value)}
                     placeholder="напр. Диагностика / Подбор"
@@ -3562,6 +3600,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     type="text"
                     data-testid="admin-cat-hy-input"
+                    {...getNoAutofillProps('admin-cat-hy', 'standard')}
                     value={catFormHy}
                     onChange={(e) => setCatFormHy(e.target.value)}
                     placeholder="օր. Ախտորոշում / Պահեստամասեր"
@@ -3575,6 +3614,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <input
                     type="text"
                     data-testid="admin-cat-ka-input"
+                    {...getNoAutofillProps('admin-cat-ka', 'standard')}
                     value={catFormKa}
                     onChange={(e) => setCatFormKa(e.target.value)}
                     placeholder="მაგ. დიაგნოსტიკა / ნაწილები"
@@ -3594,6 +3634,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     data-testid="admin-cat-id-input"
                     disabled={Boolean(editingCategoryId)}
                     maxLength={64}
+                    {...getNoAutofillProps('admin-cat-id', 'standard')}
                     value={catFormId}
                     onChange={(e) => {
                       setCatFormId(e.target.value);
@@ -3634,6 +3675,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="number"
                     data-testid="admin-cat-default-amount-input"
                     min={0}
+                    {...getNoAutofillProps('admin-cat-default-amount', 'standard')}
                     value={catFormDefaultAmount}
                     onChange={(e) => setCatFormDefaultAmount(Number(e.target.value) || 0)}
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white tabular-nums focus:outline-none focus:border-amber-500"
@@ -4152,6 +4194,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         min={0}
                         max={100}
                         step="0.1"
+                        {...getNoAutofillProps('admin-tax-social-rate', 'standard')}
                         value={taxDefaultsDraft.socialContributionRate}
                         onChange={(e) =>
                           setTaxDefaultsDraft((prev) => ({
@@ -4189,6 +4232,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           min={0}
                           max={100}
                           step="0.1"
+                          {...getNoAutofillProps('admin-tax-versement-rate', 'standard')}
                           value={taxDefaultsDraft.versementLiberatoireRate}
                           onChange={(e) =>
                             setTaxDefaultsDraft((prev) => ({
@@ -4293,6 +4337,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         min={0}
                         max={100}
                         step="1"
+                        {...getNoAutofillProps('admin-tax-micro-abattement', 'standard')}
                         value={taxDefaultsDraft.microBicAbattementPercent}
                         onChange={(e) =>
                           setTaxDefaultsDraft((prev) => ({
@@ -4318,6 +4363,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         min={0}
                         max={100}
                         step="0.5"
+                        {...getNoAutofillProps('admin-tax-micro-ir-rate', 'standard')}
                         value={taxDefaultsDraft.microBicIncomeTaxRate}
                         onChange={(e) =>
                           setTaxDefaultsDraft((prev) => ({
@@ -4344,6 +4390,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             min={0}
                             max={100}
                             step="0.5"
+                            {...getNoAutofillProps('admin-tax-vat-rate', 'standard')}
                             value={taxDefaultsDraft.vatRatePercent}
                             onChange={(e) =>
                               setTaxDefaultsDraft((prev) => ({
@@ -4785,6 +4832,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  {...getNoAutofillProps('admin-texts-search', 'standard')}
                   value={textSearch}
                   onChange={(e) => setTextSearch(e.target.value)}
                   placeholder={L(
@@ -4808,6 +4856,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                   <input
                     type="checkbox"
+                    autoComplete="off"
                     checked={onlyModifiedTexts}
                     onChange={(e) => setOnlyModifiedTexts(e.target.checked)}
                     className="rounded border-slate-700 bg-slate-900 text-amber-500 focus:ring-amber-500"
@@ -4868,6 +4917,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <input
                             type="text"
                             aria-label={`${key} FR`}
+                            {...getNoAutofillProps(`admin-text-${key}-fr`, 'standard')}
                             value={custom?.fr ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'fr', e.target.value)}
                             placeholder={translations.fr[key]}
@@ -4882,6 +4932,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <input
                             type="text"
                             aria-label={`${key} RU`}
+                            {...getNoAutofillProps(`admin-text-${key}-ru`, 'standard')}
                             value={custom?.ru ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'ru', e.target.value)}
                             placeholder={translations.ru[key]}
@@ -4896,6 +4947,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <input
                             type="text"
                             aria-label={`${key} HY`}
+                            {...getNoAutofillProps(`admin-text-${key}-hy`, 'standard')}
                             value={custom?.hy ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'hy', e.target.value)}
                             placeholder={translations.hy[key]}
@@ -4910,6 +4962,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <input
                             type="text"
                             aria-label={`${key} KA`}
+                            {...getNoAutofillProps(`admin-text-${key}-ka`, 'standard')}
                             value={custom?.ka ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'ka', e.target.value)}
                             placeholder={translations.ka[key]}
@@ -4924,6 +4977,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <div className="flex items-center gap-1">
                             <input
                               type="color"
+                              autoComplete="off"
                               aria-label={`${key} color`}
                               value={safeColorVal}
                               onChange={(e) =>
@@ -4934,6 +4988,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <input
                               type="text"
                               aria-label={`${key} color hex`}
+                              {...getNoAutofillProps(`admin-text-${key}-color-hex`, 'standard')}
                               value={custom?.color ?? ''}
                               maxLength={9}
                               placeholder="Auto"

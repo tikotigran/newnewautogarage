@@ -26,6 +26,11 @@ import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { SellerProfileSelector } from './SellerProfileSelector';
 import { ThemedSelect } from './ThemedSelect';
+import {
+  FORM_NO_AUTOFILL_PROPS,
+  SELECT_NO_AUTOFILL_PROPS,
+  getNoAutofillProps,
+} from '../utils/formAutofillUtils';
 import { normalizeSplitAddressParts } from '../utils/cerfa15776';
 import { resolveSellerProfileForVehicle } from '../utils/profileSeparationUtils';
 import {
@@ -695,7 +700,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} noValidate className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+        <form onSubmit={handleSubmit} noValidate {...FORM_NO_AUTOFILL_PROPS} className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
           {error && (
             <div
               role="alert"
@@ -738,6 +743,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     id="sale-step1-registration"
                     type="text"
                     data-testid="sale-step1-registration"
+                    {...getNoAutofillProps('sale-step1-registration', 'sensitive')}
                     value={registrationNumber}
                     onChange={(e) => setRegistrationNumber(e.target.value.toUpperCase())}
                     placeholder="AB-123-CD"
@@ -754,6 +760,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     type="number"
                     min={0}
                     data-testid="sale-step1-mileage"
+                    {...getNoAutofillProps('sale-step1-mileage', 'standard')}
                     value={mileage}
                     onChange={(e) => {
                       setMileage(e.target.value === '' ? '' : Number(e.target.value));
@@ -782,6 +789,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     type="date"
                     required
                     data-testid="sale-step1-first-reg-date"
+                    {...getNoAutofillProps('sale-step1-first-reg-date', 'sensitive')}
                     value={firstRegistrationDate}
                     onChange={(e) => {
                       setFirstRegistrationDate(e.target.value);
@@ -805,6 +813,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   type="text"
                   maxLength={17}
                   data-testid="sale-step1-vin"
+                  {...getNoAutofillProps('sale-step1-vin', 'sensitive')}
                   value={vin}
                   onChange={(e) => {
                     setVin(e.target.value.replace(/\s+/g, '').toUpperCase());
@@ -829,6 +838,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     type="text"
                     required
                     data-testid="sale-step1-make"
+                    {...getNoAutofillProps('sale-step1-make', 'standard')}
                     value={make}
                     onChange={(e) => {
                       setMake(e.target.value);
@@ -856,6 +866,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     id="sale-step1-d2"
                     type="text"
                     data-testid="sale-step1-d2"
+                    {...getNoAutofillProps('sale-step1-d2', 'standard')}
                     value={typeVariantVersion}
                     onChange={(e) => setTypeVariantVersion(e.target.value)}
                     placeholder="M10PGTVP000H451"
@@ -945,6 +956,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     type="text"
                     required
                     data-testid="sale-step1-d3"
+                    {...getNoAutofillProps('sale-step1-d3', 'standard')}
                     value={commercialDesignation}
                     onChange={(e) => {
                       setCommercialDesignation(e.target.value.toUpperCase());
@@ -1039,6 +1051,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         id="sale-step1-formula-number"
                         type="text"
                         data-testid="sale-step1-formula-number"
+                        {...getNoAutofillProps('sale-step1-formula-number', 'sensitive')}
                         value={formulaNumber}
                         onChange={(e) => {
                           setFormulaNumber(e.target.value.toUpperCase());
@@ -1065,6 +1078,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         id="sale-step1-cert-date"
                         type="date"
                         data-testid="sale-step1-cert-date"
+                        {...getNoAutofillProps('sale-step1-cert-date', 'sensitive')}
                         value={certificateDate}
                         onChange={(e) => {
                           setCertificateDate(e.target.value);
@@ -1092,6 +1106,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       id="sale-step1-absence-reason"
                       type="text"
                       data-testid="sale-step1-absence-reason"
+                      {...getNoAutofillProps('sale-step1-absence-reason', 'sensitive')}
                       value={absenceReason}
                       onChange={(e) => {
                         setAbsenceReason(e.target.value);
@@ -1336,6 +1351,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       type="date"
                       required
                       data-testid="buyer-sale-date"
+                      {...getNoAutofillProps('buyer-sale-date', 'sensitive')}
                       value={saleDate}
                       onChange={(e) => {
                         setSaleDate(e.target.value);
@@ -1359,6 +1375,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     <input
                       type="time"
                       required
+                      {...getNoAutofillProps('buyer-sale-time', 'sensitive')}
                       value={saleTime}
                       onChange={(e) => setSaleTime(e.target.value)}
                       className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
@@ -1384,6 +1401,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     min={0}
                     step="any"
                     data-testid="buyer-sale-price"
+                    {...getNoAutofillProps('buyer-sale-price', 'standard')}
                     value={salePrice}
                     onChange={(e) => {
                       setSalePrice(e.target.value === '' ? '' : Number(e.target.value));
@@ -1560,6 +1578,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         type="text"
                         required
                         data-testid="buyer-full-name"
+                        {...getNoAutofillProps('buyer-full-name', 'sensitive')}
                         value={fullName}
                         onChange={(e) => {
                           setFullName(e.target.value);
@@ -1595,6 +1614,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           id="buyer-siret"
                           data-testid="buyer-siret"
                           type="text"
+                          {...getNoAutofillProps('buyer-siret', 'sensitive')}
                           value={siret}
                           onChange={(e) => setSiret(e.target.value)}
                           placeholder={L(
@@ -1640,6 +1660,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           id="buyer-birth-date"
                           type="date"
                           data-testid="buyer-birth-date"
+                          {...getNoAutofillProps('buyer-birth-date', 'sensitive')}
                           value={birthDate}
                           onChange={(e) => setBirthDate(e.target.value)}
                           className="w-full h-[38px] px-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
@@ -1653,6 +1674,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           id="buyer-birth-place"
                           type="text"
                           data-testid="buyer-birth-place"
+                          {...getNoAutofillProps('buyer-birth-place', 'sensitive')}
                           value={birthPlace}
                           onChange={(e) => setBirthPlace(e.target.value)}
                           placeholder={L('ex. Lyon', 'напр. Lyon', 'օր.՝ Lyon', 'მაგ. Lyon')}
@@ -1674,6 +1696,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       data-testid="buyer-street-number"
                       type="text"
                       required
+                      {...getNoAutofillProps('buyer-street-number', 'sensitive')}
                       value={streetNumber}
                       onChange={(e) => {
                         setStreetNumber(e.target.value);
@@ -1695,6 +1718,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       id="buyer-street-extension"
                       data-testid="buyer-street-extension"
                       type="text"
+                      {...getNoAutofillProps('buyer-street-extension', 'sensitive')}
                       value={streetExtension}
                       onChange={(e) => setStreetExtension(e.target.value)}
                       placeholder="bis"
@@ -1729,6 +1753,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         data-testid="buyer-street-name"
                         type="text"
                         required
+                        {...getNoAutofillProps('buyer-street-name', 'sensitive')}
                         value={streetName}
                         onChange={(e) => {
                           setStreetName(e.target.value);
@@ -1760,6 +1785,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       data-testid="buyer-postal-code"
                       type="text"
                       required
+                      {...getNoAutofillProps('buyer-postal-code', 'sensitive')}
                       value={postalCode}
                       onChange={(e) => {
                         setPostalCode(e.target.value);
@@ -1782,6 +1808,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       data-testid="buyer-city"
                       type="text"
                       required
+                      {...getNoAutofillProps('buyer-city', 'sensitive')}
                       value={city}
                       onChange={(e) => {
                         setCity(e.target.value);
@@ -1805,6 +1832,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   <select
                     id="buyer-sale-channel"
                     data-testid="buyer-sale-channel"
+                    {...SELECT_NO_AUTOFILL_PROPS}
                     value={saleChannel}
                     onChange={(e) => setSaleChannel(e.target.value)}
                     className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"

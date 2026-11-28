@@ -858,3 +858,102 @@ export function buildCerfaSpecsUpdatePayload(
     absenceReason: hasCert ? '' : input.absenceReason.trim(),
   };
 }
+
+export function normalizeRegistrationPlate(plate?: string | null): string {
+  if (!plate || typeof plate !== 'string') return '';
+  return plate
+    .trim()
+    .replace(/[\s\-\u2010-\u2015]+/g, '')
+    .toUpperCase();
+}
+
+export function isActiveVehicleForDuplicateCheck(
+  vehicle: Pick<Vehicle, 'status'> & { archived?: boolean }
+): boolean {
+  if (vehicle.archived === true) return false;
+  const rawStatus = String(vehicle.status || '').toLowerCase();
+  if (rawStatus === 'sold' || rawStatus === 'archived') return false;
+  return true;
+}
+
+export function findDuplicateActiveVehicleByPlate(
+  plate: string | null | undefined,
+  vehicles: readonly (Vehicle & { archived?: boolean })[],
+  excludeVehicleId?: string | null
+): Vehicle | null {
+  const normalizedTarget = normalizeRegistrationPlate(plate);
+  if (!normalizedTarget) return null;
+
+  for (const candidate of vehicles) {
+    if (excludeVehicleId && candidate.id === excludeVehicleId) {
+      continue;
+    }
+    if (!isActiveVehicleForDuplicateCheck(candidate)) {
+      continue;
+    }
+    if (normalizeRegistrationPlate(candidate.registrationNumber) === normalizedTarget) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+export function getLocalizedVehicleStatusLabel(
+  status: VehicleStatus | string,
+  lang: Language = 'ru'
+): string {
+  switch (status) {
+    case 'preparation':
+      return pickLocalized(lang, {
+        fr: 'En préparation',
+        ru: 'В подготовке',
+        hy: 'Նախապատրաստում',
+        ka: 'მომზადებაში',
+      });
+    case 'repair':
+      return pickLocalized(lang, {
+        fr: 'En réparation',
+        ru: 'В ремонте',
+        hy: 'Վերանորոգման մեջ',
+        ka: 'შეკეთებაში',
+      });
+    case 'for_sale':
+      return pickLocalized(lang, {
+        fr: 'En vente',
+        ru: 'В продаже',
+        hy: 'Վաճառքում',
+        ka: 'გასაყიდი',
+      });
+    case 'sold':
+      return pickLocalized(lang, {
+        fr: 'Vendu',
+        ru: 'Продано',
+        hy: 'Վաճառված է',
+        ka: 'გაყიდული',
+      });
+    default:
+      return String(status || '');
+  }
+}
+
+export function formatDuplicatePlateWarning(
+  vehicle: Pick<Vehicle, 'make' | 'model' | 'status' | 'registrationNumber'>,
+  lang: Language = 'ru'
+): { title: string; message: string; statusLabel: string } {
+  const vehicleName = [vehicle.make, vehicle.model].filter(Boolean).join(' ').trim() || '—';
+  const statusLabel = getLocalizedVehicleStatusLabel(vehicle.status, lang);
+  const title = pickLocalized(lang, {
+    fr: 'Immatriculation déjà présente dans le parc actif',
+    ru: 'Обнаружен активный дубликат по госномеру',
+    hy: 'Ակտիվ ավտոպարկում արդեն կա նույն պետհամարանիշով մեքենա',
+    ka: 'აქტიურ ბაზაში უკვე არსებობს ავტომობილი ამ ნომრით',
+  });
+  const message = pickLocalized(lang, {
+    fr: `Un véhicule actif avec ce numéro est déjà enregistré dans la base : ${vehicleName}, ${statusLabel}.`,
+    ru: `Машина с таким номером уже зарегистрирована в базе: ${vehicleName}, ${statusLabel}.`,
+    hy: `Այս համարով մեքենա արդեն գրանցված է բազայում՝ ${vehicleName}, ${statusLabel}։`,
+    ka: `ამ ნომრით ავტომობილი უკვე დარეგისტრირებულია ბაზაში: ${vehicleName}, ${statusLabel}.`,
+  });
+  return { title, message, statusLabel };
+}
+

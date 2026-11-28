@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeDatePickerPosition,
   formatIsoToLocaleDate,
   formatTypingDateInput,
   getCalendarDaysGrid,
@@ -52,3 +53,42 @@ test('getCalendarDaysGrid builds Monday-first 7-column weeks', () => {
   assert.equal(grid[6], 1);
   assert.equal(grid.filter((d) => d !== null).length, 30);
 });
+
+test('computeDatePickerPosition opens downward when near top or ample room below', () => {
+  const pos = computeDatePickerPosition({
+    triggerRect: { top: 100, bottom: 138, left: 400, right: 620 },
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    popupWidth: 256,
+    popupHeight: 296,
+  });
+  assert.equal(pos.openUpward, false);
+  assert.equal(pos.top, 144);
+  assert.equal(pos.left, 620 - 256);
+});
+
+test('computeDatePickerPosition flips upward when near bottom and space above is larger', () => {
+  const pos = computeDatePickerPosition({
+    triggerRect: { top: 760, bottom: 798, left: 400, right: 620 },
+    viewportWidth: 1440,
+    viewportHeight: 900,
+    popupWidth: 256,
+    popupHeight: 296,
+  });
+  assert.equal(pos.openUpward, true);
+  assert.equal(pos.top, 760 - 6 - 296);
+  assert.equal(pos.left, 620 - 256);
+});
+
+test('computeDatePickerPosition clamps horizontally and vertically within viewport bounds', () => {
+  const pos = computeDatePickerPosition({
+    triggerRect: { top: 40, bottom: 78, left: 10, right: 180 },
+    viewportWidth: 390,
+    viewportHeight: 280,
+    popupWidth: 256,
+    popupHeight: 296,
+  });
+  assert.equal(pos.left, 8);
+  assert.equal(pos.top, 8);
+});
+

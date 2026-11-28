@@ -367,7 +367,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
 
           {/* Email & Password Form */}
-          <form onSubmit={handleEmailSubmit} className="space-y-3">
+          <form onSubmit={handleEmailSubmit} autoComplete="off" className="space-y-3">
             <div>
               <label
                 htmlFor="auth-email"
@@ -381,6 +381,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   id="auth-email"
                   type="email"
                   required
+                  autoComplete="off"
+                  data-lpignore="true"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@garage.fr"
@@ -403,6 +405,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="password"
                   required
                   minLength={6}
+                  autoComplete="new-password"
+                  data-lpignore="true"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"

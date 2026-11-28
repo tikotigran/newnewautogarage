@@ -26,7 +26,12 @@ import {
   validateQuickVehicleForm,
   validateVehicleFormDetailed,
   VehicleFormInput,
+  normalizeRegistrationPlate,
+  isActiveVehicleForDuplicateCheck,
+  findDuplicateActiveVehicleByPlate,
+  formatDuplicatePlateWarning,
 } from './vehicleFormUtils';
+import { Vehicle } from '../types/garage';
 
 function createBaseInput(overrides: Partial<VehicleFormInput> = {}): VehicleFormInput {
   return {
@@ -862,5 +867,111 @@ test('resolveInitialConsolidatedModel and buildVehicleSubmitPayload keep model a
   assert.equal(synced.commercialDesignation, '3008 GT Line');
   assert.equal(synced.trim, '3008 GT Line');
 });
+
+function createMockVehicle(overrides: Partial<Vehicle> & { archived?: boolean } = {}): Vehicle & { archived?: boolean } {
+  return {
+    id: 'veh_1',
+    userId: 'u1',
+    make: 'Peugeot',
+    model: '308',
+    trim: 'Allure',
+    year: 2020,
+    mileage: 55000,
+    vin: 'VF3LBYHZPKS123456',
+    registrationNumber: 'AA-123-BB',
+    purchaseDate: '2026-01-10',
+    purchasePrice: 9000,
+    targetSalePrice: 11900,
+    status: 'for_sale',
+    photos: [],
+    documents: [],
+    repairCostTotal: 0,
+    generalExpensesTotal: 0,
+    totalExpenses: 0,
+    totalInvested: 9000,
+    netProfit: 2900,
+    marginPercentage: 24.37,
+    createdAt: '2026-01-10T10:00:00Z',
+    updatedAt: '2026-01-10T10:00:00Z',
+    ...overrides,
+  };
+}
+
+test('normalizeRegistrationPlate strips spaces, dashes and uppercases consistently', () => {
+  assert.equal(normalizeRegistrationPlate('  aa-123-bb  '), 'AA123BB');
+  assert.equal(normalizeRegistrationPlate('aa 123 bb'), 'AA123BB');
+  assert.equal(normalizeRegistrationPlate('AA123BB'), 'AA123BB');
+  assert.equal(normalizeRegistrationPlate('ev–719—vw'), 'EV719VW');
+  assert.equal(normalizeRegistrationPlate('   '), '');
+  assert.equal(normalizeRegistrationPlate(null), '');
+});
+
+test('findDuplicateActiveVehicleByPlate detects active matches across formatting and ignores sold/archived or self', () => {
+  const activePrep = createMockVehicle({
+    id: 'v_prep',
+    make: 'Renault',
+    model: 'Clio',
+    registrationNumber: 'AB-456-CD',
+    status: 'preparation',
+  });
+  const activeRepair = createMockVehicle({
+    id: 'v_repair',
+    make: 'Volkswagen',
+    model: 'Golf VII',
+    registrationNumber: 'EV-719-VW',
+    status: 'repair',
+  });
+  const soldCar = createMockVehicle({
+    id: 'v_sold',
+    make: 'BMW',
+    model: 'Serie 1',
+    registrationNumber: 'ZZ-999-AA',
+    status: 'sold',
+  });
+  const archivedCar = createMockVehicle({
+    id: 'v_arch',
+    make: 'Audi',
+    model: 'A3',
+    registrationNumber: 'AR-111-CH',
+    status: 'for_sale',
+    archived: true,
+  });
+
+  const fleet = [soldCar, archivedCar, activePrep, activeRepair];
+
+  // Formatting-insensitive match on active vehicles
+  assert.equal(findDuplicateActiveVehicleByPlate('ab456cd', fleet)?.id, 'v_prep');
+  assert.equal(findDuplicateActiveVehicleByPlate('  ev 719 vw ', fleet)?.id, 'v_repair');
+
+  // Sold and archived vehicles must NOT trigger duplicate warnings
+  assert.equal(isActiveVehicleForDuplicateCheck(soldCar), false);
+  assert.equal(isActiveVehicleForDuplicateCheck(archivedCar), false);
+  assert.equal(findDuplicateActiveVehicleByPlate('ZZ-999-AA', fleet), null);
+  assert.equal(findDuplicateActiveVehicleByPlate('ar 111 ch', fleet), null);
+
+  // Self-exclusion when editing existing vehicle
+  assert.equal(findDuplicateActiveVehicleByPlate('AB-456-CD', fleet, 'v_prep'), null);
+  // Still warns when editing v_prep to match another active vehicle v_repair
+  assert.equal(findDuplicateActiveVehicleByPlate('EV719VW', fleet, 'v_prep')?.id, 'v_repair');
+
+  // Empty plate returns null
+  assert.equal(findDuplicateActiveVehicleByPlate('  ', fleet), null);
+});
+
+test('formatDuplicatePlateWarning includes vehicle make/model and localized status', () => {
+  const match = createMockVehicle({
+    make: 'Volkswagen',
+    model: 'Golf VII',
+    status: 'for_sale',
+  });
+  const ruWarn = formatDuplicatePlateWarning(match, 'ru');
+  assert.ok(ruWarn.message.includes('Volkswagen Golf VII'));
+  assert.ok(ruWarn.message.includes('В продаже'));
+
+  const frWarn = formatDuplicatePlateWarning(match, 'fr');
+  assert.ok(frWarn.message.includes('Volkswagen Golf VII'));
+  assert.ok(frWarn.message.includes('En vente'));
+});
+
 
 

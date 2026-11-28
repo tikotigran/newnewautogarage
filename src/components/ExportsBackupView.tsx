@@ -82,6 +82,7 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 
 export type ExportsBackupTab = 'exports' | 'facturx' | 'audit' | 'backup';
 
@@ -1577,6 +1578,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                                 min={0}
                                 max={100}
                                 step="0.1"
+                                {...getNoAutofillProps('exports-facturx-vat-rate', 'standard')}
                                 data-testid="facturx-vat-rate-input"
                                 aria-label={pickLocalized(lang, {
                                   fr: 'Taux TVA %',
@@ -1800,6 +1802,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                 <input
                   type="text"
                   data-testid="audit-search-input"
+                  {...getNoAutofillProps('exports-audit-search', 'standard')}
                   value={auditSearch}
                   onChange={(e) => setAuditSearch(e.target.value)}
                   placeholder={pickLocalized(lang, {
@@ -2340,7 +2343,11 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                 ))}
               </div>
 
-              <form onSubmit={handleCreateRestorePoint} className="space-y-2.5">
+              <form
+                onSubmit={handleCreateRestorePoint}
+                {...FORM_NO_AUTOFILL_PROPS}
+                className="space-y-2.5"
+              >
                 <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                   {pickLocalized(lang, {
                     fr: 'Libellé du point de restauration',
@@ -2353,6 +2360,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                   <input
                     type="text"
                     data-testid="backup-snapshot-label-input"
+                    {...getNoAutofillProps('exports-backup-snapshot-label', 'standard')}
                     value={snapshotLabel}
                     onChange={(e) => setSnapshotLabel(e.target.value)}
                     placeholder={pickLocalized(lang, {
@@ -2527,6 +2535,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
               <input
                 ref={restoreFileInputRef}
                 type="file"
+                autoComplete="off"
                 accept=".json,application/json"
                 onChange={handleSelectRestoreFile}
                 className="hidden"

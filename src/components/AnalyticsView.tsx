@@ -54,6 +54,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
 import { InventoryTransactionFilter } from '../utils/inventoryUtils';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface AnalyticsViewProps {
   vehicles: Vehicle[];
@@ -421,6 +422,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <input
                 type="date"
                 data-testid="custom-start-date"
+                {...getNoAutofillProps('analytics-custom-start-date', 'sensitive')}
                 value={customStartDate}
                 onChange={(e) => setCustomStartDate(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -431,6 +433,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <input
                 type="date"
                 data-testid="custom-end-date"
+                {...getNoAutofillProps('analytics-custom-end-date', 'sensitive')}
                 value={customEndDate}
                 onChange={(e) => setCustomEndDate(e.target.value)}
                 className="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"

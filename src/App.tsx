@@ -1601,11 +1601,6 @@ export default function App() {
 
   const activeGarageRecord = garages.find((g) => g.id === activeGarageId) || null;
 
-  const showInlineMobileNavTrigger =
-    (activeView !== 'desktop' && activeView !== 'sold_vehicles') ||
-    Boolean(selectedVehicle) ||
-    Boolean(effectiveFeatureFlags.multiGarage && !activeGarageId);
-
   return (
     <div
       data-layout-mode="sidebar"
@@ -1652,13 +1647,14 @@ export default function App() {
               <button
                 type="button"
                 data-testid="top-header-mobile-menu-btn"
-                onClick={() => setMobileSidebarOpen(true)}
+                onClick={() => setMobileSidebarOpen((prev) => !prev)}
                 aria-label={t('openNavMenu')}
+                aria-expanded={mobileSidebarOpen}
                 className="lg:hidden inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] transition shrink-0 cursor-pointer"
               >
                 <Menu className="w-4 h-4 text-[var(--primary)]" />
               </button>
-              <span className="text-xs font-semibold text-[var(--muted-foreground)] truncate">
+              <span className="text-[18px] font-bold text-[#edf0f5] truncate">
                 {activeGarageRecord?.name || 'AutoGarage Manager'}
               </span>
             </div>
@@ -1731,37 +1727,24 @@ export default function App() {
 
         {/* Main App Container */}
         <main className="flex-1 max-w-6xl w-full mx-auto p-3.5 md:p-5">
-          {showInlineMobileNavTrigger && (
-            <div className="lg:hidden flex items-center justify-between gap-2 mb-4">
+          {activeView === 'settings' && (
+            <div className="lg:hidden flex items-center justify-end gap-2 mb-4">
               <button
                 type="button"
-                data-testid="sidebar-mobile-trigger"
-                onClick={() => setMobileSidebarOpen(true)}
-                aria-label={t('openNavMenu')}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-xs font-bold shadow-sm"
+                data-testid="settings-mobile-back-btn"
+                onClick={() => handleSetActiveView(previousViewBeforeSettings)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-xs font-semibold shadow-sm"
               >
-                <Menu className="w-4 h-4 text-[var(--primary)]" />
-                <span>{t('navSectionLabel')}</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+                <span>
+                  {pickLocalized(lang, {
+                    fr: 'Retour',
+                    ru: 'В приложение',
+                    hy: 'Վերադառնալ',
+                    ka: 'დაბრუნება',
+                  })}
+                </span>
               </button>
-
-              {activeView === 'settings' && (
-                <button
-                  type="button"
-                  data-testid="settings-mobile-back-btn"
-                  onClick={() => handleSetActiveView(previousViewBeforeSettings)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-xs font-semibold shadow-sm"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
-                  <span>
-                    {pickLocalized(lang, {
-                      fr: 'Retour',
-                      ru: 'В приложение',
-                      hy: 'Վերադառնալ',
-                      ka: 'დაბრუნება',
-                    })}
-                  </span>
-                </button>
-              )}
             </div>
           )}
 
@@ -1917,9 +1900,16 @@ export default function App() {
             <AddVehiclePage
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
+              existingVehicles={activeGarageId ? garageVehicles : vehicles}
               defaultPurchaseStatus="micro"
               suppliers={garageSuppliers}
               onBack={() => handleSetActiveView('desktop')}
+              onOpenExistingVehicle={(existing) => {
+                setEditingVehicle(null);
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(existing);
+                handleSetActiveView('desktop');
+              }}
               onSubmit={handleSaveVehicle}
               onValidationToast={showGlobalToast}
             />
@@ -1931,8 +1921,15 @@ export default function App() {
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
               initialVehicle={editingVehicle}
+              existingVehicles={activeGarageId ? garageVehicles : vehicles}
               suppliers={garageSuppliers}
               onBack={handleCancelEditVehicle}
+              onOpenExistingVehicle={(existing) => {
+                setEditingVehicle(null);
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(existing);
+                handleSetActiveView('desktop');
+              }}
               onSubmit={handleSaveVehicle}
               onValidationToast={showGlobalToast}
             />
@@ -1996,7 +1993,6 @@ export default function App() {
               onSeedData={handleSeedData}
               isSeeding={isSeeding}
               featureFlags={effectiveFeatureFlags}
-              onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
               vehicleLimit={planCapabilities.isUnlimitedVehicles ? 9999 : planCapabilities.vehicleLimit}
               totalOwnedVehiclesCount={vehicles.length}
               currentPlanName={currentPlanObj?.name}
@@ -2109,7 +2105,7 @@ export default function App() {
       {/* Global Confirmation & Validation Toast */}
       {globalToast && (() => {
         const isValidationAlert =
-          /Cerfa|обязательн|obligatoires|պարտադիր|სავალდებულო|Limite atteinte|Достигнут лимит/i.test(
+          /Cerfa|обязательн|obligatoires|պարտադիր|სავალდებულო|Limite atteinte|Достигнут лимит|déjà enregistré|уже зарегистрирована|արդեն գրանցված|უკვე დარეგისტრირებულია/i.test(
             globalToast
           );
         return (

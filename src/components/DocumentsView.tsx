@@ -40,6 +40,7 @@ import { ThemedSelect } from './ThemedSelect';
 import { DocumentCard } from './DocumentCard';
 import { DocumentUploadModal, DocumentUploadPreset } from './DocumentUploadModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface DocumentsViewProps {
   vehicles: Vehicle[];
@@ -457,6 +458,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 <input
                   type="text"
                   data-testid="docs-search-input"
+                  {...getNoAutofillProps('docs-library-search', 'standard')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('docsSearchPlaceholder')}
@@ -706,6 +708,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
+                  {...getNoAutofillProps('docs-history-search', 'standard')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={t('docsSearchPlaceholder')}

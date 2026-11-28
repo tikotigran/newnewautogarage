@@ -26,6 +26,7 @@ import {
   validateVehicleFormDetailed,
   VehicleFormFieldErrorKey,
 } from '../utils/vehicleFormUtils';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface VehicleModalProps {
   isOpen: boolean;
@@ -368,7 +369,12 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          {...FORM_NO_AUTOFILL_PROPS}
+          className="flex flex-col flex-1 min-h-0"
+        >
           <div className="p-5 sm:p-6 space-y-4 flex-1 overflow-y-auto">
           {error && (
             <div
@@ -482,6 +488,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                   type="text"
                   required
                   autoFocus
+                  {...getNoAutofillProps('vehicle-modal-make', 'standard')}
                   value={make}
                   onChange={(e) => {
                     setMake(e.target.value);
@@ -506,6 +513,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                   data-testid="vehicle-model"
                   type="text"
                   required
+                  {...getNoAutofillProps('vehicle-modal-model', 'standard')}
                   value={model}
                   onChange={(e) => {
                     setModel(e.target.value);
@@ -539,6 +547,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                   required
                   min={1900}
                   max={2100}
+                  {...getNoAutofillProps('vehicle-modal-year', 'standard')}
                   value={year}
                   onChange={(e) => {
                     setYear(e.target.value === '' ? '' : Number(e.target.value));
@@ -561,6 +570,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                   id="vehicle-reg"
                   type="text"
                   required
+                  {...getNoAutofillProps('vehicle-modal-reg', 'sensitive')}
                   value={registrationNumber}
                   onChange={(e) => {
                     setRegistrationNumber(e.target.value.toUpperCase());
@@ -584,6 +594,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                   required
                   min={0}
                   step="any"
+                  {...getNoAutofillProps('vehicle-modal-purchase-price', 'standard')}
                   value={purchasePrice}
                   onChange={(e) => {
                     setPurchasePrice(e.target.value === '' ? '' : Number(e.target.value));
@@ -605,6 +616,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                   id="vehicle-mileage"
                   type="number"
                   min={0}
+                  {...getNoAutofillProps('vehicle-modal-mileage', 'standard')}
                   value={mileage}
                   onChange={(e) => {
                     setMileage(e.target.value === '' ? '' : Number(e.target.value));
@@ -765,6 +777,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                 <input
                   id="vehicle-photo-upload"
                   type="file"
+                  autoComplete="off"
                   accept="image/*"
                   multiple
                   onChange={handleFileUpload}
@@ -968,6 +981,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                             id="vehicle-formula"
                             data-testid="vehicle-formula-number"
                             type="text"
+                            {...getNoAutofillProps('vehicle-modal-formula', 'sensitive')}
                             value={formulaNumber}
                             onChange={(e) => {
                               setFormulaNumber(e.target.value.toUpperCase());
@@ -1019,6 +1033,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                           id="vehicle-absence-reason"
                           data-testid="vehicle-absence-reason"
                           type="text"
+                          {...getNoAutofillProps('vehicle-modal-absence-reason', 'sensitive')}
                           value={absenceReason}
                           onChange={(e) => {
                             setAbsenceReason(e.target.value);
@@ -1055,6 +1070,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                     id="vehicle-vin"
                     type="text"
                     maxLength={17}
+                    {...getNoAutofillProps('vehicle-modal-vin', 'sensitive')}
                     value={vin}
                     onChange={(e) => setVin(e.target.value.replace(/\s+/g, '').toUpperCase())}
                     placeholder="ex. VF3UPHNK0MT129841"
@@ -1090,6 +1106,7 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
                         type="number"
                         min={0}
                         step="any"
+                        {...getNoAutofillProps('vehicle-modal-target-price', 'standard')}
                         value={targetSalePrice}
                         onChange={(e) =>
                           setTargetSalePrice(

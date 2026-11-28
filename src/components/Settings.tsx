@@ -55,6 +55,7 @@ import { SubscriptionPlanTab } from './SubscriptionPlanTab';
 import { SignaturePad } from './SignaturePad';
 import { ThemedSelect } from './ThemedSelect';
 import { LocaleDateInput } from './LocaleDateInput';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { formatFrenchDate } from '../utils/cerfa15776';
 import {
   DEFAULT_GARAGE_SETTINGS,
@@ -1358,6 +1359,7 @@ export const Settings: React.FC<SettingsProps> = ({
           id="company-settings-form"
           data-testid="settings-panel-company"
           onSubmit={handleSaveSettings}
+          {...FORM_NO_AUTOFILL_PROPS}
           className="space-y-4"
         >
           <div>
@@ -1469,6 +1471,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="settings-company-name"
                     type="text"
+                    {...getNoAutofillProps('settings-company-name', 'sensitive')}
                     value={activeBusinessFields.name || ''}
                     onChange={(e) => updateBusinessField({ name: e.target.value })}
                     placeholder="ex. Garage Prestige Lyon"
@@ -1503,6 +1506,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="settings-siret"
                     type="text"
+                    {...getNoAutofillProps('settings-siret', 'sensitive')}
                     value={activeBusinessFields.siret || ''}
                     onChange={(e) => updateBusinessField({ siret: e.target.value })}
                     placeholder="ex. 123 456 789 00012"
@@ -1523,6 +1527,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   id="settings-street-num"
                   type="text"
                   required
+                  {...getNoAutofillProps('settings-street-num', 'sensitive')}
                   value={activeBusinessFields.streetNumber || ''}
                   onChange={(e) => updateBusinessField({ streetNumber: e.target.value })}
                   placeholder="ex. 24"
@@ -1540,6 +1545,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <input
                   id="settings-street-ext"
                   type="text"
+                  {...getNoAutofillProps('settings-street-ext', 'sensitive')}
                   value={activeBusinessFields.streetExtension || ''}
                   onChange={(e) => updateBusinessField({ streetExtension: e.target.value })}
                   placeholder="bis, ter"
@@ -1575,6 +1581,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     id="settings-street-name"
                     type="text"
                     required
+                    {...getNoAutofillProps('settings-street-name', 'sensitive')}
                     value={activeBusinessFields.streetName || ''}
                     onChange={(e) => updateBusinessField({ streetName: e.target.value })}
                     placeholder="ex. de la République"
@@ -1596,6 +1603,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   id="settings-postal-code"
                   type="text"
                   maxLength={5}
+                  {...getNoAutofillProps('settings-postal-code', 'sensitive')}
                   value={activeBusinessFields.postalCode || ''}
                   onChange={(e) => updateBusinessField({ postalCode: e.target.value })}
                   placeholder="ex. 69007"
@@ -1611,6 +1619,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <input
                   id="settings-city"
                   type="text"
+                  {...getNoAutofillProps('settings-city', 'sensitive')}
                   value={activeBusinessFields.city || ''}
                   onChange={(e) => updateBusinessField({ city: e.target.value })}
                   placeholder="ex. Lyon"
@@ -1628,6 +1637,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="settings-country"
                     type="text"
+                    {...getNoAutofillProps('settings-country', 'sensitive')}
                     value={activeBusinessFields.country || ''}
                     onChange={(e) => updateBusinessField({ country: e.target.value })}
                     placeholder="ex. France"
@@ -1648,6 +1658,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="settings-phone"
                     type="tel"
+                    {...getNoAutofillProps('settings-phone', 'sensitive')}
                     value={activeBusinessFields.phone || ''}
                     onChange={(e) => updateBusinessField({ phone: e.target.value })}
                     placeholder="ex. 06 12 34 56 78"
@@ -1665,6 +1676,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="settings-email"
                     type="email"
+                    {...getNoAutofillProps('settings-email', 'sensitive')}
                     value={activeBusinessFields.email || ''}
                     onChange={(e) => updateBusinessField({ email: e.target.value })}
                     placeholder="ex. contact@mongarage.fr"
@@ -1704,6 +1716,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <input
                       id="settings-vat-number"
                       type="text"
+                      {...getNoAutofillProps('settings-vat-number', 'sensitive')}
                       value={activeBusinessFields.vatNumber || ''}
                       onChange={(e) => updateBusinessField({ vatNumber: e.target.value.toUpperCase() })}
                       placeholder="ex. FR12345678901"
@@ -1719,6 +1732,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="settings-iban"
                     type="text"
+                    {...getNoAutofillProps('settings-iban', 'sensitive')}
                     value={activeBusinessFields.iban || ''}
                     onChange={(e) => updateBusinessField({ iban: e.target.value.toUpperCase() })}
                     placeholder="ex. FR76 3000 6000 0112 3456 7890 189"
@@ -1909,6 +1923,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       id="personal-draft-lastname"
                       data-testid="personal-draft-lastname"
                       type="text"
+                      {...getNoAutofillProps('personal-draft-lastname', 'sensitive')}
                       value={editingPersonalDraft.lastName || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -1927,6 +1942,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       id="personal-draft-firstname"
                       data-testid="personal-draft-firstname"
                       type="text"
+                      {...getNoAutofillProps('personal-draft-firstname', 'sensitive')}
                       value={editingPersonalDraft.firstName || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -1992,6 +2008,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       id="personal-draft-birth-place"
                       data-testid="personal-draft-birth-place"
                       type="text"
+                      {...getNoAutofillProps('personal-draft-birth-place', 'sensitive')}
                       value={editingPersonalDraft.birthPlace || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2010,6 +2027,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <input
                       type="text"
                       data-testid="personal-draft-street-number"
+                      {...getNoAutofillProps('personal-draft-street-number', 'sensitive')}
                       value={editingPersonalDraft.streetNumber || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2042,6 +2060,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <input
                       type="text"
                       data-testid="personal-draft-street-name"
+                      {...getNoAutofillProps('personal-draft-street-name', 'sensitive')}
                       value={editingPersonalDraft.streetName || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2058,6 +2077,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       type="text"
                       maxLength={5}
                       data-testid="personal-draft-postal"
+                      {...getNoAutofillProps('personal-draft-postal', 'sensitive')}
                       value={editingPersonalDraft.postalCode || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2073,6 +2093,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <input
                       type="text"
                       data-testid="personal-draft-city"
+                      {...getNoAutofillProps('personal-draft-city', 'sensitive')}
                       value={editingPersonalDraft.city || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2091,6 +2112,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <input
                       type="tel"
                       data-testid="personal-draft-phone"
+                      {...getNoAutofillProps('personal-draft-phone', 'sensitive')}
                       value={editingPersonalDraft.phone || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2106,6 +2128,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <input
                       type="email"
                       data-testid="personal-draft-email"
+                      {...getNoAutofillProps('personal-draft-email', 'sensitive')}
                       value={editingPersonalDraft.email || ''}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2122,6 +2145,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
+                      autoComplete="off"
                       checked={Boolean(editingPersonalDraft.isDefault)}
                       onChange={(e) =>
                         setEditingPersonalDraft((prev) =>
@@ -2216,6 +2240,7 @@ export const Settings: React.FC<SettingsProps> = ({
               <input
                 ref={logoInputRef}
                 type="file"
+                autoComplete="off"
                 accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
                 data-testid="settings-logo-input"
                 onChange={handleLogoUpload}
@@ -2326,6 +2351,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
+                    autoComplete="off"
                     aria-label={L('Sélecteur couleur principale', 'Основной цвет', 'Հիմնական գույն', 'ძირითადი ფერი')}
                     data-testid="settings-brand-primary-color"
                     value={safePrimaryHex}
@@ -2336,6 +2362,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     id="settings-brand-primary-hex"
                     data-testid="settings-brand-primary-hex"
                     type="text"
+                    {...getNoAutofillProps('settings-brand-primary-hex', 'standard')}
                     value={settings.brandPrimaryColor || '#0f172a'}
                     onChange={(e) => updateSettingsField({ brandPrimaryColor: e.target.value })}
                     placeholder="#0f172a"
@@ -2354,6 +2381,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
+                    autoComplete="off"
                     aria-label={L("Sélecteur couleur d'accent", 'Акцентный цвет', 'Շեշտադրման գույն', 'აქცენტის ფერი')}
                     data-testid="settings-brand-secondary-color"
                     value={safeSecondaryHex}
@@ -2364,6 +2392,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     id="settings-brand-secondary-hex"
                     data-testid="settings-brand-secondary-hex"
                     type="text"
+                    {...getNoAutofillProps('settings-brand-secondary-hex', 'standard')}
                     value={settings.brandSecondaryColor || '#f59e0b'}
                     onChange={(e) => updateSettingsField({ brandSecondaryColor: e.target.value })}
                     placeholder="#f59e0b"
@@ -2493,6 +2522,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     id="settings-accountant-email"
                     data-testid="settings-accountant-email-input"
                     type="email"
+                    {...getNoAutofillProps('settings-accountant-email', 'sensitive')}
                     value={settings.accountantEmail || ''}
                     onChange={(e) => {
                       setErrors((prev) => {
@@ -2565,6 +2595,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="export-start-date"
                     type="date"
+                    {...getNoAutofillProps('export-start-date', 'sensitive')}
                     value={customExportRange.startDate}
                     onChange={(e) =>
                       setCustomExportRange((prev) => ({ ...prev, startDate: e.target.value }))
@@ -2579,6 +2610,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <input
                     id="export-end-date"
                     type="date"
+                    {...getNoAutofillProps('export-end-date', 'sensitive')}
                     value={customExportRange.endDate}
                     onChange={(e) =>
                       setCustomExportRange((prev) => ({ ...prev, endDate: e.target.value }))
@@ -2777,6 +2809,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   min={0}
                   max={200}
                   step="any"
+                  {...getNoAutofillProps('settings-default-margin', 'standard')}
                   value={settings.defaultMarginPercent ?? 20}
                   onChange={(e) =>
                     updateSettingsField({
@@ -2821,6 +2854,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     min={0}
                     max={100}
                     step="0.1"
+                    {...getNoAutofillProps('settings-urssaf-rate', 'standard')}
                     value={taxConfig.socialContributionRate}
                     onChange={(e) =>
                       updateTaxConfig({
@@ -2875,6 +2909,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     max={50}
                     step="0.1"
                     disabled={!taxConfig.versementLiberatoireEnabled}
+                    {...getNoAutofillProps('settings-vl-rate', 'standard')}
                     value={taxConfig.versementLiberatoireRate}
                     onChange={(e) =>
                       updateTaxConfig({
@@ -2898,6 +2933,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       min={0}
                       max={100}
                       step="1"
+                      {...getNoAutofillProps('settings-micro-abattement', 'standard')}
                       value={taxConfig.microBicAbattementPercent}
                       onChange={(e) =>
                         updateTaxConfig({
@@ -2920,6 +2956,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       min={0}
                       max={60}
                       step="0.5"
+                      {...getNoAutofillProps('settings-micro-ir-rate', 'standard')}
                       value={taxConfig.microBicIncomeTaxRate}
                       onChange={(e) =>
                         updateTaxConfig({
@@ -2957,6 +2994,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       id="settings-sim-purchase"
                       type="number"
                       data-testid="sim-purchase-input"
+                      {...getNoAutofillProps('settings-sim-purchase', 'standard')}
                       value={simPurchase}
                       onChange={(e) => setSimPurchase(Math.max(0, Number(e.target.value) || 0))}
                       className={`${inputClass} tabular-nums font-bold`}
@@ -2970,6 +3008,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       id="settings-sim-repairs"
                       type="number"
                       data-testid="sim-repairs-input"
+                      {...getNoAutofillProps('settings-sim-repairs', 'standard')}
                       value={simRepairs}
                       onChange={(e) => setSimRepairs(Math.max(0, Number(e.target.value) || 0))}
                       className={`${inputClass} tabular-nums font-bold`}
@@ -2983,6 +3022,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       id="settings-sim-sale"
                       type="number"
                       data-testid="sim-sale-input"
+                      {...getNoAutofillProps('settings-sim-sale', 'standard')}
                       value={simSale}
                       onChange={(e) => setSimSale(Math.max(0, Number(e.target.value) || 0))}
                       className={`${inputClass} tabular-nums font-bold`}
@@ -3068,6 +3108,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 ref={fileInputRef}
                 type="file"
                 accept=".json,application/json"
+                autoComplete="off"
                 onChange={handleImportJson}
                 className="hidden"
                 id="settings-import-json-input"

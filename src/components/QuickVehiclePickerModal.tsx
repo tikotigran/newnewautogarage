@@ -8,6 +8,7 @@ import {
   filterQuickCreateVehicles,
   QuickCreateVehicleAction,
 } from '../utils/quickCreateUtils';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface QuickVehiclePickerModalProps {
   isOpen: boolean;
@@ -197,6 +198,7 @@ export const QuickVehiclePickerModal: React.FC<QuickVehiclePickerModalProps> = (
             <input
               ref={searchInputRef}
               type="text"
+              {...getNoAutofillProps('quick-picker-search', 'standard')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               data-testid="quick-picker-search-input"

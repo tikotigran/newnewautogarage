@@ -13,6 +13,7 @@ import {
   UnifiedVehicleCostRow,
   validateQuickExpenseInput,
 } from '../utils/quickListUtils';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface QuickVehicleExpenseModalProps {
   isOpen: boolean;
@@ -236,7 +237,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
           </div>
 
           {/* Add Expense Form */}
-          <form onSubmit={handleSubmit} className="space-y-3 bg-[var(--background)]/70 border border-[var(--border)] rounded-xl p-3">
+          <form onSubmit={handleSubmit} {...FORM_NO_AUTOFILL_PROPS} className="space-y-3 bg-[var(--background)]/70 border border-[var(--border)] rounded-xl p-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
@@ -264,6 +265,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                   min="0"
                   step="0.01"
                   data-testid="quick-expense-amount-input"
+                  {...getNoAutofillProps('quick-expense-amount', 'standard')}
                   value={amount}
                   onChange={(e) => {
                     setAmount(e.target.value);
@@ -287,6 +289,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                   id="quick-expense-description"
                   type="text"
                   data-testid="quick-expense-description-input"
+                  {...getNoAutofillProps('quick-expense-description', 'standard')}
                   value={description}
                   onChange={(e) => {
                     setDescription(e.target.value);

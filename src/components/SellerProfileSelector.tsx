@@ -22,6 +22,7 @@ import {
   validatePersonalProfileEntry,
 } from '../utils/settingsUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 
 const STREET_TYPES = [
   'Rue',
@@ -353,6 +354,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 <input
                   type="text"
                   data-testid={`${testIdPrefix}-new-lastname`}
+                  {...getNoAutofillProps(`${testIdPrefix}-new-lastname`, 'sensitive')}
                   value={lastName}
                   onChange={(e) => setLastName(e.target.value.toUpperCase())}
                   placeholder="ex. DUPONT"
@@ -366,6 +368,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 <input
                   type="text"
                   data-testid={`${testIdPrefix}-new-firstname`}
+                  {...getNoAutofillProps(`${testIdPrefix}-new-firstname`, 'sensitive')}
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}
                   placeholder="ex. Jean"
@@ -405,6 +408,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 <input
                   type="text"
                   data-testid={`${testIdPrefix}-new-company`}
+                  {...getNoAutofillProps(`${testIdPrefix}-new-company`, 'sensitive')}
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                   placeholder="ex. AutoLyon Pro"
@@ -418,6 +422,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 <input
                   type="text"
                   data-testid={`${testIdPrefix}-new-siret`}
+                  {...getNoAutofillProps(`${testIdPrefix}-new-siret`, 'sensitive')}
                   value={siret}
                   onChange={(e) => setSiret(e.target.value)}
                   placeholder="123 456 789 00012"
@@ -430,6 +435,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 </label>
                 <input
                   type="text"
+                  {...getNoAutofillProps(`${testIdPrefix}-new-iban`, 'sensitive')}
                   value={iban}
                   onChange={(e) => setIban(e.target.value.toUpperCase())}
                   placeholder="FR76..."
@@ -460,6 +466,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 <input
                   type="text"
                   data-testid={`${testIdPrefix}-new-birth-place`}
+                  {...getNoAutofillProps(`${testIdPrefix}-new-birth-place`, 'sensitive')}
                   value={birthPlace}
                   onChange={(e) => setBirthPlace(e.target.value)}
                   placeholder={L('ex. Lyon (69)', 'напр. Lyon (69)', 'օր.՝ Lyon (69)', 'მაგ. Lyon (69)')}
@@ -477,6 +484,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
               <input
                 type="text"
                 data-testid={`${testIdPrefix}-new-street-number`}
+                {...getNoAutofillProps(`${testIdPrefix}-new-street-number`, 'sensitive')}
                 value={streetNumber}
                 onChange={(e) => setStreetNumber(e.target.value)}
                 placeholder="12"
@@ -505,6 +513,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
               <input
                 type="text"
                 data-testid={`${testIdPrefix}-new-street-name`}
+                {...getNoAutofillProps(`${testIdPrefix}-new-street-name`, 'sensitive')}
                 value={streetName}
                 onChange={(e) => setStreetName(e.target.value)}
                 placeholder="Victor Hugo"
@@ -519,6 +528,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                 type="text"
                 maxLength={5}
                 data-testid={`${testIdPrefix}-new-postal`}
+                {...getNoAutofillProps(`${testIdPrefix}-new-postal`, 'sensitive')}
                 value={postalCode}
                 onChange={(e) => setPostalCode(e.target.value)}
                 placeholder="69001"
@@ -532,6 +542,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
               <input
                 type="text"
                 data-testid={`${testIdPrefix}-new-city`}
+                {...getNoAutofillProps(`${testIdPrefix}-new-city`, 'sensitive')}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="Lyon"
@@ -548,6 +559,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
               <input
                 type="tel"
                 data-testid={`${testIdPrefix}-new-phone`}
+                {...getNoAutofillProps(`${testIdPrefix}-new-phone`, 'sensitive')}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="06 11 22 33 44"
@@ -561,6 +573,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
               <input
                 type="email"
                 data-testid={`${testIdPrefix}-new-email`}
+                {...getNoAutofillProps(`${testIdPrefix}-new-email`, 'sensitive')}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nom@exemple.fr"

@@ -73,6 +73,7 @@ import {
   upsertRepairTaskBySupplierPurchaseId,
 } from '../services/garageService';
 import { createGarageDocument } from '../services/documentService';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { formatEuro } from '../utils/finance';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -1116,6 +1117,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               <input
                 type="text"
                 data-testid="suppliers-search-input"
+                {...getNoAutofillProps('suppliers-search', 'standard')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('purchasesSearchPlaceholder')}
@@ -2175,7 +2177,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleSaveSupplier} className="space-y-3.5">
+            <form onSubmit={handleSaveSupplier} {...FORM_NO_AUTOFILL_PROPS} className="space-y-3.5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
@@ -2184,6 +2186,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input
                     type="text"
                     data-testid="supplier-name-input"
+                    {...getNoAutofillProps('supplier-name', 'sensitive')}
                     value={supName}
                     onChange={(e) => setSupName(e.target.value)}
                     placeholder={pickLocalized(lang, {
@@ -2219,6 +2222,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    {...getNoAutofillProps('supplier-contact', 'sensitive')}
                     value={supContact}
                     onChange={(e) => setSupContact(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2231,6 +2235,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    {...getNoAutofillProps('supplier-phone', 'sensitive')}
                     value={supPhone}
                     onChange={(e) => setSupPhone(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2243,6 +2248,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   </label>
                   <input
                     type="email"
+                    {...getNoAutofillProps('supplier-email', 'sensitive')}
                     value={supEmail}
                     onChange={(e) => setSupEmail(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2255,6 +2261,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    {...getNoAutofillProps('supplier-city', 'sensitive')}
                     value={supCity}
                     onChange={(e) => setSupCity(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2267,6 +2274,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    {...getNoAutofillProps('supplier-address', 'sensitive')}
                     value={supAddress}
                     onChange={(e) => setSupAddress(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2279,6 +2287,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    {...getNoAutofillProps('supplier-siret', 'sensitive')}
                     value={supSiret}
                     onChange={(e) => setSupSiret(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2362,7 +2371,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleSavePurchase} className="space-y-4">
+            <form onSubmit={handleSavePurchase} {...FORM_NO_AUTOFILL_PROPS} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Supplier Selector + Inline Quick Create */}
                 <div className="sm:col-span-2">
@@ -2508,6 +2517,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input
                     type="text"
                     data-testid="purchase-desc-input"
+                    {...getNoAutofillProps('purchase-desc', 'standard')}
                     value={purDescription}
                     onChange={(e) => setPurDescription(e.target.value)}
                     placeholder={pickLocalized(lang, {
@@ -2529,6 +2539,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     step="0.01"
                     min="0"
                     data-testid="purchase-amount-input"
+                    {...getNoAutofillProps('purchase-amount', 'standard')}
                     value={purAmount}
                     onChange={(e) => setPurAmount(e.target.value)}
                     placeholder="0.00"
@@ -2543,6 +2554,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input
                     type="date"
                     data-testid="purchase-date-input"
+                    {...getNoAutofillProps('purchase-date', 'sensitive')}
                     value={purDate}
                     onChange={(e) => setPurDate(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
@@ -2573,6 +2585,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   <input
                     type="text"
                     data-testid="purchase-invoice-input"
+                    {...getNoAutofillProps('purchase-invoice-num', 'sensitive')}
                     value={purInvoiceNumber}
                     onChange={(e) => setPurInvoiceNumber(e.target.value)}
                     placeholder="FACT-2026-001"
@@ -2593,12 +2606,14 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <input
                       type="file"
                       accept="image/*,.pdf"
+                      autoComplete="off"
                       onChange={handleInvoiceProofFileChange}
                       className="sr-only"
                     />
                   </label>
                   <input
                     type="text"
+                    {...getNoAutofillProps('purchase-invoice-proof-name', 'sensitive')}
                     value={purInvoiceProofName}
                     onChange={(e) => setPurInvoiceProofName(e.target.value)}
                     placeholder={pickLocalized(lang, {
@@ -2638,6 +2653,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <input
                       type="file"
                       accept="image/*,.pdf"
+                      autoComplete="off"
                       onChange={handleVehicleDocFileAdd}
                       className="sr-only"
                     />
@@ -2646,6 +2662,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <input
                       type="text"
                       data-testid="purchase-doc-name-input"
+                      {...getNoAutofillProps('purchase-doc-name', 'sensitive')}
                       value={newDocLabel}
                       onChange={(e) => setNewDocLabel(e.target.value)}
                       onKeyDown={(e) => {

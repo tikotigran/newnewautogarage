@@ -109,3 +109,60 @@ export function getCalendarDaysGrid(viewYear: number, viewMonthZeroBased: number
   }
   return cells;
 }
+
+export interface TriggerRectLike {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+export interface DatePickerPositionInput {
+  triggerRect: TriggerRectLike;
+  viewportWidth: number;
+  viewportHeight: number;
+  popupWidth?: number;
+  popupHeight?: number;
+  gap?: number;
+  margin?: number;
+}
+
+export interface DatePickerPositionResult {
+  top: number;
+  left: number;
+  openUpward: boolean;
+}
+
+export function computeDatePickerPosition({
+  triggerRect,
+  viewportWidth,
+  viewportHeight,
+  popupWidth = 256,
+  popupHeight = 296,
+  gap = 6,
+  margin = 8,
+}: DatePickerPositionInput): DatePickerPositionResult {
+  const spaceBelow = viewportHeight - triggerRect.bottom - margin;
+  const spaceAbove = triggerRect.top - margin;
+
+  // Prefer opening downward unless space below is insufficient and above has more room
+  const openUpward = spaceBelow < popupHeight && spaceAbove > spaceBelow;
+
+  const rawTop = openUpward
+    ? triggerRect.top - gap - popupHeight
+    : triggerRect.bottom + gap;
+
+  const maxTop = Math.max(margin, viewportHeight - popupHeight - margin);
+  const top = Math.min(Math.max(margin, rawTop), maxTop);
+
+  const rawLeft = triggerRect.right - popupWidth;
+  const maxLeft = Math.max(margin, viewportWidth - popupWidth - margin);
+  const left = Math.min(Math.max(margin, rawLeft), maxLeft);
+
+  return {
+    top,
+    left,
+    openUpward,
+  };
+}
+

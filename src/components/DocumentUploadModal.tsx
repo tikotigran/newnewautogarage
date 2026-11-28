@@ -33,6 +33,7 @@ import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 
 export interface DocumentUploadPreset {
   category?: GarageDocumentCategory;
@@ -347,7 +348,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSaveDocument} className="overflow-y-auto p-4 space-y-4">
+        <form onSubmit={handleSaveDocument} {...FORM_NO_AUTOFILL_PROPS} className="overflow-y-auto p-4 space-y-4">
           {formErrors.length > 0 && (
             <div className="bg-rose-500/10 border border-rose-500/40 rounded-xl p-3 space-y-1">
               {formErrors.map((err) => (
@@ -387,6 +388,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                 data-testid="document-file-input"
                 type="file"
                 accept=".pdf,application/pdf"
+                autoComplete="off"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
@@ -426,6 +428,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
               <input
                 type="text"
                 data-testid="document-title-input"
+                {...getNoAutofillProps('document-title-input', 'standard')}
                 value={formTitle}
                 onChange={(e) => setFormTitle(e.target.value)}
                 placeholder={pickLocalized(lang, {
@@ -528,6 +531,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                   type="text"
                   data-testid="document-client-input"
                   list="autogarage-clients-datalist"
+                  {...getNoAutofillProps('document-client-input', 'sensitive')}
                   value={formClientName}
                   onChange={(e) => handleClientSelectInModal(e.target.value)}
                   placeholder={pickLocalized(lang, {
@@ -551,6 +555,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                 </label>
                 <input
                   type="email"
+                  {...getNoAutofillProps('document-client-email', 'sensitive')}
                   value={formClientEmail}
                   onChange={(e) => setFormClientEmail(e.target.value)}
                   placeholder="client@email.fr"
@@ -564,6 +569,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  {...getNoAutofillProps('document-client-phone', 'sensitive')}
                   value={formClientPhone}
                   onChange={(e) => setFormClientPhone(e.target.value)}
                   placeholder="06 00 00 00 00"
@@ -593,6 +599,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
               </label>
               <input
                 type="date"
+                {...getNoAutofillProps('document-date-input', 'sensitive')}
                 value={formDate}
                 onChange={(e) => setFormDate(e.target.value)}
                 className="w-full px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)]"
@@ -605,6 +612,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
               </label>
               <input
                 type="text"
+                {...getNoAutofillProps('document-notes-input', 'standard')}
                 value={formNotes}
                 onChange={(e) => setFormNotes(e.target.value)}
                 placeholder={pickLocalized(lang, {

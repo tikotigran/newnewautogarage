@@ -26,6 +26,7 @@ import {
 import { resolveUserProfileType } from '../utils/frenchTaxEngine';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface GarageSelectorProps {
   garages: GarageWorkspace[];
@@ -438,7 +439,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleFormSubmit} className="p-5 space-y-3.5">
+            <form onSubmit={handleFormSubmit} {...FORM_NO_AUTOFILL_PROPS} className="p-5 space-y-3.5">
               {actionError && (
                 <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
                   {actionError}
@@ -513,6 +514,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
                   data-testid="garage-form-name-input"
                   type="text"
                   required
+                  {...getNoAutofillProps('garage-form-name', 'sensitive')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder={
@@ -536,6 +538,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
                     id="new-garage-city"
                     data-testid="garage-form-city-input"
                     type="text"
+                    {...getNoAutofillProps('garage-form-city', 'sensitive')}
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="Lyon"
@@ -555,6 +558,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
                       id="new-garage-siret"
                       data-testid="garage-form-siret-input"
                       type="text"
+                      {...getNoAutofillProps('garage-form-siret', 'sensitive')}
                       value={siret}
                       onChange={(e) => setSiret(e.target.value)}
                       placeholder="14 chiffres"

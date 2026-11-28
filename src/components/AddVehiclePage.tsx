@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Car,
   Check,
   ChevronDown,
@@ -25,6 +27,7 @@ import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
 import { LocaleDateInput } from './LocaleDateInput';
 import { SellerProfileSelector } from './SellerProfileSelector';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { fetchGarageSettingsFromCloud, getGarageSettings } from '../services/garageService';
 import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
 import { formatEuro } from '../utils/finance';
@@ -32,7 +35,10 @@ import {
   buildVehicleSubmitPayload,
   computeVehicleMarginPreview,
   estimatePhotosPayloadBytes,
+  findDuplicateActiveVehicleByPlate,
+  formatDuplicatePlateWarning,
   MAX_VEHICLE_PHOTOS_BYTES,
+  normalizeRegistrationPlate,
   resolveDefaultPurchaseStatus,
   resolveDefaultSellerProfileId,
   resolveInitialConsolidatedModel,
@@ -47,9 +53,11 @@ interface AddVehiclePageProps {
   userId: string;
   activeGarageId?: string | null;
   initialVehicle?: Vehicle | null;
+  existingVehicles?: Vehicle[];
   defaultPurchaseStatus?: VehiclePurchaseStatus;
   suppliers: Supplier[];
   onBack: () => void;
+  onOpenExistingVehicle?: (vehicle: Vehicle) => void;
   onSubmit: (data: Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
   onValidationToast?: (message: string) => void;
 }
@@ -60,9 +68,11 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   userId,
   activeGarageId,
   initialVehicle = null,
+  existingVehicles = [],
   defaultPurchaseStatus = 'micro',
   suppliers,
   onBack,
+  onOpenExistingVehicle,
   onSubmit,
   onValidationToast,
 }) => {
@@ -217,6 +227,40 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<VehicleFormFieldErrorKey, string>>>(
     {}
   );
+  const [acknowledgedDuplicatePlateKey, setAcknowledgedDuplicatePlateKey] = useState<string | null>(
+    null
+  );
+  const [duplicateSubmitPrompted, setDuplicateSubmitPrompted] = useState(false);
+  const duplicateWarningRef = useRef<HTMLDivElement | null>(null);
+
+  const normalizedPlate = useMemo(
+    () => normalizeRegistrationPlate(registrationNumber),
+    [registrationNumber]
+  );
+
+  const duplicatePlateVehicle = useMemo(
+    () =>
+      findDuplicateActiveVehicleByPlate(
+        registrationNumber,
+        existingVehicles,
+        initialVehicle?.id
+      ),
+    [registrationNumber, existingVehicles, initialVehicle?.id]
+  );
+
+  const isDuplicateAcknowledged = Boolean(
+    duplicatePlateVehicle &&
+      normalizedPlate &&
+      acknowledgedDuplicatePlateKey === normalizedPlate
+  );
+
+  const duplicateWarning = useMemo(
+    () =>
+      duplicatePlateVehicle
+        ? formatDuplicatePlateWarning(duplicatePlateVehicle, lang)
+        : null,
+    [duplicatePlateVehicle, lang]
+  );
 
   // Sync form state cleanly when switching between create mode and a vehicle in edit mode
   useEffect(() => {
@@ -301,6 +345,8 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     }
     setError(null);
     setFieldErrors({});
+    setAcknowledgedDuplicatePlateKey(null);
+    setDuplicateSubmitPrompted(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialVehicle?.id, targetGarageId, defaultPurchaseStatus]);
 
@@ -440,8 +486,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     e.target.value = '';
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCurrentForm = async (bypassDuplicatePrompt = false) => {
     const { supplierId, supplierName } = resolveSelectedSupplier();
     const consolidatedModel = model.trim();
     const formState = {
@@ -499,6 +544,18 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       return;
     }
 
+    if (
+      !bypassDuplicatePrompt &&
+      duplicatePlateVehicle &&
+      !isDuplicateAcknowledged &&
+      duplicateWarning
+    ) {
+      setDuplicateSubmitPrompted(true);
+      onValidationToast?.(duplicateWarning.message);
+      duplicateWarningRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       setError(null);
@@ -524,6 +581,11 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCurrentForm(false);
   };
 
   const inputClass =
@@ -661,6 +723,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
         id="add-vehicle-intake-form"
         onSubmit={handleSubmit}
         noValidate
+        {...FORM_NO_AUTOFILL_PROPS}
         className="space-y-4"
       >
         {error && (
@@ -783,6 +846,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     type="text"
                     required
                     autoFocus={!isEditMode}
+                    {...getNoAutofillProps('add-vehicle-make', 'standard')}
                     value={make}
                     onChange={(e) => {
                       setMake(e.target.value);
@@ -807,6 +871,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     data-testid="add-vehicle-model"
                     type="text"
                     required
+                    {...getNoAutofillProps('add-vehicle-model', 'standard')}
                     value={model}
                     onChange={(e) => {
                       setModel(e.target.value);
@@ -842,6 +907,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     required
                     min={1900}
                     max={2100}
+                    {...getNoAutofillProps('add-vehicle-year', 'standard')}
                     value={year}
                     onChange={(e) => {
                       setYear(e.target.value === '' ? '' : Number(e.target.value));
@@ -866,15 +932,23 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     data-testid="add-vehicle-plate"
                     type="text"
                     required
+                    {...getNoAutofillProps('add-vehicle-plate', 'sensitive')}
                     value={registrationNumber}
                     onChange={(e) => {
                       setRegistrationNumber(e.target.value.toUpperCase());
                       setFieldErrors((prev) => ({ ...prev, registrationNumber: undefined }));
+                      setDuplicateSubmitPrompted(false);
                     }}
                     placeholder="AA-123-BB"
                     className={getInputClass(
                       Boolean(fieldErrors.registrationNumber),
-                      'font-mono uppercase placeholder:normal-case'
+                      `font-mono uppercase placeholder:normal-case ${
+                        !fieldErrors.registrationNumber &&
+                        duplicatePlateVehicle &&
+                        !isDuplicateAcknowledged
+                          ? 'border-amber-500 ring-2 ring-amber-500/20 focus:border-amber-400'
+                          : ''
+                      }`
                     )}
                   />
                 </div>
@@ -888,6 +962,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     data-testid="add-vehicle-mileage"
                     type="number"
                     min={0}
+                    {...getNoAutofillProps('add-vehicle-mileage', 'standard')}
                     value={mileage}
                     onChange={(e) => {
                       setMileage(e.target.value === '' ? '' : Number(e.target.value));
@@ -913,6 +988,134 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Active Duplicate Plate Warning Banner */}
+              {duplicatePlateVehicle && duplicateWarning && (
+                <div ref={duplicateWarningRef}>
+                  {!isDuplicateAcknowledged ? (
+                    <div
+                      role={duplicateSubmitPrompted ? 'alert' : 'status'}
+                      data-testid="duplicate-plate-warning"
+                      className={`rounded-xl border p-3.5 sm:p-4 space-y-3 transition ${
+                        duplicateSubmitPrompted
+                          ? 'bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/25'
+                          : 'bg-amber-500/10 border-amber-500/45'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0 space-y-1 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-amber-300">
+                              {duplicateWarning.title}
+                            </span>
+                            {duplicatePlateVehicle.registrationNumber && (
+                              <span className="px-2 py-0.5 rounded-md bg-[var(--background)]/80 border border-amber-500/30 text-[11px] font-mono font-bold text-[var(--foreground)]">
+                                {duplicatePlateVehicle.registrationNumber}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[var(--foreground)] leading-relaxed">
+                            {duplicateWarning.message}
+                          </p>
+                          {duplicateSubmitPrompted && (
+                            <p className="text-[11px] font-semibold text-amber-300">
+                              {L(
+                                'Confirmez si vous souhaitez enregistrer ce véhicule malgré le doublon, ou ouvrez la fiche existante.',
+                                'Выберите действие: перейдите к существующей карточке или подтвердите сохранение.',
+                                'Ընտրեք գործողություն՝ անցեք առկա քարտին կամ հաստատեք պահպանումը։',
+                                'აირჩიეთ მოქმედება: გადადით არსებულ ბარათზე ან დაადასტურეთ შენახვა.'
+                              )}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pl-6">
+                        {onOpenExistingVehicle && (
+                          <button
+                            type="button"
+                            data-testid="duplicate-plate-open-existing-btn"
+                            onClick={() => onOpenExistingVehicle(duplicatePlateVehicle)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-amber-500/40 text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
+                          >
+                            <span>
+                              {L(
+                                'Voir la fiche existante',
+                                'Перейти к существующей карточке',
+                                'Բացել առկա քարտը',
+                                'არსებული ბარათის ნახვა'
+                              )}
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid="duplicate-plate-continue-btn"
+                          onClick={() => {
+                            setAcknowledgedDuplicatePlateKey(normalizedPlate);
+                            setDuplicateSubmitPrompted(false);
+                            if (duplicateSubmitPrompted) {
+                              void submitCurrentForm(true);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>
+                            {duplicateSubmitPrompted
+                              ? L(
+                                  'Continuer et enregistrer',
+                                  'Продолжить и сохранить',
+                                  'Շարունակել և պահպանել',
+                                  'გაგრძელება და შენახვა'
+                                )
+                              : L(
+                                  'Continuer malgré tout',
+                                  'Продолжить сохранение',
+                                  'Շարունակել պահպանումը',
+                                  'შენახვის გაგრძელება'
+                                )}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="duplicate-plate-acknowledged"
+                      className="rounded-xl border border-[var(--border)] bg-[var(--background)]/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]"
+                    >
+                      <span>
+                        {L(
+                          `Doublon signalé (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) — enregistrement autorisé.`,
+                          `Предупреждение о дубликате (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) учтено — сохранение разрешено.`,
+                          `Կրկնօրինակի նախազգուշացումը (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) հաստատված է։`,
+                          `დუბლიკატის გაფრთხილება (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) დადასტურებულია.`
+                        )}
+                      </span>
+                      {onOpenExistingVehicle && (
+                        <button
+                          type="button"
+                          data-testid="duplicate-plate-open-existing-btn"
+                          onClick={() => onOpenExistingVehicle(duplicatePlateVehicle)}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                        >
+                          <span>
+                            {L(
+                              'Ouvrir la fiche',
+                              'Открыть карточку',
+                              'Բացել քարտը',
+                              'ბარათის გახსნა'
+                            )}
+                          </span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Card 2 (Collapsible): Extended Technical, Carte Grise & Cerfa Details */}
@@ -972,6 +1175,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                         data-testid="add-vehicle-vin"
                         type="text"
                         maxLength={17}
+                        {...getNoAutofillProps('add-vehicle-vin', 'sensitive')}
                         value={vin}
                         onChange={(e) => {
                           setVin(e.target.value.replace(/\s+/g, '').toUpperCase());
@@ -1223,6 +1427,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                             id="add-vehicle-formula"
                             data-testid="add-vehicle-formula-number"
                             type="text"
+                            {...getNoAutofillProps('add-vehicle-formula', 'sensitive')}
                             value={formulaNumber}
                             onChange={(e) => {
                               setFormulaNumber(e.target.value.toUpperCase());
@@ -1274,6 +1479,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                           id="add-vehicle-absence-reason"
                           data-testid="add-vehicle-absence-reason"
                           type="text"
+                          {...getNoAutofillProps('add-vehicle-absence-reason', 'sensitive')}
                           value={absenceReason}
                           onChange={(e) => {
                             setAbsenceReason(e.target.value);
@@ -1318,6 +1524,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     required
                     min={0}
                     step="any"
+                    {...getNoAutofillProps('add-vehicle-purchase-price', 'standard')}
                     value={purchasePrice}
                     onChange={(e) => {
                       setPurchasePrice(e.target.value === '' ? '' : Number(e.target.value));
@@ -1346,6 +1553,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     type="number"
                     min={0}
                     step="any"
+                    {...getNoAutofillProps('add-vehicle-target-price', 'standard')}
                     value={targetSalePrice}
                     onChange={(e) =>
                       setTargetSalePrice(e.target.value === '' ? '' : Number(e.target.value))
@@ -1420,6 +1628,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                       id="add-vehicle-supplier-custom"
                       data-testid="add-vehicle-supplier-custom"
                       type="text"
+                      {...getNoAutofillProps('add-vehicle-supplier-custom', 'sensitive')}
                       value={customSupplierName}
                       onChange={(e) => setCustomSupplierName(e.target.value)}
                       placeholder={L(
@@ -1520,6 +1729,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                   type="file"
                   accept="image/*"
                   multiple
+                  autoComplete="off"
                   onChange={handleFileUpload}
                   className="hidden"
                 />

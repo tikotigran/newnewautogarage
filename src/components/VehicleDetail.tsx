@@ -49,6 +49,7 @@ import {
   TASK_PRESETS,
 } from '../types/garage';
 import { ThemedSelect } from './ThemedSelect';
+import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import {
   formatEuro,
   formatDate,
@@ -1470,6 +1471,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               {isEditingSpecs ? (
                 <form
                   data-testid="vehicle-detail-specs-form"
+                  {...FORM_NO_AUTOFILL_PROPS}
                   onSubmit={async (e) => {
                     e.preventDefault();
                     const formPayloadInput = {
@@ -1529,6 +1531,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-reg"
                         data-testid="detail-spec-reg"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-reg', 'sensitive')}
                         value={specReg}
                         onChange={(e) => setSpecReg(e.target.value.toUpperCase())}
                         placeholder="AB-123-CD"
@@ -1567,6 +1570,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         data-testid="detail-spec-vin"
                         type="text"
                         maxLength={17}
+                        {...getNoAutofillProps('detail-spec-vin', 'sensitive')}
                         value={specVin}
                         onChange={(e) => setSpecVin(e.target.value.replace(/\s+/g, '').toUpperCase())}
                         placeholder="VF3UPHNK0MT129841"
@@ -1587,6 +1591,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-make"
                         data-testid="detail-spec-make"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-make', 'standard')}
                         value={specMake}
                         onChange={(e) => setSpecMake(e.target.value)}
                         placeholder="Peugeot"
@@ -1601,6 +1606,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-d2"
                         data-testid="detail-spec-d2"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-d2', 'standard')}
                         value={specD2}
                         onChange={(e) => setSpecD2(e.target.value)}
                         placeholder="UPHNK-01"
@@ -1620,6 +1626,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-d3"
                         data-testid="detail-spec-d3"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-d3', 'standard')}
                         value={specD3}
                         onChange={(e) => setSpecD3(e.target.value)}
                         placeholder="208 GT Line"
@@ -1635,6 +1642,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-j1"
                         data-testid="detail-spec-j1"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-j1', 'standard')}
                         value={specJ1}
                         onChange={(e) => setSpecJ1(e.target.value.toUpperCase())}
                         placeholder="VP / CTTE"
@@ -1649,6 +1657,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-j3"
                         data-testid="detail-spec-j3"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-j3', 'standard')}
                         value={specJ3}
                         onChange={(e) => setSpecJ3(e.target.value.toUpperCase())}
                         placeholder="CI / BREAK"
@@ -1664,6 +1673,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         data-testid="detail-spec-mileage"
                         type="number"
                         min={0}
+                        {...getNoAutofillProps('detail-spec-mileage', 'standard')}
                         value={specMileage}
                         onChange={(e) => setSpecMileage(e.target.value === '' ? '' : Number(e.target.value))}
                         className="w-full px-3 py-2 bg-[var(--card)] border border-[var(--border)] rounded-xl text-[var(--foreground)] tabular-nums"
@@ -1678,6 +1688,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-fuel"
                         data-testid="detail-spec-fuel"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-fuel', 'standard')}
                         value={specFuel}
                         onChange={(e) => setSpecFuel(e.target.value)}
                         placeholder="Essence / Diesel"
@@ -1692,6 +1703,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         id="detail-spec-gearbox"
                         data-testid="detail-spec-gearbox"
                         type="text"
+                        {...getNoAutofillProps('detail-spec-gearbox', 'standard')}
                         value={specGearbox}
                         onChange={(e) => setSpecGearbox(e.target.value)}
                         placeholder="Manuelle / Automatique"
@@ -1771,6 +1783,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             id="detail-spec-formula"
                             data-testid="detail-spec-formula"
                             type="text"
+                            {...getNoAutofillProps('detail-spec-formula', 'sensitive')}
                             value={specFormula}
                             onChange={(e) => setSpecFormula(e.target.value.toUpperCase())}
                             placeholder="2021AB12345 (AB-123-CD)"
@@ -1805,6 +1818,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           id="detail-spec-absence"
                           data-testid="detail-spec-absence"
                           type="text"
+                          {...getNoAutofillProps('detail-spec-absence', 'sensitive')}
                           value={specAbsenceReason}
                           onChange={(e) => setSpecAbsenceReason(e.target.value)}
                           placeholder={pickLocalized(lang, {
@@ -2081,6 +2095,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           {showAddTask && (
             <form
               onSubmit={handleCreateRepairTask}
+              {...FORM_NO_AUTOFILL_PROPS}
               className="bg-[var(--card)] border border-[var(--primary)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
             >
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
@@ -2133,6 +2148,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <input
                   type="text"
                   required
+                  {...getNoAutofillProps('repair-task-title', 'standard')}
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   placeholder={t('taskTitlePlaceholder')}
@@ -2150,6 +2166,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     type="number"
                     min={0}
                     step="any"
+                    {...getNoAutofillProps('repair-task-parts-cost', 'standard')}
                     value={taskPartsCost}
                     onChange={(e) => setTaskPartsCost(e.target.value === '' ? '' : Number(e.target.value))}
                     placeholder="0"
@@ -2164,6 +2181,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     type="number"
                     min={0}
                     step="any"
+                    {...getNoAutofillProps('repair-task-labor-cost', 'standard')}
                     value={taskLaborCost}
                     onChange={(e) => setTaskLaborCost(e.target.value === '' ? '' : Number(e.target.value))}
                     placeholder="0"
@@ -2179,6 +2197,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     data-testid="new-repair-date-input"
                     type="date"
                     required
+                    {...getNoAutofillProps('new-repair-date-input', 'sensitive')}
                     value={taskDate}
                     onChange={(e) => setTaskDate(e.target.value)}
                     className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
@@ -2211,6 +2230,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </label>
                 <input
                   type="text"
+                  {...getNoAutofillProps('repair-task-notes', 'standard')}
                   value={taskNotes}
                   onChange={(e) => setTaskNotes(e.target.value)}
                   placeholder={t('taskNotesPlaceholder')}
@@ -2301,6 +2321,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           <input
                             type="number"
                             min={0}
+                            {...getNoAutofillProps(`vehicle-detail-task-parts-${task.id}`, 'standard')}
                             value={task.partsCost}
                             onChange={(e) =>
                               updateRepairTask(vehicle.id, task.id, {
@@ -2316,6 +2337,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           <input
                             type="number"
                             min={0}
+                            {...getNoAutofillProps(`vehicle-detail-task-labor-${task.id}`, 'standard')}
                             value={task.laborCost}
                             onChange={(e) =>
                               updateRepairTask(vehicle.id, task.id, {
@@ -2413,6 +2435,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           {showAddExpense && (
             <form
               onSubmit={handleCreateExpense}
+              {...FORM_NO_AUTOFILL_PROPS}
               className="bg-[var(--card)] border border-blue-500/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
             >
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
@@ -2469,6 +2492,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     required
                     min={0}
                     step="any"
+                    {...getNoAutofillProps('vehicle-expense-amount', 'standard')}
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
                     placeholder={pickLocalized(lang, { fr: 'ex. 120', ru: 'напр. 120', hy: 'օր.՝ 120', ka: 'მაგ. 120' })}
@@ -2482,6 +2506,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   <input
                     type="date"
                     required
+                    {...getNoAutofillProps('vehicle-expense-date', 'sensitive')}
                     value={expenseDate}
                     onChange={(e) => setExpenseDate(e.target.value)}
                     className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500"
@@ -2497,6 +2522,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <input
                   type="text"
                   required
+                  {...getNoAutofillProps('vehicle-expense-desc', 'standard')}
                   value={expenseDesc}
                   onChange={(e) => setExpenseDesc(e.target.value)}
                   placeholder={t('expenseDescPlaceholder')}
@@ -2511,6 +2537,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </label>
                 <input
                   type="text"
+                  {...getNoAutofillProps('vehicle-expense-receipt', 'sensitive')}
                   value={expenseReceipt}
                   onChange={(e) => setExpenseReceipt(e.target.value)}
                   placeholder={pickLocalized(lang, {

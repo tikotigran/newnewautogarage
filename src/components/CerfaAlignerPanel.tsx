@@ -13,6 +13,7 @@ import { buildCerfa15776PdfBytes } from '../utils/pdfGenerator';
 import { CerfaLivePreviewSheet } from './CerfaLivePreviewSheet';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
+import { SELECT_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 
 interface CerfaAlignerPanelProps {
   formData: Cerfa15776FormData;
@@ -109,6 +110,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
             </label>
             <select
               id="aligner-field-select"
+              {...SELECT_NO_AUTOFILL_PROPS}
               value={selectedPath}
               onChange={(e) => setSelectedPath(e.target.value)}
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
@@ -135,6 +137,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
                 id="aligner-x-input"
                 type="number"
                 step={0.5}
+                {...getNoAutofillProps('aligner-x-input', 'standard')}
                 value={activeField.x}
                 onChange={(e) => updateActiveField({ x: Number(e.target.value) || 0 })}
                 className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-right font-mono text-amber-400"
@@ -145,6 +148,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
               min={0}
               max={595}
               step={0.5}
+              autoComplete="off"
               value={activeField.x}
               onChange={(e) => updateActiveField({ x: Number(e.target.value) })}
               aria-label={L('Curseur X', 'Слайдер X', 'X սլայդեր', 'X სლაიდერი')}
@@ -174,6 +178,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
                 id="aligner-y-input"
                 type="number"
                 step={0.5}
+                {...getNoAutofillProps('aligner-y-input', 'standard')}
                 value={activeField.y}
                 onChange={(e) => updateActiveField({ y: Number(e.target.value) || 0 })}
                 className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-right font-mono text-blue-400"
@@ -184,6 +189,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
               min={0}
               max={842}
               step={0.5}
+              autoComplete="off"
               value={activeField.y}
               onChange={(e) => updateActiveField({ y: Number(e.target.value) })}
               aria-label={L('Curseur Y', 'Слайдер Y', 'Y սլայդեր', 'Y სლაიდერი')}
@@ -215,6 +221,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
                 step={0.5}
                 min={5}
                 max={16}
+                {...getNoAutofillProps('aligner-size-input', 'standard')}
                 value={activeField.size}
                 onChange={(e) => updateActiveField({ size: Number(e.target.value) || 8 })}
                 className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white"
@@ -231,6 +238,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
                   step={0.1}
                   min={5}
                   max={30}
+                  {...getNoAutofillProps('aligner-stepx-input', 'standard')}
                   value={activeField.stepX}
                   onChange={(e) => updateActiveField({ stepX: Number(e.target.value) || 12 })}
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-white"
