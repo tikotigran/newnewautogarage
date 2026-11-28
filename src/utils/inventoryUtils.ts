@@ -311,7 +311,7 @@ export function formatListTrimSubtitle(
   };
 }
 
-const STATUS_SORT_ORDER: Record<VehicleStatus, number> = {
+const STATUS_SORT_ORDER: Record<string, number> = {
   preparation: 0,
   repair: 1,
   for_sale: 2,

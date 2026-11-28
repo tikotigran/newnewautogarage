@@ -27,6 +27,10 @@ import {
   VehicleFormFieldErrorKey,
 } from '../utils/vehicleFormUtils';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
+import {
+  buildVehicleStatusDropdownOptions,
+  normalizeVoDeskStatuses,
+} from '../utils/voStatusUtils';
 
 interface VehicleModalProps {
   isOpen: boolean;
@@ -674,54 +678,39 @@ export const VehicleModal: React.FC<VehicleModalProps> = ({
             <div>
               <label className={labelClass}>{t('taskStatusLabel')} *</label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <button
-                  type="button"
-                  data-testid="vehicle-status-preparation"
-                  onClick={() => setStatus('preparation')}
-                  className={`p-2.5 rounded-xl text-xs font-bold border text-center transition cursor-pointer ${
-                    status === 'preparation'
+                {buildVehicleStatusDropdownOptions(
+                  normalizeVoDeskStatuses(garageSettings.voDeskStatuses, lang),
+                  status,
+                  lang,
+                  (k) => t(k)
+                ).map((opt) => {
+                  const isActive = status === opt.value;
+                  const activeCls =
+                    opt.value === 'preparation'
                       ? 'bg-amber-500/20 border-amber-500 text-amber-400'
-                      : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                  }`}
-                >
-                  🛠️ {t('statusPreparation')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vehicle-status-repair"
-                  onClick={() => setStatus('repair')}
-                  className={`p-2.5 rounded-xl text-xs font-bold border text-center transition cursor-pointer ${
-                    status === 'repair'
+                      : opt.value === 'repair'
                       ? 'bg-blue-500/20 border-blue-500 text-blue-400'
-                      : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                  }`}
-                >
-                  🔧 {t('statusRepair')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vehicle-status-for_sale"
-                  onClick={() => setStatus('for_sale')}
-                  className={`p-2.5 rounded-xl text-xs font-bold border text-center transition cursor-pointer ${
-                    status === 'for_sale'
+                      : opt.value === 'for_sale'
                       ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                      : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                  }`}
-                >
-                  🏷️ {t('statusForSale')}
-                </button>
-                <button
-                  type="button"
-                  data-testid="vehicle-status-sold"
-                  onClick={() => setStatus('sold')}
-                  className={`p-2.5 rounded-xl text-xs font-bold border text-center transition cursor-pointer ${
-                    status === 'sold'
+                      : opt.value === 'sold'
                       ? 'bg-purple-500/20 border-purple-500 text-purple-400'
-                      : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                  }`}
-                >
-                  ✅ {t('statusSold')}
-                </button>
+                      : 'bg-sky-500/20 border-sky-500 text-sky-400';
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      data-testid={`vehicle-status-${opt.value}`}
+                      onClick={() => setStatus(opt.value)}
+                      className={`p-2.5 rounded-xl text-xs font-bold border text-center transition cursor-pointer truncate ${
+                        isActive
+                          ? activeCls
+                          : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

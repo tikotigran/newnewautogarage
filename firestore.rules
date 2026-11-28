@@ -43,7 +43,7 @@ service cloud.firestore {
              data.year is number && data.year >= 1900 && data.year <= 2100 &&
              data.mileage is number && data.mileage >= 0 &&
              data.purchasePrice is number && data.purchasePrice >= 0 &&
-             data.status in ['preparation', 'repair', 'for_sale', 'sold'] &&
+             data.status is string && data.status.size() > 0 && data.status.size() <= 64 && data.status.matches('^[a-zA-Z0-9_\\-]+$') &&
              (!('purchaseStatus' in data) || data.purchaseStatus in ['micro', 'particulier']) &&
              (!('sellerProfileId' in data) || (data.sellerProfileId is string && data.sellerProfileId.size() <= 128)) &&
              (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 30)) &&
@@ -170,7 +170,8 @@ service cloud.firestore {
              (!('taxRegime' in data) || data.taxRegime in ['sarl', 'sas', 'micro', 'custom', 'none']) &&
              (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100)) &&
              (!('businessProfiles' in data) || (data.businessProfiles is list && data.businessProfiles.size() <= 20)) &&
-             (!('personalProfiles' in data) || (data.personalProfiles is list && data.personalProfiles.size() <= 50));
+             (!('personalProfiles' in data) || (data.personalProfiles is list && data.personalProfiles.size() <= 50)) &&
+             (!('voDeskStatuses' in data) || (data.voDeskStatuses is list && data.voDeskStatuses.size() <= 10));
     }
 
     function isValidSupplier(data) {

@@ -111,6 +111,11 @@ import {
   resolveInitialHasRegistrationCertificate,
   validateCerfaSpecsForm,
 } from '../utils/vehicleFormUtils';
+import {
+  buildVehicleStatusDropdownOptions,
+  normalizeVoDeskStatuses,
+  resolveVehicleStatusBadge,
+} from '../utils/voStatusUtils';
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -613,22 +618,23 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     }
   };
 
-  const getStatusBadge = (status: VehicleStatus) => {
-    switch (status) {
-      case 'preparation':
-        return { label: t('statusPreparation'), bg: 'bg-amber-500/10 text-amber-400 border-amber-500/30' };
-      case 'repair':
-        return { label: t('statusRepair'), bg: 'bg-blue-500/10 text-blue-400 border-blue-500/30' };
-      case 'for_sale':
-        return { label: t('statusForSale'), bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' };
-      case 'sold':
-        return { label: t('statusSold'), bg: 'bg-purple-500/10 text-purple-400 border-purple-500/30' };
-      default:
-        return { label: status, bg: 'bg-slate-700 text-slate-300 border-slate-600' };
-    }
-  };
+  const voStatuses = useMemo(
+    () => normalizeVoDeskStatuses(garageSettings.voDeskStatuses, lang),
+    [garageSettings.voDeskStatuses, lang]
+  );
 
-  const statusBadge = getStatusBadge(vehicle.status);
+  const statusBadge = resolveVehicleStatusBadge(
+    vehicle.status,
+    voStatuses,
+    lang,
+    (k) => t(k)
+  );
+  const statusOptions = buildVehicleStatusDropdownOptions(
+    voStatuses,
+    vehicle.status,
+    lang,
+    (k) => t(k)
+  );
 
   return (
     <div className="space-y-[var(--ag-section-gap)]">
@@ -683,12 +689,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               ariaLabel={t('statusLabel')}
               value={vehicle.status}
               onChange={(val) => handleStatusChange(val)}
-              options={[
-                { value: 'preparation', label: `🛠️ ${t('statusPreparation')}` },
-                { value: 'repair', label: `🔧 ${t('statusRepair')}` },
-                { value: 'for_sale', label: `🏷️ ${t('statusForSale')}` },
-                { value: 'sold', label: `✅ ${t('statusSold')}` },
-              ]}
+              options={statusOptions}
               triggerClassName="text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 border border-[var(--border)] whitespace-nowrap"
             />
           </div>

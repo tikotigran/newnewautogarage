@@ -1,4 +1,15 @@
-export type VehicleStatus = 'preparation' | 'repair' | 'for_sale' | 'sold';
+export type SystemVehicleStatus = 'preparation' | 'repair' | 'for_sale' | 'sold';
+
+export type VehicleStatus = SystemVehicleStatus | (string & {});
+
+export type VoDeskStatusType = 'fixe' | 'libre';
+
+export interface VoDeskStatusItem {
+  id: string;
+  label: string;
+  visible: boolean;
+  type: VoDeskStatusType;
+}
 
 export type RepairTaskStatus = 'todo' | 'in_progress' | 'done';
 
@@ -188,6 +199,7 @@ export interface GarageSettings {
   logoDataUrl?: string;
   brandPrimaryColor?: string;
   brandSecondaryColor?: string;
+  voDeskStatuses?: VoDeskStatusItem[];
   signatureDataUrl?: string;
   accountantEmail?: string;
   particulierProfile?: StatusProfileData;

@@ -1864,7 +1864,7 @@ export default function App() {
               subscriptionPlans={subscriptionPlans}
               allVehiclesCount={vehicles.length}
               activeGarageId={activeGarageId}
-              vehicles={garageVehicles}
+              vehicles={activeGarageId ? garageVehicles : vehicles}
               repairs={fleetRepairs}
               expenses={fleetExpenses}
               purchases={garagePurchases}
@@ -1962,6 +1962,7 @@ export default function App() {
             <VehicleList
               key={activeView === 'sold_vehicles' ? 'sold' : 'active'}
               inventoryScope={activeView === 'sold_vehicles' ? 'sold' : 'active'}
+              activeGarageId={activeGarageId}
               vehicles={garageVehicles}
               repairs={fleetRepairs}
               expenses={fleetExpenses}

@@ -51,6 +51,12 @@ import {
   switchGarageSettingsProfile,
   syncSellerProfileArraysToSettings,
 } from '../utils/profileSeparationUtils';
+import {
+  DEFAULT_BRAND_PRIMARY_COLOR,
+  DEFAULT_BRAND_SECONDARY_COLOR,
+  getDefaultVoDeskStatuses,
+  normalizeVoDeskStatuses,
+} from '../utils/voStatusUtils';
 
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -127,8 +133,9 @@ export const DEFAULT_GARAGE_SETTINGS: GarageSettings = {
   vatNumber: '',
   iban: '',
   logoDataUrl: '',
-  brandPrimaryColor: '#0f172a',
-  brandSecondaryColor: '#f59e0b',
+  brandPrimaryColor: DEFAULT_BRAND_PRIMARY_COLOR,
+  brandSecondaryColor: DEFAULT_BRAND_SECONDARY_COLOR,
+  voDeskStatuses: getDefaultVoDeskStatuses('fr'),
   signatureDataUrl: '',
   accountantEmail: '',
   particulierProfile: { ...EMPTY_PARTICULIER_PROFILE },
@@ -207,11 +214,12 @@ function hydrateGarageSettings(raw: Partial<GarageSettings>, targetId: string): 
     brandPrimaryColor:
       typeof mergedBase.brandPrimaryColor === 'string' && mergedBase.brandPrimaryColor.trim()
         ? mergedBase.brandPrimaryColor
-        : '#0f172a',
+        : DEFAULT_BRAND_PRIMARY_COLOR,
     brandSecondaryColor:
       typeof mergedBase.brandSecondaryColor === 'string' && mergedBase.brandSecondaryColor.trim()
         ? mergedBase.brandSecondaryColor
-        : '#f59e0b',
+        : DEFAULT_BRAND_SECONDARY_COLOR,
+    voDeskStatuses: normalizeVoDeskStatuses(mergedBase.voDeskStatuses),
     logoDataUrl: typeof mergedBase.logoDataUrl === 'string' ? mergedBase.logoDataUrl : '',
     signatureDataUrl: typeof mergedBase.signatureDataUrl === 'string' ? mergedBase.signatureDataUrl : '',
     accountantEmail: typeof mergedBase.accountantEmail === 'string' ? mergedBase.accountantEmail : '',
@@ -398,6 +406,15 @@ export async function saveGarageSettings(
       ...settings,
       defaultCerfaTemplate: normalizeCerfaTemplateId(settings.defaultCerfaTemplate),
       garageId: targetId,
+      brandPrimaryColor:
+        typeof settings.brandPrimaryColor === 'string' && settings.brandPrimaryColor.trim()
+          ? settings.brandPrimaryColor
+          : DEFAULT_BRAND_PRIMARY_COLOR,
+      brandSecondaryColor:
+        typeof settings.brandSecondaryColor === 'string' && settings.brandSecondaryColor.trim()
+          ? settings.brandSecondaryColor
+          : DEFAULT_BRAND_SECONDARY_COLOR,
+      voDeskStatuses: normalizeVoDeskStatuses(settings.voDeskStatuses),
       profileType: 'micro_entrepreneur',
       entityType: 'physique',
       legalStatus: resolvedLegalStatus,

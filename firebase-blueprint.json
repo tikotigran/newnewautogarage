@@ -27,8 +27,9 @@
         "targetSalePrice": { "type": "number", "description": "Target or listed sales price in Euros" },
         "status": {
           "type": "string",
-          "enum": ["preparation", "repair", "for_sale", "sold"],
-          "description": "Current lifecycle status"
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Current lifecycle status (built-in preparation/repair/for_sale/sold or custom VO desk status ID)"
         },
         "purchaseStatus": {
           "type": "string",
@@ -204,6 +205,7 @@
         "logoDataUrl": { "type": "string", "description": "Compressed company logo PNG/WEBP data URL" },
         "brandPrimaryColor": { "type": "string", "maxLength": 20, "description": "Primary document accent hex color" },
         "brandSecondaryColor": { "type": "string", "maxLength": 20, "description": "Secondary document accent hex color" },
+        "voDeskStatuses": { "type": "array", "description": "Ordered custom & fixed VO desk status tabs (max 10)" },
         "signatureDataUrl": { "type": "string", "description": "Owner digital signature PNG data URL" },
         "accountantEmail": { "type": "string", "maxLength": 160, "description": "Accountant email for period CSV exports" },
         "taxRegime": { "type": "string", "enum": ["sarl", "sas", "micro", "custom", "none"], "description": "Tax regime" },

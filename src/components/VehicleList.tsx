@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   PlusCircle,
@@ -54,6 +54,12 @@ import { pickLocalized } from '../utils/i18nUtils';
 import { resolveVehicleQuickFlags } from '../utils/quickListUtils';
 import { QuickVehicleExpenseModal } from './QuickVehicleExpenseModal';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useVoDeskStatuses } from '../hooks/useVoDeskStatuses';
+import {
+  buildVehicleStatusDropdownOptions,
+  computeDynamicInventoryStatusCounts,
+  resolveVoStatusDisplayLabel,
+} from '../utils/voStatusUtils';
 
 interface VehicleListProps {
   vehicles: Vehicle[];
@@ -86,6 +92,7 @@ interface VehicleListProps {
   onOpenUpgradePlan?: () => void;
   profileType?: AppUserProfileType;
   inventoryScope?: InventoryScope;
+  activeGarageId?: string | null;
 }
 
 const VIEW_MODE_STORAGE_KEY = 'autogarage_inventory_view';
@@ -112,9 +119,11 @@ export const VehicleList: React.FC<VehicleListProps> = ({
   onOpenUpgradePlan,
   profileType = 'micro_entrepreneur',
   inventoryScope = 'active',
+  activeGarageId = null,
 }) => {
   const isSoldView = inventoryScope === 'sold';
   const { t, lang } = useI18n();
+  const { voStatuses, visibleVoStatuses } = useVoDeskStatuses(activeGarageId);
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const [quickExpenseVehicleId, setQuickExpenseVehicleId] = useState<string | null>(null);
   const usedVehiclesCount = totalOwnedVehiclesCount ?? vehicles.length;
@@ -227,10 +236,20 @@ export const VehicleList: React.FC<VehicleListProps> = ({
     return computeInventorySummaryTotals(items);
   }, [filteredVehicles, financialsById]);
 
+  useEffect(() => {
+    if (
+      !isSoldView &&
+      selectedStatus !== 'all' &&
+      !visibleVoStatuses.some((s) => s.id === selectedStatus)
+    ) {
+      setSelectedStatus('all');
+    }
+  }, [isSoldView, selectedStatus, visibleVoStatuses]);
+
   // Dynamic counts for each active status tab reflecting active transaction-type filter
   const counts = useMemo(
-    () => computeActiveInventoryStatusCounts(transactionFilteredVehicles),
-    [transactionFilteredVehicles]
+    () => computeDynamicInventoryStatusCounts(transactionFilteredVehicles, voStatuses),
+    [transactionFilteredVehicles, voStatuses]
   );
 
   const renderStatusSelect = (v: Vehicle, testIdPrefix: string) => (
@@ -246,12 +265,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
           onQuickStatusChange(v.id, newStatus);
         }
       }}
-      options={[
-        { value: 'preparation', label: `🛠️ ${t('statusPreparation')}` },
-        { value: 'repair', label: `🔧 ${t('statusRepair')}` },
-        { value: 'for_sale', label: `🏷️ ${t('statusForSale')}` },
-        { value: 'sold', label: `✅ ${t('statusSold')}` },
-      ]}
+      options={buildVehicleStatusDropdownOptions(voStatuses, v.status, lang, (k) => t(k))}
       triggerClassName="text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] rounded-lg px-1.5 py-1 border border-[var(--border)] gap-1"
     />
   );
@@ -544,56 +558,37 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               </span>
             </button>
 
-            <button
-              type="button"
-              data-testid="status-filter-preparation"
-              onClick={() => setSelectedStatus('preparation')}
-              className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                selectedStatus === 'preparation'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-                  : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
-              }`}
-            >
-              <Clock className="w-3 h-3 text-[var(--warning)]" />
-              <span>{t('statusPreparation')}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 text-current tabular-nums">
-                {counts.preparation}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="status-filter-repair"
-              onClick={() => setSelectedStatus('repair')}
-              className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                selectedStatus === 'repair'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-                  : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
-              }`}
-            >
-              <Wrench className="w-3 h-3 text-blue-500" />
-              <span>{t('statusRepair')}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 text-current tabular-nums">
-                {counts.repair}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="status-filter-for_sale"
-              onClick={() => setSelectedStatus('for_sale')}
-              className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                selectedStatus === 'for_sale'
-                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-                  : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
-              }`}
-            >
-              <Tag className="w-3 h-3 text-[var(--success)]" />
-              <span>{t('statusForSale')}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 text-current tabular-nums">
-                {counts.for_sale}
-              </span>
-            </button>
+            {visibleVoStatuses.map((statusItem) => {
+              const label = resolveVoStatusDisplayLabel(statusItem, lang, (k) => t(k));
+              const tabCount = counts.byStatus[statusItem.id] ?? 0;
+              return (
+                <button
+                  key={statusItem.id}
+                  type="button"
+                  data-testid={`status-filter-${statusItem.id}`}
+                  onClick={() => setSelectedStatus(statusItem.id)}
+                  className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                    selectedStatus === statusItem.id
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                      : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
+                  }`}
+                >
+                  {statusItem.id === 'preparation' ? (
+                    <Clock className="w-3 h-3 text-[var(--warning)]" />
+                  ) : statusItem.id === 'repair' ? (
+                    <Wrench className="w-3 h-3 text-blue-500" />
+                  ) : statusItem.id === 'for_sale' ? (
+                    <Tag className="w-3 h-3 text-[var(--success)]" />
+                  ) : (
+                    <Tag className="w-3 h-3 text-sky-400" />
+                  )}
+                  <span>{label}</span>
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 text-current tabular-nums">
+                    {tabCount}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -606,6 +601,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               <VehicleCard
                 key={vehicle.id}
                 vehicle={vehicle}
+                voStatuses={voStatuses}
                 financials={financialsById.get(vehicle.id)}
                 onSelect={onSelectVehicle}
                 onEdit={onEditVehicle}

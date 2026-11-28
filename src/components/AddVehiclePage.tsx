@@ -48,6 +48,10 @@ import {
   validateVehicleFormDetailed,
   VehicleFormFieldErrorKey,
 } from '../utils/vehicleFormUtils';
+import {
+  buildVehicleStatusDropdownOptions,
+  normalizeVoDeskStatuses,
+} from '../utils/voStatusUtils';
 
 interface AddVehiclePageProps {
   userId: string;
@@ -400,12 +404,15 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     },
   ];
 
-  const statusOptions: Array<{ value: VehicleStatus; label: string }> = [
-    { value: 'preparation', label: `🛠️ ${t('statusPreparation')}` },
-    { value: 'repair', label: `🔧 ${t('statusRepair')}` },
-    { value: 'for_sale', label: `🏷️ ${t('statusForSale')}` },
-    { value: 'sold', label: `✅ ${t('statusSold')}` },
-  ];
+  const voStatuses = useMemo(
+    () => normalizeVoDeskStatuses(garageSettings.voDeskStatuses, lang),
+    [garageSettings.voDeskStatuses, lang]
+  );
+
+  const statusOptions = useMemo(
+    () => buildVehicleStatusDropdownOptions(voStatuses, status, lang, (k) => t(k)),
+    [voStatuses, status, lang, t]
+  );
 
   const resolveSelectedSupplier = (): { supplierId: string; supplierName: string } => {
     if (!supplierSelection) return { supplierId: '', supplierName: '' };

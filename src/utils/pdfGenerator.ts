@@ -91,15 +91,24 @@ function drawJsPdfLogoOrSignature(
 function getBrandColors(garageSettings: GarageSettings): {
   primaryRgb: [number, number, number];
   secondaryRgb: [number, number, number];
+  secondaryTintRgb: [number, number, number];
   headerTextRgb: [number, number, number];
   headerMutedRgb: [number, number, number];
 } {
-  const primaryRgb = hexToRgbTuple(garageSettings.brandPrimaryColor, [15, 23, 42]);
-  const secondaryRgb = hexToRgbTuple(garageSettings.brandSecondaryColor, [245, 158, 11]);
+  const primaryRgb = hexToRgbTuple(garageSettings.brandPrimaryColor, [41, 78, 122]);
+  const secondaryRgb = hexToRgbTuple(garageSettings.brandSecondaryColor, [240, 247, 255]);
+  const secondaryTintRgb: [number, number, number] = isLightRgb(secondaryRgb)
+    ? secondaryRgb
+    : [
+        Math.round(255 * 0.88 + secondaryRgb[0] * 0.12),
+        Math.round(255 * 0.88 + secondaryRgb[1] * 0.12),
+        Math.round(255 * 0.88 + secondaryRgb[2] * 0.12),
+      ];
   const lightHeader = isLightRgb(primaryRgb);
   return {
     primaryRgb,
     secondaryRgb,
+    secondaryTintRgb,
     headerTextRgb: lightHeader ? [15, 23, 42] : [255, 255, 255],
     headerMutedRgb: lightHeader ? [71, 85, 105] : [203, 213, 225],
   };
@@ -259,7 +268,7 @@ export function generateSalesInvoicePDF(
   );
   doc.text('ACHETEUR (CLIENT)', 112, 41);
 
-  doc.setFillColor(248, 250, 252);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.roundedRect(14, 44, 88, 42, 2, 2, 'F');
   doc.roundedRect(112, 44, 84, 42, 2, 2, 'F');
 
@@ -322,7 +331,7 @@ export function generateSalesInvoicePDF(
   doc.setTextColor(15, 23, 42);
   doc.text('CARACTÉRISTIQUES DU VÉHICULE CÉDÉ', 14, 92);
 
-  doc.setFillColor(241, 245, 249);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.roundedRect(14, 96, 182, 38, 2, 2, 'F');
 
   doc.setFontSize(9);
@@ -429,9 +438,9 @@ export function generateSalesInvoicePDF(
   doc.text(formatEuro(buyer.salePrice), 160, 163);
 
   // Total summary box
-  doc.setFillColor(248, 250, 252);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.rect(112, 172, 84, 22, 'F');
-  doc.setDrawColor(203, 213, 225);
+  doc.setDrawColor(...brand.primaryRgb);
   doc.rect(112, 172, 84, 22);
 
   doc.setFontSize(9);
@@ -1161,7 +1170,7 @@ export function generateVehicleFinancialReportPDF(
   doc.text(`VIN / Immat : ${vehicle.vin} | ${vehicle.mileage.toLocaleString()} km | Achat : ${vehicle.purchaseDate}`, 14, 45);
 
   // Metrics Grid
-  doc.setFillColor(241, 245, 249);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.roundedRect(14, 52, 182, 30, 2, 2, 'F');
 
   doc.setFontSize(9);
@@ -1291,9 +1300,9 @@ export function generateVehicleFinancialReportPDF(
   doc.text(`RÉCAPITULATIF DES RÉPARATIONS (${repairs.length} tâches)`, 14, 131);
 
   let curY = 137;
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(...brand.primaryRgb);
   doc.rect(14, curY, 182, 7, 'F');
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(...brand.headerTextRgb);
   doc.setFontSize(8);
   doc.text('INTITULÉ DE LA TÂCHE', 18, curY + 5);
   doc.text('STATUT', 100, curY + 5);
@@ -1339,9 +1348,9 @@ export function generateVehicleFinancialReportPDF(
   doc.text(`FRAIS GÉNÉRAUX & DÉPENSES ANNEXES (${expenses.length} frais)`, 14, curY);
   curY += 6;
 
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(...brand.primaryRgb);
   doc.rect(14, curY, 182, 7, 'F');
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(...brand.headerTextRgb);
   doc.setFontSize(8);
   doc.text('CATÉGORIE', 18, curY + 5);
   doc.text('DESCRIPTION', 60, curY + 5);
@@ -1422,7 +1431,7 @@ export function generateDealershipFinancialReportPDF(params: {
   doc.setFontSize(10.5);
   doc.text('1. VALEUR DU STOCK & CAPITAL IMMOBILISÉ', 14, 40);
 
-  doc.setFillColor(241, 245, 249);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.roundedRect(14, 44, 182, 24, 2, 2, 'F');
   doc.setFontSize(8.5);
   doc.setFont('helvetica', 'normal');
@@ -1564,9 +1573,9 @@ export function generateDealershipFinancialReportPDF(params: {
   doc.text(`4. DÉTAIL PAR VÉHICULE (${ledger.length})`, 14, curY);
   curY += 5;
 
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(...brand.primaryRgb);
   doc.rect(14, curY, 182, 7, 'F');
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(...brand.headerTextRgb);
   doc.setFontSize(7.5);
   doc.text('VÉHICULE', 17, curY + 4.8);
   doc.text('STATUT', 78, curY + 4.8);
@@ -1739,7 +1748,7 @@ export async function generateFacturXHybridPdf(params: {
   );
   doc.text('ACHETEUR (CLIENT)', 112, 41);
 
-  doc.setFillColor(248, 250, 252);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.roundedRect(14, 44, 88, 42, 2, 2, 'F');
   doc.roundedRect(112, 44, 84, 42, 2, 2, 'F');
 
@@ -1793,9 +1802,9 @@ export async function generateFacturXHybridPdf(params: {
   doc.setTextColor(15, 23, 42);
   doc.text('DÉSIGNATION DU VÉHICULE & DÉCOMPTE FISCAL', 14, 94);
 
-  doc.setFillColor(15, 23, 42);
+  doc.setFillColor(...brand.primaryRgb);
   doc.rect(14, 98, 182, 8, 'F');
-  doc.setTextColor(255, 255, 255);
+  doc.setTextColor(...brand.headerTextRgb);
   doc.setFontSize(8.5);
   doc.text('DÉSIGNATION', 18, 103.5);
   doc.text('RÉGIME TVA', 105, 103.5);
@@ -1825,9 +1834,9 @@ export async function generateFacturXHybridPdf(params: {
   doc.setFontSize(10.5);
   doc.text(formatEuro(grossPrice), 162, 116);
 
-  doc.setFillColor(248, 250, 252);
+  doc.setFillColor(...brand.secondaryTintRgb);
   doc.rect(112, 130, 84, 24, 'F');
-  doc.setDrawColor(203, 213, 225);
+  doc.setDrawColor(...brand.primaryRgb);
   doc.rect(112, 130, 84, 24);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);

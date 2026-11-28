@@ -35,6 +35,11 @@ import {
   Plus,
   Edit3,
   Star,
+  Eye,
+  EyeOff,
+  ChevronUp,
+  ChevronDown,
+  ListFilter,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -50,6 +55,7 @@ import {
   TaxSettingsAuditEntry,
   UserProfile,
   Vehicle,
+  VoDeskStatusItem,
 } from '../types/garage';
 import { SubscriptionPlanTab } from './SubscriptionPlanTab';
 import { SignaturePad } from './SignaturePad';
@@ -96,6 +102,8 @@ import {
   buildAccountantMailtoUrl,
   buildExpensesJournalCsv,
   buildSalesJournalCsv,
+  hexToRgbTuple,
+  isLightRgb,
   normalizeHexColor,
   parseBackupPayload,
   serializeBackupPayload,
@@ -105,6 +113,18 @@ import {
   validatePersonalProfileEntry,
   vehiclesToCsv,
 } from '../utils/settingsUtils';
+import {
+  DEFAULT_BRAND_PRIMARY_COLOR,
+  DEFAULT_BRAND_SECONDARY_COLOR,
+  MAX_VO_DESK_STATUSES,
+  addCustomVoDeskStatus,
+  formatVoStatusDeleteBlockedMessage,
+  moveVoDeskStatus,
+  normalizeVoDeskStatuses,
+  removeCustomVoDeskStatus,
+  resolveVoStatusDisplayLabel,
+  toggleVoDeskStatusVisibility,
+} from '../utils/voStatusUtils';
 import { processLogoImageFile } from '../utils/imageHelpers';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 
@@ -268,6 +288,9 @@ export const Settings: React.FC<SettingsProps> = ({
   const [editingPersonalDraft, setEditingPersonalDraft] = useState<SellerProfileEntry | null>(null);
   const [personalErrors, setPersonalErrors] = useState<Record<string, string>>({});
   const [isSavingPersonal, setIsSavingPersonal] = useState(false);
+  const [newVoStatusLabel, setNewVoStatusLabel] = useState('');
+  const [voStatusError, setVoStatusError] = useState<string | null>(null);
+  const [voStatusNotice, setVoStatusNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let isCancelled = false;
@@ -301,8 +324,9 @@ export const Settings: React.FC<SettingsProps> = ({
           theme,
           defaultMarginPercent: current.defaultMarginPercent ?? 20,
           currency: current.currency || 'EUR',
-          brandPrimaryColor: current.brandPrimaryColor || '#0f172a',
-          brandSecondaryColor: current.brandSecondaryColor || '#f59e0b',
+          brandPrimaryColor: current.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR,
+          brandSecondaryColor: current.brandSecondaryColor || DEFAULT_BRAND_SECONDARY_COLOR,
+          voDeskStatuses: normalizeVoDeskStatuses(current.voDeskStatuses, lang),
           taxRatePercent: resolvedRate,
           frenchTaxConfig: {
             ...normalizedTaxConfig,
@@ -322,6 +346,9 @@ export const Settings: React.FC<SettingsProps> = ({
       setPersonalErrors({});
       setErrors({});
       setStatusMessage(null);
+      setNewVoStatusLabel('');
+      setVoStatusError(null);
+      setVoStatusNotice(null);
       setConfirmClearCache(false);
 
       if (userId) {
@@ -355,9 +382,17 @@ export const Settings: React.FC<SettingsProps> = ({
                   cloudSettings.defaultMarginPercent ?? prev.defaultMarginPercent ?? 20,
                 currency: cloudSettings.currency || prev.currency || 'EUR',
                 brandPrimaryColor:
-                  cloudSettings.brandPrimaryColor || prev.brandPrimaryColor || '#0f172a',
+                  cloudSettings.brandPrimaryColor ||
+                  prev.brandPrimaryColor ||
+                  DEFAULT_BRAND_PRIMARY_COLOR,
                 brandSecondaryColor:
-                  cloudSettings.brandSecondaryColor || prev.brandSecondaryColor || '#f59e0b',
+                  cloudSettings.brandSecondaryColor ||
+                  prev.brandSecondaryColor ||
+                  DEFAULT_BRAND_SECONDARY_COLOR,
+                voDeskStatuses: normalizeVoDeskStatuses(
+                  cloudSettings.voDeskStatuses ?? prev.voDeskStatuses,
+                  lang
+                ),
                 taxRatePercent: cloudRate,
                 frenchTaxConfig: {
                   ...cloudTaxConfig,
@@ -738,18 +773,18 @@ export const Settings: React.FC<SettingsProps> = ({
       const brandErrors: Record<string, string> = {};
       if (settings.brandPrimaryColor?.trim() && !validateHexColor(settings.brandPrimaryColor)) {
         brandErrors.brandPrimaryColor = L(
-          'Couleur hexadécimale invalide (ex. #0f172a).',
-          'Некорректный HEX-цвет (напр. #0f172a).',
-          'Անվավեր HEX գույն (#0f172a)։',
-          'არასწორი HEX ფერი (#0f172a).'
+          'Couleur hexadécimale invalide (ex. #294E7A).',
+          'Некорректный HEX-цвет (напр. #294E7A).',
+          'Անվավեր HEX գույն (#294E7A)։',
+          'არასწორი HEX ფერი (#294E7A).'
         );
       }
       if (settings.brandSecondaryColor?.trim() && !validateHexColor(settings.brandSecondaryColor)) {
         brandErrors.brandSecondaryColor = L(
-          'Couleur hexadécimale invalide (ex. #f59e0b).',
-          'Некорректный HEX-цвет (напр. #f59e0b).',
-          'Անվավեր HEX գույն (#f59e0b)։',
-          'არასწორი HEX ფერი (#f59e0b).'
+          'Couleur hexadécimale invalide (ex. #f0f7ff).',
+          'Некорректный HEX-цвет (напр. #f0f7ff).',
+          'Անվավեր HEX գույն (#f0f7ff)։',
+          'არასწორი HEX ფერი (#f0f7ff).'
         );
       }
       setErrors(brandErrors);
@@ -844,8 +879,15 @@ export const Settings: React.FC<SettingsProps> = ({
         taxRatePercent: resolvedTaxRate,
         frenchTaxConfig: normalizedTax,
         taxAuditHistory: nextAuditHistory,
-        brandPrimaryColor: normalizeHexColor(settings.brandPrimaryColor, '#0f172a'),
-        brandSecondaryColor: normalizeHexColor(settings.brandSecondaryColor, '#f59e0b'),
+        brandPrimaryColor: normalizeHexColor(
+          settings.brandPrimaryColor,
+          DEFAULT_BRAND_PRIMARY_COLOR
+        ),
+        brandSecondaryColor: normalizeHexColor(
+          settings.brandSecondaryColor,
+          DEFAULT_BRAND_SECONDARY_COLOR
+        ),
+        voDeskStatuses: normalizeVoDeskStatuses(settings.voDeskStatuses, lang),
         accountantEmail: (settings.accountantEmail || '').trim(),
         theme,
       },
@@ -1220,10 +1262,10 @@ export const Settings: React.FC<SettingsProps> = ({
     {
       id: 'branding',
       label: L(
-        'Identité visuelle & Signature',
-        'Брендинг и подпись',
-        'Բրենդինգ և ստորագրություն',
-        'ბრენდინგი და ხელმოწერა'
+        'Couleurs, Marque & Statuts VO',
+        'Цвета, бренд и статусы VO',
+        'Գույներ, բրենդ և VO կարգավիճակներ',
+        'ფერები, ბრենდი და VO სტატუსები'
       ),
       icon: Palette,
     },
@@ -1253,8 +1295,109 @@ export const Settings: React.FC<SettingsProps> = ({
     'w-full h-9 px-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition';
   const labelClass = 'block text-xs font-semibold text-slate-300 mb-1';
   const siretDigits = (activeBusinessFields.siret || '').replace(/\s+/g, '');
-  const safePrimaryHex = normalizeHexColor(settings.brandPrimaryColor, '#0f172a');
-  const safeSecondaryHex = normalizeHexColor(settings.brandSecondaryColor, '#f59e0b');
+  const safePrimaryHex = normalizeHexColor(
+    settings.brandPrimaryColor,
+    DEFAULT_BRAND_PRIMARY_COLOR
+  );
+  const safeSecondaryHex = normalizeHexColor(
+    settings.brandSecondaryColor,
+    DEFAULT_BRAND_SECONDARY_COLOR
+  );
+  const isPrimaryLight = isLightRgb(hexToRgbTuple(safePrimaryHex, [41, 78, 122]));
+  const isSecondaryLight = isLightRgb(hexToRgbTuple(safeSecondaryHex, [240, 247, 255]));
+  const voDeskStatuses = useMemo(
+    () => normalizeVoDeskStatuses(settings.voDeskStatuses, lang),
+    [settings.voDeskStatuses, lang]
+  );
+
+  const handleToggleVoStatusVisibility = async (id: string) => {
+    const nextStatuses = toggleVoDeskStatusVisibility(voDeskStatuses, id);
+    setVoStatusError(null);
+    setVoStatusNotice(null);
+    await persistImmediatePatch({ voDeskStatuses: nextStatuses });
+  };
+
+  const handleMoveVoStatus = async (id: string, direction: 'up' | 'down') => {
+    const res = moveVoDeskStatus(voDeskStatuses, id, direction);
+    if (!res.moved) return;
+    setVoStatusError(null);
+    const noticeMsg = L(
+      'Ordre mis à jour.',
+      'Порядок обновлён.',
+      'Հերթականությունը թարմացված է։',
+      'თანმიმდევრობა განახლდა.'
+    );
+    setVoStatusNotice(noticeMsg);
+    await persistImmediatePatch({ voDeskStatuses: res.list });
+  };
+
+  const handleAddVoStatus = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const res = addCustomVoDeskStatus(voDeskStatuses, newVoStatusLabel, lang);
+    if (!res.ok) {
+      if (res.errorCode === 'limit_reached') {
+        setVoStatusError(
+          L(
+            `Limite atteinte : ${MAX_VO_DESK_STATUSES} statuts maximum par compte.`,
+            `Достигнут лимит: максимум ${MAX_VO_DESK_STATUSES} статусов на аккаунт.`,
+            `Սահմանաչափը սպառվել է՝ առավելագույնը ${MAX_VO_DESK_STATUSES} կարգավիճակ։`,
+            `ლიმიტი ამოწურულია: მაქსიმუმ ${MAX_VO_DESK_STATUSES} სტატუსი.`
+          )
+        );
+      } else if (res.errorCode === 'duplicate') {
+        setVoStatusError(
+          L(
+            'Ce libellé de statut existe déjà.',
+            'Статус с таким названием уже существует.',
+            'Այս անվանումով կարգավիճակ արդեն կա։',
+            'ასეთი სახელწოდების სტატუსი უკვე არსებობს.'
+          )
+        );
+      } else {
+        setVoStatusError(
+          L(
+            'Veuillez saisir un libellé de statut.',
+            'Введите название нового статуса.',
+            'Մուտքագրեք նոր կարգավիճակի անվանումը։',
+            'შეიყვანეთ ახალი სტატუსის დასახელება.'
+          )
+        );
+      }
+      return;
+    }
+    setVoStatusError(null);
+    setVoStatusNotice(
+      L(
+        `Statut « ${res.added.label} » ajouté.`,
+        `Статус «${res.added.label}» добавлен.`,
+        `«${res.added.label}» կարգավիճակը ավելացվեց։`,
+        `სტატუსი «${res.added.label}» დაემატა.`
+      )
+    );
+    setNewVoStatusLabel('');
+    await persistImmediatePatch({ voDeskStatuses: res.list });
+  };
+
+  const handleRemoveVoStatus = async (item: VoDeskStatusItem) => {
+    const res = removeCustomVoDeskStatus(voDeskStatuses, item.id, vehicles);
+    if (!res.ok) {
+      if (res.errorCode === 'in_use') {
+        setVoStatusNotice(null);
+        setVoStatusError(formatVoStatusDeleteBlockedMessage(res.vehicleCount));
+      }
+      return;
+    }
+    setVoStatusError(null);
+    setVoStatusNotice(
+      L(
+        `Statut « ${item.label} » supprimé.`,
+        `Статус «${item.label}» удалён.`,
+        `«${item.label}» կարգավիճակը ջնջվեց։`,
+        `სტატუსი «${item.label}» წაიშალა.`
+      )
+    );
+    await persistImmediatePatch({ voDeskStatuses: res.list });
+  };
 
   const simPnl = calculateVehicleProfitBeforeTaxes({
     salePrice: simSale,
@@ -2308,21 +2451,29 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
           </div>
 
-          {/* 2. Brand Accent Color Picker + Live Document Preview */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          {/* 2. Custom Colors Block («Пользовательские цвета») + Live Document Preview */}
+          <div
+            data-testid="settings-custom-colors-block"
+            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Palette className="w-4 h-4 text-amber-400" />
+                <Palette className="w-4 h-4 text-amber-400 shrink-0" />
                 <div>
                   <h4 className="text-sm font-bold text-white">
-                    {L('Couleurs de marque (Documents PDF)', 'Цвета бренда (для PDF-документов)', 'Բրենդի գույներ (PDF)', 'ბრენდის ფერები (PDF)')}
+                    {L(
+                      'Couleurs personnalisées',
+                      'Пользовательские цвета',
+                      'Անհատական գույներ',
+                      'მორგებული ფერები'
+                    )}
                   </h4>
                   <p className="text-[11px] text-slate-400">
                     {L(
-                      'Appliquées à la bannière et aux liserés de vos factures et bilans financiers.',
-                      'Используются в шапке и акцентах ваших счетов-фактур и финансовых отчётов.',
-                      'Կիրառվում են հաշիվների և ֆինանսական հաշվետվությունների վրա։',
-                      'გამოიყენება ინვოისებისა და ფინანსური ანგარიშების თავსართში.'
+                      'Ces couleurs sont utilisées dans vos documents (factures, bons de commande, etc.).',
+                      'Эти цвета используются в ваших документах (счетах-фактурах, заказах на покупку и т. д.).',
+                      'Այս գույները օգտագործվում են Ձեր փաստաթղթերում (հաշիվներ, գնման պատվերներ և այլն)։',
+                      'ეს ფერები გამოიყენება თქვენს დოკუმენტებში (ინვოისები, შესყიდვის ორდერები და ა.შ.).'
                     )}
                   </p>
                 </div>
@@ -2332,9 +2483,9 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-brand-reset-btn"
                 onClick={() =>
-                  updateSettingsField({
-                    brandPrimaryColor: '#0f172a',
-                    brandSecondaryColor: '#f59e0b',
+                  void persistImmediatePatch({
+                    brandPrimaryColor: DEFAULT_BRAND_PRIMARY_COLOR,
+                    brandSecondaryColor: DEFAULT_BRAND_SECONDARY_COLOR,
                   })
                 }
                 className="text-[11px] font-semibold text-slate-400 hover:text-white transition cursor-pointer"
@@ -2349,13 +2500,26 @@ export const Settings: React.FC<SettingsProps> = ({
                   {L('Couleur principale', 'Основной цвет', 'Հիմնական գույն', 'ძირითადი ფერი')}
                 </label>
                 <div className="flex items-center gap-2">
+                  <div
+                    className="w-9 h-9 rounded-xl border border-slate-700 shrink-0 shadow-inner"
+                    style={{ backgroundColor: safePrimaryHex }}
+                    aria-hidden="true"
+                  />
                   <input
                     type="color"
                     autoComplete="off"
-                    aria-label={L('Sélecteur couleur principale', 'Основной цвет', 'Հիմնական գույն', 'ძირითადი ფერი')}
+                    aria-label={L('Sélecteur couleur principale', 'Выбор основного цвета', 'Հիմնական գույնի ընտրիչ', 'ძირითადი ფერის არჩევა')}
                     data-testid="settings-brand-primary-color"
                     value={safePrimaryHex}
-                    onChange={(e) => updateSettingsField({ brandPrimaryColor: e.target.value })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.brandPrimaryColor;
+                        return next;
+                      });
+                      void persistImmediatePatch({ brandPrimaryColor: val });
+                    }}
                     className="w-10 h-9 rounded-xl bg-slate-950 border border-slate-800 p-1 cursor-pointer shrink-0"
                   />
                   <input
@@ -2363,9 +2527,27 @@ export const Settings: React.FC<SettingsProps> = ({
                     data-testid="settings-brand-primary-hex"
                     type="text"
                     {...getNoAutofillProps('settings-brand-primary-hex', 'standard')}
-                    value={settings.brandPrimaryColor || '#0f172a'}
-                    onChange={(e) => updateSettingsField({ brandPrimaryColor: e.target.value })}
-                    placeholder="#0f172a"
+                    value={settings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.brandPrimaryColor;
+                        return next;
+                      });
+                      updateSettingsField({ brandPrimaryColor: val });
+                    }}
+                    onBlur={(e) => {
+                      if (validateHexColor(e.target.value)) {
+                        void persistImmediatePatch({
+                          brandPrimaryColor: normalizeHexColor(
+                            e.target.value,
+                            DEFAULT_BRAND_PRIMARY_COLOR
+                          ),
+                        });
+                      }
+                    }}
+                    placeholder={DEFAULT_BRAND_PRIMARY_COLOR}
                     className={`${inputClass} font-mono`}
                   />
                 </div>
@@ -2376,16 +2558,29 @@ export const Settings: React.FC<SettingsProps> = ({
 
               <div>
                 <label htmlFor="settings-brand-secondary-hex" className={labelClass}>
-                  {L("Couleur d'accent", 'Акцентный цвет', 'Շեշտադրման գույն', 'აქცენტის ფერი')}
+                  {L('Couleur secondaire', 'Вторичный цвет', 'Երկրորդային գույն', 'მეორადი ფერი')}
                 </label>
                 <div className="flex items-center gap-2">
+                  <div
+                    className="w-9 h-9 rounded-xl border border-slate-700 shrink-0 shadow-inner"
+                    style={{ backgroundColor: safeSecondaryHex }}
+                    aria-hidden="true"
+                  />
                   <input
                     type="color"
                     autoComplete="off"
-                    aria-label={L("Sélecteur couleur d'accent", 'Акцентный цвет', 'Շեշտադրման գույն', 'აქცენტის ფერი')}
+                    aria-label={L('Sélecteur couleur secondaire', 'Выбор вторичного цвета', 'Երկրորդային գույնի ընտրիչ', 'მეორადი ფერის არჩევა')}
                     data-testid="settings-brand-secondary-color"
                     value={safeSecondaryHex}
-                    onChange={(e) => updateSettingsField({ brandSecondaryColor: e.target.value })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.brandSecondaryColor;
+                        return next;
+                      });
+                      void persistImmediatePatch({ brandSecondaryColor: val });
+                    }}
                     className="w-10 h-9 rounded-xl bg-slate-950 border border-slate-800 p-1 cursor-pointer shrink-0"
                   />
                   <input
@@ -2393,9 +2588,27 @@ export const Settings: React.FC<SettingsProps> = ({
                     data-testid="settings-brand-secondary-hex"
                     type="text"
                     {...getNoAutofillProps('settings-brand-secondary-hex', 'standard')}
-                    value={settings.brandSecondaryColor || '#f59e0b'}
-                    onChange={(e) => updateSettingsField({ brandSecondaryColor: e.target.value })}
-                    placeholder="#f59e0b"
+                    value={settings.brandSecondaryColor || DEFAULT_BRAND_SECONDARY_COLOR}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setErrors((prev) => {
+                        const next = { ...prev };
+                        delete next.brandSecondaryColor;
+                        return next;
+                      });
+                      updateSettingsField({ brandSecondaryColor: val });
+                    }}
+                    onBlur={(e) => {
+                      if (validateHexColor(e.target.value)) {
+                        void persistImmediatePatch({
+                          brandSecondaryColor: normalizeHexColor(
+                            e.target.value,
+                            DEFAULT_BRAND_SECONDARY_COLOR
+                          ),
+                        });
+                      }
+                    }}
+                    placeholder={DEFAULT_BRAND_SECONDARY_COLOR}
                     className={`${inputClass} font-mono`}
                   />
                 </div>
@@ -2405,20 +2618,42 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
 
-            {/* Live Invoice Header Preview */}
+            <p className="text-[11px] text-slate-400">
+              {L(
+                "Saisissez un code hexadécimal (#RRGGBB). L'aperçu se met à jour en temps réel.",
+                'Saisissez un code hexadecimal (#RRGGBB). Обзор обновляется в режиме реального времени.',
+                'Մուտքագրեք հեքս կոդ (#RRGGBB)։ Նախադիտումը թարմացվում է իրական ժամանակում։',
+                'შეიყვანეთ HEX კოდი (#RRGGBB). წინასწარი ნახვა განახლდება რეალურ დროში.'
+              )}
+            </p>
+
+            {/* Live Invoice & Purchase Order Header + Tint Preview */}
             <div
               data-testid="settings-brand-preview"
-              className="rounded-xl overflow-hidden border border-slate-700"
+              className="rounded-xl overflow-hidden border border-slate-700 bg-white"
             >
               <div
                 style={{ backgroundColor: safePrimaryHex }}
                 className="px-4 py-3 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <span className="block text-[10px] uppercase tracking-wider font-bold text-white/75">
-                    {L('Aperçu en-tête facture PDF', 'Предпросмотр шапки PDF-счёта', 'PDF վերնագրի նախադիտում', 'PDF თავსართის ნიმუში')}
+                  <span
+                    className={`block text-[10px] uppercase tracking-wider font-bold ${
+                      isPrimaryLight ? 'text-slate-700' : 'text-white/75'
+                    }`}
+                  >
+                    {L(
+                      'Aperçu en-tête facture / bon de commande',
+                      'Предпросмотр счёта-фактуры / заказа на покупку',
+                      'Հաշիվ-ապրանքագրի նախադիտում',
+                      'ინვოისის / ორდერის წინასწარი ნახვა'
+                    )}
                   </span>
-                  <span className="block text-sm font-extrabold text-white truncate">
+                  <span
+                    className={`block text-sm font-extrabold truncate ${
+                      isPrimaryLight ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     {settings.name?.trim() || 'AutoGarage Manager'}
                   </span>
                 </div>
@@ -2430,7 +2665,29 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 )}
               </div>
-              <div style={{ backgroundColor: safeSecondaryHex }} className="h-1.5 w-full" />
+              <div
+                style={{ backgroundColor: safeSecondaryHex }}
+                className={`px-4 py-2.5 flex items-center justify-between gap-3 text-[11px] border-t ${
+                  isSecondaryLight ? 'text-slate-800 border-slate-200' : 'text-white border-white/15'
+                }`}
+              >
+                <span className="font-semibold">
+                  {L(
+                    'Bloc secondaire : Récapitulatif client & véhicule',
+                    'Вторичный блок: реквизиты клиента и автомобиля',
+                    'Երկրորդային բլոկ՝ հաճախորդ և մեքենա',
+                    'მეორადი ბლოკი: კლიენტი და ავტომობილი'
+                  )}
+                </span>
+                <span
+                  style={{ backgroundColor: safePrimaryHex }}
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                    isPrimaryLight ? 'text-slate-900' : 'text-white'
+                  }`}
+                >
+                  {safePrimaryHex.toUpperCase()} / {safeSecondaryHex.toUpperCase()}
+                </span>
+              </div>
             </div>
 
             <div className="flex justify-end">
@@ -2443,6 +2700,240 @@ export const Settings: React.FC<SettingsProps> = ({
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}</span>
               </button>
+            </div>
+          </div>
+
+          {/* 3. VO Desk Statuses Block («Статусы вашего стола VO») */}
+          <div
+            data-testid="settings-vo-statuses-block"
+            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <ListFilter className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-sm font-bold text-white">
+                    {L(
+                      'Statuts de votre bureau VO',
+                      'Статусы вашего стола VO',
+                      'Ձեր VO գրասենյակի կարգավիճակները',
+                      'თქვენი VO მაგიდის სტატუსები'
+                    )}
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    {L(
+                      'Personnalisez les onglets affichés sur votre tableau de bord (En vente, À livrer, etc.). Les statuts fixes ne peuvent pas être supprimés. Limite : 10 statuts par compte.',
+                      'Персонализируйте вкладки, отображаемые на вашей панели управления (В продаже, К доставке и т. д.). Фиксированные статусы удалить нельзя. Лимит: 10 статусов на аккаунт.',
+                      'Անհատականացրեք վահանակում ցուցադրվող ներդիրները։ Հաստատուն կարգավիճակները հնարավոր չէ ջնջել։ Սահմանաչափ՝ 10 կարգավիճակ։',
+                      'მოარგეთ დაფაზე ნაჩვენები ჩანართები. ფიქსირებული სტატუსების წაშლა შეუძლებელია. ლიმიტი: 10 სტატუსი.'
+                    )}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {voStatusError && (
+              <div
+                role="alert"
+                data-testid="vo-statuses-error"
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-red-500/15 border border-red-500/45 text-red-200 flex items-center gap-2 shadow-sm"
+              >
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <span>{voStatusError}</span>
+              </div>
+            )}
+
+            {voStatusNotice && (
+              <div
+                role="status"
+                data-testid="vo-statuses-notice"
+                className="rounded-xl px-3 py-2 text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>{voStatusNotice}</span>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 overflow-x-auto">
+              <table data-testid="vo-statuses-table" className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400 bg-slate-950">
+                    <th className="py-2.5 px-3 font-bold w-10">#</th>
+                    <th className="py-2.5 px-3 font-bold">LIBELLÉ</th>
+                    <th className="py-2.5 px-3 font-bold text-center w-24">VISIBLE</th>
+                    <th className="py-2.5 px-3 font-bold text-center w-24">TYPE</th>
+                    <th className="py-2.5 px-3 font-bold text-right w-32">ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {voDeskStatuses.map((item, idx) => {
+                    const displayLabel = resolveVoStatusDisplayLabel(item, lang, (k) => t(k));
+                    const isFixed = item.type === 'fixe';
+                    return (
+                      <tr
+                        key={item.id}
+                        data-testid={`vo-status-row-${item.id}`}
+                        className="hover:bg-slate-900/70 transition"
+                      >
+                        <td className="py-2.5 px-3 text-slate-400 font-mono tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-white">
+                          <span className={!item.visible ? 'opacity-50 line-through' : ''}>
+                            {displayLabel}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <button
+                            type="button"
+                            data-testid={`vo-status-toggle-${item.id}`}
+                            aria-label={`${
+                              item.visible
+                                ? L('Masquer', 'Скрыть', 'Թաքցնել', 'დამალვა')
+                                : L('Afficher', 'Показать', 'Ցուցադրել', 'ჩვენება')
+                            } ${displayLabel}`}
+                            title={
+                              item.visible
+                                ? L('Masquer cet onglet', 'Скрыть вкладку', 'Թաքցնել ներդիրը', 'ჩანართის დამალვა')
+                                : L('Afficher cet onglet', 'Показать вкладку', 'Ցուցադրել ներդիրը', 'ჩანართის ჩვენება')
+                            }
+                            onClick={() => void handleToggleVoStatusVisibility(item.id)}
+                            className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer ${
+                              item.visible
+                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25'
+                                : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-300'
+                            }`}
+                          >
+                            {item.visible ? (
+                              <Eye className="w-4 h-4" />
+                            ) : (
+                              <EyeOff className="w-4 h-4" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border ${
+                              isFixed
+                                ? 'bg-slate-800 text-slate-300 border-slate-700'
+                                : 'bg-sky-500/15 text-sky-300 border-sky-500/35 lowercase'
+                            }`}
+                          >
+                            {isFixed ? 'FIXE' : 'libre'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              type="button"
+                              data-testid={`vo-status-up-${item.id}`}
+                              disabled={idx === 0}
+                              aria-label={`${L('Monter', 'Переместить вверх', 'Վերև', 'ზემოთ')} ${displayLabel}`}
+                              title={L('Monter', 'Вверх', 'Վերև', 'ზემოთ')}
+                              onClick={() => void handleMoveVoStatus(item.id, 'up')}
+                              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white inline-flex items-center justify-center transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                            >
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`vo-status-down-${item.id}`}
+                              disabled={idx === voDeskStatuses.length - 1}
+                              aria-label={`${L('Descendre', 'Переместить вниз', 'Ներքև', 'ქვემოთ')} ${displayLabel}`}
+                              title={L('Descendre', 'Вниз', 'Ներքև', 'ქვემოთ')}
+                              onClick={() => void handleMoveVoStatus(item.id, 'down')}
+                              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white inline-flex items-center justify-center transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                            >
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </button>
+                            {!isFixed && (
+                              <button
+                                type="button"
+                                data-testid={`vo-status-delete-${item.id}`}
+                                aria-label={`${L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')} ${displayLabel}`}
+                                title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
+                                onClick={() => void handleRemoveVoStatus(item)}
+                                className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 inline-flex items-center justify-center transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Sub-block: AJOUTER UN STATUT */}
+            <div
+              data-testid="vo-statuses-add-section"
+              className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  AJOUTER UN STATUT
+                </span>
+                <span
+                  data-testid="vo-statuses-counter"
+                  className={`text-[11px] font-semibold tabular-nums ${
+                    voDeskStatuses.length >= MAX_VO_DESK_STATUSES
+                      ? 'text-amber-400'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {L(
+                    `${voDeskStatuses.length} / ${MAX_VO_DESK_STATUSES} statuts utilisés`,
+                    `${voDeskStatuses.length} / ${MAX_VO_DESK_STATUSES} статусов использовано`,
+                    `${voDeskStatuses.length} / ${MAX_VO_DESK_STATUSES} կարգավիճակ օգտագործված`,
+                    `${voDeskStatuses.length} / ${MAX_VO_DESK_STATUSES} სტატუსი გამოყენებული`
+                  )}
+                </span>
+              </div>
+
+              <div>
+                <label htmlFor="vo-new-status-input" className={labelClass}>
+                  Libellé du nouveau statut
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="vo-new-status-input"
+                    data-testid="vo-new-status-input"
+                    type="text"
+                    {...getNoAutofillProps('vo-new-status-input', 'standard')}
+                    value={newVoStatusLabel}
+                    disabled={voDeskStatuses.length >= MAX_VO_DESK_STATUSES}
+                    onChange={(e) => {
+                      setNewVoStatusLabel(e.target.value);
+                      if (voStatusError) setVoStatusError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleAddVoStatus();
+                      }
+                    }}
+                    placeholder="ex: SAV, Réservé, Reprise..."
+                    maxLength={48}
+                    className={`${inputClass} flex-1 disabled:opacity-50`}
+                  />
+                  <button
+                    type="button"
+                    data-testid="vo-add-status-btn"
+                    disabled={
+                      voDeskStatuses.length >= MAX_VO_DESK_STATUSES ||
+                      !newVoStatusLabel.trim()
+                    }
+                    onClick={() => void handleAddVoStatus()}
+                    className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამაտება')}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 

@@ -5,7 +5,7 @@ import {
   ArrowRight,
   Edit,
 } from 'lucide-react';
-import { Vehicle, VehicleStatus } from '../types/garage';
+import { Vehicle, VehicleStatus, VoDeskStatusItem } from '../types/garage';
 import { formatEuro, formatDate } from '../utils/finance';
 import {
   computeVehicleInventoryFinancials,
@@ -15,9 +15,15 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { VehiclePhotoPlaceholder } from './VehiclePhotoPlaceholder';
 import { ThemedSelect } from './ThemedSelect';
+import { useVoDeskStatuses } from '../hooks/useVoDeskStatuses';
+import {
+  buildVehicleStatusDropdownOptions,
+  resolveVehicleStatusBadge,
+} from '../utils/voStatusUtils';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
+  voStatuses?: VoDeskStatusItem[];
   financials?: VehicleInventoryFinancials;
   onSelect: (vehicle: Vehicle) => void;
   onEdit?: (vehicle: Vehicle) => void;
@@ -27,6 +33,7 @@ interface VehicleCardProps {
 
 export const VehicleCard: React.FC<VehicleCardProps> = ({
   vehicle,
+  voStatuses: propVoStatuses,
   financials,
   onSelect,
   onEdit,
@@ -34,43 +41,21 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   onOpenSellModal,
 }) => {
   const { t, lang } = useI18n();
+  const { voStatuses: hookVoStatuses } = useVoDeskStatuses(vehicle.garageId);
+  const resolvedVoStatuses = propVoStatuses ?? hookVoStatuses;
 
-  const getStatusBadge = (status: VehicleStatus) => {
-    switch (status) {
-      case 'preparation':
-        return {
-          label: t('statusPreparation'),
-          bg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-          dot: 'bg-amber-400',
-        };
-      case 'repair':
-        return {
-          label: t('statusRepair'),
-          bg: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
-          dot: 'bg-blue-400',
-        };
-      case 'for_sale':
-        return {
-          label: t('statusForSale'),
-          bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-          dot: 'bg-emerald-400',
-        };
-      case 'sold':
-        return {
-          label: t('statusSold'),
-          bg: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
-          dot: 'bg-purple-400',
-        };
-      default:
-        return {
-          label: status,
-          bg: 'bg-slate-700 text-slate-300 border-slate-600',
-          dot: 'bg-slate-400',
-        };
-    }
-  };
-
-  const statusBadge = getStatusBadge(vehicle.status);
+  const statusBadge = resolveVehicleStatusBadge(
+    vehicle.status,
+    resolvedVoStatuses,
+    lang,
+    (k) => t(k)
+  );
+  const statusOptions = buildVehicleStatusDropdownOptions(
+    resolvedVoStatuses,
+    vehicle.status,
+    lang,
+    (k) => t(k)
+  );
   const fin = financials ?? computeVehicleInventoryFinancials(vehicle);
 
   const hasPhoto = Boolean(vehicle.photos && vehicle.photos.length > 0);
@@ -187,12 +172,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
                 onQuickStatusChange(vehicle.id, newStatus);
               }
             }}
-            options={[
-              { value: 'preparation', label: `🛠️ ${t('statusPreparation')}` },
-              { value: 'repair', label: `🔧 ${t('statusRepair')}` },
-              { value: 'for_sale', label: `🏷️ ${t('statusForSale')}` },
-              { value: 'sold', label: `✅ ${t('statusSold')}` },
-            ]}
+            options={statusOptions}
             triggerClassName="text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2 py-1 border border-[var(--border)] max-w-[132px]"
           />
 
