@@ -591,6 +591,7 @@ export const LEGACY_SALE_FIELDS = [
   'saleTime',
   'isSold',
   'cerfaGenerated',
+  'clientId',
 ] as const;
 
 export function stripSaleFieldsFromLocalVehicle(vehicle: Vehicle): Vehicle {

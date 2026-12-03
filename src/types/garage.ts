@@ -223,6 +223,7 @@ export interface GarageSettings {
 export type SaleChannelId = 'leboncoin' | 'direct' | 'referral' | 'other';
 
 export interface BuyerInfo {
+  clientId?: string;
   fullName: string;
   isCompany?: boolean;
   sellerProfileType?: AppUserProfileType;
@@ -281,6 +282,7 @@ export interface Vehicle {
   targetSalePrice: number;
   supplierId?: string;
   supplierName?: string;
+  clientId?: string;
   status: VehicleStatus;
   purchaseStatus?: VehiclePurchaseStatus;
   purchaseBasis?: VehiclePurchaseBasis;
@@ -756,6 +758,50 @@ export interface Supplier {
   updatedAt: string;
 }
 
+export type ClientType = 'individual' | 'company';
+
+export interface Client {
+  id: string;
+  userId: string;
+  garageId?: string;
+  type: ClientType;
+  name: string;
+  // Individual (Particulier)
+  civility?: SupplierCivility;
+  lastName?: string;
+  firstName?: string;
+  birthDate?: string;
+  birthPlace?: string;
+  identityDocType?: SupplierIdentityDocType | string;
+  identityDocNumber?: string;
+  identityDocIssueDate?: string;
+  identityDocIssuer?: string;
+  // Company (Professionnel)
+  companyName?: string;
+  siret?: string;
+  vatNumber?: string;
+  repLastName?: string;
+  repFirstName?: string;
+  repRole?: string;
+  contactPerson?: string;
+  // Common Contact & Address
+  phone?: string;
+  email?: string;
+  address?: string;
+  postalCode?: string;
+  city?: string;
+  country?: string;
+  // Optional Cerfa 15776 split address components
+  streetNumber?: string;
+  streetExtension?: string;
+  streetType?: string;
+  streetName?: string;
+  notes?: string;
+  isDemo?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Purchase {
   id: string;
   userId: string;
@@ -852,6 +898,7 @@ export type UserActivityAction =
   | 'vehicle_sold'
   | 'vehicle_deleted'
   | 'supplier_created'
+  | 'client_created'
   | 'purchase_created'
   | 'document_uploaded'
   | 'settings_updated'
@@ -879,6 +926,7 @@ export type ChangeLogEntityType =
   | 'repair'
   | 'expense'
   | 'supplier'
+  | 'client'
   | 'purchase'
   | 'document'
   | 'settings'

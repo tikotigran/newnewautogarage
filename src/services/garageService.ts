@@ -22,6 +22,10 @@ import {
   GarageWorkspace,
   LegalStatus,
   TaxRegime,
+  Client,
+  ClientType,
+  SupplierCivility,
+  SupplierIdentityDocType,
 } from '../types/garage';
 import { calculateSaleTaxReport, calculateVehicleFinancials, roundToTwo } from '../utils/finance';
 import {
@@ -39,7 +43,7 @@ import {
   LEGACY_SALE_FIELDS,
   stripSaleFieldsFromLocalVehicle,
 } from '../utils/vehicleFormUtils';
-import { removeVehicleSaleHistory } from './auditAndBackupService';
+import { logEntityChange, logUserActivity, removeVehicleSaleHistory } from './auditAndBackupService';
 import {
   applyProfileSlotToSettings,
   EMPTY_PARTICULIER_PROFILE,
@@ -87,6 +91,7 @@ const LOCAL_REPAIRS_KEY = 'autogarage_repairs_store';
 const LOCAL_EXPENSES_KEY = 'autogarage_expenses_store';
 const LOCAL_SETTINGS_KEY = 'autogarage_settings_store';
 const LOCAL_GARAGES_KEY = 'autogarage_garages_store';
+const LOCAL_CLIENTS_KEY = 'autogarage_clients_store';
 const ACTIVE_GARAGE_ID_KEY = 'autogarage_active_garage_id';
 
 export function getActiveGarageId(): string | null {
@@ -557,6 +562,7 @@ export function clearLocalGarageCache(): void {
       'autogarage_pending_profile_type',
       'autogarage_guest_demo_active',
       'autogarage_suppliers_store',
+      'autogarage_clients_store',
       'autogarage_purchases_store',
       'autogarage_documents_store',
       'autogarage_document_history_store',
@@ -2183,3 +2189,222 @@ export async function seedDemoGarageData(
 
   return createdVehicles;
 }
+
+/**
+ * Clients (Buyers) Collection CRUD & Real-time Subscription
+ */
+function notifyClientsLocalUpdate() {
+  try {
+    window.dispatchEvent(new Event('autogarage_clients_updated'));
+  } catch {
+    // ignore in non-DOM test environments
+  }
+}
+
+export function subscribeClients(
+  userId: string,
+  onData: (clients: Client[]) => void,
+  onError?: (err: unknown) => void
+) {
+  if (auth.currentUser) {
+    const collectionPath = 'clients';
+    const q = query(collection(db, collectionPath), where('userId', '==', userId));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const list: Client[] = [];
+        snap.forEach((docSnap) => {
+          list.push({ ...(docSnap.data() as Client), id: docSnap.id });
+        });
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        onData(list);
+      },
+      (error) => {
+        if (onError) onError(error);
+        handleFirestoreError(error, OperationType.LIST, collectionPath);
+      }
+    );
+  }
+
+  const emitLocal = () => {
+    const list = getLocalStore<Client>(LOCAL_CLIENTS_KEY);
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    onData(list);
+  };
+  emitLocal();
+  window.addEventListener('autogarage_clients_updated', emitLocal);
+  return () => window.removeEventListener('autogarage_clients_updated', emitLocal);
+}
+
+export async function getClients(userId: string): Promise<Client[]> {
+  if (auth.currentUser) {
+    try {
+      const q = query(collection(db, 'clients'), where('userId', '==', userId));
+      const snap = await getDocs(q);
+      const list: Client[] = [];
+      snap.forEach((docSnap) => {
+        list.push({ ...(docSnap.data() as Client), id: docSnap.id });
+      });
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      return list;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'clients');
+    }
+  }
+  const list = getLocalStore<Client>(LOCAL_CLIENTS_KEY);
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  return list;
+}
+
+export interface CreateClientInput {
+  userId: string;
+  garageId?: string;
+  type: ClientType;
+  name: string;
+  civility?: SupplierCivility;
+  lastName?: string;
+  firstName?: string;
+  birthDate?: string;
+  birthPlace?: string;
+  identityDocType?: SupplierIdentityDocType | string;
+  identityDocNumber?: string;
+  identityDocIssueDate?: string;
+  identityDocIssuer?: string;
+  companyName?: string;
+  siret?: string;
+  vatNumber?: string;
+  repLastName?: string;
+  repFirstName?: string;
+  repRole?: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  postalCode?: string;
+  city?: string;
+  country?: string;
+  streetNumber?: string;
+  streetExtension?: string;
+  streetType?: string;
+  streetName?: string;
+  notes?: string;
+  isDemo?: boolean;
+}
+
+export async function addClient(input: CreateClientInput): Promise<Client> {
+  const id = generateId('cli');
+  const now = new Date().toISOString();
+  const client: Client = stripUndefined({
+    id,
+    userId: input.userId,
+    garageId: input.garageId || DEFAULT_GARAGE_ID,
+    type: input.type,
+    name: input.name.trim(),
+    civility: input.civility || undefined,
+    lastName: input.lastName?.trim() || undefined,
+    firstName: input.firstName?.trim() || undefined,
+    birthDate: input.birthDate?.trim() || undefined,
+    birthPlace: input.birthPlace?.trim() || undefined,
+    identityDocType: input.identityDocType?.trim() || undefined,
+    identityDocNumber: input.identityDocNumber?.trim() || undefined,
+    identityDocIssueDate: input.identityDocIssueDate?.trim() || undefined,
+    identityDocIssuer: input.identityDocIssuer?.trim() || undefined,
+    companyName: input.companyName?.trim() || undefined,
+    siret: input.siret?.trim() || undefined,
+    vatNumber: input.vatNumber?.trim() || undefined,
+    repLastName: input.repLastName?.trim() || undefined,
+    repFirstName: input.repFirstName?.trim() || undefined,
+    repRole: input.repRole?.trim() || undefined,
+    contactPerson: input.contactPerson?.trim() || undefined,
+    phone: input.phone?.trim() || undefined,
+    email: input.email?.trim() || undefined,
+    address: input.address?.trim() || undefined,
+    postalCode: input.postalCode?.trim() || undefined,
+    city: input.city?.trim() || undefined,
+    country: input.country?.trim() || undefined,
+    streetNumber: input.streetNumber?.trim() || undefined,
+    streetExtension: input.streetExtension?.trim() || undefined,
+    streetType: input.streetType?.trim() || undefined,
+    streetName: input.streetName?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+    isDemo: input.isDemo ? true : undefined,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  if (!auth.currentUser) {
+    const list = getLocalStore<Client>(LOCAL_CLIENTS_KEY);
+    setLocalStore(LOCAL_CLIENTS_KEY, [client, ...list]);
+    notifyClientsLocalUpdate();
+  } else {
+    try {
+      await setDoc(doc(db, 'clients', id), client);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, `clients/${id}`);
+    }
+  }
+
+  void logUserActivity({
+    userId: client.userId,
+    garageId: client.garageId,
+    action: 'client_created',
+    entityType: 'client',
+    entityId: client.id,
+    targetLabel: client.name,
+    details: client.type,
+  });
+  void logEntityChange({
+    userId: client.userId,
+    garageId: client.garageId,
+    operation: 'create',
+    entityType: 'client',
+    entityId: client.id,
+    entityLabel: client.name,
+    changes: [
+      { field: 'name', oldValue: '—', newValue: client.name },
+      { field: 'type', oldValue: '—', newValue: client.type },
+    ],
+  });
+
+  return client;
+}
+
+export async function updateClient(
+  clientId: string,
+  updates: Partial<Client>
+): Promise<void> {
+  const now = new Date().toISOString();
+  const payload = stripUndefined({ ...updates, updatedAt: now });
+
+  if (!auth.currentUser) {
+    const list = getLocalStore<Client>(LOCAL_CLIENTS_KEY);
+    setLocalStore(
+      LOCAL_CLIENTS_KEY,
+      list.map((c) => (c.id === clientId ? { ...c, ...payload } : c))
+    );
+    notifyClientsLocalUpdate();
+    return;
+  }
+
+  try {
+    await updateDoc(doc(db, 'clients', clientId), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `clients/${clientId}`);
+  }
+}
+
+export async function deleteClient(clientId: string): Promise<void> {
+  if (!auth.currentUser) {
+    const list = getLocalStore<Client>(LOCAL_CLIENTS_KEY).filter((c) => c.id !== clientId);
+    setLocalStore(LOCAL_CLIENTS_KEY, list);
+    notifyClientsLocalUpdate();
+    return;
+  }
+
+  try {
+    await deleteDoc(doc(db, 'clients', clientId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `clients/${clientId}`);
+  }
+}
+

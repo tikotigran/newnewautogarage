@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildClientPayloadFromBuyer,
+  filterClients,
+  formatClientDisplayName,
+  formatClientFullAddress,
+  getClientPurchasedVehicles,
+  mapClientToBuyerFields,
+  validateClientInput,
+} from './clients';
+import { Client, Vehicle } from '../types/garage';
+
+function makeClient(overrides: Partial<Client> = {}): Client {
+  return {
+    id: 'cli-1',
+    userId: 'user-1',
+    garageId: 'main',
+    type: 'individual',
+    name: 'DUPONT Jean',
+    civility: 'M',
+    lastName: 'Dupont',
+    firstName: 'Jean',
+    birthDate: '1988-04-12',
+    birthPlace: 'Lyon',
+    phone: '+33 6 12 34 56 78',
+    email: 'jean.dupont@example.fr',
+    address: '14 bis Rue des Lilas',
+    postalCode: '69003',
+    city: 'Lyon',
+    country: 'France',
+    identityDocType: 'cni',
+    identityDocNumber: '200469123456',
+    identityDocIssueDate: '2021-06-01',
+    identityDocIssuer: 'Préfecture du Rhône',
+    createdAt: '2026-01-01T10:00:00.000Z',
+    updatedAt: '2026-01-01T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeVehicle(overrides: Partial<Vehicle> = {}): Vehicle {
+  return {
+    id: 'veh-1',
+    userId: 'user-1',
+    make: 'Peugeot',
+    model: '308',
+    trim: 'Allure',
+    year: 2021,
+    mileage: 45000,
+    vin: 'VF3LBYHZPKS000001',
+    purchaseDate: '2026-01-10',
+    purchasePrice: 12000,
+    targetSalePrice: 14900,
+    status: 'sold',
+    photos: [],
+    documents: [],
+    repairCostTotal: 0,
+    generalExpensesTotal: 0,
+    totalExpenses: 0,
+    totalInvested: 12000,
+    netProfit: 2900,
+    marginPercentage: 19.4,
+    buyerInfo: {
+      fullName: 'DUPONT Jean',
+      address: '14 bis Rue des Lilas, 69003 Lyon',
+      salePrice: 14900,
+      saleDate: '2026-02-15',
+    },
+    createdAt: '2026-01-10T10:00:00.000Z',
+    updatedAt: '2026-02-15T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+test('formatClientDisplayName formats individual and company names', () => {
+  const ind = makeClient();
+  assert.equal(formatClientDisplayName(ind), 'DUPONT Jean');
+  assert.equal(formatClientDisplayName(ind, true), 'M. DUPONT Jean');
+
+  const comp = makeClient({
+    type: 'company',
+    name: 'Transport Express SAS',
+    companyName: 'Transport Express SAS',
+    siret: '91234567800019',
+  });
+  assert.equal(formatClientDisplayName(comp), 'Transport Express SAS');
+});
+
+test('mapClientToBuyerFields splits Cerfa street parts and maps civility and identity document', () => {
+  const ind = makeClient();
+  const mapped = mapClientToBuyerFields(ind);
+  assert.equal(mapped.isCompany, false);
+  assert.equal(mapped.sex, 'M');
+  assert.equal(mapped.fullName, 'DUPONT Jean');
+  assert.equal(mapped.streetNumber, '14');
+  assert.equal(mapped.streetExtension, 'bis');
+  assert.equal(mapped.streetType, 'Rue');
+  assert.equal(mapped.streetName, 'des Lilas');
+  assert.equal(mapped.postalCode, '69003');
+  assert.equal(mapped.city, 'Lyon');
+  assert.equal(mapped.birthDate, '1988-04-12');
+  assert.equal(mapped.birthPlace, 'Lyon');
+  assert.equal(mapped.identityDocType, 'cni');
+  assert.equal(mapped.identityDocNumber, '200469123456');
+});
+
+test('buildClientPayloadFromBuyer builds individual and company payloads', () => {
+  const indPayload = buildClientPayloadFromBuyer({
+    userId: 'u1',
+    isCompany: false,
+    sex: 'F',
+    fullName: 'Martin Sophie',
+    birthDate: '1992-09-01',
+    birthPlace: 'Paris',
+    streetNumber: '8',
+    streetType: 'Avenue',
+    streetName: 'Jean Jaurès',
+    postalCode: '75019',
+    city: 'Paris',
+    phone: '0611223344',
+    email: 'sophie@example.fr',
+    identityDocType: 'passport',
+    identityDocNumber: '22FR999',
+  });
+  assert.equal(indPayload.type, 'individual');
+  assert.equal(indPayload.civility, 'Mme');
+  assert.equal(indPayload.lastName, 'Martin');
+  assert.equal(indPayload.firstName, 'Sophie');
+  assert.equal(indPayload.address, '8 Avenue Jean Jaurès');
+  assert.equal(indPayload.streetType, 'Avenue');
+
+  const compPayload = buildClientPayloadFromBuyer({
+    userId: 'u1',
+    isCompany: true,
+    fullName: 'Garage Central SARL',
+    siret: '55212022200018',
+    streetNumber: '10',
+    streetType: 'Rue',
+    streetName: 'du Port',
+    postalCode: '33000',
+    city: 'Bordeaux',
+  });
+  assert.equal(compPayload.type, 'company');
+  assert.equal(compPayload.companyName, 'Garage Central SARL');
+  assert.equal(compPayload.siret, '55212022200018');
+});
+
+test('getClientPurchasedVehicles matches by clientId and falls back to sold buyerInfo.fullName', () => {
+  const client = makeClient({ id: 'cli-1', name: 'DUPONT Jean', lastName: 'Dupont', firstName: 'Jean' });
+  const v1 = makeVehicle({ id: 'v1', clientId: 'cli-1' });
+  const v2 = makeVehicle({
+    id: 'v2',
+    clientId: undefined,
+    buyerInfo: {
+      fullName: 'Jean Dupont',
+      address: 'Lyon',
+      salePrice: 10000,
+      saleDate: '2026-03-01',
+    },
+  });
+  const v3 = makeVehicle({
+    id: 'v3',
+    clientId: 'cli-other',
+    buyerInfo: {
+      clientId: 'cli-other',
+      fullName: 'DUPONT Jean',
+      address: 'Lyon',
+      salePrice: 9000,
+      saleDate: '2026-03-05',
+    },
+  });
+
+  const stats = getClientPurchasedVehicles(client, [v1, v2, v3]);
+  assert.equal(stats.count, 2);
+  assert.deepEqual(
+    stats.vehicles.map((v) => v.id),
+    ['v2', 'v1']
+  );
+  assert.equal(stats.totalSpent, 24900);
+});
+
+test('filterClients filters by search query across SIRET, city, phone, email and type', () => {
+  const c1 = makeClient();
+  const c2 = makeClient({
+    id: 'cli-2',
+    type: 'company',
+    name: 'Auto Logistics SAS',
+    companyName: 'Auto Logistics SAS',
+    siret: '81234567800019',
+    city: 'Marseille',
+    email: 'contact@autologistics.fr',
+  });
+
+  assert.equal(filterClients([c1, c2], { searchQuery: '812345', typeFilter: 'all' }).length, 1);
+  assert.equal(filterClients([c1, c2], { searchQuery: 'marseille', typeFilter: 'company' }).length, 1);
+  assert.equal(filterClients([c1, c2], { searchQuery: 'lyon', typeFilter: 'company' }).length, 0);
+  assert.equal(formatClientFullAddress(c1), '14 bis Rue des Lilas, 69003 Lyon, France');
+});
+
+test('validateClientInput catches missing required names and invalid formats', () => {
+  assert.ok(validateClientInput({ type: 'individual', name: '' }).includes('lastname_required'));
+  assert.ok(validateClientInput({ type: 'company', name: '', companyName: '' }).includes('company_name_required'));
+  assert.ok(
+    validateClientInput({
+      type: 'individual',
+      name: 'Dupont Jean',
+      firstName: 'Jean',
+      lastName: 'Dupont',
+      email: 'not-an-email',
+    }).includes('invalid_email')
+  );
+  assert.deepEqual(
+    validateClientInput({
+      type: 'individual',
+      name: 'Dupont Jean',
+      firstName: 'Jean',
+      lastName: 'Dupont',
+      email: 'jean@example.fr',
+    }),
+    []
+  );
+});

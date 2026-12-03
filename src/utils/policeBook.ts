@@ -1,5 +1,6 @@
 import {
   AppUserProfileType,
+  Client,
   Purchase,
   PurchasePaymentMethod,
   Supplier,
@@ -7,6 +8,12 @@ import {
   Vehicle,
   VehiclePurchaseBasis,
 } from '../types/garage';
+import {
+  formatBuyerIdentitySummaryFromBuyerOrClient,
+  formatClientDisplayName,
+  formatClientFullAddress,
+  resolveClientForBuyerInfo,
+} from './clients';
 import { Language, pickLocalized } from './i18nUtils';
 import { getPaymentMethodLabel, inferSupplierMode } from './suppliers';
 import { formatBuyerFullAddress, resolveVehiclePurchaseStatus } from './vehicleFormUtils';
@@ -28,6 +35,7 @@ export interface PoliceBookEntry {
   vehicle: Vehicle;
   purchaseBasis: VehiclePurchaseBasis;
   supplier: Supplier | null;
+  client: Client | null;
   linkedPurchase: Purchase | null;
   operationType: PoliceBookOperationType;
   operationLabel: string;
@@ -271,10 +279,11 @@ function buildSinglePoliceBookEntry(params: {
   orderNumber: number | null;
   suppliers: readonly Supplier[];
   purchases: readonly Purchase[];
+  clients: readonly Client[];
   profileType: AppUserProfileType;
   lang: Language;
 }): PoliceBookEntry {
-  const { vehicle, orderNumber, suppliers, purchases, profileType, lang } = params;
+  const { vehicle, orderNumber, suppliers, purchases, clients, profileType, lang } = params;
   const purchaseBasis = resolveVehiclePurchaseBasis(vehicle, profileType);
   const linkedPurchase = resolveLinkedVehiclePurchase(vehicle, purchases);
   const supplier = resolveLinkedVehicleSupplier(vehicle, suppliers, linkedPurchase);
@@ -348,11 +357,19 @@ function buildSinglePoliceBookEntry(params: {
 
   const isSold = vehicle.status === 'sold' && Boolean(vehicle.buyerInfo);
   const buyer = isSold ? vehicle.buyerInfo : undefined;
+  const linkedClient = isSold ? resolveClientForBuyerInfo(vehicle, clients) : null;
   const saleDate = (buyer?.saleDate || '').trim();
-  const buyerName = (buyer?.fullName || '').trim();
-  const buyerIsCompany = Boolean(buyer?.isCompany);
-  const buyerSiret = buyerIsCompany ? (buyer?.siret || '').trim() : '';
-  const buyerAddress = buyer
+  const buyerName = (
+    buyer?.fullName ||
+    (linkedClient ? formatClientDisplayName(linkedClient) : '')
+  ).trim();
+  const buyerIsCompany = Boolean(
+    buyer?.isCompany ?? (linkedClient ? linkedClient.type === 'company' : false)
+  );
+  const buyerSiret = buyerIsCompany
+    ? (buyer?.siret || linkedClient?.siret || '').trim()
+    : '';
+  const rawBuyerAddress = buyer
     ? (
         buyer.address ||
         formatBuyerFullAddress({
@@ -365,12 +382,14 @@ function buildSinglePoliceBookEntry(params: {
         })
       ).trim()
     : '';
-  const buyerIdentitySummary = buyer
+  const buyerAddress = rawBuyerAddress || (linkedClient ? formatClientFullAddress(linkedClient) : '');
+  const resolvedIdFields = formatBuyerIdentitySummaryFromBuyerOrClient(buyer, linkedClient);
+  const buyerIdentitySummary = isSold
     ? [
-        getIdentityDocTypeLabel(buyer.identityDocType, lang),
-        buyer.identityDocNumber ? `N° ${buyer.identityDocNumber.trim()}` : '',
-        buyer.identityDocIssueDate ? buyer.identityDocIssueDate.trim() : '',
-        buyer.identityDocIssuer ? buyer.identityDocIssuer.trim() : '',
+        getIdentityDocTypeLabel(resolvedIdFields.docType, lang),
+        resolvedIdFields.docNumber ? `N° ${resolvedIdFields.docNumber}` : '',
+        resolvedIdFields.docIssueDate || '',
+        resolvedIdFields.docIssuer || '',
       ]
         .filter(Boolean)
         .join(' — ')
@@ -623,6 +642,7 @@ function buildSinglePoliceBookEntry(params: {
     vehicle,
     purchaseBasis,
     supplier,
+    client: linkedClient,
     linkedPurchase,
     operationType,
     operationLabel,
@@ -669,6 +689,7 @@ export function buildPoliceBookEntries(params: {
   vehicles: readonly Vehicle[];
   suppliers: readonly Supplier[];
   purchases: readonly Purchase[];
+  clients?: readonly Client[];
   profileType?: AppUserProfileType;
   lang?: Language;
 }): PoliceBookBuildResult {
@@ -676,6 +697,7 @@ export function buildPoliceBookEntries(params: {
     vehicles,
     suppliers,
     purchases,
+    clients = [],
     profileType = 'micro_entrepreneur',
     lang = 'fr',
   } = params;
@@ -700,6 +722,7 @@ export function buildPoliceBookEntries(params: {
       orderNumber: index + 1,
       suppliers,
       purchases,
+      clients,
       profileType,
       lang,
     })
@@ -711,6 +734,7 @@ export function buildPoliceBookEntries(params: {
       orderNumber: null,
       suppliers,
       purchases,
+      clients,
       profileType,
       lang,
     })

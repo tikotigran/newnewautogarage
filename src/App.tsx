@@ -9,6 +9,7 @@ import { Settings, SettingsTab } from './components/Settings';
 import { Cerfa15776Modal } from './components/Cerfa15776Modal';
 import { AnalyticsView } from './components/AnalyticsView';
 import { SuppliersView } from './components/SuppliersView';
+import { ClientsView } from './components/ClientsView';
 import { DocumentsView } from './components/DocumentsView';
 import { PoliceBookView } from './components/PoliceBookView';
 import { ExportsBackupView } from './components/ExportsBackupView';
@@ -22,7 +23,7 @@ import { QuickVehicleExpenseModal } from './components/QuickVehicleExpenseModal'
 import { HeaderNotifications } from './components/HeaderNotifications';
 import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
-import { AppUserProfileType, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan } from './types/garage';
+import { AppUserProfileType, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, Client, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan } from './types/garage';
 import {
   auth,
   onAuthStateChanged,
@@ -50,6 +51,8 @@ import {
   deleteRepairTask,
   seedDemoGarageData,
   getActiveGarageId,
+  subscribeClients,
+  addClient,
 } from './services/garageService';
 import { buildProfileSettingsPatch, buildTransactionTaxSnapshot, resolveUserProfileType } from './utils/frenchTaxEngine';
 import {
@@ -95,6 +98,7 @@ import {
   filterSuppliersByGarage,
   filterPurchasesByGarage,
 } from './utils/suppliers';
+import { filterClientsByGarage } from './utils/clients';
 import {
   subscribeDocuments,
   subscribeDocumentHistory,
@@ -137,6 +141,7 @@ export type ActiveAppView =
   | 'edit_vehicle'
   | 'analytics'
   | 'suppliers'
+  | 'clients'
   | 'documents'
   | 'police_book'
   | 'exports'
@@ -210,6 +215,7 @@ export default function App() {
   const [fleetExpenses, setFleetExpenses] = useState<GeneralExpense[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
   const [documents, setDocuments] = useState<GarageDocument[]>([]);
   const [documentHistory, setDocumentHistory] = useState<DocumentHistoryEvent[]>([]);
   const [activityLogs, setActivityLogs] = useState<UserActivityLog[]>([]);
@@ -253,6 +259,13 @@ export default function App() {
   }>({ view: 'desktop', reopenDetail: false });
   const [isBuyerModalOpen, setIsBuyerModalOpen] = useState(false);
   const [sellingVehicle, setSellingVehicle] = useState<Vehicle | null>(null);
+  const [buyerModalInitialStep, setBuyerModalInitialStep] = useState<1 | 2 | 3>(1);
+  const [preselectedSaleClientId, setPreselectedSaleClientId] = useState<string | null>(null);
+  const [pendingSaleReturnContext, setPendingSaleReturnContext] = useState<{
+    vehicle: Vehicle;
+    returnView: Exclude<ActiveAppView, 'settings' | 'clients'>;
+  } | null>(null);
+  const [clientsCreateRequest, setClientsCreateRequest] = useState<number | null>(null);
   const [quickVehiclePickerAction, setQuickVehiclePickerAction] =
     useState<QuickCreateVehicleAction | null>(null);
   const [quickExpenseVehicleId, setQuickExpenseVehicleId] = useState<string | null>(null);
@@ -731,6 +744,7 @@ export default function App() {
     if (!authReady || (!user && !isDemoMode) || isAdminMode) {
       setSuppliers([]);
       setPurchases([]);
+      setClients([]);
       setDocuments([]);
       setDocumentHistory([]);
       setActivityLogs([]);
@@ -740,6 +754,7 @@ export default function App() {
     }
     const unsubSuppliers = subscribeSuppliers(effectiveUserId, setSuppliers);
     const unsubPurchases = subscribePurchases(effectiveUserId, setPurchases);
+    const unsubClients = subscribeClients(effectiveUserId, setClients);
     const unsubDocuments = subscribeDocuments(effectiveUserId, setDocuments);
     const unsubDocHistory = subscribeDocumentHistory(effectiveUserId, setDocumentHistory);
     const unsubActivity = subscribeActivityLogs(effectiveUserId, setActivityLogs);
@@ -748,6 +763,7 @@ export default function App() {
     return () => {
       unsubSuppliers();
       unsubPurchases();
+      unsubClients();
       unsubDocuments();
       unsubDocHistory();
       unsubActivity();
@@ -807,6 +823,11 @@ export default function App() {
   const garagePurchases = useMemo(
     () => filterPurchasesByGarage(purchases, activeGarageId),
     [purchases, activeGarageId]
+  );
+
+  const garageClients = useMemo(
+    () => filterClientsByGarage(clients, activeGarageId),
+    [clients, activeGarageId]
   );
 
   const garageDocuments = useMemo(
@@ -1130,6 +1151,8 @@ export default function App() {
 
   // Open sell modal
   const handleOpenSellModal = (vehicle: Vehicle) => {
+    setBuyerModalInitialStep(1);
+    setPreselectedSaleClientId(null);
     setSellingVehicle(vehicle);
     setIsBuyerModalOpen(true);
   };
@@ -1519,6 +1542,9 @@ export default function App() {
       handleSetActiveView('analytics');
     } else if (target === 'suppliers' && effectiveFeatureFlags.suppliersModule) {
       handleSetActiveView('suppliers');
+    } else if (target === 'clients') {
+      setPendingSaleReturnContext(null);
+      handleSetActiveView('clients');
     } else if (target === 'documents' && effectiveFeatureFlags.documentsModule) {
       setDocumentsAlignerMode(false);
       handleSetActiveView('documents');
@@ -1615,17 +1641,10 @@ export default function App() {
     }
 
     if (action === 'clients') {
-      if (effectiveFeatureFlags.suppliersModule) {
-        setSelectedVehicle(null);
-        setSuppliersTabRequest({ tab: 'suppliers', nonce });
-        handleSetActiveView('suppliers');
-      } else if (effectiveFeatureFlags.documentsModule) {
-        setSelectedVehicle(null);
-        setDocumentsAlignerMode(false);
-        handleSetActiveView('documents');
-      } else {
-        handleOpenUpgradePlan();
-      }
+      setSelectedVehicle(null);
+      setPendingSaleReturnContext(null);
+      setClientsCreateRequest(nonce);
+      handleSetActiveView('clients');
     }
   };
 
@@ -1857,6 +1876,46 @@ export default function App() {
               requestedTab={suppliersTabRequest}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
+            activeView === 'clients' ? (
+            <ClientsView
+              clients={garageClients}
+              vehicles={activeGarageId ? garageVehicles : vehicles}
+              userId={effectiveUserId}
+              activeGarageId={activeGarageId}
+              requestedCreateNonce={clientsCreateRequest}
+              pendingSaleReturnLabel={
+                pendingSaleReturnContext
+                  ? `${pendingSaleReturnContext.vehicle.make} ${pendingSaleReturnContext.vehicle.model}`.trim()
+                  : undefined
+              }
+              onClientCreatedForSale={(createdClient) => {
+                const ctx = pendingSaleReturnContext;
+                setPendingSaleReturnContext(null);
+                if (ctx) {
+                  setPreselectedSaleClientId(createdClient.id);
+                  setBuyerModalInitialStep(3);
+                  setSellingVehicle(ctx.vehicle);
+                  handleSetActiveView(ctx.returnView);
+                  setIsBuyerModalOpen(true);
+                }
+              }}
+              onCancelCreateForSale={() => {
+                const ctx = pendingSaleReturnContext;
+                setPendingSaleReturnContext(null);
+                if (ctx) {
+                  setBuyerModalInitialStep(3);
+                  setSellingVehicle(ctx.vehicle);
+                  handleSetActiveView(ctx.returnView);
+                  setIsBuyerModalOpen(true);
+                }
+              }}
+              onSelectVehicle={(v) => {
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(v);
+                handleSetActiveView('desktop');
+              }}
+            />
+          ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'documents' &&
             effectiveFeatureFlags.documentsModule ? (
             documentsAlignerMode && effectiveFeatureFlags.cerfaGenerator ? (
@@ -1914,6 +1973,7 @@ export default function App() {
               vehicles={activeGarageId ? garageVehicles : vehicles}
               suppliers={garageSuppliers}
               purchases={garagePurchases}
+              clients={garageClients}
               garageSettings={getGarageSettings(activeGarageId || undefined)}
               profileType={activeProfileType}
               hideSensitivePrices={hideSensitivePrices}
@@ -2157,10 +2217,30 @@ export default function App() {
         onClose={() => {
           setIsBuyerModalOpen(false);
           setSellingVehicle(null);
+          setPreselectedSaleClientId(null);
+          setBuyerModalInitialStep(1);
         }}
         vehicle={sellingVehicle}
         garageSettings={getGarageSettings(sellingVehicle?.garageId || activeGarageId || undefined)}
         profileType={activeProfileType}
+        clients={garageClients}
+        preselectedClientId={preselectedSaleClientId}
+        initialStep={buyerModalInitialStep}
+        onAddClient={async (input) =>
+          addClient({
+            ...input,
+            userId: input.userId || effectiveUserId,
+            garageId: input.garageId || activeGarageId || DEFAULT_GARAGE_ID,
+          })
+        }
+        onRequestNewClient={(veh) => {
+          const safeReturnView: Exclude<ActiveAppView, 'settings' | 'clients'> =
+            activeView === 'settings' || activeView === 'clients' ? 'desktop' : activeView;
+          setIsBuyerModalOpen(false);
+          setPendingSaleReturnContext({ vehicle: veh, returnView: safeReturnView });
+          setClientsCreateRequest(Date.now());
+          handleSetActiveView('clients');
+        }}
         onConfirmSale={handleConfirmSale}
         onValidationToast={showGlobalToast}
       />

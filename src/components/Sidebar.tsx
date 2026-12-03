@@ -20,6 +20,7 @@ import {
   Crown,
   Archive,
   BookOpenCheck,
+  Users,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -42,6 +43,7 @@ export type SidebarNavTarget =
   | 'sold_vehicles'
   | 'analytics'
   | 'suppliers'
+  | 'clients'
   | 'documents'
   | 'police_book'
   | 'exports'
@@ -59,6 +61,7 @@ interface SidebarProps {
     | 'new_vehicle'
     | 'analytics'
     | 'suppliers'
+    | 'clients'
     | 'documents'
     | 'police_book'
     | 'exports'
@@ -242,6 +245,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <Handshake className="w-4 h-4 shrink-0" />,
       active: activeView === 'suppliers',
       visible: hasOpenedGarage && featureFlags.suppliersModule,
+    },
+    {
+      id: 'clients',
+      label: t('navClients'),
+      icon: <Users className="w-4 h-4 shrink-0" />,
+      active: activeView === 'clients',
+      visible: hasOpenedGarage,
     },
     {
       id: 'documents',

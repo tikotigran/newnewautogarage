@@ -8,6 +8,7 @@ import {
   Receipt,
   ShoppingBag,
   TrendingUp,
+  UserPlus,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -99,8 +100,8 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
     },
     {
       id: 'clients',
-      label: L('+ Clients', '+ Клиенты', '+ Հաճախորդներ', '+ კლიენტები'),
-      icon: <Handshake className="w-4 h-4" />,
+      label: L('+ Nouveau client', '+ Новый клиент', '+ Նոր հաճախորդ', '+ ახალი კლიენტი'),
+      icon: <UserPlus className="w-4 h-4" />,
       accentClass: 'text-sky-400 bg-sky-500/10',
     },
   ];

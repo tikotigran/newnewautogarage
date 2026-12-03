@@ -6,7 +6,7 @@ import {
   getPoliceBookAvailableYears,
   resolveVehiclePurchaseBasis,
 } from './policeBook';
-import { Purchase, Supplier, Vehicle } from '../types/garage';
+import { Client, Purchase, Supplier, Vehicle } from '../types/garage';
 
 function makeVehicle(overrides: Partial<Vehicle> = {}): Vehicle {
   return {
@@ -296,3 +296,59 @@ test('filterPoliceBookEntries and getPoliceBookAvailableYears filter by status, 
     'veh-sold'
   );
 });
+
+test('buildPoliceBookEntries resolves linked Client record and enriches buyer Sortie details', () => {
+  const linkedClient: Client = {
+    id: 'cli-42',
+    userId: 'user-1',
+    type: 'individual',
+    name: 'LEROY Camille',
+    civility: 'Mme',
+    lastName: 'Leroy',
+    firstName: 'Camille',
+    address: '24 Rue Garibaldi',
+    postalCode: '69006',
+    city: 'Lyon',
+    country: 'France',
+    identityDocType: 'cni',
+    identityDocNumber: '220169009876',
+    identityDocIssueDate: '2022-01-10',
+    identityDocIssuer: 'Préfecture du Rhône',
+    createdAt: '2026-03-01T10:00:00.000Z',
+    updatedAt: '2026-03-01T10:00:00.000Z',
+  };
+
+  const soldVeh = makeVehicle({
+    id: 'veh-linked-client',
+    purchaseDate: '2026-03-05',
+    supplierId: 'sup-pro-1',
+    purchasePaymentMethod: 'bank_transfer',
+    status: 'sold',
+    clientId: 'cli-42',
+    buyerInfo: {
+      clientId: 'cli-42',
+      fullName: '',
+      address: '',
+      salePrice: 12400,
+      saleDate: '2026-03-22',
+      paymentMethod: 'bank_transfer',
+    },
+  });
+
+  const built = buildPoliceBookEntries({
+    vehicles: [soldVeh],
+    suppliers: [makeProSupplier()],
+    purchases: [],
+    clients: [linkedClient],
+    lang: 'fr',
+  });
+
+  assert.equal(built.entries.length, 1);
+  const entry = built.entries[0];
+  assert.equal(entry.client?.id, 'cli-42');
+  assert.equal(entry.buyerName, 'LEROY Camille');
+  assert.equal(entry.buyerAddress, '24 Rue Garibaldi, 69006 Lyon, France');
+  assert.ok(entry.buyerIdentitySummary.includes('220169009876'));
+  assert.equal(entry.isComplete, true);
+});
+

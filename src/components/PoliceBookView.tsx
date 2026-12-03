@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {
   AppUserProfileType,
+  Client,
   GarageSettings,
   Purchase,
   Supplier,
@@ -40,6 +41,7 @@ interface PoliceBookViewProps {
   vehicles: Vehicle[];
   suppliers: Supplier[];
   purchases: Purchase[];
+  clients?: Client[];
   garageSettings: GarageSettings;
   profileType?: AppUserProfileType;
   hideSensitivePrices?: boolean;
@@ -52,6 +54,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
   vehicles,
   suppliers,
   purchases,
+  clients = [],
   garageSettings,
   profileType = 'micro_entrepreneur',
   hideSensitivePrices = false,
@@ -73,10 +76,11 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
         vehicles,
         suppliers,
         purchases,
+        clients,
         profileType,
         lang,
       }),
-    [vehicles, suppliers, purchases, profileType, lang]
+    [vehicles, suppliers, purchases, clients, profileType, lang]
   );
 
   const availableYears = useMemo(

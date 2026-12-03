@@ -12,15 +12,27 @@ import {
   Car,
   ArrowRight,
   ArrowLeft,
+  Users,
+  UserPlus,
+  Phone,
+  Mail,
 } from 'lucide-react';
 import {
   AppUserProfileType,
+  Client,
   Vehicle,
   BuyerInfo,
   GarageSettings,
   PurchasePaymentMethod,
   SupplierIdentityDocType,
 } from '../types/garage';
+import type { CreateClientInput } from '../services/garageService';
+import {
+  buildClientPayloadFromBuyer,
+  formatClientDisplayName,
+  getClientTypeBadgeShort,
+  mapClientToBuyerFields,
+} from '../utils/clients';
 import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
 import { getIdentityDocTypeLabel } from '../utils/policeBook';
 import { formatEuro } from '../utils/finance';
@@ -50,12 +62,19 @@ import {
   VIN_REGEX,
 } from '../utils/vehicleFormUtils';
 
+export type SaleWizardStep = 1 | 2 | 3;
+
 interface BuyerModalProps {
   isOpen: boolean;
   onClose: () => void;
   vehicle: Vehicle | null;
   garageSettings?: GarageSettings;
   profileType?: AppUserProfileType;
+  clients?: Client[];
+  preselectedClientId?: string | null;
+  initialStep?: SaleWizardStep;
+  onAddClient?: (input: CreateClientInput) => Promise<Client>;
+  onRequestNewClient?: (vehicle: Vehicle) => void;
   onConfirmSale: (
     vehicleId: string,
     buyerInfo: BuyerInfo,
@@ -63,8 +82,6 @@ interface BuyerModalProps {
   ) => Promise<void>;
   onValidationToast?: (message: string) => void;
 }
-
-type SaleWizardStep = 1 | 2 | 3;
 
 type BuyerFieldErrorKey =
   | 'make'
@@ -105,6 +122,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
   vehicle,
   garageSettings: propGarageSettings,
   profileType: propProfileType,
+  clients = [],
+  preselectedClientId = null,
+  initialStep = 1,
+  onAddClient,
+  onRequestNewClient,
   onConfirmSale,
   onValidationToast,
 }) => {
@@ -215,6 +237,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
   const [streetName, setStreetName] = useState(initialWizard.streetName);
   const [postalCode, setPostalCode] = useState(initialWizard.postalCode);
   const [city, setCity] = useState(initialWizard.city);
+  const [buyerPhone, setBuyerPhone] = useState(initialWizard.phone);
+  const [buyerEmail, setBuyerEmail] = useState(initialWizard.email);
+  const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [saveToClientsDb, setSaveToClientsDb] = useState<boolean>(true);
   const [salePrice, setSalePrice] = useState<number | ''>(initialWizard.salePrice);
   const [saleChannel, setSaleChannel] = useState(initialWizard.saleChannel);
   const [salePaymentMethod, setSalePaymentMethod] = useState<PurchasePaymentMethod | ''>(
@@ -233,12 +259,43 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<BuyerFieldErrorKey, string>>>({});
 
+  const applyClientToForm = (client: Client) => {
+    const mapped = mapClientToBuyerFields(client);
+    setSelectedClientId(mapped.clientId);
+    setIsCompany(mapped.isCompany);
+    setBuyerSex(mapped.sex);
+    setFullName(mapped.fullName);
+    setSiret(mapped.siret);
+    setBirthDate(mapped.birthDate);
+    setBirthPlace(mapped.birthPlace);
+    setStreetNumber(mapped.streetNumber);
+    setStreetExtension(mapped.streetExtension);
+    setStreetType(mapped.streetType);
+    setStreetName(mapped.streetName);
+    setPostalCode(mapped.postalCode);
+    setCity(mapped.city);
+    setBuyerPhone(mapped.phone);
+    setBuyerEmail(mapped.email);
+    setBuyerIdDocType(mapped.identityDocType);
+    setBuyerIdDocNumber(mapped.identityDocNumber);
+    setBuyerIdDocIssueDate(mapped.identityDocIssueDate);
+    setBuyerIdDocIssuer(mapped.identityDocIssuer);
+    setFieldErrors((prev) => ({
+      ...prev,
+      fullName: undefined,
+      streetNumber: undefined,
+      streetName: undefined,
+      postalCode: undefined,
+      city: undefined,
+    }));
+  };
+
   useEffect(() => {
     if (vehicle && isOpen) {
       const latestSettings = propGarageSettings || getGarageSettings(vehicle.garageId);
       const resetState = buildSaleWizardInitialState(vehicle);
       const nextSellerProfile = resolveInitialSellerProfile(vehicle, latestSettings);
-      setStep(1);
+      setStep(initialStep || 1);
       setSellerProfileType(nextSellerProfile);
       setSellerProfileId(
         vehicle.sellerProfileId ||
@@ -274,6 +331,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       setStreetName(resetState.streetName);
       setPostalCode(resetState.postalCode);
       setCity(resetState.city);
+      setBuyerPhone(resetState.phone);
+      setBuyerEmail(resetState.email);
       setSalePrice(resetState.salePrice);
       setSaleChannel(resetState.saleChannel);
       setSalePaymentMethod(resetState.paymentMethod);
@@ -281,12 +340,27 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       setBuyerIdDocNumber(resetState.identityDocNumber);
       setBuyerIdDocIssueDate(resetState.identityDocIssueDate);
       setBuyerIdDocIssuer(resetState.identityDocIssuer);
+
+      const preselected = preselectedClientId
+        ? clients.find((c) => c.id === preselectedClientId)
+        : undefined;
+      if (preselected) {
+        applyClientToForm(preselected);
+        setSaveToClientsDb(false);
+      } else {
+        const existingLinkedId =
+          vehicle.status === 'sold'
+            ? vehicle.clientId || vehicle.buyerInfo?.clientId || ''
+            : '';
+        setSelectedClientId(existingLinkedId);
+        setSaveToClientsDb(true);
+      }
       setError(null);
       setFieldErrors({});
     }
-    // Always reset to Step 1 when modal opens for a vehicle
+    // Always reset when modal opens for a vehicle or returns from creating a client
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vehicle?.id, vehicle?.status, isOpen]);
+  }, [vehicle?.id, vehicle?.status, isOpen, preselectedClientId, initialStep]);
 
   if (!isOpen || !vehicle) return null;
 
@@ -532,10 +606,42 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               vatRateOverride: 0,
             });
 
-      const preservedPhone = vehicle.status === 'sold' ? vehicle.buyerInfo?.phone || '' : '';
-      const preservedEmail = vehicle.status === 'sold' ? vehicle.buyerInfo?.email || '' : '';
+      let finalClientId: string | undefined =
+        selectedClientId ||
+        (vehicle.status === 'sold' ? vehicle.clientId || vehicle.buyerInfo?.clientId : undefined) ||
+        undefined;
+
+      if (!selectedClientId && saveToClientsDb && onAddClient) {
+        const createdClient = await onAddClient(
+          buildClientPayloadFromBuyer({
+            userId: vehicle.userId,
+            garageId: vehicle.garageId,
+            isCompany,
+            sex: buyerSex,
+            fullName,
+            siret,
+            birthDate,
+            birthPlace,
+            streetNumber,
+            streetExtension,
+            streetType,
+            streetName,
+            postalCode,
+            city,
+            phone: buyerPhone,
+            email: buyerEmail,
+            identityDocType: buyerIdDocType,
+            identityDocNumber: buyerIdDocNumber,
+            identityDocIssueDate: buyerIdDocIssueDate,
+            identityDocIssuer: buyerIdDocIssuer,
+            paymentMethod: salePaymentMethod,
+          })
+        );
+        finalClientId = createdClient.id;
+      }
 
       const buyerData: BuyerInfo = {
+        clientId: finalClientId,
         isCompany,
         sellerProfileType,
         sellerProfileId,
@@ -551,8 +657,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         postalCode: postalCode.trim(),
         city: city.trim(),
         address: fullFormattedAddress,
-        phone: preservedPhone,
-        email: preservedEmail,
+        phone: buyerPhone.trim(),
+        email: buyerEmail.trim(),
         salePrice: Number(salePrice),
         saleDate,
         saleTime,
@@ -571,6 +677,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       const cleanedVin = vin.replace(/\s+/g, '').toUpperCase();
       const cleanedFormula = formulaNumber.replace(/\s+/g, '').toUpperCase();
       const vehicleUpdates: Partial<Vehicle> = {
+        clientId: finalClientId,
         make: make.trim(),
         typeVariantVersion: typeVariantVersion.trim(),
         commercialDesignation: commercialDesignation.trim().toUpperCase(),
@@ -1583,6 +1690,79 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </div>
                 </div>
 
+                {/* Existing Client Picker + Quick Create Client Redirect */}
+                <div className="mb-3 p-3 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="buyer-client-select"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-400 uppercase tracking-wider"
+                    >
+                      <Users className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {L(
+                          'Choisir un client de la base',
+                          'Выбрать клиента из базы',
+                          'Ընտրել հաճախորդ բազայից',
+                          'აირჩიეთ კლიენტი ბაზიდან'
+                        )}
+                      </span>
+                    </label>
+                    {onRequestNewClient && (
+                      <button
+                        type="button"
+                        data-testid="buyer-new-client-btn"
+                        onClick={() => onRequestNewClient(vehicle)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-[11px] font-bold text-sky-300 transition cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>
+                          {L('+ Nouveau client', '+ Новый клиент', '+ Նոր հաճախորդ', '+ ახალი კლიენტი')}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                  <ThemedSelect
+                    id="buyer-client-select"
+                    testId="buyer-client-select"
+                    ariaLabel={L(
+                      'Choisir un client de la base',
+                      'Выбрать клиента из базы',
+                      'Ընտրել հաճախորդ բազայից',
+                      'აირჩიეთ კლიენტი ბაზიდან'
+                    )}
+                    value={selectedClientId}
+                    onChange={(val) => {
+                      if (!val) {
+                        setSelectedClientId('');
+                        setSaveToClientsDb(true);
+                        return;
+                      }
+                      const found = clients.find((c) => c.id === val);
+                      if (found) {
+                        applyClientToForm(found);
+                      }
+                    }}
+                    options={[
+                      {
+                        value: '',
+                        label: L(
+                          '— Saisie manuelle (nouveau client) —',
+                          '— Ввести вручную (новый клиент) —',
+                          '— Ձեռքով մուտքագրում —',
+                          '— ხელით შეყვანა —'
+                        ),
+                      },
+                      ...clients.map((c) => ({
+                        value: c.id,
+                        label: `${formatClientDisplayName(c)} (${getClientTypeBadgeShort(c.type, lang)}${
+                          c.city ? ` · ${c.city}` : ''
+                        })`,
+                      })),
+                    ]}
+                    triggerClassName="w-full h-[38px] px-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
                 {/* Buyer Name, Sex (if Particulier), & SIRET / Birth */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 items-end">
                   <div>
@@ -1854,6 +2034,46 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </div>
                 </div>
 
+                {/* Buyer Contact (Phone & Email) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                  <div>
+                    <label htmlFor="buyer-phone" className="block text-xs font-semibold text-slate-300 mb-1">
+                      {L('Téléphone (optionnel)', 'Телефон (необязательно)', 'Հեռախոս', 'ტელეფონი')}
+                    </label>
+                    <div className="relative">
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                      <input
+                        id="buyer-phone"
+                        data-testid="buyer-phone"
+                        type="tel"
+                        {...getNoAutofillProps('buyer-phone', 'sensitive')}
+                        value={buyerPhone}
+                        onChange={(e) => setBuyerPhone(e.target.value)}
+                        placeholder="+33 6 12 34 56 78"
+                        className="w-full h-[38px] pl-9 pr-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="buyer-email" className="block text-xs font-semibold text-slate-300 mb-1">
+                      {L('Email (optionnel)', 'Email (необязательно)', 'Էլ. փոստ', 'Email')}
+                    </label>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                      <input
+                        id="buyer-email"
+                        data-testid="buyer-email"
+                        type="email"
+                        {...getNoAutofillProps('buyer-email', 'sensitive')}
+                        value={buyerEmail}
+                        onChange={(e) => setBuyerEmail(e.target.value)}
+                        placeholder="client@example.fr"
+                        className="w-full h-[38px] pl-9 pr-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 {/* Optional Sales Channel & Payment Method (Livre de police Sortie) */}
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -1975,6 +2195,31 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Auto-save new manual buyer to Clients DB */}
+                {!selectedClientId && onAddClient && (
+                  <label
+                    htmlFor="buyer-save-to-clients"
+                    className="mt-3 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs text-slate-200 cursor-pointer select-none"
+                  >
+                    <input
+                      id="buyer-save-to-clients"
+                      data-testid="buyer-save-to-clients"
+                      type="checkbox"
+                      checked={saveToClientsDb}
+                      onChange={(e) => setSaveToClientsDb(e.target.checked)}
+                      className="w-4 h-4 rounded accent-sky-500 cursor-pointer"
+                    />
+                    <span className="font-semibold">
+                      {L(
+                        'Enregistrer cet acquéreur dans le répertoire Clients',
+                        'Сохранить покупателя в базу клиентов',
+                        'Պահպանել գնորդին հաճախորդների բազայում',
+                        'შეინახეთ მყიდველი კლიენტების ბაზაში'
+                      )}
+                    </span>
+                  </label>
+                )}
               </div>
 
               {/* Document Auto-Generation & Fiscal Immutability Notice */}

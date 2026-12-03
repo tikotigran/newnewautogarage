@@ -53,6 +53,7 @@
         },
         "photos": { "type": "array", "description": "List of photo URLs or base64 data" },
         "documents": { "type": "array", "description": "List of attached document metadata and URLs" },
+        "clientId": { "type": "string", "maxLength": 128, "description": "Linked client document ID from clients collection" },
         "buyerInfo": { "type": "object", "description": "Buyer details recorded upon sale" },
         "repairCostTotal": { "type": "number", "description": "Aggregated sum of all parts and labor costs" },
         "generalExpensesTotal": { "type": "number", "description": "Aggregated sum of all general non-repair expenses" },
@@ -295,6 +296,48 @@
       },
       "required": ["userId", "name", "type"]
     },
+    "Client": {
+      "title": "Client",
+      "description": "Vehicle buyer / client directory record (individual Particulier or company Professionnel).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique client ID" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Scoped garage workspace ID" },
+        "type": { "type": "string", "enum": ["individual", "company"], "description": "Client legal mode" },
+        "name": { "type": "string", "maxLength": 140, "description": "Display name or company legal name" },
+        "civility": { "type": "string", "enum": ["M", "Mme", ""], "description": "Civility (M., Mme)" },
+        "lastName": { "type": "string", "maxLength": 80, "description": "Individual last name" },
+        "firstName": { "type": "string", "maxLength": 80, "description": "Individual first name" },
+        "birthDate": { "type": "string", "maxLength": 30, "description": "Individual birth date (YYYY-MM-DD)" },
+        "birthPlace": { "type": "string", "maxLength": 120, "description": "Individual birth place" },
+        "identityDocType": { "type": "string", "enum": ["cni", "passport", "driving_license", "residence_permit", "other", ""], "description": "Presented identity document type" },
+        "identityDocNumber": { "type": "string", "maxLength": 80, "description": "Identity document number" },
+        "identityDocIssueDate": { "type": "string", "maxLength": 30, "description": "Identity document issue date" },
+        "identityDocIssuer": { "type": "string", "maxLength": 160, "description": "Issuing authority" },
+        "companyName": { "type": "string", "maxLength": 140, "description": "Company legal name" },
+        "siret": { "type": "string", "maxLength": 30, "description": "Company SIRET" },
+        "vatNumber": { "type": "string", "maxLength": 40, "description": "Company VAT number" },
+        "repLastName": { "type": "string", "maxLength": 80, "description": "Company representative last name" },
+        "repFirstName": { "type": "string", "maxLength": 80, "description": "Company representative first name" },
+        "repRole": { "type": "string", "maxLength": 120, "description": "Company representative role" },
+        "contactPerson": { "type": "string", "maxLength": 120, "description": "Contact person display name" },
+        "phone": { "type": "string", "maxLength": 40, "description": "Phone number" },
+        "email": { "type": "string", "maxLength": 160, "description": "Email address" },
+        "address": { "type": "string", "maxLength": 240, "description": "Street address" },
+        "postalCode": { "type": "string", "maxLength": 20, "description": "Postal code" },
+        "city": { "type": "string", "maxLength": 100, "description": "City" },
+        "country": { "type": "string", "maxLength": 80, "description": "Country" },
+        "streetNumber": { "type": "string", "maxLength": 20, "description": "Cerfa street number" },
+        "streetExtension": { "type": "string", "maxLength": 20, "description": "Cerfa street extension" },
+        "streetType": { "type": "string", "maxLength": 40, "description": "Cerfa street type" },
+        "streetName": { "type": "string", "maxLength": 160, "description": "Cerfa street name" },
+        "notes": { "type": "string", "maxLength": 1000, "description": "Optional notes" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Last updated timestamp" }
+      },
+      "required": ["userId", "type", "name"]
+    },
     "Purchase": {
       "title": "Purchase",
       "description": "Purchase transaction for a vehicle, parts, repair service, or transport linked to a supplier.",
@@ -444,6 +487,7 @@
             "vehicle_sold",
             "vehicle_deleted",
             "supplier_created",
+            "client_created",
             "purchase_created",
             "document_uploaded",
             "settings_updated",
@@ -477,7 +521,7 @@
         },
         "entityType": {
           "type": "string",
-          "enum": ["vehicle", "repair", "expense", "supplier", "purchase", "document", "settings", "backup"],
+          "enum": ["vehicle", "repair", "expense", "supplier", "client", "purchase", "document", "settings", "backup"],
           "description": "Target entity category"
         },
         "entityId": { "type": "string", "maxLength": 128, "description": "Target entity ID" },
@@ -616,6 +660,10 @@
     "/suppliers/{supplierId}": {
       "schema": { "$ref": "#/entities/Supplier" },
       "description": "Suppliers directory owned by authenticated garage users."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/Client" },
+      "description": "Clients (buyers) directory owned by authenticated garage users."
     },
     "/purchases/{purchaseId}": {
       "schema": { "$ref": "#/entities/Purchase" },

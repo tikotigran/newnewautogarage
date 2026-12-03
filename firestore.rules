@@ -48,6 +48,7 @@ service cloud.firestore {
              (!('purchaseBasis' in data) || data.purchaseBasis in ['company', 'private']) &&
              (!('purchasePaymentMethod' in data) || data.purchasePaymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other']) &&
              (!('sellerProfileId' in data) || (data.sellerProfileId is string && data.sellerProfileId.size() <= 128)) &&
+             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
              (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 30)) &&
              (!('totalExpenses' in data) || (data.totalExpenses is number && data.totalExpenses >= 0)) &&
              (!('totalInvested' in data) || (data.totalInvested is number && data.totalInvested >= 0));
@@ -210,6 +211,42 @@ service cloud.firestore {
              (!('isDemo' in data) || data.isDemo is bool);
     }
 
+    function isValidClient(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.type in ['individual', 'company'] &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 140 &&
+             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
+             (!('civility' in data) || data.civility in ['M', 'Mme', '']) &&
+             (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80)) &&
+             (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 80)) &&
+             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 30)) &&
+             (!('birthPlace' in data) || (data.birthPlace is string && data.birthPlace.size() <= 120)) &&
+             (!('identityDocType' in data) || data.identityDocType in ['cni', 'passport', 'driving_license', 'residence_permit', 'other', '']) &&
+             (!('identityDocNumber' in data) || (data.identityDocNumber is string && data.identityDocNumber.size() <= 80)) &&
+             (!('identityDocIssueDate' in data) || (data.identityDocIssueDate is string && data.identityDocIssueDate.size() <= 30)) &&
+             (!('identityDocIssuer' in data) || (data.identityDocIssuer is string && data.identityDocIssuer.size() <= 160)) &&
+             (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 140)) &&
+             (!('siret' in data) || (data.siret is string && data.siret.size() <= 30)) &&
+             (!('vatNumber' in data) || (data.vatNumber is string && data.vatNumber.size() <= 40)) &&
+             (!('repLastName' in data) || (data.repLastName is string && data.repLastName.size() <= 80)) &&
+             (!('repFirstName' in data) || (data.repFirstName is string && data.repFirstName.size() <= 80)) &&
+             (!('repRole' in data) || (data.repRole is string && data.repRole.size() <= 120)) &&
+             (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 120)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
+             (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
+             (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+             (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+             (!('streetNumber' in data) || (data.streetNumber is string && data.streetNumber.size() <= 20)) &&
+             (!('streetExtension' in data) || (data.streetExtension is string && data.streetExtension.size() <= 20)) &&
+             (!('streetType' in data) || (data.streetType is string && data.streetType.size() <= 40)) &&
+             (!('streetName' in data) || (data.streetName is string && data.streetName.size() <= 160)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             (!('isDemo' in data) || data.isDemo is bool);
+    }
+
     function isValidPurchase(data) {
       return data.userId is string &&
              data.userId == request.auth.uid &&
@@ -304,6 +341,7 @@ service cloud.firestore {
                'vehicle_sold',
                'vehicle_deleted',
                'supplier_created',
+               'client_created',
                'purchase_created',
                'document_uploaded',
                'settings_updated',
@@ -324,7 +362,7 @@ service cloud.firestore {
              data.userId == request.auth.uid &&
              data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
              data.operation in ['create', 'update', 'delete', 'restore'] &&
-             data.entityType in ['vehicle', 'repair', 'expense', 'supplier', 'purchase', 'document', 'settings', 'backup'] &&
+             data.entityType in ['vehicle', 'repair', 'expense', 'supplier', 'client', 'purchase', 'document', 'settings', 'backup'] &&
              data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128 &&
              data.entityLabel is string && data.entityLabel.size() > 0 && data.entityLabel.size() <= 200 &&
              data.changes is list &&
@@ -517,6 +555,18 @@ service cloud.firestore {
                     incoming().userId == existing().userId &&
                     isValidSupplier(incoming());
       allow delete: if isSignedIn() && isValidId(supplierId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    // Clients (buyers) collection
+    match /clients/{clientId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(clientId) && isValidClient(incoming());
+      allow update: if isSignedIn() && isValidId(clientId) &&
+                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    incoming().userId == existing().userId &&
+                    isValidClient(incoming());
+      allow delete: if isSignedIn() && isValidId(clientId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
 
     // Purchases collection
