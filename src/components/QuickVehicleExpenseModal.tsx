@@ -47,9 +47,10 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
 
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
-  const [category, setCategory] = useState<string>('controle_technique');
+  const [category, setCategory] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
+  const [isAmountManual, setIsAmountManual] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -57,9 +58,10 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
   useEffect(() => {
     if (!isOpen) return;
     setActivePresetId(null);
-    setCategory('controle_technique');
+    setCategory('');
     setDescription('');
     setAmount('');
+    setIsAmountManual(false);
     setErrorMsg(null);
     setIsSubmitting(false);
     setDeletingId(null);
@@ -83,10 +85,27 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
 
   if (!isOpen || !vehicle) return null;
 
-  const categoryOptions = QUICK_EXPENSE_CATEGORIES.map((c) => ({
-    value: c.value,
-    label: c.label[lang] || c.label.fr,
-  }));
+  const categoryOptions = [
+    {
+      value: '',
+      label: L(
+        'Choisir une catégorie...',
+        'Выберите категорию...',
+        'Ընտրեք կատեգորիա...',
+        'აირჩიეთ კատեգორია...'
+      ),
+    },
+    ...QUICK_EXPENSE_CATEGORIES.map((c) => ({
+      value: c.value,
+      label: c.label[lang] || c.label.fr,
+    })),
+  ];
+
+  const parsedAmountValue = Number(amount.replace(',', '.').trim());
+  const canSubmit =
+    Boolean(category.trim()) &&
+    Number.isFinite(parsedAmountValue) &&
+    parsedAmountValue > 0;
 
   const getCategoryDisplay = (row: UnifiedVehicleCostRow): string => {
     if (row.source === 'repair') {
@@ -100,8 +119,9 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
     setActivePresetId(preset.id);
     setCategory(preset.category);
     setDescription(preset.description[lang] || preset.description.fr);
-    if (!amount.trim() && preset.defaultAmount) {
+    if (preset.defaultAmount && (!isAmountManual || !amount.trim())) {
       setAmount(String(preset.defaultAmount));
+      setIsAmountManual(false);
     }
     setErrorMsg(null);
   };
@@ -127,8 +147,10 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
     try {
       await onAddExpense(vehicle.id, validation.normalized);
       setActivePresetId(null);
+      setCategory('');
       setDescription('');
       setAmount('');
+      setIsAmountManual(false);
     } finally {
       setIsSubmitting(false);
     }
@@ -246,7 +268,11 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                 <ThemedSelect
                   testId="quick-expense-category-select"
                   value={category}
-                  onChange={setCategory}
+                  onChange={(val) => {
+                    setCategory(val);
+                    setActivePresetId(null);
+                    if (errorMsg) setErrorMsg(null);
+                  }}
                   options={categoryOptions}
                   triggerClassName="w-full h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"
                 />
@@ -268,10 +294,12 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                   {...getNoAutofillProps('quick-expense-amount', 'standard')}
                   value={amount}
                   onChange={(e) => {
-                    setAmount(e.target.value);
+                    const nextVal = e.target.value;
+                    setAmount(nextVal);
+                    setIsAmountManual(nextVal.trim().length > 0);
                     if (errorMsg) setErrorMsg(null);
                   }}
-                  placeholder="85"
+                  placeholder="0"
                   className="w-full h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono font-bold text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
                 />
               </div>
@@ -306,8 +334,8 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                 <button
                   type="submit"
                   data-testid="quick-expense-submit-btn"
-                  disabled={isSubmitting}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition shrink-0 cursor-pointer disabled:opacity-60"
+                  disabled={isSubmitting || !canSubmit}
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isSubmitting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />

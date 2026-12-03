@@ -36,6 +36,7 @@ import {
 import { ensureCerfaCalibrationHydrated } from '../services/adminService';
 import { resolveSellerProfileForVehicle } from './profileSeparationUtils';
 import { hexToRgbTuple, isLightRgb } from './settingsUtils';
+import { PoliceBookEntry } from './policeBook';
 
 function detectImageKind(dataUrl?: string): 'png' | 'jpg' | null {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
@@ -1914,4 +1915,412 @@ export async function generateFacturXHybridPdf(params: {
 
   return { fileName, invoiceNumber, xml };
 }
+
+function normalizeRegisterPdfText(input?: string | null): string {
+  if (!input) return '';
+  return String(input)
+    .replace(/[\u2018\u2019\u201A]/g, "'")
+    .replace(/[\u201C\u201D\u201E]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/[\u00A0\u202F]/g, ' ')
+    .replace(/[^\x20-\x7E\xA0-\xFF\u20AC\n]/g, '')
+    .trim();
+}
+
+function formatRegisterDate(iso?: string | null): string {
+  const clean = (iso || '').trim();
+  if (!clean) return '—';
+  const formatted = formatFrenchDate(clean);
+  return formatted || clean;
+}
+
+/**
+ * Generates an official A4 Landscape Livre de police PDF compliant with
+ * French Penal Code Articles 321-7 and R321-1 to R321-6.
+ * Only commercial ('company') entries passed in `entries` are rendered.
+ */
+export function generateLivreDePolicePDF(params: {
+  entries: readonly PoliceBookEntry[];
+  garageSettings?: GarageSettings;
+  yearFilter?: string;
+  statusFilterLabelFr?: string;
+  action?: 'download' | 'print';
+}): void {
+  const {
+    entries,
+    garageSettings = DEFAULT_GARAGE_SETTINGS,
+    yearFilter = 'all',
+    statusFilterLabelFr = 'Toutes les inscriptions',
+    action = 'download',
+  } = params;
+
+  const doc = new jsPDF({
+    orientation: 'landscape',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = 297;
+  const pageHeight = 210;
+  const marginX = 10;
+  const contentWidth = pageWidth - marginX * 2; // 277mm
+  const bottomSafeY = pageHeight - 13; // 197mm
+
+  const brand = getBrandColors(garageSettings);
+  const companyName = normalizeRegisterPdfText(
+    garageSettings.name ||
+      [garageSettings.firstName, garageSettings.lastName].filter(Boolean).join(' ') ||
+      'Établissement automobile'
+  );
+  const companyStreet = normalizeRegisterPdfText(
+    [
+      garageSettings.streetNumber,
+      garageSettings.streetExtension,
+      garageSettings.streetType,
+      garageSettings.streetName,
+    ]
+      .filter(Boolean)
+      .join(' ')
+  );
+  const companyCityLine = normalizeRegisterPdfText(
+    [garageSettings.postalCode, garageSettings.city, garageSettings.country]
+      .filter(Boolean)
+      .join(' ')
+  );
+  const companyAddress = [companyStreet, companyCityLine].filter(Boolean).join(', ');
+  const companySiret = normalizeRegisterPdfText(garageSettings.siret);
+  const companyVat = normalizeRegisterPdfText(garageSettings.vatNumber);
+  const generatedDateFr = formatRegisterDate(new Date().toISOString().split('T')[0]);
+  const periodLabel =
+    yearFilter && yearFilter !== 'all' ? `Année ${yearFilter}` : 'Toutes périodes';
+
+  const columns: { title: string; width: number; align?: 'left' | 'center' | 'right' }[] = [
+    { title: "N°\nd'ordre", width: 14, align: 'center' },
+    { title: "Date d'entrée\n& Nature", width: 24, align: 'left' },
+    { title: 'Désignation du véhicule\n(Marque, Modèle, Immat., VIN, 1re MEC, Km)', width: 48, align: 'left' },
+    { title: "Identité et adresse du vendeur\n& Pièce d'identité", width: 57, align: 'left' },
+    { title: "Prix d'achat\n& Règlement", width: 27, align: 'left' },
+    { title: 'Date de sortie\n(Vente)', width: 23, align: 'left' },
+    { title: "Identité et adresse\nde l'acquéreur", width: 56, align: 'left' },
+    { title: 'Prix de vente\n& Règlement', width: 28, align: 'left' },
+  ];
+
+  const drawTableHeader = (startY: number): number => {
+    const headerHeight = 10.5;
+    doc.setFillColor(...brand.primaryRgb);
+    doc.rect(marginX, startY, contentWidth, headerHeight, 'F');
+
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.2);
+    doc.rect(marginX, startY, contentWidth, headerHeight);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.9);
+    doc.setTextColor(...brand.headerTextRgb);
+
+    let cursorX = marginX;
+    for (let i = 0; i < columns.length; i++) {
+      const col = columns[i];
+      if (i > 0) {
+        doc.line(cursorX, startY, cursorX, startY + headerHeight);
+      }
+      const lines = col.title.split('\n');
+      const textY = startY + 4.2;
+      if (col.align === 'center') {
+        doc.text(lines, cursorX + col.width / 2, textY, {
+          align: 'center',
+          lineHeightFactor: 1.15,
+        });
+      } else {
+        doc.text(lines, cursorX + 1.6, textY, {
+          lineHeightFactor: 1.15,
+        });
+      }
+      cursorX += col.width;
+    }
+
+    return startY + headerHeight;
+  };
+
+  const drawPageHeader = (isFirstPage: boolean): number => {
+    if (isFirstPage) {
+      doc.setFillColor(248, 250, 252);
+      doc.rect(marginX, 8, contentWidth, 23, 'F');
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.rect(marginX, 8, contentWidth, 23);
+
+      // Left: Legal title
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text("REGISTRE D'OBJETS MOBILIERS — LIVRE DE POLICE", marginX + 3.5, 14.5);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.6);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        "Articles 321-7 et R321-1 à R321-6 du Code pénal — Véhicules d'occasion (activité professionnelle)",
+        marginX + 3.5,
+        19.5
+      );
+      doc.text(
+        `Périmètre : ${periodLabel}  |  Filtre : ${normalizeRegisterPdfText(
+          statusFilterLabelFr
+        )}  |  ${entries.length} inscription(s)  |  Édité le ${generatedDateFr}`,
+        marginX + 3.5,
+        24.5
+      );
+
+      // Right: Company details
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text(companyName, pageWidth - marginX - 3.5, 14, { align: 'right', maxWidth: 112 });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.4);
+      doc.setTextColor(71, 85, 105);
+      if (companyAddress) {
+        doc.text(companyAddress, pageWidth - marginX - 3.5, 18.8, {
+          align: 'right',
+          maxWidth: 112,
+        });
+      }
+      const legalIds = [
+        companySiret ? `SIRET : ${companySiret}` : '',
+        companyVat ? `TVA : ${companyVat}` : '',
+      ]
+        .filter(Boolean)
+        .join('  |  ');
+      if (legalIds) {
+        doc.text(legalIds, pageWidth - marginX - 3.5, 23.8, { align: 'right', maxWidth: 112 });
+      }
+
+      return drawTableHeader(34);
+    }
+
+    // Continuation header on pages 2+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text(
+      `LIVRE DE POLICE (suite) — ${companyName}${companySiret ? ` (SIRET ${companySiret})` : ''}`,
+      marginX,
+      12.5
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`${periodLabel} — Édité le ${generatedDateFr}`, pageWidth - marginX, 12.5, {
+      align: 'right',
+    });
+
+    return drawTableHeader(15.5);
+  };
+
+  let curY = drawPageHeader(true);
+
+  if (entries.length === 0) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(9);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      'Aucune inscription professionnelle correspondant aux critères sélectionnés.',
+      marginX + 4,
+      curY + 10
+    );
+  } else {
+    const lineHeight = 3.25;
+    const padY = 2.0;
+
+    for (let rowIndex = 0; rowIndex < entries.length; rowIndex++) {
+      const entry = entries[rowIndex];
+
+      const col1Text = entry.orderNumber !== null ? `N° ${entry.orderNumber}` : '—';
+      const col2Text = [
+        formatRegisterDate(entry.entryDate),
+        entry.operationLabelFr,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const col3Lines = [
+        normalizeRegisterPdfText(entry.vehicleDesignation) || '—',
+        entry.registrationNumber ? `Immat. : ${entry.registrationNumber}` : 'Immat. : —',
+        entry.vin ? `VIN : ${entry.vin}` : 'VIN : —',
+        `1re MEC : ${formatRegisterDate(entry.firstRegistrationDate)} | ${entry.mileage.toLocaleString(
+          'fr-FR'
+        )} km`,
+      ];
+      const col3Text = col3Lines.join('\n');
+
+      const sellerLines: string[] = [];
+      sellerLines.push(normalizeRegisterPdfText(entry.sellerDisplayName) || 'Vendeur non renseigné');
+      if (entry.sellerProfessionOrQuality && entry.sellerMode === 'individual') {
+        sellerLines.push(`Qualité : ${normalizeRegisterPdfText(entry.sellerProfessionOrQuality)}`);
+      }
+      if (entry.sellerSiretOrVat) {
+        sellerLines.push(`SIRET / TVA : ${normalizeRegisterPdfText(entry.sellerSiretOrVat)}`);
+      }
+      if (entry.sellerAddressFull) {
+        sellerLines.push(normalizeRegisterPdfText(entry.sellerAddressFull));
+      }
+      if (entry.sellerRepresentative) {
+        sellerLines.push(`Représentant : ${normalizeRegisterPdfText(entry.sellerRepresentative)}`);
+      }
+      if (entry.sellerMode === 'individual') {
+        if (entry.sellerIdentityDocSummary) {
+          sellerLines.push(`Pièce ID : ${normalizeRegisterPdfText(entry.sellerIdentityDocSummary)}`);
+        } else {
+          sellerLines.push('Pièce ID : Non renseignée');
+        }
+      }
+      const col4Text = sellerLines.join('\n');
+
+      const col5Text = [
+        normalizeRegisterPdfText(formatEuro(entry.purchasePrice)),
+        entry.purchasePaymentLabelFr
+          ? normalizeRegisterPdfText(entry.purchasePaymentLabelFr)
+          : 'Règlement non précisé',
+      ].join('\n');
+
+      const col6Text = entry.isSold
+        ? formatRegisterDate(entry.saleDate)
+        : 'En stock';
+
+      const buyerLines: string[] = [];
+      if (entry.isSold) {
+        buyerLines.push(normalizeRegisterPdfText(entry.buyerName) || 'Acquéreur non renseigné');
+        if (entry.buyerIsCompany && entry.buyerSiret) {
+          buyerLines.push(`SIRET : ${normalizeRegisterPdfText(entry.buyerSiret)}`);
+        }
+        if (entry.buyerAddress) {
+          buyerLines.push(normalizeRegisterPdfText(entry.buyerAddress));
+        }
+        if (entry.buyerIdentitySummary) {
+          buyerLines.push(`Pièce ID : ${normalizeRegisterPdfText(entry.buyerIdentitySummary)}`);
+        }
+      } else {
+        buyerLines.push('Véhicule en stock');
+      }
+      const col7Text = buyerLines.join('\n');
+
+      const col8Text =
+        entry.isSold && entry.salePrice !== null
+          ? [
+              normalizeRegisterPdfText(formatEuro(entry.salePrice)),
+              entry.salePaymentLabelFr
+                ? normalizeRegisterPdfText(entry.salePaymentLabelFr)
+                : 'Règlement non précisé',
+            ].join('\n')
+          : '—';
+
+      const rawCells = [
+        col1Text,
+        col2Text,
+        col3Text,
+        col4Text,
+        col5Text,
+        col6Text,
+        col7Text,
+        col8Text,
+      ];
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.1);
+
+      const wrappedCells = rawCells.map((text, idx) => {
+        const maxCellWidth = Math.max(8, columns[idx].width - 3.0);
+        return doc.splitTextToSize(text || '—', maxCellWidth) as string[];
+      });
+
+      const maxLines = Math.max(...wrappedCells.map((lines) => lines.length), 1);
+      const rowHeight = Math.max(9.5, maxLines * lineHeight + padY * 2);
+
+      if (curY + rowHeight > bottomSafeY) {
+        doc.addPage();
+        curY = drawPageHeader(false);
+      }
+
+      // Alternating subtle zebra fill
+      if (rowIndex % 2 === 1) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(marginX, curY, contentWidth, rowHeight, 'F');
+      }
+
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.2);
+      doc.rect(marginX, curY, contentWidth, rowHeight);
+
+      let cursorX = marginX;
+      for (let i = 0; i < columns.length; i++) {
+        const col = columns[i];
+        if (i > 0) {
+          doc.line(cursorX, curY, cursorX, curY + rowHeight);
+        }
+
+        const lines = wrappedCells[i];
+        const isFirstBold = i === 0 || i === 4 || (i === 7 && entry.isSold);
+        doc.setFont('helvetica', isFirstBold ? 'bold' : 'normal');
+        doc.setFontSize(i === 0 ? 7.6 : 7.0);
+        doc.setTextColor(
+          i === 5 && !entry.isSold ? 100 : 15,
+          i === 5 && !entry.isSold ? 116 : 23,
+          i === 5 && !entry.isSold ? 139 : 42
+        );
+
+        const textStartY = curY + padY + 2.4;
+        if (col.align === 'center') {
+          doc.text(lines, cursorX + col.width / 2, textStartY, {
+            align: 'center',
+            lineHeightFactor: 1.18,
+          });
+        } else {
+          doc.text(lines, cursorX + 1.5, textStartY, {
+            lineHeightFactor: 1.18,
+          });
+        }
+        cursorX += col.width;
+      }
+
+      curY += rowHeight;
+    }
+  }
+
+  // Page numbering & legal footer on every page
+  const totalPages = doc.getNumberOfPages();
+  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+    doc.setPage(pageNum);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.2);
+    doc.line(marginX, pageHeight - 10.5, pageWidth - marginX, pageHeight - 10.5);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `Livre de police conforme Art. 321-7 et R321-1 à R321-6 du Code pénal — ${companyName}`,
+      marginX,
+      pageHeight - 6.2
+    );
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(51, 65, 85);
+    doc.text(`Page ${pageNum} / ${totalPages}`, pageWidth - marginX, pageHeight - 6.2, {
+      align: 'right',
+    });
+  }
+
+  if (action === 'print') {
+    const blob = doc.output('blob');
+    printPDFBlob(blob);
+    return;
+  }
+
+  const safeYear = yearFilter && yearFilter !== 'all' ? yearFilter : 'complet';
+  const fileName = `Livre_de_Police_${safeYear}_${new Date().toISOString().split('T')[0]}.pdf`;
+  doc.save(fileName);
+}
+
 

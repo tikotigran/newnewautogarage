@@ -10,6 +10,7 @@ import { Cerfa15776Modal } from './components/Cerfa15776Modal';
 import { AnalyticsView } from './components/AnalyticsView';
 import { SuppliersView } from './components/SuppliersView';
 import { DocumentsView } from './components/DocumentsView';
+import { PoliceBookView } from './components/PoliceBookView';
 import { ExportsBackupView } from './components/ExportsBackupView';
 import { AdminPanel } from './components/AdminPanel';
 import { AuthModal } from './components/AuthModal';
@@ -39,6 +40,7 @@ import {
   getGarageSettings,
   setActiveGarageId as persistActiveGarageId,
   fetchGarageSettingsFromCloud,
+  saveGarageSettings,
   createVehicle,
   updateVehicle,
   cancelVehicleSale,
@@ -117,7 +119,7 @@ import {
 } from './services/auditAndBackupService';
 import { computeEntityFieldDiffs, filterAuditLogsByGarage } from './utils/exportBackup';
 import { createDemoCerfaVehicle } from './utils/cerfa15776';
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, Menu, Moon, Sun } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Menu, Moon, Sun } from 'lucide-react';
 import { useI18n } from './i18n/I18nContext';
 import { pickLocalized } from './utils/i18nUtils';
 import { buildSoldRevertUpdate, resolvePendingVehicleSelection } from './utils/vehicleFormUtils';
@@ -136,6 +138,7 @@ export type ActiveAppView =
   | 'analytics'
   | 'suppliers'
   | 'documents'
+  | 'police_book'
   | 'exports'
   | 'settings'
   | 'admin';
@@ -265,6 +268,7 @@ export default function App() {
   const [settingsVersion, setSettingsVersion] = useState(0);
   const [suppliersTabRequest, setSuppliersTabRequest] = useState<{
     tab: 'purchases' | 'suppliers' | 'channels';
+    supplierId?: string;
     nonce: number;
   } | null>(null);
   const [exportsTabRequest, setExportsTabRequest] = useState<{
@@ -294,6 +298,14 @@ export default function App() {
       // ignore
     }
   }, [theme, systemConfig]);
+
+  useEffect(() => {
+    const onSettingsUpdated = () => {
+      setSettingsVersion((n) => n + 1);
+    };
+    window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
+    return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
+  }, []);
 
   const isSuperAdmin = isSuperAdminUser({
     email: user?.email,
@@ -659,6 +671,22 @@ export default function App() {
     }
     return resolveUserProfileType(getGarageSettings());
   }, [activeGarageId, garages, userProfile?.profileType, settingsVersion]);
+
+  const resolvedHeaderGarageId = activeGarageId || undefined;
+  const hideSensitivePrices = useMemo(
+    () => Boolean(getGarageSettings(resolvedHeaderGarageId).hideSensitivePrices),
+    [resolvedHeaderGarageId, settingsVersion]
+  );
+
+  const handleTogglePrivacyMode = async () => {
+    const current = getGarageSettings(resolvedHeaderGarageId);
+    const next = {
+      ...current,
+      hideSensitivePrices: !Boolean(current.hideSensitivePrices),
+    };
+    setSettingsVersion((n) => n + 1);
+    await saveGarageSettings(next, effectiveUserId, resolvedHeaderGarageId);
+  };
 
   // Subscribe to real-time vehicles (authenticated workspace or active guest demo)
   useEffect(() => {
@@ -1494,6 +1522,8 @@ export default function App() {
     } else if (target === 'documents' && effectiveFeatureFlags.documentsModule) {
       setDocumentsAlignerMode(false);
       handleSetActiveView('documents');
+    } else if (target === 'police_book') {
+      handleSetActiveView('police_book');
     } else if (target === 'exports' && effectiveFeatureFlags.exportsBackup) {
       handleSetActiveView('exports');
     } else if (target === 'settings') {
@@ -1685,6 +1715,52 @@ export default function App() {
 
               <button
                 type="button"
+                data-testid="header-privacy-toggle-btn"
+                aria-pressed={hideSensitivePrices}
+                aria-label={pickLocalized(lang, {
+                  fr: hideSensitivePrices
+                    ? 'Mode présentation client activé (prix d’achat masqués)'
+                    : 'Masquer les prix d’achat',
+                  ru: hideSensitivePrices
+                    ? 'Режим показа клиенту включён (цены покупки скрыты)'
+                    : 'Скрыть закупочные цены',
+                  hy: hideSensitivePrices
+                    ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
+                    : 'Թաքցնել գնման գները',
+                  ka: hideSensitivePrices
+                    ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
+                    : 'შესყიდვის ფასების დამალვა',
+                })}
+                title={pickLocalized(lang, {
+                  fr: hideSensitivePrices
+                    ? 'Mode présentation client activé (prix d’achat masqués)'
+                    : 'Masquer les prix d’achat',
+                  ru: hideSensitivePrices
+                    ? 'Режим показа клиенту включён (цены покупки скрыты)'
+                    : 'Скрыть закупочные цены',
+                  hy: hideSensitivePrices
+                    ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
+                    : 'Թաքցնել գնման գները',
+                  ka: hideSensitivePrices
+                    ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
+                    : 'შესყიდვის ფასების დამალვა',
+                })}
+                onClick={() => void handleTogglePrivacyMode()}
+                className={`inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
+                  hideSensitivePrices
+                    ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/50 text-amber-400'
+                    : 'bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
+                }`}
+              >
+                {hideSensitivePrices ? (
+                  <EyeOff className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Eye className="w-4 h-4 text-[var(--primary)]" />
+                )}
+              </button>
+
+              <button
+                type="button"
                 data-testid="header-theme-toggle-btn"
                 aria-label={pickLocalized(lang, {
                   fr: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
@@ -1832,6 +1908,33 @@ export default function App() {
                 }
               />
             )
+          ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
+            activeView === 'police_book' ? (
+            <PoliceBookView
+              vehicles={activeGarageId ? garageVehicles : vehicles}
+              suppliers={garageSuppliers}
+              purchases={garagePurchases}
+              garageSettings={getGarageSettings(activeGarageId || undefined)}
+              profileType={activeProfileType}
+              hideSensitivePrices={hideSensitivePrices}
+              onOpenVehicle={(v) => {
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(v);
+                handleSetActiveView('desktop');
+              }}
+              onOpenSupplier={(supplierId) => {
+                setSelectedVehicle(null);
+                setSuppliersTabRequest({
+                  tab: 'suppliers',
+                  supplierId,
+                  nonce: Date.now(),
+                });
+                handleSetActiveView('suppliers');
+              }}
+              onOpenSaleModal={(v) => {
+                handleOpenSellModal(v);
+              }}
+            />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'exports' &&
             effectiveFeatureFlags.exportsBackup ? (

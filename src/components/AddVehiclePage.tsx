@@ -17,11 +17,13 @@ import {
 } from 'lucide-react';
 import {
   GarageSettings,
+  PurchasePaymentMethod,
   Supplier,
   Vehicle,
   VehiclePurchaseStatus,
   VehicleStatus,
 } from '../types/garage';
+import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
@@ -188,6 +190,9 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   );
   const [purchaseDate, setPurchaseDate] = useState(
     () => initialVehicle?.purchaseDate || new Date().toISOString().split('T')[0]
+  );
+  const [purchasePaymentMethod, setPurchasePaymentMethod] = useState<PurchasePaymentMethod | ''>(
+    () => initialVehicle?.purchasePaymentMethod || ''
   );
 
   // Supplier / Source (dropdown + optional custom text)
@@ -522,6 +527,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       supplierName,
       status,
       purchaseStatus,
+      purchasePaymentMethod,
       sellerProfileId,
       photos,
     };
@@ -1507,7 +1513,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
               data-testid="add-vehicle-card-purchase"
               className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 sm:p-6 shadow-sm space-y-5"
             >
-              <div className="pb-3.5 border-b border-[var(--border)]">
+              <div className="pb-3.5 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
                     'Achat & fournisseur',
@@ -1585,12 +1591,8 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Supplier / Source (+ optional custom input when custom selected) */}
-              <div
-                className={`grid grid-cols-1 ${
-                  supplierSelection === CUSTOM_SUPPLIER_VALUE ? 'sm:grid-cols-2' : ''
-                } gap-4`}
-              >
+              {/* Row 2: Supplier / Source & Payment Method (+ optional custom input) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="add-vehicle-supplier" className={labelClass}>
                     {L(
@@ -1621,8 +1623,47 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                   />
                 </div>
 
+                <div>
+                  <label htmlFor="add-vehicle-payment-method" className={labelClass}>
+                    {L(
+                      "Mode de règlement à l'achat",
+                      'Способ оплаты при покупке',
+                      'Գնման վճարման եղանակ',
+                      'შესყიდვის გადახდის მეთოდი'
+                    )}
+                  </label>
+                  <ThemedSelect<PurchasePaymentMethod | ''>
+                    id="add-vehicle-payment-method"
+                    testId="add-vehicle-payment-method"
+                    ariaLabel={L(
+                      "Mode de règlement à l'achat",
+                      'Способ оплаты при покупке',
+                      'Գնման վճարման եղանակ',
+                      'შესყიდვის გადახდის მეთოდი'
+                    )}
+                    value={purchasePaymentMethod}
+                    onChange={setPurchasePaymentMethod}
+                    options={[
+                      {
+                        value: '',
+                        label: L(
+                          '— Non précisé —',
+                          '— Не указан —',
+                          '— Նշված չէ —',
+                          '— არ არის მითითებული —'
+                        ),
+                      },
+                      ...PAYMENT_METHODS.map((pm) => ({
+                        value: pm.id,
+                        label: getPaymentMethodLabel(pm.id, lang),
+                      })),
+                    ]}
+                    triggerClassName={inputClass}
+                  />
+                </div>
+
                 {supplierSelection === CUSTOM_SUPPLIER_VALUE && (
-                  <div>
+                  <div className="sm:col-span-2">
                     <label htmlFor="add-vehicle-supplier-custom" className={labelClass}>
                       {L(
                         'Nom du vendeur / source',

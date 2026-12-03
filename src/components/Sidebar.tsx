@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Crown,
   Archive,
+  BookOpenCheck,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -42,6 +43,7 @@ export type SidebarNavTarget =
   | 'analytics'
   | 'suppliers'
   | 'documents'
+  | 'police_book'
   | 'exports'
   | 'settings'
   | 'admin';
@@ -58,6 +60,7 @@ interface SidebarProps {
     | 'analytics'
     | 'suppliers'
     | 'documents'
+    | 'police_book'
     | 'exports'
     | 'settings'
     | 'admin';
@@ -246,6 +249,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <FileText className="w-4 h-4 shrink-0" />,
       active: activeView === 'documents',
       visible: hasOpenedGarage && featureFlags.documentsModule,
+    },
+    {
+      id: 'police_book',
+      label: t('navPoliceBook'),
+      icon: <BookOpenCheck className="w-4 h-4 shrink-0" />,
+      active: activeView === 'police_book',
+      visible: hasOpenedGarage,
     },
     {
       id: 'exports',

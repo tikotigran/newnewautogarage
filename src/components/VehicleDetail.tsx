@@ -31,10 +31,14 @@ import {
   FolderOpen,
   Image as ImageIcon,
   RotateCcw,
+  Eye,
+  EyeOff,
+  BookOpenCheck,
 } from 'lucide-react';
 import {
   AppUserProfileType,
   Vehicle,
+  VehiclePurchaseStatus,
   VehicleStatus,
   RepairTask,
   RepairTaskStatus,
@@ -46,8 +50,10 @@ import {
   GarageDocumentCategory,
   DocumentHistoryEvent,
   Purchase,
+  PurchasePaymentMethod,
   TASK_PRESETS,
 } from '../types/garage';
+import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
 import { ThemedSelect } from './ThemedSelect';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import {
@@ -108,7 +114,9 @@ import { LocaleDateInput } from './LocaleDateInput';
 import {
   buildCerfaSpecsUpdatePayload,
   buildSoldRevertUpdate,
+  resolveDefaultSellerProfileId,
   resolveInitialHasRegistrationCertificate,
+  resolveVehiclePurchaseStatus,
   validateCerfaSpecsForm,
 } from '../utils/vehicleFormUtils';
 import {
@@ -116,6 +124,96 @@ import {
   normalizeVoDeskStatuses,
   resolveVehicleStatusBadge,
 } from '../utils/voStatusUtils';
+import { SensitiveAmount } from './SensitiveAmount';
+
+interface RepairCostCellProps {
+  hidden: boolean;
+  value: number;
+  testId: string;
+  onChangeValue: (val: number) => void;
+}
+
+const RepairCostCell: React.FC<RepairCostCellProps> = ({
+  hidden,
+  value,
+  testId,
+  onChangeValue,
+}) => {
+  const { lang } = useI18n();
+  const [revealed, setRevealed] = useState(false);
+
+  useEffect(() => {
+    setRevealed(false);
+  }, [hidden]);
+
+  if (!hidden) {
+    return (
+      <input
+        type="number"
+        min={0}
+        {...getNoAutofillProps(testId, 'standard')}
+        value={value}
+        onChange={(e) => onChangeValue(Number(e.target.value) || 0)}
+        className="w-20 px-2 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-right font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] tabular-nums"
+      />
+    );
+  }
+
+  if (!revealed) {
+    const revealHint = pickLocalized(lang, {
+      fr: 'Montant masqué — cliquez pour afficher',
+      ru: 'Скрытая сумма — нажмите, чтобы показать',
+      hy: 'Թաքցված գումար — սեղմեք ցուցադրելու համար',
+      ka: 'დამალული თანხა — დააწკაპუნეთ საჩვენებლად',
+    });
+    return (
+      <button
+        type="button"
+        title={revealHint}
+        aria-label={revealHint}
+        onClick={() => setRevealed(true)}
+        className="inline-flex items-center justify-end gap-1 px-2 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)] cursor-pointer hover:border-[var(--primary)] transition group/sensitive tabular-nums"
+      >
+        <span className="blur-[6px] select-none pointer-events-none opacity-85">
+          {formatEuro(value)}
+        </span>
+        <Eye
+          className="w-3.5 h-3.5 text-[var(--muted-foreground)] group-hover/sensitive:text-[var(--primary)] shrink-0"
+          aria-hidden="true"
+        />
+      </button>
+    );
+  }
+
+  const hideHint = pickLocalized(lang, {
+    fr: 'Cliquez pour masquer à nouveau',
+    ru: 'Нажмите, чтобы снова скрыть сумму',
+    hy: 'Սեղմեք՝ գումարը կրկին թաքցնելու համար',
+    ka: 'დააწკაპუნეთ თანხის ხელახლა დასამალად',
+  });
+
+  return (
+    <div className="inline-flex items-center justify-end gap-1">
+      <input
+        type="number"
+        min={0}
+        {...getNoAutofillProps(testId, 'standard')}
+        value={value}
+        onChange={(e) => onChangeValue(Number(e.target.value) || 0)}
+        className="w-20 px-2 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-right font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] tabular-nums"
+      />
+      <button
+        type="button"
+        title={hideHint}
+        aria-label={hideHint}
+        onClick={() => setRevealed(false)}
+        className="p-1 rounded-md text-[var(--primary)]/80 hover:bg-[var(--surface-muted)] cursor-pointer"
+      >
+        <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+};
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -391,16 +489,19 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     expenses,
   });
 
-  const [garageSettings, setGarageSettings] = useState(() => getGarageSettings(vehicle.garageId));
+  const resolvedGarageId = vehicle.garageId || activeGarageId || undefined;
+  const [garageSettings, setGarageSettings] = useState(() => getGarageSettings(resolvedGarageId));
 
   useEffect(() => {
-    setGarageSettings(getGarageSettings(vehicle.garageId));
+    setGarageSettings(getGarageSettings(resolvedGarageId));
     const onSettingsUpdated = () => {
-      setGarageSettings(getGarageSettings(vehicle.garageId));
+      setGarageSettings(getGarageSettings(resolvedGarageId));
     };
     window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
     return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
-  }, [vehicle.garageId]);
+  }, [resolvedGarageId]);
+
+  const hideSensitivePrices = Boolean(garageSettings.hideSensitivePrices);
 
   const activeProfileType: AppUserProfileType = resolveUserProfileType(garageSettings);
   const dealProfileType: AppUserProfileType = resolveDealSellerProfileType(
@@ -775,7 +876,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 {t('purchasePriceLabel')}
               </span>
               <div className="text-base sm:text-lg font-bold text-[var(--foreground)] tabular-nums">
-                {formatEuro(vehicle.purchasePrice)}
+                <SensitiveAmount hidden={hideSensitivePrices} testId="detail-purchase-price">
+                  {formatEuro(vehicle.purchasePrice)}
+                </SensitiveAmount>
               </div>
               <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums">
                 {t('acquiredOn', { date: formatDate(vehicle.purchaseDate) })}
@@ -791,10 +894,14 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 {t('workshopRepairsLabel')}
               </span>
               <div className="text-base sm:text-lg font-bold text-[var(--warning)] tabular-nums">
-                {formatEuro(fin.repairCostTotal)}
+                <SensitiveAmount hidden={hideSensitivePrices} testId="detail-repairs-total">
+                  {formatEuro(fin.repairCostTotal)}
+                </SensitiveAmount>
               </div>
-              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums">
-                {t('partsAndLaborBreakdown', { parts: formatEuro(fin.repairPartsTotal), labor: formatEuro(fin.repairLaborTotal) })}
+              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums block">
+                <SensitiveAmount hidden={hideSensitivePrices}>
+                  {t('partsAndLaborBreakdown', { parts: formatEuro(fin.repairPartsTotal), labor: formatEuro(fin.repairLaborTotal) })}
+                </SensitiveAmount>
               </span>
             </div>
 
@@ -807,7 +914,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 {t('generalExpensesLabel')}
               </span>
               <div className="text-base sm:text-lg font-bold text-[var(--foreground)] tabular-nums">
-                {formatEuro(fin.generalExpensesTotal)}
+                <SensitiveAmount hidden={hideSensitivePrices} testId="detail-expenses-total">
+                  {formatEuro(fin.generalExpensesTotal)}
+                </SensitiveAmount>
               </div>
               <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums">
                 {t('expensesCount', { count: expenses.length })}
@@ -829,19 +938,24 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 {t('totalCapitalInvestedLabel')}
               </span>
               <div className="text-base sm:text-lg font-black text-[var(--primary)] tabular-nums">
-                {formatEuro(fin.totalInvested)}
+                <SensitiveAmount hidden={hideSensitivePrices} testId="detail-total-invested">
+                  {formatEuro(fin.totalInvested)}
+                </SensitiveAmount>
               </div>
-              <span className="text-[10px] text-[var(--secondary-foreground)] tabular-nums">
-                {t('expensesSum', { val: formatEuro(fin.totalExpenses) })}
+              <span className="text-[10px] text-[var(--secondary-foreground)] tabular-nums block">
+                <SensitiveAmount hidden={hideSensitivePrices}>
+                  {t('expensesSum', { val: formatEuro(fin.totalExpenses) })}
+                </SensitiveAmount>
               </span>
             </div>
 
-            {/* 5. Prix de Vente (Visé ou Réalisé) */}
+            {/* 5. Prix de Vente (Visé ou Réalisé) — Toujours visible */}
             <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
               <span className="text-[11px] text-[var(--muted-foreground)] block mb-1">
                 {isSold ? t('realizedSalePrice') : t('targetSalePrice')}
               </span>
               <div
+                data-testid="detail-sale-price"
                 className={`text-base sm:text-lg font-bold tabular-nums ${
                   hasDisplaySalePrice ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'
                 }`}
@@ -886,11 +1000,15 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               {hasRealizedSale ? (
                 <>
                   <div className="text-base sm:text-lg font-black tabular-nums">
-                    {cardNetProfit >= 0 ? '+' : ''}
-                    {formatEuro(cardNetProfit)}
+                    <SensitiveAmount hidden={hideSensitivePrices} testId="detail-net-profit">
+                      {cardNetProfit >= 0 ? '+' : ''}
+                      {formatEuro(cardNetProfit)}
+                    </SensitiveAmount>
                   </div>
                   <span className="text-[10px] font-mono font-bold block tabular-nums">
-                    {t('marginPercent', { val: cardMarginPercentage.toFixed(1) })} | {t('roiPercent', { val: cardRoiPercentage.toFixed(1) })}
+                    <SensitiveAmount hidden={hideSensitivePrices}>
+                      {t('marginPercent', { val: cardMarginPercentage.toFixed(1) })} | {t('roiPercent', { val: cardRoiPercentage.toFixed(1) })}
+                    </SensitiveAmount>
                   </span>
                 </>
               ) : (
@@ -963,20 +1081,26 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <div className="flex items-center justify-between text-[var(--secondary-foreground)]">
                   <span>- {t('saleReportPurchase')}</span>
                   <span className="font-semibold" style={{ color: 'var(--ag-expense-color)' }}>
-                    -{formatEuro(saleReport.purchasePrice)}
+                    <SensitiveAmount hidden={hideSensitivePrices}>
+                      -{formatEuro(saleReport.purchasePrice)}
+                    </SensitiveAmount>
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[var(--secondary-foreground)]">
                   <span>- {t('saleReportRepairs')}</span>
                   <span className="font-semibold" style={{ color: 'var(--ag-expense-color)' }}>
-                    -{formatEuro(saleReport.repairCostTotal)}
+                    <SensitiveAmount hidden={hideSensitivePrices}>
+                      -{formatEuro(saleReport.repairCostTotal)}
+                    </SensitiveAmount>
                   </span>
                 </div>
                 {saleReport.generalExpensesTotal > 0 && (
                   <div className="flex items-center justify-between text-[var(--secondary-foreground)]">
                     <span>- {t('saleReportExpenses')}</span>
                     <span className="font-semibold" style={{ color: 'var(--ag-expense-color)' }}>
-                      -{formatEuro(saleReport.generalExpensesTotal)}
+                      <SensitiveAmount hidden={hideSensitivePrices}>
+                        -{formatEuro(saleReport.generalExpensesTotal)}
+                      </SensitiveAmount>
                     </span>
                   </div>
                 )}
@@ -996,7 +1120,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               : 'var(--ag-expense-color)',
                         }}
                       >
-                        {formatEuro(saleReport.grossMargin)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(saleReport.grossMargin)}
+                        </SensitiveAmount>
                       </span>
                     </div>
 
@@ -1033,10 +1159,15 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                                   ka: 'Franchise en base (0%)',
                                 })
                               : `${saleReport.vatRatePercent}%`}
-                            ) · HT {formatEuro(saleReport.htAmount)}
+                            ) · HT{' '}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(saleReport.htAmount)}
+                            </SensitiveAmount>
                           </span>
                           <span className="font-semibold text-blue-400">
-                            {formatEuro(saleReport.vatAmount)}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(saleReport.vatAmount)}
+                            </SensitiveAmount>
                           </span>
                         </div>
                       )}
@@ -1054,7 +1185,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             })}
                           </span>
                           <span className="font-semibold" style={{ color: 'var(--ag-expense-color)' }}>
-                            -{formatEuro(saleReport.urssafAmount)}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              -{formatEuro(saleReport.urssafAmount)}
+                            </SensitiveAmount>
                           </span>
                         </div>
                         {saleReport.versementLiberatoireEnabled ? (
@@ -1069,7 +1202,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               })}
                             </span>
                             <span className="font-semibold" style={{ color: 'var(--ag-expense-color)' }}>
-                              -{formatEuro(saleReport.versementLiberatoireAmount)}
+                              <SensitiveAmount hidden={hideSensitivePrices}>
+                                -{formatEuro(saleReport.versementLiberatoireAmount)}
+                              </SensitiveAmount>
                             </span>
                           </div>
                         ) : (
@@ -1084,7 +1219,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               })}
                             </span>
                             <span className="font-semibold text-amber-400">
-                              {formatEuro(saleReport.microBicEstimatedTax)}
+                              <SensitiveAmount hidden={hideSensitivePrices}>
+                                {formatEuro(saleReport.microBicEstimatedTax)}
+                              </SensitiveAmount>
                             </span>
                           </div>
                         )}
@@ -1099,7 +1236,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             fr: 'Archive fiscale société (calcul IS annuel)',
                             ru: 'Архивный расчёт по прошлому режиму компании',
                             hy: 'Պատմական կորպորատիվ հարկային գրառում',
-                            ka: 'ისტორიული კორპორატიული საგადასახადო ჩანაწერი',
+                            ka: 'ისტორიული კორպორატიული საგადასახადო ჩანაწერი',
                           })}
                         </span>
                       </div>
@@ -1117,7 +1254,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                                 : 'var(--muted-foreground)',
                           }}
                         >
-                          {saleReport.taxAmount > 0 ? `-${formatEuro(saleReport.taxAmount)}` : formatEuro(0)}
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {saleReport.taxAmount > 0 ? `-${formatEuro(saleReport.taxAmount)}` : formatEuro(0)}
+                          </SensitiveAmount>
                         </span>
                       </div>
                     )}
@@ -1140,7 +1279,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           : 'var(--ag-expense-color)',
                     }}
                   >
-                    {formatEuro(saleReport.netProfitAfterTax)}
+                    <SensitiveAmount hidden={hideSensitivePrices}>
+                      {formatEuro(saleReport.netProfitAfterTax)}
+                    </SensitiveAmount>
                   </span>
                 </div>
 
@@ -1274,6 +1415,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             value: formatEuro(vehicle.purchasePrice),
             tabular: true,
             emphasize: true,
+            sensitive: true,
           },
         ];
 
@@ -1879,7 +2021,13 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                                 : 'font-medium text-[var(--foreground)]'
                             } ${item.tabular ? 'tabular-nums' : ''}`}
                           >
-                            {item.value}
+                            {item.sensitive ? (
+                              <SensitiveAmount hidden={hideSensitivePrices}>
+                                {item.value}
+                              </SensitiveAmount>
+                            ) : (
+                              item.value
+                            )}
                           </dd>
                         </div>
                       ))}
@@ -2000,6 +2148,151 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               )}
             </div>
 
+            {/* Unified Purchase Regime (Pro / Particulier — synced with ЧАСТ. badge & Livre de police) & Payment Method */}
+            {(() => {
+              const currentPurchaseStatus: VehiclePurchaseStatus = resolveVehiclePurchaseStatus(
+                vehicle,
+                activeProfileType
+              );
+              const isPrivateMode = currentPurchaseStatus === 'particulier';
+              const handleSwitchPurchaseStatus = (nextStatus: VehiclePurchaseStatus) => {
+                if (currentPurchaseStatus === nextStatus) return;
+                const nextProfileId = resolveDefaultSellerProfileId(nextStatus, garageSettings);
+                const nextSellerProfileType: AppUserProfileType =
+                  nextStatus === 'particulier' ? 'particulier' : 'micro_entrepreneur';
+                void updateVehicle(vehicle.id, {
+                  purchaseStatus: nextStatus,
+                  ...(nextProfileId ? { sellerProfileId: nextProfileId } : {}),
+                  ...(vehicle.buyerInfo
+                    ? {
+                        buyerInfo: {
+                          ...vehicle.buyerInfo,
+                          sellerProfileType: nextSellerProfileType,
+                          ...(nextProfileId ? { sellerProfileId: nextProfileId } : {}),
+                        },
+                      }
+                    : {}),
+                });
+              };
+
+              return (
+                <div
+                  data-testid="vehicle-police-basis-card"
+                  className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                      <BookOpenCheck className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                      <span>
+                        {pickLocalized(lang, {
+                          fr: "Régime d'achat (Livre de police)",
+                          ru: 'Режим учёта и Livre de police',
+                          hy: 'Գնման ձևակերպում (Livre de police)',
+                          ka: 'შესყიდვის რეჟიმი (Livre de police)',
+                        })}
+                      </span>
+                    </h3>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label={pickLocalized(lang, {
+                      fr: "Régime d'achat",
+                      ru: 'Режим учёта',
+                      hy: 'Գնման ձևակերպում',
+                      ka: 'შესყიდვის რეჟიმი',
+                    })}
+                    className="grid grid-cols-1 gap-1.5"
+                  >
+                    <button
+                      type="button"
+                      data-testid="vehicle-detail-basis-company"
+                      aria-pressed={!isPrivateMode}
+                      onClick={() => handleSwitchPurchaseStatus('micro')}
+                      className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
+                        !isPrivateMode
+                          ? 'bg-[var(--primary)]/12 border-[var(--primary)] text-[var(--foreground)]'
+                          : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      {pickLocalized(lang, {
+                        fr: 'Société / Pro (inscrit au Livre de police)',
+                        ru: 'На фирму (ФИРМА / Pro — вносится в Livre de police)',
+                        hy: 'Ընկերության անունով (Pro — Livre de police)',
+                        ka: 'კომპანიაზე (Pro — შედის Livre de police-ში)',
+                      })}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="vehicle-detail-basis-private"
+                      aria-pressed={isPrivateMode}
+                      onClick={() => handleSwitchPurchaseStatus('particulier')}
+                      className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
+                        isPrivateMode
+                          ? 'bg-amber-500/15 border-amber-500/60 text-[var(--foreground)]'
+                          : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      {pickLocalized(lang, {
+                        fr: 'Particulier / Perso (exclu du Livre de police)',
+                        ru: 'Как частное лицо (ЧАСТ. — не вносится в Livre de police)',
+                        hy: 'Անձնական (Particulier — դուրս է գրանցամատյանից)',
+                        ka: 'კერძო პირი (Particulier — არ შედის რეესტრში)',
+                      })}
+                    </button>
+                  </div>
+
+                  {!isPrivateMode && (
+                    <div className="pt-2 border-t border-[var(--border)]">
+                      <label
+                        htmlFor="vehicle-detail-purchase-payment"
+                        className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
+                      >
+                        {pickLocalized(lang, {
+                          fr: "Mode de règlement à l'achat",
+                          ru: 'Способ оплаты при покупке',
+                          hy: 'Գնման վճարման եղանակ',
+                          ka: 'შესყიდვის გადახდის მეთოდი',
+                        })}
+                      </label>
+                      <ThemedSelect<PurchasePaymentMethod | ''>
+                        id="vehicle-detail-purchase-payment"
+                        testId="vehicle-detail-purchase-payment"
+                        ariaLabel={pickLocalized(lang, {
+                          fr: "Mode de règlement à l'achat",
+                          ru: 'Способ оплаты при покупке',
+                          hy: 'Գնման վճարման եղանակ',
+                          ka: 'შესყიდვის გადახდის მეთოდი',
+                        })}
+                        value={vehicle.purchasePaymentMethod || ''}
+                        onChange={(nextMethod) => {
+                          if (nextMethod) {
+                            void updateVehicle(vehicle.id, { purchasePaymentMethod: nextMethod });
+                          }
+                        }}
+                        options={[
+                          {
+                            value: '',
+                            label: pickLocalized(lang, {
+                              fr: '— Non précisé —',
+                              ru: '— Не указан —',
+                              hy: '— Նշված չէ —',
+                              ka: '— არ არის მითითებული —',
+                            }),
+                          },
+                          ...PAYMENT_METHODS.map((pm) => ({
+                            value: pm.id,
+                            label: getPaymentMethodLabel(pm.id, lang),
+                          })),
+                        ]}
+                        triggerClassName="w-full px-3 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-medium text-[var(--foreground)]"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Quick Repairs Checklist Progress */}
             {featureFlags.repairChecklist && (
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3">
@@ -2046,7 +2339,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       <span className="text-[var(--foreground)] truncate">{task.title}</span>
                     </div>
                     <span className="text-[var(--primary)] font-bold shrink-0 ml-2 tabular-nums">
-                      {formatEuro(task.totalCost)}
+                      <SensitiveAmount hidden={hideSensitivePrices}>
+                        {formatEuro(task.totalCost)}
+                      </SensitiveAmount>
                     </span>
                   </div>
                 ))}
@@ -2319,39 +2614,37 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
                         {/* Parts Cost Input */}
                         <td className="py-3.5 px-4 text-right">
-                          <input
-                            type="number"
-                            min={0}
-                            {...getNoAutofillProps(`vehicle-detail-task-parts-${task.id}`, 'standard')}
+                          <RepairCostCell
+                            hidden={hideSensitivePrices}
                             value={task.partsCost}
-                            onChange={(e) =>
+                            testId={`vehicle-detail-task-parts-${task.id}`}
+                            onChangeValue={(val) =>
                               updateRepairTask(vehicle.id, task.id, {
-                                partsCost: Number(e.target.value) || 0,
+                                partsCost: val,
                               })
                             }
-                            className="w-20 px-2 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-right font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] tabular-nums"
                           />
                         </td>
 
                         {/* Labor Cost Input */}
                         <td className="py-3.5 px-4 text-right">
-                          <input
-                            type="number"
-                            min={0}
-                            {...getNoAutofillProps(`vehicle-detail-task-labor-${task.id}`, 'standard')}
+                          <RepairCostCell
+                            hidden={hideSensitivePrices}
                             value={task.laborCost}
-                            onChange={(e) =>
+                            testId={`vehicle-detail-task-labor-${task.id}`}
+                            onChangeValue={(val) =>
                               updateRepairTask(vehicle.id, task.id, {
-                                laborCost: Number(e.target.value) || 0,
+                                laborCost: val,
                               })
                             }
-                            className="w-20 px-2 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-right font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] tabular-nums"
                           />
                         </td>
 
                         {/* Total Cost for this task */}
                         <td className="py-3.5 px-4 text-right font-bold text-[var(--primary)] font-mono text-sm tabular-nums">
-                          {formatEuro(task.totalCost)}
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(task.totalCost)}
+                          </SensitiveAmount>
                         </td>
 
                         {/* Delete button */}
@@ -2374,13 +2667,19 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         {t('totalCumulativeRepairs', { count: repairs.length })}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-[var(--secondary-foreground)] tabular-nums">
-                        {formatEuro(fin.repairPartsTotal)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(fin.repairPartsTotal)}
+                        </SensitiveAmount>
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-[var(--secondary-foreground)] tabular-nums">
-                        {formatEuro(fin.repairLaborTotal)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(fin.repairLaborTotal)}
+                        </SensitiveAmount>
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-base text-[var(--primary)] tabular-nums">
-                        {formatEuro(fin.repairCostTotal)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(fin.repairCostTotal)}
+                        </SensitiveAmount>
                       </td>
                       <td></td>
                     </tr>
@@ -2629,7 +2928,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           </td>
                           <td className="py-3.5 px-4 text-[var(--secondary-foreground)] tabular-nums">{formatDate(expense.date)}</td>
                           <td className="py-3.5 px-4 text-right font-mono font-bold text-sm text-[var(--foreground)] tabular-nums">
-                            {formatEuro(expense.amount)}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(expense.amount)}
+                            </SensitiveAmount>
                           </td>
                           <td className="py-3.5 px-4 text-center">
                             <button
@@ -2651,7 +2952,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         {t('totalCumulativeExpenses', { count: expenses.length })}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-base text-[var(--foreground)] tabular-nums">
-                        {formatEuro(fin.generalExpensesTotal)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(fin.generalExpensesTotal)}
+                        </SensitiveAmount>
                       </td>
                       <td></td>
                     </tr>

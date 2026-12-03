@@ -149,6 +149,7 @@ export const DEFAULT_GARAGE_SETTINGS: GarageSettings = {
   frenchTaxConfig: createDefaultFrenchTaxConfig('micro_entreprise'),
   isCalculationHistory: [],
   taxAuditHistory: [],
+  hideSensitivePrices: false,
 };
 
 export function getDefaultTaxRateForRegime(regime?: TaxRegime): number {
@@ -227,6 +228,7 @@ function hydrateGarageSettings(raw: Partial<GarageSettings>, targetId: string): 
       ? mergedBase.isCalculationHistory
       : [],
     taxAuditHistory: Array.isArray(mergedBase.taxAuditHistory) ? mergedBase.taxAuditHistory : [],
+    hideSensitivePrices: Boolean(mergedBase.hideSensitivePrices),
   };
 
   return syncSellerProfileArraysToSettings(
@@ -431,6 +433,7 @@ export async function saveGarageSettings(
       taxAuditHistory: Array.isArray(settings.taxAuditHistory)
         ? settings.taxAuditHistory.slice(0, 100)
         : [],
+      hideSensitivePrices: Boolean(settings.hideSensitivePrices),
     },
     businessProfiles,
     personalProfiles

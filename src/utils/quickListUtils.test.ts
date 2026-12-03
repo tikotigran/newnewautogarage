@@ -21,7 +21,15 @@ test('QUICK_EXPENSE_PRESETS includes CT, tires, parts/repair, and oil/filters wi
   }
 });
 
-test('validateQuickExpenseInput rejects empty descriptions and non-positive amounts, normalizes valid input', () => {
+test('validateQuickExpenseInput rejects empty categories, empty descriptions, and non-positive amounts, normalizes valid input', () => {
+  const badCategory = validateQuickExpenseInput({
+    category: '',
+    description: 'Техосмотр (CT)',
+    rawAmount: '85',
+    lang: 'ru',
+  });
+  assert.equal(badCategory.valid, false);
+
   const badDesc = validateQuickExpenseInput({
     category: 'controle_technique',
     description: '   ',

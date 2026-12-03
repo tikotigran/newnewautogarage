@@ -34,6 +34,8 @@ export type AppUserProfileType = 'particulier' | 'micro_entrepreneur';
 
 export type VehiclePurchaseStatus = 'micro' | 'particulier';
 
+export type VehiclePurchaseBasis = 'company' | 'private';
+
 export type LegalStatus =
   | 'particulier'
   | 'micro_entreprise'
@@ -215,6 +217,7 @@ export interface GarageSettings {
   frenchTaxConfig?: FrenchTaxConfiguration;
   isCalculationHistory?: IsCalculationHistoryEntry[];
   taxAuditHistory?: TaxSettingsAuditEntry[];
+  hideSensitivePrices?: boolean;
 }
 
 export type SaleChannelId = 'leboncoin' | 'direct' | 'referral' | 'other';
@@ -241,6 +244,11 @@ export interface BuyerInfo {
   saleDate: string;
   saleTime?: string;       // e.g. "14:30"
   saleChannel?: SaleChannelId | string;
+  paymentMethod?: PurchasePaymentMethod;
+  identityDocType?: SupplierIdentityDocType | string;
+  identityDocNumber?: string;
+  identityDocIssueDate?: string;
+  identityDocIssuer?: string;
   vatRegime?: VatRegime;
   vatRatePercent?: number;
   taxSnapshot?: TransactionTaxSnapshot;
@@ -275,6 +283,8 @@ export interface Vehicle {
   supplierName?: string;
   status: VehicleStatus;
   purchaseStatus?: VehiclePurchaseStatus;
+  purchaseBasis?: VehiclePurchaseBasis;
+  purchasePaymentMethod?: PurchasePaymentMethod;
   sellerProfileId?: string;
   photos: string[];
   documents: VehicleDocument[];

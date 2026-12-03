@@ -1,0 +1,298 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildPoliceBookEntries,
+  filterPoliceBookEntries,
+  getPoliceBookAvailableYears,
+  resolveVehiclePurchaseBasis,
+} from './policeBook';
+import { Purchase, Supplier, Vehicle } from '../types/garage';
+
+function makeVehicle(overrides: Partial<Vehicle> = {}): Vehicle {
+  return {
+    id: 'veh-1',
+    userId: 'user-1',
+    make: 'Peugeot',
+    model: '208',
+    trim: 'Allure',
+    year: 2020,
+    mileage: 54000,
+    vin: 'VF3CAHMZ6KW000001',
+    registrationNumber: 'AB-123-CD',
+    firstRegistrationDate: '2020-05-12',
+    purchaseDate: '2026-03-10',
+    purchasePrice: 8500,
+    targetSalePrice: 10900,
+    status: 'for_sale',
+    photos: [],
+    documents: [],
+    repairCostTotal: 0,
+    generalExpensesTotal: 0,
+    totalExpenses: 0,
+    totalInvested: 8500,
+    netProfit: 2400,
+    marginPercentage: 22,
+    createdAt: '2026-03-10T10:00:00.000Z',
+    updatedAt: '2026-03-10T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeIndividualSupplier(overrides: Partial<Supplier> = {}): Supplier {
+  return {
+    id: 'sup-ind-1',
+    userId: 'user-1',
+    name: 'Dupont Jean',
+    type: 'private_seller',
+    supplierMode: 'individual',
+    civility: 'M',
+    lastName: 'Dupont',
+    firstName: 'Jean',
+    professionOrQuality: 'Particulier',
+    address: '12 Rue Victor Hugo',
+    postalCode: '69002',
+    city: 'Lyon',
+    country: 'France',
+    identityDocType: 'cni',
+    identityDocNumber: '200469201234',
+    identityDocIssueDate: '2020-04-15',
+    identityDocIssuer: 'Préfecture du Rhône',
+    createdAt: '2026-01-01T10:00:00.000Z',
+    updatedAt: '2026-01-01T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makeProSupplier(overrides: Partial<Supplier> = {}): Supplier {
+  return {
+    id: 'sup-pro-1',
+    userId: 'user-1',
+    name: 'Auto Distribution SAS',
+    type: 'dealership',
+    supplierMode: 'professional',
+    siret: '81234567800019',
+    address: '45 Avenue Jean Jaurès',
+    postalCode: '75019',
+    city: 'Paris',
+    country: 'France',
+    repFirstName: 'Marc',
+    repLastName: 'Lefèvre',
+    repAddress: 'Paris',
+    createdAt: '2026-01-01T10:00:00.000Z',
+    updatedAt: '2026-01-01T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makePurchase(overrides: Partial<Purchase> = {}): Purchase {
+  return {
+    id: 'pur-1',
+    userId: 'user-1',
+    supplierId: 'sup-ind-1',
+    supplierName: 'Dupont Jean',
+    supplierType: 'private_seller',
+    vehicleId: 'veh-1',
+    category: 'vehicle',
+    description: 'Achat Peugeot 208',
+    amount: 8500,
+    date: '2026-03-10',
+    paymentMethod: 'bank_transfer',
+    vehicleDocuments: [],
+    createdAt: '2026-03-10T10:00:00.000Z',
+    updatedAt: '2026-03-10T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+test('resolveVehiclePurchaseBasis uses unified purchaseStatus (and fallback profileType) for private/company classification', () => {
+  assert.equal(resolveVehiclePurchaseBasis(undefined), 'company');
+  assert.equal(resolveVehiclePurchaseBasis(makeVehicle()), 'company');
+  assert.equal(resolveVehiclePurchaseBasis(makeVehicle({ purchaseStatus: 'micro' })), 'company');
+  assert.equal(resolveVehiclePurchaseBasis(makeVehicle({ purchaseStatus: 'particulier' })), 'private');
+  assert.equal(
+    resolveVehiclePurchaseBasis(
+      makeVehicle({
+        purchaseStatus: 'micro',
+        purchaseBasis: 'private',
+      })
+    ),
+    'company'
+  );
+  assert.equal(
+    resolveVehiclePurchaseBasis(
+      makeVehicle({
+        buyerInfo: {
+          fullName: 'Jean Test',
+          address: 'Paris',
+          salePrice: 12000,
+          saleDate: '2026-03-20',
+          sellerProfileType: 'particulier',
+        },
+      })
+    ),
+    'private'
+  );
+  assert.equal(resolveVehiclePurchaseBasis(makeVehicle(), 'particulier'), 'private');
+  assert.equal(
+    resolveVehiclePurchaseBasis(makeVehicle({ purchaseStatus: 'micro' }), 'particulier'),
+    'company'
+  );
+});
+
+test('buildPoliceBookEntries excludes Particulier (ЧАСТ.) vehicles and numbers Pro vehicles chronologically', () => {
+  const vLatest = makeVehicle({
+    id: 'veh-latest',
+    make: 'Renault',
+    model: 'Clio V',
+    purchaseDate: '2026-04-02',
+    purchaseStatus: 'micro',
+    supplierId: 'sup-pro-1',
+    purchasePaymentMethod: 'check',
+  });
+  const vEarliest = makeVehicle({
+    id: 'veh-earliest',
+    make: 'Peugeot',
+    model: '208',
+    purchaseDate: '2026-01-15',
+    purchaseStatus: 'micro',
+    supplierId: 'sup-ind-1',
+    purchasePaymentMethod: 'bank_transfer',
+  });
+  const vPrivate = makeVehicle({
+    id: 'veh-private',
+    make: 'Citroën',
+    model: 'C4',
+    purchaseDate: '2026-02-01',
+    purchaseStatus: 'particulier',
+    status: 'sold',
+  });
+  const vPrivateSoldLegacy = makeVehicle({
+    id: 'veh-private-sold-legacy',
+    make: 'Bugatti',
+    model: 'Veyron',
+    purchaseDate: '2026-02-15',
+    purchaseStatus: 'particulier',
+    status: 'for_sale',
+  });
+
+  const result = buildPoliceBookEntries({
+    vehicles: [vLatest, vPrivate, vPrivateSoldLegacy, vEarliest],
+    suppliers: [makeIndividualSupplier(), makeProSupplier()],
+    purchases: [],
+    lang: 'ru',
+  });
+
+  assert.equal(result.entries.length, 2);
+  assert.equal(result.excludedPrivateCount, 2);
+  assert.equal(result.excludedPrivateEntries[0].vehicle.id, 'veh-private');
+  assert.equal(result.excludedPrivateEntries[0].orderNumber, null);
+  assert.equal(result.excludedPrivateEntries[1].vehicle.id, 'veh-private-sold-legacy');
+  assert.equal(result.excludedPrivateEntries[1].orderNumber, null);
+
+  // Counters reflect ONLY Pro vehicles (not excluded Particulier vehicles)
+  assert.equal(result.inStockCount, 2);
+  assert.equal(result.soldCount, 0);
+
+  // Chronological order: vEarliest -> #1, vLatest -> #2 (Particulier vehicles skipped)
+  assert.equal(result.entries[0].vehicle.id, 'veh-earliest');
+  assert.equal(result.entries[0].orderNumber, 1);
+  assert.equal(result.entries[1].vehicle.id, 'veh-latest');
+  assert.equal(result.entries[1].orderNumber, 2);
+});
+
+test('buildPoliceBookEntries detects consignment (Dépôt-vente) and Art. R321-3 completeness', () => {
+  const consignor = makeIndividualSupplier({
+    id: 'sup-consignor',
+    isConsignor: true,
+    identityDocNumber: '', // missing ID doc number!
+  });
+  const v1 = makeVehicle({
+    id: 'veh-1',
+    supplierId: 'sup-consignor',
+    purchasePaymentMethod: 'bank_transfer',
+  });
+  const v2 = makeVehicle({
+    id: 'veh-2',
+    purchaseDate: '2026-03-20',
+    supplierId: 'sup-ind-1',
+    // purchasePaymentMethod omitted on vehicle, resolved from Purchase
+  });
+
+  const result = buildPoliceBookEntries({
+    vehicles: [v1, v2],
+    suppliers: [consignor, makeIndividualSupplier()],
+    purchases: [makePurchase({ vehicleId: 'veh-2', paymentMethod: 'card' })],
+    lang: 'fr',
+  });
+
+  assert.equal(result.entries[0].operationType, 'consignment');
+  assert.equal(result.entries[0].operationLabelFr, 'Dépôt-vente');
+  assert.equal(result.entries[0].isComplete, false);
+  assert.ok(result.entries[0].missingFields.some((f) => f.key === 'sellerIdentityDocNumber'));
+
+  assert.equal(result.entries[1].operationType, 'purchase');
+  assert.equal(result.entries[1].purchasePaymentMethod, 'card');
+  assert.equal(result.entries[1].isComplete, true);
+  assert.equal(result.completeCount, 1);
+  assert.equal(result.incompleteCount, 1);
+});
+
+test('filterPoliceBookEntries and getPoliceBookAvailableYears filter by status, year, and query', () => {
+  const soldVeh = makeVehicle({
+    id: 'veh-sold',
+    purchaseDate: '2025-11-10',
+    supplierId: 'sup-pro-1',
+    purchasePaymentMethod: 'bank_transfer',
+    status: 'sold',
+    buyerInfo: {
+      fullName: 'Martin Sophie',
+      address: '8 Rue de la République, 69001 Lyon',
+      salePrice: 11500,
+      saleDate: '2026-01-12',
+      paymentMethod: 'bank_transfer',
+    },
+  });
+  const stockVeh = makeVehicle({
+    id: 'veh-stock',
+    make: 'Citroën',
+    model: 'C3',
+    registrationNumber: 'ZZ-999-AA',
+    purchaseDate: '2026-02-18',
+    vin: '',
+    supplierId: 'sup-pro-1',
+    status: 'for_sale',
+  });
+
+  const built = buildPoliceBookEntries({
+    vehicles: [soldVeh, stockVeh],
+    suppliers: [makeProSupplier()],
+    purchases: [],
+    lang: 'ru',
+  });
+
+  assert.deepEqual(getPoliceBookAvailableYears(built.entries), ['2026', '2025']);
+  assert.equal(
+    filterPoliceBookEntries(built.entries, {
+      statusFilter: 'sold',
+      yearFilter: 'all',
+      searchQuery: '',
+    }).length,
+    1
+  );
+  assert.equal(
+    filterPoliceBookEntries(built.entries, {
+      statusFilter: 'incomplete',
+      yearFilter: '2026',
+      searchQuery: 'zz-999',
+    }).length,
+    1
+  );
+  assert.equal(
+    filterPoliceBookEntries(built.entries, {
+      statusFilter: 'all',
+      yearFilter: 'all',
+      searchQuery: 'martin',
+    })[0].vehicle.id,
+    'veh-sold'
+  );
+});

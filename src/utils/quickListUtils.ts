@@ -213,20 +213,21 @@ export function validateQuickExpenseInput(params: {
   date?: string;
   lang: Language;
 }): QuickExpenseValidationResult {
+  const trimmedCategory = params.category.trim();
   const description = params.description.trim();
   const parsedAmount =
     typeof params.rawAmount === 'number'
       ? params.rawAmount
       : Number(String(params.rawAmount).replace(',', '.').trim());
 
-  if (!description) {
+  if (!trimmedCategory) {
     return {
       valid: false,
       error: pickLocalized(params.lang, {
-        fr: 'Veuillez saisir une description de dépense.',
-        ru: 'Укажите описание расхода.',
-        hy: 'Մուտքագրեք ծախսի նկարագրությունը։',
-        ka: 'შეიყვანეთ ხარჯის აღწერა.',
+        fr: 'Veuillez choisir une catégorie.',
+        ru: 'Выберите категорию расхода.',
+        hy: 'Ընտրեք ծախսի կատեգորիան։',
+        ka: 'აირჩიეთ ხარჯის კատեգორია.',
       }),
     };
   }
@@ -243,8 +244,19 @@ export function validateQuickExpenseInput(params: {
     };
   }
 
-  const safeCategory =
-    /^[a-zA-Z0-9_\-]+$/.test(params.category.trim()) ? params.category.trim() : 'other';
+  if (!description) {
+    return {
+      valid: false,
+      error: pickLocalized(params.lang, {
+        fr: 'Veuillez saisir une description de dépense.',
+        ru: 'Укажите описание расхода.',
+        hy: 'Մուտքագրեք ծախսի նկարագրությունը։',
+        ka: 'შეიყვანეთ ხარჯის აღწერა.',
+      }),
+    };
+  }
+
+  const safeCategory = /^[a-zA-Z0-9_\-]+$/.test(trimmedCategory) ? trimmedCategory : 'other';
   const safeDate =
     params.date && params.date.trim()
       ? params.date.trim()

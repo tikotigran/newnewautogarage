@@ -20,11 +20,13 @@ import {
   buildVehicleStatusDropdownOptions,
   resolveVehicleStatusBadge,
 } from '../utils/voStatusUtils';
+import { SensitiveAmount } from './SensitiveAmount';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
   voStatuses?: VoDeskStatusItem[];
   financials?: VehicleInventoryFinancials;
+  hideSensitivePrices?: boolean;
   onSelect: (vehicle: Vehicle) => void;
   onEdit?: (vehicle: Vehicle) => void;
   onQuickStatusChange: (vehicleId: string, newStatus: VehicleStatus) => void;
@@ -35,6 +37,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   vehicle,
   voStatuses: propVoStatuses,
   financials,
+  hideSensitivePrices = false,
   onSelect,
   onEdit,
   onQuickStatusChange,
@@ -138,21 +141,27 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
           <div className="flex items-center justify-between text-[11px]">
             <span className="text-[var(--muted-foreground)]">{t('cardPurchase')}</span>
             <span className="text-[var(--foreground)] font-semibold tabular-nums">
-              {formatEuro(fin.purchasePrice)}
+              <SensitiveAmount hidden={hideSensitivePrices} testId={`card-purchase-${vehicle.id}`}>
+                {formatEuro(fin.purchasePrice)}
+              </SensitiveAmount>
             </span>
           </div>
 
           <div className="flex items-center justify-between text-[11px]">
             <span className="text-[var(--muted-foreground)]">{t('cardExpenses')}</span>
             <span className="text-[var(--secondary-foreground)] font-semibold tabular-nums">
-              {formatEuro(fin.totalExpenses)}
+              <SensitiveAmount hidden={hideSensitivePrices} testId={`card-expenses-${vehicle.id}`}>
+                {formatEuro(fin.totalExpenses)}
+              </SensitiveAmount>
             </span>
           </div>
 
           <div className="pt-1.5 mt-1 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs">
             <span className="text-[var(--foreground)] font-bold">{t('cardTotalInvested')}</span>
             <span className="text-[var(--primary)] font-extrabold tabular-nums">
-              {formatEuro(fin.totalInvested)}
+              <SensitiveAmount hidden={hideSensitivePrices} testId={`card-invested-${vehicle.id}`}>
+                {formatEuro(fin.totalInvested)}
+              </SensitiveAmount>
             </span>
           </div>
         </div>

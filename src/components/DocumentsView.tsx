@@ -1,14 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Calendar,
   Car,
   CheckCircle2,
+  Download,
+  Edit3,
+  Eye,
   FileCheck2,
   FilePlus2,
   FileText,
   History,
+  Image as ImageIcon,
+  LayoutGrid,
+  List,
   Search,
   Sparkles,
+  Trash2,
   Upload,
   User,
   X,
@@ -26,6 +34,7 @@ import {
   computeMissingDocumentReminders,
   DOCUMENT_CATEGORIES,
   extractUniqueClients,
+  formatFileSize,
   formatVehicleSummaryLabel,
   getDocumentCategoryCounts,
   getDocumentCategoryLabel,
@@ -56,6 +65,16 @@ interface DocumentsViewProps {
 }
 
 type DocumentsTab = 'library' | 'missing' | 'history';
+
+function formatDocumentListDate(dateStr?: string): string {
+  if (!dateStr) return '—';
+  const trimmed = dateStr.trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (isoMatch) {
+    return `${isoMatch[3]}.${isoMatch[2]}.${isoMatch[1]}`;
+  }
+  return trimmed;
+}
 
 function getActionBadgeStyle(action: DocumentHistoryAction): string {
   switch (action) {
@@ -89,6 +108,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const { lang, t } = useI18n();
 
   const [activeTab, setActiveTab] = useState<DocumentsTab>('library');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | GarageDocumentCategory>('all');
   const [bindingFilter, setBindingFilter] = useState<'all' | DocumentBindingType>('all');
@@ -96,6 +116,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   const [clientFilter, setClientFilter] = useState('');
   const [historyActionFilter, setHistoryActionFilter] = useState<'all' | DocumentHistoryAction>('all');
   const [isSeedingDocs, setIsSeedingDocs] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
 
   // Upload / Edit modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -384,67 +406,118 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         </div>
       )}
 
-      {/* Main Navigation Tabs */}
+      {/* Main Navigation Tabs + Library View Mode Switcher */}
       <div
         data-testid="documents-tabs"
-        className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-3"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-3"
       >
-        <button
-          type="button"
-          data-testid="tab-docs-library"
-          onClick={() => setActiveTab('library')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition ${
-            activeTab === 'library'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
-              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>{t('docsTabLibrary')}</span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] bg-black/15 tabular-nums">
-            {documents.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          data-testid="tab-docs-missing"
-          onClick={() => setActiveTab('missing')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition ${
-            activeTab === 'missing'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
-              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
-          }`}
-        >
-          <AlertTriangle className="w-3.5 h-3.5" />
-          <span>{t('docsTabMissing')}</span>
-          <span
-            className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
-              missingReminders.length > 0 && activeTab !== 'missing'
-                ? 'bg-amber-500/20 text-amber-400'
-                : 'bg-black/15'
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="tab-docs-library"
+            onClick={() => setActiveTab('library')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition ${
+              activeTab === 'library'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
+                : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
             }`}
           >
-            {missingReminders.length}
-          </span>
-        </button>
+            <FileText className="w-3.5 h-3.5" />
+            <span>{t('docsTabLibrary')}</span>
+            <span className="px-1.5 py-0.5 rounded text-[10px] bg-black/15 tabular-nums">
+              {documents.length}
+            </span>
+          </button>
 
-        <button
-          type="button"
-          data-testid="tab-docs-history"
-          onClick={() => setActiveTab('history')}
-          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition ${
-            activeTab === 'history'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
-              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
-          }`}
-        >
-          <History className="w-3.5 h-3.5" />
-          <span>{t('docsTabHistory')}</span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] bg-black/15 tabular-nums">
-            {historyEvents.length}
-          </span>
-        </button>
+          <button
+            type="button"
+            data-testid="tab-docs-missing"
+            onClick={() => setActiveTab('missing')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition ${
+              activeTab === 'missing'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
+                : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>{t('docsTabMissing')}</span>
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
+                missingReminders.length > 0 && activeTab !== 'missing'
+                  ? 'bg-amber-500/20 text-amber-400'
+                  : 'bg-black/15'
+              }`}
+            >
+              {missingReminders.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="tab-docs-history"
+            onClick={() => setActiveTab('history')}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition ${
+              activeTab === 'history'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
+                : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+            }`}
+          >
+            <History className="w-3.5 h-3.5" />
+            <span>{t('docsTabHistory')}</span>
+            <span className="px-1.5 py-0.5 rounded text-[10px] bg-black/15 tabular-nums">
+              {historyEvents.length}
+            </span>
+          </button>
+        </div>
+
+        {activeTab === 'library' && (
+          <div
+            role="group"
+            aria-label={pickLocalized(lang, {
+              fr: 'Mode d’affichage',
+              ru: 'Вид отображения',
+              hy: 'Ցուցադրման տեսակ',
+              ka: 'ჩვენების რეჟიმი',
+            })}
+            className="flex items-center bg-[var(--background)] p-0.5 rounded-[var(--ag-button-radius)] border border-[var(--border)] shrink-0"
+          >
+            <button
+              type="button"
+              data-testid="docs-view-list-btn"
+              aria-pressed={viewMode === 'list'}
+              onClick={() => setViewMode('list')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                viewMode === 'list'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              <span>{t('viewList')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="docs-view-grid-btn"
+              aria-pressed={viewMode === 'grid'}
+              onClick={() => setViewMode('grid')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                viewMode === 'grid'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                  : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>
+                {pickLocalized(lang, {
+                  fr: 'Cartes',
+                  ru: 'Карточки',
+                  hy: 'Քարտեր',
+                  ka: 'ბარათები',
+                })}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* TAB 1: DOCUMENT LIBRARY */}
@@ -582,7 +655,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                 )}
               </div>
             </div>
-          ) : (
+          ) : viewMode === 'grid' ? (
             <div
               data-testid="documents-list"
               className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
@@ -607,6 +680,413 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                   />
                 );
               })}
+            </div>
+          ) : (
+            <div data-testid="documents-list" className="space-y-3">
+              {/* Desktop Compact Table (>= md) */}
+              <div className="hidden md:block bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)]/60 text-[var(--muted-foreground)] uppercase tracking-wider text-[10px] font-bold">
+                        <th className="py-2.5 px-3.5">
+                          {pickLocalized(lang, {
+                            fr: 'Document',
+                            ru: 'Документ',
+                            hy: 'Փաստաթուղթ',
+                            ka: 'დოკუმენტი',
+                          })}
+                        </th>
+                        <th className="py-2.5 px-3">
+                          {pickLocalized(lang, {
+                            fr: 'Catégorie / Type',
+                            ru: 'Категория / Тип',
+                            hy: 'Կատեգորիա / Տեսակ',
+                            ka: 'კატეგორია / ტიპი',
+                          })}
+                        </th>
+                        <th className="py-2.5 px-3">
+                          {pickLocalized(lang, {
+                            fr: 'Véhicule',
+                            ru: 'Автомобиль',
+                            hy: 'Ավտոմեքենա',
+                            ka: 'ავტომობილი',
+                          })}
+                        </th>
+                        <th className="py-2.5 px-3">
+                          {pickLocalized(lang, {
+                            fr: 'Client / Fournisseur',
+                            ru: 'Клиент / Поставщик',
+                            hy: 'Հաճախորդ / Մատակարար',
+                            ka: 'კლიენტი / მომწოდებელი',
+                          })}
+                        </th>
+                        <th className="py-2.5 px-3 whitespace-nowrap">
+                          {pickLocalized(lang, {
+                            fr: 'Date',
+                            ru: 'Дата',
+                            hy: 'Ամսաթիվ',
+                            ka: 'თარიღი',
+                          })}
+                        </th>
+                        <th className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                          {pickLocalized(lang, {
+                            fr: 'Actions',
+                            ru: 'Действия',
+                            hy: 'Գործողություններ',
+                            ka: 'ქმედებები',
+                          })}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {filteredDocuments.map((doc) => {
+                        const boundVeh = doc.vehicleId
+                          ? vehicles.find((v) => v.id === doc.vehicleId)
+                          : undefined;
+                        const isImage = doc.mimeType.startsWith('image/');
+                        const isConfirmingDelete = confirmDeleteId === doc.id;
+                        const isDeleting = deletingDocId === doc.id;
+
+                        return (
+                          <tr
+                            key={doc.id}
+                            data-testid={`document-row-${doc.id}`}
+                            className="hover:bg-[var(--ag-table-row-hover)] transition group"
+                          >
+                            {/* 1. Document */}
+                            <td className="py-2.5 px-3.5">
+                              <div className="flex items-center gap-2.5 min-w-[200px] max-w-[300px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewDoc(doc)}
+                                  title={`${t('docsPreviewBtn')} — ${doc.title}`}
+                                  aria-label={`${t('docsPreviewBtn')} — ${doc.title}`}
+                                  className="w-9 h-9 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] flex items-center justify-center overflow-hidden shrink-0 hover:border-[var(--primary)]/50 transition cursor-pointer"
+                                >
+                                  {isImage ? (
+                                    <img
+                                      src={doc.fileUrl}
+                                      alt={doc.title}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <FileText className="w-4 h-4 text-rose-400" />
+                                  )}
+                                </button>
+                                <div className="min-w-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewDoc(doc)}
+                                    className="block font-bold text-[var(--foreground)] hover:text-[var(--primary)] transition text-left truncate max-w-full cursor-pointer"
+                                  >
+                                    {doc.title}
+                                  </button>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)] truncate">
+                                    {isImage ? (
+                                      <ImageIcon className="w-3 h-3 shrink-0" />
+                                    ) : (
+                                      <FileText className="w-3 h-3 shrink-0 opacity-70" />
+                                    )}
+                                    <span className="truncate" title={doc.fileName}>
+                                      {doc.fileName}
+                                    </span>
+                                    <span className="opacity-60 shrink-0">·</span>
+                                    <span className="tabular-nums shrink-0">
+                                      {formatFileSize(doc.fileSize)}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {/* 2. Category / Type */}
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/25">
+                                {getDocumentCategoryLabel(doc.category, lang)}
+                              </span>
+                            </td>
+
+                            {/* 3. Vehicle */}
+                            <td className="py-2.5 px-3">
+                              {boundVeh ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectVehicle(boundVeh)}
+                                  className="inline-flex items-center gap-1.5 text-left font-semibold text-[var(--primary)] hover:underline cursor-pointer max-w-[230px]"
+                                >
+                                  <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                                  <span className="truncate">
+                                    {formatVehicleSummaryLabel(boundVeh)}
+                                  </span>
+                                </button>
+                              ) : doc.vehicleLabel ? (
+                                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--foreground)] max-w-[230px]">
+                                  <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                                  <span className="truncate">{doc.vehicleLabel}</span>
+                                </span>
+                              ) : (
+                                <span className="text-[var(--muted-foreground)]">—</span>
+                              )}
+                            </td>
+
+                            {/* 4. Client / Supplier */}
+                            <td className="py-2.5 px-3">
+                              {doc.clientName ? (
+                                <span className="inline-flex items-center gap-1.5 text-[var(--foreground)] font-medium max-w-[190px]">
+                                  <User className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                                  <span className="truncate">{doc.clientName}</span>
+                                </span>
+                              ) : (
+                                <span className="text-[var(--muted-foreground)]">—</span>
+                              )}
+                            </td>
+
+                            {/* 5. Date */}
+                            <td className="py-2.5 px-3 whitespace-nowrap text-[var(--muted-foreground)] tabular-nums font-medium">
+                              {formatDocumentListDate(doc.documentDate)}
+                            </td>
+
+                            {/* 6. Actions */}
+                            <td className="py-2.5 px-3.5 whitespace-nowrap text-right">
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  data-testid={`doc-preview-${doc.id}`}
+                                  onClick={() => setPreviewDoc(doc)}
+                                  title={`${t('docsPreviewBtn')} — ${doc.title}`}
+                                  aria-label={`${t('docsPreviewBtn')} ${doc.title}`}
+                                  className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  data-testid={`doc-download-${doc.id}`}
+                                  onClick={() => handleDownloadDocument(doc)}
+                                  title={`${t('docsDownloadBtn')} — ${doc.title}`}
+                                  aria-label={`${t('docsDownloadBtn')} ${doc.title}`}
+                                  className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-sky-400 hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+
+                                <button
+                                  type="button"
+                                  data-testid={`doc-edit-${doc.id}`}
+                                  onClick={() => openEditModal(doc)}
+                                  title={`${t('docsEditBtn')} — ${doc.title}`}
+                                  aria-label={`${t('docsEditBtn')} — ${doc.title}`}
+                                  className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+
+                                {isConfirmingDelete ? (
+                                  <div className="inline-flex items-center gap-1 ml-0.5">
+                                    <button
+                                      type="button"
+                                      data-testid={`doc-confirm-delete-${doc.id}`}
+                                      disabled={isDeleting}
+                                      onClick={async () => {
+                                        setDeletingDocId(doc.id);
+                                        try {
+                                          await deleteGarageDocument(doc, userEmail || undefined);
+                                        } finally {
+                                          setDeletingDocId(null);
+                                          setConfirmDeleteId(null);
+                                        }
+                                      }}
+                                      className="px-2 py-1 rounded text-[10px] font-bold bg-rose-600 text-white disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {t('docsConfirmDeleteBtn')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteId(null)}
+                                      className="px-2 py-1 rounded text-[10px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] cursor-pointer"
+                                    >
+                                      {t('docsCancelBtn')}
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    data-testid={`doc-delete-${doc.id}`}
+                                    onClick={() => setConfirmDeleteId(doc.id)}
+                                    title={`${t('docsDeleteBtn')} — ${doc.title}`}
+                                    aria-label={`${t('docsDeleteBtn')} — ${doc.title}`}
+                                    className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Mobile Compact List Cards (< md) */}
+              <div className="md:hidden space-y-2.5" data-testid="documents-mobile-list">
+                {filteredDocuments.map((doc) => {
+                  const boundVeh = doc.vehicleId
+                    ? vehicles.find((v) => v.id === doc.vehicleId)
+                    : undefined;
+                  const isImage = doc.mimeType.startsWith('image/');
+                  const isConfirmingDelete = confirmDeleteId === doc.id;
+                  const isDeleting = deletingDocId === doc.id;
+
+                  return (
+                    <article
+                      key={doc.id}
+                      data-testid={`document-mobile-row-${doc.id}`}
+                      className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3 space-y-2.5 shadow-sm"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDoc(doc)}
+                          aria-label={`${t('docsPreviewBtn')} — ${doc.title}`}
+                          className="w-10 h-10 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] flex items-center justify-center overflow-hidden shrink-0"
+                        >
+                          {isImage ? (
+                            <img
+                              src={doc.fileUrl}
+                              alt={doc.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <FileText className="w-4 h-4 text-rose-400" />
+                          )}
+                        </button>
+
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc(doc)}
+                            className="text-left text-xs font-bold text-[var(--foreground)] line-clamp-2"
+                          >
+                            {doc.title}
+                          </button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/25">
+                              {getDocumentCategoryLabel(doc.category, lang)}
+                            </span>
+                            <span className="text-[10px] text-[var(--muted-foreground)] truncate max-w-[160px]">
+                              {doc.fileName} · {formatFileSize(doc.fileSize)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-2">
+                        {boundVeh ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectVehicle(boundVeh)}
+                            className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline truncate max-w-full"
+                          >
+                            <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <span className="truncate">{formatVehicleSummaryLabel(boundVeh)}</span>
+                          </button>
+                        ) : doc.vehicleLabel ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-[var(--foreground)] truncate max-w-full">
+                            <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <span className="truncate">{doc.vehicleLabel}</span>
+                          </span>
+                        ) : null}
+
+                        {doc.clientName && (
+                          <span className="inline-flex items-center gap-1 text-[var(--foreground)] truncate">
+                            <User className="w-3 h-3 text-violet-400 shrink-0" />
+                            <span className="truncate">{doc.clientName}</span>
+                          </span>
+                        )}
+
+                        <span className="inline-flex items-center gap-1 text-[var(--muted-foreground)] tabular-nums ml-auto shrink-0">
+                          <Calendar className="w-3 h-3 shrink-0" />
+                          {formatDocumentListDate(doc.documentDate)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border)]">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc(doc)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            <span>{t('docsPreviewBtn')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDocument(doc)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]"
+                          >
+                            <Download className="w-3.5 h-3.5 text-sky-400" />
+                            <span>{t('docsDownloadBtn')}</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(doc)}
+                            aria-label={`${t('docsEditBtn')} — ${doc.title}`}
+                            className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          {isConfirmingDelete ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={isDeleting}
+                                onClick={async () => {
+                                  setDeletingDocId(doc.id);
+                                  try {
+                                    await deleteGarageDocument(doc, userEmail || undefined);
+                                  } finally {
+                                    setDeletingDocId(null);
+                                    setConfirmDeleteId(null);
+                                  }
+                                }}
+                                className="px-2 py-1 rounded text-[10px] font-bold bg-rose-600 text-white disabled:opacity-50"
+                              >
+                                {t('docsConfirmDeleteBtn')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1 rounded text-[10px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)]"
+                              >
+                                {t('docsCancelBtn')}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(doc.id)}
+                              aria-label={`${t('docsDeleteBtn')} — ${doc.title}`}
+                              className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>

@@ -508,6 +508,7 @@ const fr = {
 
   // Documents Vault & Compliance Page
   navDocuments: 'Documents',
+  navPoliceBook: 'Livre de police',
   docsPageTitle: 'Coffre-fort Documents & Conformité',
   docsPageSubtitle: 'Stockez, prévisualisez et liez automatiquement vos cartes grises, contrôles techniques, factures et contrats aux véhicules et clients.',
   docsTabLibrary: 'Documents',
@@ -1136,6 +1137,7 @@ const ru: Record<TranslationKey, string> = {
 
   // Documents Vault & Compliance Page
   navDocuments: 'Документы',
+  navPoliceBook: 'Полицейская книжка',
   docsPageTitle: 'Хранилище документов и досье',
   docsPageSubtitle: 'Храните, просматривайте и привязывайте Carte grise, техосмотры, счета и договоры к конкретным автомобилям и клиентам.',
   docsTabLibrary: 'Документы',
@@ -1762,6 +1764,7 @@ const hy: Record<TranslationKey, string> = {
 
   // Documents Vault & Compliance Page
   navDocuments: 'Փաստաթղթեր',
+  navPoliceBook: 'Ոստիկանական գիրք',
   docsPageTitle: 'Փաստաթղթերի պահոց և համապատասխանություն',
   docsPageSubtitle: 'Պահպանեք, նախադիտեք և ավտոմատ կապեք Carte grise, տեխզննումներ, հաշիվներ և պայմանագրեր մեքենաներին ու հաճախորդներին։',
   docsTabLibrary: 'Փաստաթղթեր',
@@ -2388,6 +2391,7 @@ const ka: Record<TranslationKey, string> = {
 
   // Documents Vault & Compliance Page
   navDocuments: 'დოკუმენტები',
+  navPoliceBook: 'პოლიციის რეესტრი',
   docsPageTitle: 'დოკუმენტების საცავი და შესაბამისობა',
   docsPageSubtitle: 'შეინახეთ, დაათვალიერეთ და ავტომატურად დაუკავშირეთ Carte grise, ტექდათვალიერება, ინვოისები და ხელშეკრულებები ავტომობილებსა და კლიენტებს.',
   docsTabLibrary: 'დოკუმენტები',

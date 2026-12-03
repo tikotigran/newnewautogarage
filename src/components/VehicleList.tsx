@@ -60,6 +60,8 @@ import {
   computeDynamicInventoryStatusCounts,
   resolveVoStatusDisplayLabel,
 } from '../utils/voStatusUtils';
+import { getGarageSettings } from '../services/garageService';
+import { SensitiveAmount } from './SensitiveAmount';
 
 interface VehicleListProps {
   vehicles: Vehicle[];
@@ -124,6 +126,20 @@ export const VehicleList: React.FC<VehicleListProps> = ({
   const isSoldView = inventoryScope === 'sold';
   const { t, lang } = useI18n();
   const { voStatuses, visibleVoStatuses } = useVoDeskStatuses(activeGarageId);
+  const resolvedGarageId = activeGarageId || undefined;
+  const [garageSettings, setGarageSettings] = useState(() => getGarageSettings(resolvedGarageId));
+
+  useEffect(() => {
+    setGarageSettings(getGarageSettings(resolvedGarageId));
+    const onSettingsUpdated = () => {
+      setGarageSettings(getGarageSettings(resolvedGarageId));
+    };
+    window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
+    return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
+  }, [resolvedGarageId]);
+
+  const hideSensitivePrices = Boolean(garageSettings.hideSensitivePrices);
+
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const [quickExpenseVehicleId, setQuickExpenseVehicleId] = useState<string | null>(null);
   const usedVehiclesCount = totalOwnedVehiclesCount ?? vehicles.length;
@@ -603,6 +619,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 vehicle={vehicle}
                 voStatuses={voStatuses}
                 financials={financialsById.get(vehicle.id)}
+                hideSensitivePrices={hideSensitivePrices}
                 onSelect={onSelectVehicle}
                 onEdit={onEditVehicle}
                 onQuickStatusChange={onQuickStatusChange}
@@ -841,7 +858,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
 
                           {/* 6. Purchase Price (€) */}
                           <td className="py-2.5 px-1.5 text-right font-mono font-semibold text-[var(--foreground)] whitespace-nowrap tabular-nums">
-                            {formatEuro(fin.purchasePrice)}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(fin.purchasePrice)}
+                            </SensitiveAmount>
                           </td>
 
                           {/* 7. Expenses (€) + Quick Add (+) */}
@@ -851,7 +870,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                           >
                             <div className="inline-flex items-center justify-end gap-1">
                               <span data-testid={`list-row-expenses-${v.id}`}>
-                                {formatEuro(fin.totalExpenses)}
+                                <SensitiveAmount hidden={hideSensitivePrices}>
+                                  {formatEuro(fin.totalExpenses)}
+                                </SensitiveAmount>
                               </span>
                               {onAddQuickExpense && (
                                 <button
@@ -886,7 +907,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                             data-testid={`list-row-invested-${v.id}`}
                             className="py-2.5 px-2.5 text-right font-mono font-extrabold text-[var(--primary)] whitespace-nowrap tabular-nums"
                           >
-                            {formatEuro(fin.totalInvested)}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(fin.totalInvested)}
+                            </SensitiveAmount>
                           </td>
                         </tr>
                       );
@@ -904,19 +927,25 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                         data-testid="list-total-purchase"
                         className="py-3 px-1.5 text-right font-mono text-[var(--foreground)] whitespace-nowrap tabular-nums"
                       >
-                        {formatEuro(summaryTotals.totalPurchasePrice)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(summaryTotals.totalPurchasePrice)}
+                        </SensitiveAmount>
                       </td>
                       <td
                         data-testid="list-total-expenses"
                         className="py-3 px-1.5 text-right font-mono text-[var(--secondary-foreground)] whitespace-nowrap tabular-nums"
                       >
-                        {formatEuro(summaryTotals.totalExpenses)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(summaryTotals.totalExpenses)}
+                        </SensitiveAmount>
                       </td>
                       <td
                         data-testid="list-total-invested"
                         className="py-3 px-2.5 text-right font-mono font-black text-[var(--primary)] whitespace-nowrap tabular-nums"
                       >
-                        {formatEuro(summaryTotals.totalInvested)}
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(summaryTotals.totalInvested)}
+                        </SensitiveAmount>
                       </td>
                     </tr>
                   </tfoot>
@@ -988,7 +1017,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                           {t('cardPurchase')}
                         </span>
                         <span className="font-mono font-bold text-[var(--foreground)]">
-                          {formatEuro(fin.purchasePrice)}
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(fin.purchasePrice)}
+                          </SensitiveAmount>
                         </span>
                       </div>
                       <div onClick={(e) => e.stopPropagation()}>
@@ -997,7 +1028,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                         </span>
                         <div className="inline-flex items-center gap-1">
                           <span className="font-mono font-semibold text-[var(--secondary-foreground)]">
-                            {formatEuro(fin.totalExpenses)}
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(fin.totalExpenses)}
+                            </SensitiveAmount>
                           </span>
                           {onAddQuickExpense && (
                             <button
@@ -1016,7 +1049,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                           {t('cardTotalInvested')}
                         </span>
                         <span className="font-mono font-extrabold text-[var(--primary)]">
-                          {formatEuro(fin.totalInvested)}
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(fin.totalInvested)}
+                          </SensitiveAmount>
                         </span>
                       </div>
                     </div>
@@ -1056,7 +1091,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       {t('cardPurchase')}
                     </span>
                     <span className="font-mono font-bold text-[var(--foreground)]">
-                      {formatEuro(summaryTotals.totalPurchasePrice)}
+                      <SensitiveAmount hidden={hideSensitivePrices}>
+                        {formatEuro(summaryTotals.totalPurchasePrice)}
+                      </SensitiveAmount>
                     </span>
                   </div>
                   <div>
@@ -1064,7 +1101,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       {t('cardExpenses')}
                     </span>
                     <span className="font-mono font-semibold text-[var(--secondary-foreground)]">
-                      {formatEuro(summaryTotals.totalExpenses)}
+                      <SensitiveAmount hidden={hideSensitivePrices}>
+                        {formatEuro(summaryTotals.totalExpenses)}
+                      </SensitiveAmount>
                     </span>
                   </div>
                   <div className="text-right">
@@ -1072,7 +1111,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       {t('cardTotalInvested')}
                     </span>
                     <span className="font-mono font-extrabold text-[var(--primary)]">
-                      {formatEuro(summaryTotals.totalInvested)}
+                      <SensitiveAmount hidden={hideSensitivePrices}>
+                        {formatEuro(summaryTotals.totalInvested)}
+                      </SensitiveAmount>
                     </span>
                   </div>
                 </div>

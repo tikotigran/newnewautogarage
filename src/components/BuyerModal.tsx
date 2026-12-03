@@ -13,7 +13,16 @@ import {
   ArrowRight,
   ArrowLeft,
 } from 'lucide-react';
-import { AppUserProfileType, Vehicle, BuyerInfo, GarageSettings } from '../types/garage';
+import {
+  AppUserProfileType,
+  Vehicle,
+  BuyerInfo,
+  GarageSettings,
+  PurchasePaymentMethod,
+  SupplierIdentityDocType,
+} from '../types/garage';
+import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
+import { getIdentityDocTypeLabel } from '../utils/policeBook';
 import { formatEuro } from '../utils/finance';
 import {
   buildProfileSettingsPatch,
@@ -208,6 +217,17 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
   const [city, setCity] = useState(initialWizard.city);
   const [salePrice, setSalePrice] = useState<number | ''>(initialWizard.salePrice);
   const [saleChannel, setSaleChannel] = useState(initialWizard.saleChannel);
+  const [salePaymentMethod, setSalePaymentMethod] = useState<PurchasePaymentMethod | ''>(
+    initialWizard.paymentMethod
+  );
+  const [buyerIdDocType, setBuyerIdDocType] = useState<SupplierIdentityDocType | string>(
+    initialWizard.identityDocType
+  );
+  const [buyerIdDocNumber, setBuyerIdDocNumber] = useState(initialWizard.identityDocNumber);
+  const [buyerIdDocIssueDate, setBuyerIdDocIssueDate] = useState(
+    initialWizard.identityDocIssueDate
+  );
+  const [buyerIdDocIssuer, setBuyerIdDocIssuer] = useState(initialWizard.identityDocIssuer);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -256,6 +276,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       setCity(resetState.city);
       setSalePrice(resetState.salePrice);
       setSaleChannel(resetState.saleChannel);
+      setSalePaymentMethod(resetState.paymentMethod);
+      setBuyerIdDocType(resetState.identityDocType);
+      setBuyerIdDocNumber(resetState.identityDocNumber);
+      setBuyerIdDocIssueDate(resetState.identityDocIssueDate);
+      setBuyerIdDocIssuer(resetState.identityDocIssuer);
       setError(null);
       setFieldErrors({});
     }
@@ -532,6 +557,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         saleDate,
         saleTime,
         saleChannel: saleChannel || undefined,
+        paymentMethod: salePaymentMethod || undefined,
+        identityDocType: buyerIdDocType || undefined,
+        identityDocNumber: buyerIdDocNumber.trim() || undefined,
+        identityDocIssueDate: buyerIdDocIssueDate.trim() || undefined,
+        identityDocIssuer: buyerIdDocIssuer.trim() || undefined,
         vatRegime: frozenSnapshot.vatRegime,
         vatRatePercent: frozenSnapshot.vatRatePercent,
         taxSnapshot: frozenSnapshot,
@@ -1824,25 +1854,126 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </div>
                 </div>
 
-                {/* Optional Sales Channel */}
-                <div className="mt-3">
-                  <label htmlFor="buyer-sale-channel" className="block text-xs font-semibold text-slate-300 mb-1">
-                    {L('Canal de vente (optionnel)', 'Канал продажи (необязательно)', 'Վաճառքի աղբյուր (ոչ պարտադիր)', 'გაყიდვის არხი (არასავალდებულო)')}
-                  </label>
-                  <select
-                    id="buyer-sale-channel"
-                    data-testid="buyer-sale-channel"
-                    {...SELECT_NO_AUTOFILL_PROPS}
-                    value={saleChannel}
-                    onChange={(e) => setSaleChannel(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
-                  >
-                    <option value="">{L('Autre / Non précisé', 'Другое / Не указан', 'Այլ / Նշված չէ', 'სხვა / არ არის მითითებული')}</option>
-                    <option value="leboncoin">Leboncoin</option>
-                    <option value="direct">{L('Client direct', 'Прямой клиент', 'Ուղղակի հաճախորդ', 'პირდაპირი კლიენტი')}</option>
-                    <option value="referral">{L('Recommandation', 'Рекомендация', 'Երաշխավորություն', 'რეკომენდაცია')}</option>
-                    <option value="other">{L('Autre', 'Другое', 'Այլ', 'სხვა')}</option>
-                  </select>
+                {/* Optional Sales Channel & Payment Method (Livre de police Sortie) */}
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="buyer-sale-channel" className="block text-xs font-semibold text-slate-300 mb-1">
+                      {L('Canal de vente (optionnel)', 'Канал продажи (необязательно)', 'Վաճառքի աղբյուր (ոչ պարտադիր)', 'გაყიდვის არხი (არასავალდებულო)')}
+                    </label>
+                    <select
+                      id="buyer-sale-channel"
+                      data-testid="buyer-sale-channel"
+                      {...SELECT_NO_AUTOFILL_PROPS}
+                      value={saleChannel}
+                      onChange={(e) => setSaleChannel(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="">{L('Autre / Non précisé', 'Другое / Не указан', 'Այլ / Նշված չէ', 'სხვა / არ არის მითითებული')}</option>
+                      <option value="leboncoin">Leboncoin</option>
+                      <option value="direct">{L('Client direct', 'Прямой клиент', 'Ուղղակի հաճախորդ', 'პირდაპირი კლიენტი')}</option>
+                      <option value="referral">{L('Recommandation', 'Рекомендация', 'Երաշխավորություն', 'რეკომენდაცია')}</option>
+                      <option value="other">{L('Autre', 'Другое', 'Այլ', 'სხვა')}</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="buyer-payment-method" className="block text-xs font-semibold text-slate-300 mb-1">
+                      {L('Mode de règlement (Livre de police)', 'Способ оплаты (Livre de police)', 'Վճարման եղանակ (Livre de police)', 'გადახდის მეთოდი (Livre de police)')}
+                    </label>
+                    <select
+                      id="buyer-payment-method"
+                      data-testid="buyer-payment-method"
+                      {...SELECT_NO_AUTOFILL_PROPS}
+                      value={salePaymentMethod}
+                      onChange={(e) => setSalePaymentMethod(e.target.value as PurchasePaymentMethod | '')}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                    >
+                      <option value="">{L('— Non précisé —', '— Не указан —', '— Նշված չէ —', '— არ არის მითითებული —')}</option>
+                      {PAYMENT_METHODS.map((pm) => (
+                        <option key={pm.id} value={pm.id}>
+                          {getPaymentMethodLabel(pm.id, lang)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Optional Buyer Identity Document for Livre de police */}
+                <div className="mt-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2.5">
+                  <span className="block text-[11px] font-bold text-slate-300">
+                    {L(
+                      "Pièce d'identité de l'acquéreur (optionnel — Livre de police)",
+                      'Удостоверение личности покупателя (опционально — для Livre de police)',
+                      'Գնորդի անձը հաստատող փաստաթուղթ (ոչ պարտադիր — Livre de police)',
+                      'მყიდველის პირადობის მოწმობა (არასავალდებულო — Livre de police)'
+                    )}
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="buyer-id-doc-type" className="block text-[11px] text-slate-400 mb-1">
+                        {L('Nature du document', 'Тип документа', 'Փաստաթղթի տեսակ', 'დოკუმენტის ტიპი')}
+                      </label>
+                      <select
+                        id="buyer-id-doc-type"
+                        data-testid="buyer-id-doc-type"
+                        {...SELECT_NO_AUTOFILL_PROPS}
+                        value={buyerIdDocType}
+                        onChange={(e) => setBuyerIdDocType(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                      >
+                        <option value="">{L('— Non renseigné —', '— Не указан —', '— Նշված չէ —', '— არ არის მითითებული —')}</option>
+                        {(['cni', 'passport', 'driving_license', 'residence_permit', 'other'] as SupplierIdentityDocType[]).map((dt) => (
+                          <option key={dt} value={dt}>
+                            {getIdentityDocTypeLabel(dt, lang)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="buyer-id-doc-number" className="block text-[11px] text-slate-400 mb-1">
+                        {L('Numéro de pièce', 'Номер документа', 'Փաստաթղթի համար', 'დოკუმენტის ნომერი')}
+                      </label>
+                      <input
+                        id="buyer-id-doc-number"
+                        data-testid="buyer-id-doc-number"
+                        type="text"
+                        {...getNoAutofillProps('buyer-id-doc-number', 'sensitive')}
+                        value={buyerIdDocNumber}
+                        onChange={(e) => setBuyerIdDocNumber(e.target.value)}
+                        placeholder="ex. 200469..."
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="buyer-id-doc-date" className="block text-[11px] text-slate-400 mb-1">
+                        {L('Date de délivrance', 'Дата выдачи', 'Տրման ամսաթիվ', 'გაცემის თარიღი')}
+                      </label>
+                      <input
+                        id="buyer-id-doc-date"
+                        data-testid="buyer-id-doc-date"
+                        type="date"
+                        {...getNoAutofillProps('buyer-id-doc-date', 'sensitive')}
+                        value={buyerIdDocIssueDate}
+                        onChange={(e) => setBuyerIdDocIssueDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="buyer-id-doc-issuer" className="block text-[11px] text-slate-400 mb-1">
+                        {L('Autorité de délivrance', 'Кем выдан', 'Ում կողմից է տրված', 'გამცემი ორგანო')}
+                      </label>
+                      <input
+                        id="buyer-id-doc-issuer"
+                        data-testid="buyer-id-doc-issuer"
+                        type="text"
+                        {...getNoAutofillProps('buyer-id-doc-issuer', 'sensitive')}
+                        value={buyerIdDocIssuer}
+                        onChange={(e) => setBuyerIdDocIssuer(e.target.value)}
+                        placeholder={L('ex. Préfecture du Rhône', 'напр. Préfecture...', 'օր.՝ Préfecture...', 'მაგ. Préfecture...')}
+                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 

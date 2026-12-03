@@ -1,6 +1,8 @@
 import {
   AppUserProfileType,
   GarageSettings,
+  PurchasePaymentMethod,
+  SupplierIdentityDocType,
   Vehicle,
   VehiclePurchaseStatus,
   VehicleStatus,
@@ -34,6 +36,7 @@ export interface VehicleFormInput {
   supplierName?: string;
   status: VehicleStatus;
   purchaseStatus?: VehiclePurchaseStatus;
+  purchasePaymentMethod?: PurchasePaymentMethod | '';
   sellerProfileId?: string;
   photos: string[];
 }
@@ -436,6 +439,13 @@ export function buildVehicleSubmitPayload(
     ...(cleanedSupplierName ? { supplierName: cleanedSupplierName } : {}),
     status: nextStatus,
     purchaseStatus: resolvedPurchaseStatus,
+    ...(input.purchasePaymentMethod
+      ? { purchasePaymentMethod: input.purchasePaymentMethod }
+      : input.purchasePaymentMethod === ''
+      ? {}
+      : initialVehicle?.purchasePaymentMethod
+      ? { purchasePaymentMethod: initialVehicle.purchasePaymentMethod }
+      : {}),
     ...(resolvedSellerProfileId ? { sellerProfileId: resolvedSellerProfileId } : {}),
     photos: input.photos,
     documents: initialVehicle?.documents || [],
@@ -627,6 +637,11 @@ export interface SaleWizardInitialState {
   email: string;
   salePrice: number | '';
   saleChannel: string;
+  paymentMethod: PurchasePaymentMethod | '';
+  identityDocType: SupplierIdentityDocType | string;
+  identityDocNumber: string;
+  identityDocIssueDate: string;
+  identityDocIssuer: string;
 }
 
 export function formatBuyerFullAddress(parts: {
@@ -723,6 +738,11 @@ export function buildSaleWizardInitialState(
         ? vehicle.targetSalePrice
         : vehicle?.purchasePrice || ''),
     saleChannel: activeBuyer?.saleChannel || '',
+    paymentMethod: activeBuyer?.paymentMethod || '',
+    identityDocType: activeBuyer?.identityDocType || '',
+    identityDocNumber: activeBuyer?.identityDocNumber || '',
+    identityDocIssueDate: activeBuyer?.identityDocIssueDate || '',
+    identityDocIssuer: activeBuyer?.identityDocIssuer || '',
   };
 }
 

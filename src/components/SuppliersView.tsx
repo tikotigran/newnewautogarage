@@ -74,7 +74,7 @@ interface SuppliersViewProps {
   activeGarageId: string | null;
   onSelectVehicle: (vehicle: Vehicle) => void;
   onSeedSuppliers: () => Promise<void>;
-  requestedTab?: { tab: SuppliersTab; nonce: number } | null;
+  requestedTab?: { tab: SuppliersTab; supplierId?: string; nonce: number } | null;
 }
 
 type SuppliersTab = 'purchases' | 'suppliers' | 'channels';
@@ -125,7 +125,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   useEffect(() => {
     if (requestedTab?.tab) {
       setActiveTab(requestedTab.tab);
-      setOpenedSupplierId(null);
+      setOpenedSupplierId(requestedTab.supplierId || null);
+      if (requestedTab.supplierId) {
+        setSelectedSupplierId(requestedTab.supplierId);
+      }
       setIsSupplierFormOpen(false);
       setEditingSupplier(null);
       setIsPurchaseFormOpen(false);

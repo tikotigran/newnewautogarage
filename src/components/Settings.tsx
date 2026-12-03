@@ -919,6 +919,7 @@ export const Settings: React.FC<SettingsProps> = ({
         'taxRatePercent',
         'tvaMention',
         'currency',
+        'hideSensitivePrices',
       ]
     );
     void logUserActivity({
@@ -2937,7 +2938,84 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
           </div>
 
-          {/* 3. Owner Digital Signature Pad */}
+          {/* 3.5 Client Showcase Privacy Mode Toggle */}
+          <div
+            data-testid="settings-privacy-mode-card"
+            className="p-4 rounded-2xl bg-slate-900 border border-slate-800"
+          >
+            <div className="flex items-start sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-2.5 min-w-0">
+                {settings.hideSensitivePrices ? (
+                  <EyeOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                ) : (
+                  <Eye className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-white">
+                    {L(
+                      'Masquer les prix d’achat et la marge (mode présentation client)',
+                      'Скрывать закупочные цены и прибыль (режим показа клиенту)',
+                      'Թաքցնել գնման գները և շահույթը (հաճախորդին ցուցադրման ռեժիմ)',
+                      'შესყიდვის ფასებისა და მოგების დამალვა (კლიენტის ჩვენების რეჟიმი)'
+                    )}
+                  </h4>
+                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                    {L(
+                      'Floute le prix d’achat, les frais, le coût de revient et la marge dans les fiches et listes de véhicules, tout en gardant le prix de vente visible. Cliquez sur un montant pour l’afficher temporairement.',
+                      'Размывает цену покупки, расходы, себестоимость и маржу в карточках и списках авто, оставляя видимой цену продажи. Нажмите на сумму, чтобы временно показать её.',
+                      'Լղոզում է գնման գինը, ծախսերը, ինքնարժեքը և մարժան մեքենաների քարտերում ու ցուցակներում՝ տեսանելի թողնելով վաճառքի գինը։ Սեղմեք գումարի վրա՝ այն ժամանակավորապես ցուցադրելու համար։',
+                      'ბუნდავს შესყიდვის ფასს, ხარჯებს, თვითღირებულებას და მარჟას ავტომობილების ბარათებსა და სიებში, ხოლო გაყიდვის ფასი ხილული რჩება. დააწკაპუნეთ თანხაზე მის დროებით საჩვენებლად.'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={Boolean(settings.hideSensitivePrices)}
+                aria-label={L(
+                  'Masquer les prix d’achat et la marge (mode présentation client)',
+                  'Скрывать закупочные цены и прибыль (режим показа клиенту)',
+                  'Թաքցնել գնման գները և շահույթը (հաճախորդին ցուցադրման ռեժիմ)',
+                  'შესყიდვის ფასებისა და მოგების დამალვა (კლიენტის ჩვენების რეჟიმი)'
+                )}
+                data-testid="settings-privacy-mode-toggle"
+                onClick={() => {
+                  const nextValue = !Boolean(settings.hideSensitivePrices);
+                  void persistImmediatePatch(
+                    { hideSensitivePrices: nextValue },
+                    nextValue
+                      ? L(
+                          'Mode présentation client activé : prix d’achat, frais et marges masqués.',
+                          'Режим показа клиенту включён: закупочные цены, расходы и прибыль скрыты.',
+                          'Հաճախորդին ցուցադրման ռեժիմը միացված է․ գնման գները և շահույթը թաքցված են։',
+                          'კლიენტის ჩვენების რეჟიმი ჩართულია: შესყიდვის ფასები და მოგება დამალულია.'
+                        )
+                      : L(
+                          'Mode présentation client désactivé : tous les montants sont visibles.',
+                          'Режим показа клиенту выключен: все суммы снова отображаются.',
+                          'Հաճախորդին ցուցադրման ռեժիմն անջատված է։',
+                          'კლიენტის ჩვენების რეჟიმი გამორთულია.'
+                        )
+                  );
+                }}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                  settings.hideSensitivePrices
+                    ? 'bg-amber-500 border-amber-400'
+                    : 'bg-slate-800 border-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    settings.hideSensitivePrices ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {/* 4. Owner Digital Signature Pad */}
           <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
             <div className="flex items-center gap-2">
               <PenTool className="w-4 h-4 text-amber-400" />

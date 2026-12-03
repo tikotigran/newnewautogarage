@@ -36,6 +36,16 @@
           "enum": ["micro", "particulier"],
           "description": "Purchase owner status (Micro-entrepreneur business vs Particulier private individual) used to pre-select Cerfa 15776*02 seller data"
         },
+        "purchaseBasis": {
+          "type": "string",
+          "enum": ["company", "private"],
+          "description": "Purchase basis mode: company (commercial activity, included in Livre de police) vs private (personal purchase, excluded from Livre de police)"
+        },
+        "purchasePaymentMethod": {
+          "type": "string",
+          "enum": ["bank_transfer", "card", "cash", "check", "financing", "other"],
+          "description": "Payment method used for purchasing the vehicle"
+        },
         "sellerProfileId": {
           "type": "string",
           "maxLength": 128,
@@ -218,7 +228,8 @@
         "businessProfiles": { "type": "array", "description": "Saved reusable business (Micro-entrepreneur) seller profiles" },
         "personalProfiles": { "type": "array", "description": "Saved reusable personal (Particulier) seller profiles" },
         "isCalculationHistory": { "type": "array", "description": "Recorded annual corporate IS calculation history" },
-        "taxAuditHistory": { "type": "array", "description": "Audit log of tax settings modifications" }
+        "taxAuditHistory": { "type": "array", "description": "Audit log of tax settings modifications" },
+        "hideSensitivePrices": { "type": "boolean", "description": "Client-showcase privacy mode hiding purchase prices, expenses, cost basis, and profit behind a blur toggle" }
       },
       "required": ["name"]
     },
