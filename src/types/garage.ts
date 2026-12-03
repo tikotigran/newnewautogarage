@@ -698,19 +698,49 @@ export interface PurchaseDocument {
   kind: 'invoice' | 'vehicle_doc' | 'other';
 }
 
+export type SupplierCivility = 'M' | 'Mme' | '';
+
+export type SupplierMode = 'individual' | 'professional';
+
+export type ProfessionalOrigin = 'french' | 'foreign';
+
+export type SupplierIdentityDocType =
+  | 'cni'
+  | 'passport'
+  | 'driving_license'
+  | 'residence_permit'
+  | 'other';
+
 export interface Supplier {
   id: string;
   userId: string;
   garageId?: string;
   name: string;
   type: SupplierType;
+  supplierMode?: SupplierMode;
+  professionalOrigin?: ProfessionalOrigin;
   contactPerson?: string;
   phone?: string;
   email?: string;
   city?: string;
+  postalCode?: string;
+  country?: string;
   address?: string;
   siret?: string;
+  vatNumber?: string;
   notes?: string;
+  civility?: SupplierCivility;
+  lastName?: string;
+  firstName?: string;
+  professionOrQuality?: string;
+  identityDocType?: SupplierIdentityDocType | string;
+  identityDocNumber?: string;
+  identityDocIssueDate?: string;
+  identityDocIssuer?: string;
+  repLastName?: string;
+  repFirstName?: string;
+  repAddress?: string;
+  isConsignor?: boolean;
   isDemo?: boolean;
   createdAt: string;
   updatedAt: string;

@@ -180,13 +180,31 @@ service cloud.firestore {
              data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
              data.type in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
              (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
+             (!('supplierMode' in data) || data.supplierMode in ['individual', 'professional']) &&
+             (!('professionalOrigin' in data) || data.professionalOrigin in ['french', 'foreign']) &&
              (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 120)) &&
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
              (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
              (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
+             (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
+             (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
              (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
              (!('siret' in data) || (data.siret is string && data.siret.size() <= 30)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+             (!('vatNumber' in data) || (data.vatNumber is string && data.vatNumber.size() <= 40)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+             (!('civility' in data) || data.civility in ['M', 'Mme', '']) &&
+             (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80)) &&
+             (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 80)) &&
+             (!('professionOrQuality' in data) || (data.professionOrQuality is string && data.professionOrQuality.size() <= 120)) &&
+             (!('identityDocType' in data) || data.identityDocType in ['cni', 'passport', 'driving_license', 'residence_permit', 'other', '']) &&
+             (!('identityDocNumber' in data) || (data.identityDocNumber is string && data.identityDocNumber.size() <= 80)) &&
+             (!('identityDocIssueDate' in data) || (data.identityDocIssueDate is string && data.identityDocIssueDate.size() <= 30)) &&
+             (!('identityDocIssuer' in data) || (data.identityDocIssuer is string && data.identityDocIssuer.size() <= 160)) &&
+             (!('repLastName' in data) || (data.repLastName is string && data.repLastName.size() <= 80)) &&
+             (!('repFirstName' in data) || (data.repFirstName is string && data.repFirstName.size() <= 80)) &&
+             (!('repAddress' in data) || (data.repAddress is string && data.repAddress.size() <= 240)) &&
+             (!('isConsignor' in data) || data.isConsignor is bool) &&
+             (!('isDemo' in data) || data.isDemo is bool);
     }
 
     function isValidPurchase(data) {

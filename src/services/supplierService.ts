@@ -14,7 +14,11 @@ import {
   PurchaseCategory,
   PurchaseDocument,
   PurchasePaymentMethod,
+  ProfessionalOrigin,
   Supplier,
+  SupplierCivility,
+  SupplierIdentityDocType,
+  SupplierMode,
   SupplierType,
   Vehicle,
 } from '../types/garage';
@@ -93,13 +97,30 @@ export async function createSupplier(input: {
   garageId?: string;
   name: string;
   type: SupplierType;
+  supplierMode?: SupplierMode;
+  professionalOrigin?: ProfessionalOrigin;
   contactPerson?: string;
   phone?: string;
   email?: string;
   city?: string;
+  postalCode?: string;
+  country?: string;
   address?: string;
   siret?: string;
+  vatNumber?: string;
   notes?: string;
+  civility?: SupplierCivility;
+  lastName?: string;
+  firstName?: string;
+  professionOrQuality?: string;
+  identityDocType?: SupplierIdentityDocType | string;
+  identityDocNumber?: string;
+  identityDocIssueDate?: string;
+  identityDocIssuer?: string;
+  repLastName?: string;
+  repFirstName?: string;
+  repAddress?: string;
+  isConsignor?: boolean;
   isDemo?: boolean;
 }): Promise<Supplier> {
   const id = generateId('sup');
@@ -110,13 +131,30 @@ export async function createSupplier(input: {
     garageId: input.garageId || DEFAULT_GARAGE_ID,
     name: input.name.trim(),
     type: input.type,
+    supplierMode: input.supplierMode || undefined,
+    professionalOrigin: input.professionalOrigin || undefined,
     contactPerson: input.contactPerson?.trim() || undefined,
     phone: input.phone?.trim() || undefined,
     email: input.email?.trim() || undefined,
     city: input.city?.trim() || undefined,
+    postalCode: input.postalCode?.trim() || undefined,
+    country: input.country?.trim() || undefined,
     address: input.address?.trim() || undefined,
     siret: input.siret?.trim() || undefined,
+    vatNumber: input.vatNumber?.trim() || undefined,
     notes: input.notes?.trim() || undefined,
+    civility: input.civility || undefined,
+    lastName: input.lastName?.trim() || undefined,
+    firstName: input.firstName?.trim() || undefined,
+    professionOrQuality: input.professionOrQuality?.trim() || undefined,
+    identityDocType: input.identityDocType?.trim() || undefined,
+    identityDocNumber: input.identityDocNumber?.trim() || undefined,
+    identityDocIssueDate: input.identityDocIssueDate?.trim() || undefined,
+    identityDocIssuer: input.identityDocIssuer?.trim() || undefined,
+    repLastName: input.repLastName?.trim() || undefined,
+    repFirstName: input.repFirstName?.trim() || undefined,
+    repAddress: input.repAddress?.trim() || undefined,
+    isConsignor: typeof input.isConsignor === 'boolean' ? input.isConsignor : undefined,
     isDemo: input.isDemo ? true : undefined,
     createdAt: now,
     updatedAt: now,

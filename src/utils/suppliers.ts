@@ -6,6 +6,8 @@ import {
   PurchasePaymentMethod,
   RepairTask,
   Supplier,
+  SupplierCivility,
+  SupplierMode,
   SupplierType,
   Vehicle,
   VehicleDocument,
@@ -16,6 +18,7 @@ import {
   roundToTwo,
   TaxRegime,
 } from './finance';
+import { frenchDateToIso } from './frenchCompanyLookup';
 import { DEFAULT_GARAGE_ID } from './garageUtils';
 import { Language, pickLocalized } from './i18nUtils';
 
@@ -207,6 +210,15 @@ export function getPurchaseCategoryLabel(category: PurchaseCategory, lang: Langu
   });
 }
 
+export function inferSupplierMode(
+  supplier: Pick<Supplier, 'supplierMode' | 'type'>
+): SupplierMode {
+  if (supplier.supplierMode === 'individual' || supplier.supplierMode === 'professional') {
+    return supplier.supplierMode;
+  }
+  return supplier.type === 'private_seller' ? 'individual' : 'professional';
+}
+
 export function filterSuppliersByGarage(
   suppliers: Supplier[],
   activeGarageId: string | null
@@ -230,15 +242,36 @@ export function filterPurchasesByGarage(
 export function validateSupplierInput(input: {
   name: string;
   type: SupplierType;
+  supplierMode?: SupplierMode;
+  civility?: SupplierCivility;
+  firstName?: string;
+  lastName?: string;
   contactPerson?: string;
   phone?: string;
   email?: string;
   city?: string;
+  postalCode?: string;
   address?: string;
   siret?: string;
   notes?: string;
+  identityDocIssueDateRaw?: string;
+  requireFullFormFields?: boolean;
 }): string[] {
   const errors: string[] = [];
+  const mode = input.supplierMode || (input.type === 'private_seller' ? 'individual' : 'professional');
+
+  if (input.requireFullFormFields && mode === 'individual') {
+    if (input.civility !== 'M' && input.civility !== 'Mme') {
+      errors.push('civility_required');
+    }
+    if (!input.lastName?.trim()) {
+      errors.push('lastname_required');
+    }
+    if (!input.firstName?.trim()) {
+      errors.push('firstname_required');
+    }
+  }
+
   const name = input.name.trim();
   if (!name) {
     errors.push('name_required');
@@ -247,6 +280,16 @@ export function validateSupplierInput(input: {
   }
   if (!SUPPLIER_TYPES.some((t) => t.id === input.type)) {
     errors.push('invalid_type');
+  }
+  if (input.requireFullFormFields) {
+    if (!input.address?.trim()) errors.push('address_required');
+    if (!input.postalCode?.trim()) errors.push('postal_code_required');
+    if (!input.city?.trim()) errors.push('city_required');
+  }
+  if (input.identityDocIssueDateRaw && input.identityDocIssueDateRaw.trim()) {
+    if (frenchDateToIso(input.identityDocIssueDateRaw) === null) {
+      errors.push('invalid_issue_date');
+    }
   }
   if (input.email && input.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
     errors.push('invalid_email');
@@ -260,6 +303,7 @@ export function validatePurchaseInput(input: {
   description: string;
   amount: number;
   date: string;
+  dateRaw?: string;
   paymentMethod: PurchasePaymentMethod;
 }): string[] {
   const errors: string[] = [];
@@ -269,7 +313,13 @@ export function validatePurchaseInput(input: {
   if (Number.isNaN(Number(input.amount)) || Number(input.amount) < 0) {
     errors.push('invalid_amount');
   }
-  if (!input.date.trim()) errors.push('date_required');
+  if (input.dateRaw !== undefined && input.dateRaw.trim()) {
+    if (frenchDateToIso(input.dateRaw) === null) {
+      errors.push('invalid_date');
+    }
+  } else if (!input.date.trim()) {
+    errors.push('date_required');
+  }
   if (!PAYMENT_METHODS.some((m) => m.id === input.paymentMethod)) {
     errors.push('invalid_payment_method');
   }
@@ -565,6 +615,13 @@ export function shouldSyncRepairForPurchase(
   );
 }
 
+export function shouldShowVehicleDocumentsForPurchase(
+  category: PurchaseCategory,
+  vehicleId?: string
+): boolean {
+  return category === 'vehicle' || Boolean(vehicleId?.trim());
+}
+
 export function parseMakeModelFromPurchaseDescription(description: string): {
   make: string;
   model: string;
@@ -702,4 +759,170 @@ export function buildSyncedRepairTaskFromPurchase(params: {
     supplierName: params.supplierName.trim() || undefined,
   };
 }
+
+export const IDENTITY_DOC_TYPES: {
+  id: 'passport' | 'cni' | 'driving_license' | 'residence_permit' | 'other';
+  labelFr: string;
+  labelRu: string;
+  labelHy: string;
+  labelKa: string;
+}[] = [
+  {
+    id: 'passport',
+    labelFr: 'Passeport',
+    labelRu: 'Паспорт (Passeport)',
+    labelHy: 'Անձնագիր',
+    labelKa: 'პასპორტი',
+  },
+  {
+    id: 'cni',
+    labelFr: "Carte nationale d'identité",
+    labelRu: "Удостоверение личности (Carte nationale d'identité)",
+    labelHy: 'Նույնականացման քարտ (CNI)',
+    labelKa: 'პირადობის მოწმობა (CNI)',
+  },
+  {
+    id: 'driving_license',
+    labelFr: 'Permis de conduire',
+    labelRu: 'Водительское удостоверение (Permis de conduire)',
+    labelHy: 'Վարորդական իրավունք',
+    labelKa: 'მართვის მოწმობა',
+  },
+  {
+    id: 'residence_permit',
+    labelFr: 'Titre de séjour',
+    labelRu: 'Вид на жительство (Titre de séjour)',
+    labelHy: 'Կացության քարտ',
+    labelKa: 'ბინადრობის ნებართვა',
+  },
+  {
+    id: 'other',
+    labelFr: 'Autre justificatif',
+    labelRu: 'Другой документ',
+    labelHy: 'Այլ փաստաթուղթ',
+    labelKa: 'სხვა დოკუმენტი',
+  },
+];
+
+export function getIdentityDocTypeLabel(docType: string | undefined, lang: Language): string {
+  if (!docType) return '—';
+  const found = IDENTITY_DOC_TYPES.find((item) => item.id === docType);
+  if (!found) return docType;
+  return pickLocalized(lang, {
+    fr: found.labelFr,
+    ru: found.labelRu,
+    hy: found.labelHy,
+    ka: found.labelKa,
+  });
+}
+
+export function getSupplierCivilityLabel(
+  civility: Supplier['civility'],
+  lang: Language
+): string {
+  if (civility === 'M') {
+    return pickLocalized(lang, { fr: 'M.', ru: 'Г-н (M.)', hy: 'Պրն.', ka: 'ბ-ნი' });
+  }
+  if (civility === 'Mme') {
+    return pickLocalized(lang, { fr: 'Mme', ru: 'Г-жа (Mme)', hy: 'Տկն.', ka: 'ქ-ნი' });
+  }
+  return '';
+}
+
+export function getSupplierInitials(
+  supplier: Pick<Supplier, 'name' | 'firstName' | 'lastName'>
+): string {
+  const fn = (supplier.firstName || '').trim();
+  const ln = (supplier.lastName || '').trim();
+  if (fn && ln) {
+    return `${fn[0]}${ln[0]}`.toUpperCase();
+  }
+  const cleanName = (supplier.name || '').trim();
+  if (!cleanName) return 'FR';
+  const words = cleanName.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return cleanName.slice(0, 2).toUpperCase();
+}
+
+export function hasSupplierIdentityDetails(supplier: Supplier): boolean {
+  return Boolean(
+    supplier.civility ||
+      supplier.lastName?.trim() ||
+      supplier.firstName?.trim() ||
+      supplier.professionOrQuality?.trim() ||
+      supplier.identityDocType?.trim() ||
+      supplier.identityDocNumber?.trim() ||
+      supplier.identityDocIssueDate?.trim() ||
+      supplier.identityDocIssuer?.trim() ||
+      supplier.repLastName?.trim() ||
+      supplier.repFirstName?.trim() ||
+      supplier.repAddress?.trim()
+  );
+}
+
+export interface SupplierLinkedVehiclesResult {
+  vehicles: Vehicle[];
+  counts: {
+    total: number;
+    forSale: number;
+    sold: number;
+    otherActive: number;
+  };
+}
+
+export function getSupplierLinkedVehiclesData(params: {
+  supplierId: string;
+  purchases: Purchase[];
+  vehicles: Vehicle[];
+}): SupplierLinkedVehiclesResult {
+  const { supplierId, purchases, vehicles } = params;
+  const linkedIds = new Set<string>();
+
+  for (const p of purchases) {
+    if (p.supplierId === supplierId && p.vehicleId) {
+      linkedIds.add(p.vehicleId);
+    }
+  }
+
+  const matched: Vehicle[] = [];
+  const seen = new Set<string>();
+  for (const v of vehicles) {
+    if (v.supplierId === supplierId || linkedIds.has(v.id)) {
+      if (!seen.has(v.id)) {
+        seen.add(v.id);
+        matched.push(v);
+      }
+    }
+  }
+
+  matched.sort((a, b) =>
+    (b.purchaseDate || b.createdAt).localeCompare(a.purchaseDate || a.createdAt)
+  );
+
+  let forSale = 0;
+  let sold = 0;
+  let otherActive = 0;
+  for (const v of matched) {
+    if (v.status === 'sold') {
+      sold += 1;
+    } else if (v.status === 'for_sale') {
+      forSale += 1;
+    } else {
+      otherActive += 1;
+    }
+  }
+
+  return {
+    vehicles: matched,
+    counts: {
+      total: matched.length,
+      forSale,
+      sold,
+      otherActive,
+    },
+  };
+}
+
 

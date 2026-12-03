@@ -7,8 +7,15 @@ import {
   computeSupplierSummaries,
   filterPurchasesByGarage,
   filterSuppliersByGarage,
+  getIdentityDocTypeLabel,
+  getSupplierCivilityLabel,
+  getSupplierInitials,
+  getSupplierLinkedVehiclesData,
+  hasSupplierIdentityDetails,
+  inferSupplierMode,
   parseMakeModelFromPurchaseDescription,
   shouldCreateVehicleForPurchase,
+  shouldShowVehicleDocumentsForPurchase,
   shouldSyncRepairForPurchase,
   SUPPLIER_TYPES,
   validatePurchaseInput,
@@ -224,6 +231,29 @@ test('validateSupplierInput and validatePurchaseInput validate required fields a
       paymentMethod: 'cash',
     }).length >= 3
   );
+  assert.ok(
+    validatePurchaseInput({
+      supplierId: 'sup_1',
+      category: 'vehicle',
+      description: 'Peugeot 208',
+      amount: 10500,
+      date: '2026-11-01',
+      dateRaw: '31.02.2026',
+      paymentMethod: 'bank_transfer',
+    }).includes('invalid_date')
+  );
+  assert.deepEqual(
+    validatePurchaseInput({
+      supplierId: 'sup_1',
+      category: 'vehicle',
+      description: 'Peugeot 208',
+      amount: 10500,
+      date: '2026-11-01',
+      dateRaw: '01.11.2026',
+      paymentMethod: 'bank_transfer',
+    }),
+    []
+  );
 });
 
 test('computeSupplierSummaries calculates deal history, spend, realized net profit and ROI', () => {
@@ -307,6 +337,15 @@ test('supplier purchase sync helpers determine vehicle auto-creation, repair syn
   assert.equal(shouldSyncRepairForPurchase('vehicle', 'veh_1'), false);
   assert.equal(shouldSyncRepairForPurchase('parts', undefined), false);
 
+  assert.equal(shouldShowVehicleDocumentsForPurchase('vehicle', undefined), true);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('vehicle', 'veh_1'), true);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('parts', 'veh_1'), true);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('repair', 'veh_1'), true);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('parts', undefined), false);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('repair', ''), false);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('transport', undefined), false);
+  assert.equal(shouldShowVehicleDocumentsForPurchase('other', undefined), false);
+
   assert.deepEqual(parseMakeModelFromPurchaseDescription('Peugeot 3008 GT Line — Lot 42'), {
     make: 'Peugeot',
     model: '3008 GT Line',
@@ -360,4 +399,90 @@ test('supplier purchase sync helpers determine vehicle auto-creation, repair syn
   assert.equal(repairTask.date, '2026-10-19');
   assert.ok(repairTask.title.includes('FAC-771'));
 });
+
+test('supplier detail helpers compute initials, identity labels, and linked VO vehicles breakdown cleanly', () => {
+  assert.equal(getSupplierInitials({ name: 'BCA Enchères Paris' }), 'BE');
+  assert.equal(
+    getSupplierInitials({ name: 'Marc Delacroix (Particulier)', firstName: 'Marc', lastName: 'Delacroix' }),
+    'MD'
+  );
+  assert.equal(getSupplierInitials({ name: 'Autodoc' }), 'AU');
+
+  assert.equal(getSupplierCivilityLabel('M', 'ru'), 'Г-н (M.)');
+  assert.equal(getSupplierCivilityLabel('Mme', 'fr'), 'Mme');
+  assert.equal(getIdentityDocTypeLabel('cni', 'fr'), "Carte nationale d'identité");
+  assert.equal(getIdentityDocTypeLabel('passport', 'ru'), 'Паспорт (Passeport)');
+
+  assert.equal(inferSupplierMode(suppliers[0]), 'professional');
+  assert.equal(inferSupplierMode(suppliers[1]), 'individual');
+
+  const indErrors = validateSupplierInput({
+    name: '',
+    type: 'private_seller',
+    supplierMode: 'individual',
+    civility: '',
+    firstName: '',
+    lastName: '',
+    address: '',
+    postalCode: '',
+    city: '',
+    identityDocIssueDateRaw: '99.99.2022',
+    requireFullFormFields: true,
+  });
+  assert.ok(indErrors.includes('civility_required'));
+  assert.ok(indErrors.includes('lastname_required'));
+  assert.ok(indErrors.includes('firstname_required'));
+  assert.ok(indErrors.includes('address_required'));
+  assert.ok(indErrors.includes('postal_code_required'));
+  assert.ok(indErrors.includes('city_required'));
+  assert.ok(indErrors.includes('invalid_issue_date'));
+
+  assert.equal(hasSupplierIdentityDetails(suppliers[0]), false);
+  assert.equal(
+    hasSupplierIdentityDetails({
+      ...suppliers[1],
+      civility: 'M',
+      lastName: 'Martin',
+      firstName: 'Jean',
+      identityDocType: 'cni',
+      identityDocNumber: '190475100234',
+    }),
+    true
+  );
+
+  const fleetWithMixedStatuses: Vehicle[] = [
+    ...vehicles,
+    {
+      ...vehicles[0],
+      id: 'veh_3',
+      supplierId: 'sup_auction',
+      status: 'for_sale',
+      purchaseDate: '2026-11-01',
+    },
+    {
+      ...vehicles[0],
+      id: 'veh_4',
+      supplierId: 'sup_auction',
+      status: 'preparation',
+      purchaseDate: '2026-11-02',
+    },
+  ];
+
+  const linked = getSupplierLinkedVehiclesData({
+    supplierId: 'sup_auction',
+    purchases,
+    vehicles: fleetWithMixedStatuses,
+  });
+
+  // Matches veh_1 via purchase pur_1 + veh_3 & veh_4 via vehicle.supplierId without duplicates
+  assert.equal(linked.counts.total, 3);
+  assert.equal(linked.counts.forSale, 1);
+  assert.equal(linked.counts.sold, 1);
+  assert.equal(linked.counts.otherActive, 1);
+  assert.deepEqual(
+    linked.vehicles.map((v) => v.id),
+    ['veh_4', 'veh_3', 'veh_1']
+  );
+});
+
 

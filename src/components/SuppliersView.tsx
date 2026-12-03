@@ -22,11 +22,9 @@ import {
   Trash2,
   TrendingUp,
   Truck,
-  Upload,
   User,
   Wrench,
   X,
-  AlertCircle,
   CheckCircle2,
   Award,
   Mail,
@@ -35,15 +33,12 @@ import {
   GarageSettings,
   Purchase,
   PurchaseCategory,
-  PurchaseDocument,
   PurchasePaymentMethod,
   Supplier,
   SupplierType,
   Vehicle,
 } from '../types/garage';
 import {
-  buildSyncedRepairTaskFromPurchase,
-  buildVehiclePayloadFromPurchase,
   computeChannelProfitability,
   computeSupplierSummaries,
   getPaymentMethodLabel,
@@ -51,34 +46,25 @@ import {
   getSupplierTypeLabel,
   PAYMENT_METHODS,
   PURCHASE_CATEGORIES,
-  shouldCreateVehicleForPurchase,
-  shouldSyncRepairForPurchase,
   SUPPLIER_TYPES,
-  validatePurchaseInput,
-  validateSupplierInput,
 } from '../utils/suppliers';
+import { deletePurchase, deleteSupplier } from '../services/supplierService';
 import {
-  createPurchase,
-  createSupplier,
-  deletePurchase,
-  deleteSupplier,
-  updatePurchase,
-  updateSupplier,
-} from '../services/supplierService';
-import {
-  createVehicle,
-  generateId,
   getGarageSettings,
   removeRepairTasksBySupplierPurchaseId,
-  upsertRepairTaskBySupplierPurchaseId,
 } from '../services/garageService';
-import { createGarageDocument } from '../services/documentService';
-import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
+import { getNoAutofillProps } from '../utils/formAutofillUtils';
 import { formatEuro } from '../utils/finance';
-import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { pickLocalized } from '../utils/i18nUtils';
 import { useI18n } from '../i18n/I18nContext';
 import { ThemedSelect } from './ThemedSelect';
+import { SupplierDetailPage } from './SupplierDetailPage';
+import { SupplierFormPage } from './SupplierFormPage';
+import {
+  getDefaultCategoryForSupplierType,
+  PurchaseFormDraft,
+  PurchaseFormPage,
+} from './PurchaseFormPage';
 
 interface SuppliersViewProps {
   vehicles: Vehicle[];
@@ -92,8 +78,6 @@ interface SuppliersViewProps {
 }
 
 type SuppliersTab = 'purchases' | 'suppliers' | 'channels';
-
-const MAX_ATTACHMENT_BYTES = 400 * 1024; // 400 KB limit for Firestore 1MB document safety
 
 function getSupplierTypeIcon(type: SupplierType) {
   switch (type) {
@@ -111,26 +95,6 @@ function getSupplierTypeIcon(type: SupplierType) {
       return <Truck className="w-3.5 h-3.5" />;
     default:
       return <Store className="w-3.5 h-3.5" />;
-  }
-}
-
-function getTodayDateString(): string {
-  return new Date().toISOString().split('T')[0];
-}
-
-function getDefaultCategoryForSupplierType(type: SupplierType): PurchaseCategory {
-  switch (type) {
-    case 'parts_supplier':
-      return 'parts';
-    case 'workshop':
-      return 'repair';
-    case 'transport_company':
-      return 'transport';
-    case 'auction':
-    case 'dealership':
-    case 'private_seller':
-    default:
-      return 'vehicle';
   }
 }
 
@@ -156,10 +120,19 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   const { lang, t } = useI18n();
 
   const [activeTab, setActiveTab] = useState<SuppliersTab>(() => requestedTab?.tab || 'purchases');
+  const [openedSupplierId, setOpenedSupplierId] = useState<string | null>(null);
 
   useEffect(() => {
     if (requestedTab?.tab) {
       setActiveTab(requestedTab.tab);
+      setOpenedSupplierId(null);
+      setIsSupplierFormOpen(false);
+      setEditingSupplier(null);
+      setIsPurchaseFormOpen(false);
+      setEditingPurchase(null);
+      setPurchasePresetSupplierId(undefined);
+      setPurchaseDraft(null);
+      setReturnToPurchaseForm(false);
     }
   }, [requestedTab]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -184,39 +157,19 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   // Document preview modal state (replaces window.open)
   const [previewDoc, setPreviewDoc] = useState<{ name: string; url: string } | null>(null);
 
-  // Supplier Modal state
-  const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
+  // Full-page Supplier Create / Edit view state
+  const [isSupplierFormOpen, setIsSupplierFormOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
-  const [supName, setSupName] = useState('');
-  const [supType, setSupType] = useState<SupplierType>('auction');
-  const [supContact, setSupContact] = useState('');
-  const [supPhone, setSupPhone] = useState('');
-  const [supEmail, setSupEmail] = useState('');
-  const [supCity, setSupCity] = useState('');
-  const [supAddress, setSupAddress] = useState('');
-  const [supSiret, setSupSiret] = useState('');
-  const [supNotes, setSupNotes] = useState('');
-  const [supError, setSupError] = useState<string | null>(null);
-  const [isSavingSupplier, setIsSavingSupplier] = useState(false);
+  const [returnToPurchaseForm, setReturnToPurchaseForm] = useState(false);
 
-  // Purchase Modal state
-  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
+  // Full-page Purchase Create / Edit view state
+  const [isPurchaseFormOpen, setIsPurchaseFormOpen] = useState(false);
   const [editingPurchase, setEditingPurchase] = useState<Purchase | null>(null);
-  const [purSupplierId, setPurSupplierId] = useState('');
-  const [purCategory, setPurCategory] = useState<PurchaseCategory>('vehicle');
-  const [purVehicleId, setPurVehicleId] = useState('');
-  const [purDescription, setPurDescription] = useState('');
-  const [purAmount, setPurAmount] = useState('');
-  const [purDate, setPurDate] = useState(getTodayDateString());
-  const [purPayment, setPurPayment] = useState<PurchasePaymentMethod>('bank_transfer');
-  const [purInvoiceNumber, setPurInvoiceNumber] = useState('');
-  const [purInvoiceProofName, setPurInvoiceProofName] = useState('');
-  const [purInvoiceProofUrl, setPurInvoiceProofUrl] = useState('');
-  const [purVehicleDocs, setPurVehicleDocs] = useState<PurchaseDocument[]>([]);
-  const [newDocLabel, setNewDocLabel] = useState('');
-  const [purNotes, setPurNotes] = useState('');
-  const [purError, setPurError] = useState<string | null>(null);
-  const [isSavingPurchase, setIsSavingPurchase] = useState(false);
+  const [purchasePresetSupplierId, setPurchasePresetSupplierId] = useState<string | undefined>(
+    undefined
+  );
+  const [purchaseDraft, setPurchaseDraft] = useState<PurchaseFormDraft | null>(null);
+  const [purchaseDraftNonce, setPurchaseDraftNonce] = useState(0);
 
   // Pure computed summaries & channel analytics
   const supplierSummaries = useMemo(
@@ -323,6 +276,20 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     [supplierSummaries, selectedSupplierId]
   );
 
+  const openedSupplierSummary = useMemo(
+    () =>
+      openedSupplierId
+        ? supplierSummaries.find((s) => s.supplier.id === openedSupplierId) || null
+        : null,
+    [supplierSummaries, openedSupplierId]
+  );
+
+  useEffect(() => {
+    if (openedSupplierId && !supplierSummaries.some((s) => s.supplier.id === openedSupplierId)) {
+      setOpenedSupplierId(null);
+    }
+  }, [supplierSummaries, openedSupplierId]);
+
   // Handlers
   const handleSeed = async () => {
     try {
@@ -333,172 +300,42 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     }
   };
 
-  const openNewSupplierModal = () => {
+  const openNewSupplierForm = (fromPurchaseForm = false) => {
+    setReturnToPurchaseForm(fromPurchaseForm);
     setEditingSupplier(null);
-    setSupName('');
-    setSupType('auction');
-    setSupContact('');
-    setSupPhone('');
-    setSupEmail('');
-    setSupCity('');
-    setSupAddress('');
-    setSupSiret('');
-    setSupNotes('');
-    setSupError(null);
-    setIsSupplierModalOpen(true);
+    setIsSupplierFormOpen(true);
   };
 
-  const openEditSupplierModal = (supplier: Supplier) => {
+  const openEditSupplierForm = (supplier: Supplier) => {
+    setReturnToPurchaseForm(false);
     setEditingSupplier(supplier);
-    setSupName(supplier.name);
-    setSupType(supplier.type);
-    setSupContact(supplier.contactPerson || '');
-    setSupPhone(supplier.phone || '');
-    setSupEmail(supplier.email || '');
-    setSupCity(supplier.city || '');
-    setSupAddress(supplier.address || '');
-    setSupSiret(supplier.siret || '');
-    setSupNotes(supplier.notes || '');
-    setSupError(null);
-    setIsSupplierModalOpen(true);
+    setIsSupplierFormOpen(true);
   };
 
-  const formatValidationError = (codes: string[]): string => {
-    const map: Record<string, string> = {
-      name_required: pickLocalized(lang, {
-        fr: 'Veuillez saisir le nom du fournisseur.',
-        ru: 'Укажите название или имя поставщика.',
-        hy: 'Նշեք մատակարարի անունը կամ անվանումը։',
-        ka: 'მიუთითეთ მომწოდებლის სახელი.',
-      }),
-      name_too_long: pickLocalized(lang, {
-        fr: 'Nom trop long (max 120 caractères).',
-        ru: 'Название поставщика слишком длинное (макс. 120 символов).',
-        hy: 'Անվանումը չափազանց երկար է (առավելագույնը 120 նիշ)։',
-        ka: 'სახელი ძალიან გრძელია (მაქს. 120 სიმბოლო).',
-      }),
-      invalid_type: pickLocalized(lang, {
-        fr: 'Type de fournisseur invalide.',
-        ru: 'Выберите корректный тип поставщика.',
-        hy: 'Ընտրեք մատակարարի ճիշտ տիպը։',
-        ka: 'აირჩიეთ მომწოდებლის სწორი ტიპი.',
-      }),
-      invalid_email: pickLocalized(lang, {
-        fr: 'Format d’email invalide.',
-        ru: 'Неверный формат email.',
-        hy: 'Էլ. փոստի սխալ ձևաչափ։',
-        ka: 'ელფოსტის არასწორი ფორმატი.',
-      }),
-      supplier_required: pickLocalized(lang, {
-        fr: 'Veuillez sélectionner un fournisseur.',
-        ru: 'Выберите поставщика.',
-        hy: 'Ընտրեք մատակարարին։',
-        ka: 'აირჩიეთ მომწოდებელი.',
-      }),
-      description_required: pickLocalized(lang, {
-        fr: 'Veuillez saisir une description.',
-        ru: 'Укажите описание или автомобиль.',
-        hy: 'Նշեք նկարագրությունը կամ ավտոմեքենան։',
-        ka: 'მიუთითეთ აღწერა ან ავტომობილი.',
-      }),
-      description_too_long: pickLocalized(lang, {
-        fr: 'Description trop longue.',
-        ru: 'Описание слишком длинное (макс. 240 символов).',
-        hy: 'Նկարագրությունը չափազանց երկար է (առավելագույնը 240 նիշ)։',
-        ka: 'აღწერა ძალიან გრძელია (მაქს. 240 სიმბოლო).',
-      }),
-      invalid_amount: pickLocalized(lang, {
-        fr: 'Montant invalide (≥ 0).',
-        ru: 'Введите корректную цену покупки (≥ 0).',
-        hy: 'Մուտքագրեք գնման ճիշտ գինը (≥ 0)։',
-        ka: 'შეიყვანეთ შესყიდვის სწორი ფასი (≥ 0).',
-      }),
-      date_required: pickLocalized(lang, {
-        fr: 'Veuillez saisir la date.',
-        ru: 'Укажите дату закупки.',
-        hy: 'Նշեք գնման ամսաթիվը։',
-        ka: 'მიუთითეთ შესყიდვის თარიღი.',
-      }),
-      invalid_payment_method: pickLocalized(lang, {
-        fr: 'Mode de paiement invalide.',
-        ru: 'Выберите способ оплаты.',
-        hy: 'Ընտրեք վճարման եղանակը։',
-        ka: 'აირჩიეთ გადახდის მეთოდი.',
-      }),
-      invalid_category: pickLocalized(lang, {
-        fr: 'Catégorie invalide.',
-        ru: 'Выберите категорию закупки.',
-        hy: 'Ընտրեք գնման կատեգորիան։',
-        ka: 'აირჩიეთ შესყიდვის კატეგორია.',
-      }),
-    };
-    return codes.map((c) => map[c] || c).join(' ');
+  const handleSupplierFormCancel = () => {
+    setIsSupplierFormOpen(false);
+    setEditingSupplier(null);
+    setReturnToPurchaseForm(false);
   };
 
-  const handleSaveSupplier = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errs = validateSupplierInput({
-      name: supName,
-      type: supType,
-      contactPerson: supContact,
-      phone: supPhone,
-      email: supEmail,
-      city: supCity,
-      address: supAddress,
-      siret: supSiret,
-      notes: supNotes,
-    });
-    if (errs.length > 0) {
-      setSupError(formatValidationError(errs));
-      return;
-    }
-    try {
-      setIsSavingSupplier(true);
-      setSupError(null);
-      if (editingSupplier) {
-        await updateSupplier(editingSupplier.id, {
-          name: supName.trim(),
-          type: supType,
-          contactPerson: supContact.trim() || undefined,
-          phone: supPhone.trim() || undefined,
-          email: supEmail.trim() || undefined,
-          city: supCity.trim() || undefined,
-          address: supAddress.trim() || undefined,
-          siret: supSiret.trim() || undefined,
-          notes: supNotes.trim() || undefined,
-        });
-      } else {
-        const created = await createSupplier({
-          userId,
-          garageId: activeGarageId || DEFAULT_GARAGE_ID,
-          name: supName.trim(),
-          type: supType,
-          contactPerson: supContact.trim() || undefined,
-          phone: supPhone.trim() || undefined,
-          email: supEmail.trim() || undefined,
-          city: supCity.trim() || undefined,
-          address: supAddress.trim() || undefined,
-          siret: supSiret.trim() || undefined,
-          notes: supNotes.trim() || undefined,
-        });
-        setSelectedSupplierId(created.id);
-        if (isPurchaseModalOpen) {
-          setPurSupplierId(created.id);
-        }
-      }
-      setIsSupplierModalOpen(false);
-    } catch (err) {
-      console.error('Save supplier error:', err);
-      setSupError(
-        pickLocalized(lang, {
-          fr: 'Erreur lors de l’enregistrement.',
-          ru: 'Ошибка сохранения поставщика.',
-          hy: 'Մատակարարի պահպանման սխալ։',
-          ka: 'მომწოდებლის შენახვის შეცდომა.',
-        })
+  const handleSupplierFormSaved = (savedSupplier: Supplier, _isEdit: boolean) => {
+    setIsSupplierFormOpen(false);
+    setEditingSupplier(null);
+    setSelectedSupplierId(savedSupplier.id);
+    if (returnToPurchaseForm) {
+      setPurchaseDraft((prev) =>
+        prev
+          ? {
+              ...prev,
+              supplierId: savedSupplier.id,
+              category: editingPurchase
+                ? prev.category
+                : getDefaultCategoryForSupplierType(savedSupplier.type),
+            }
+          : null
       );
-    } finally {
-      setIsSavingSupplier(false);
+      setPurchaseDraftNonce((n) => n + 1);
+      setReturnToPurchaseForm(false);
     }
   };
 
@@ -508,297 +345,44 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     if (selectedSupplierId === supplierId) {
       setSelectedSupplierId(null);
     }
+    if (openedSupplierId === supplierId) {
+      setOpenedSupplierId(null);
+    }
   };
 
-  const openNewPurchaseModal = (presetSupplierId?: string) => {
+  const openNewPurchaseForm = (presetSupplierId?: string) => {
     setEditingPurchase(null);
-    const defaultSupId = presetSupplierId || suppliers[0]?.id || '';
-    const defaultSup = suppliers.find((s) => s.id === defaultSupId);
-    const defaultCat: PurchaseCategory = defaultSup
-      ? getDefaultCategoryForSupplierType(defaultSup.type)
-      : 'vehicle';
-
-    setPurSupplierId(defaultSupId);
-    setPurCategory(defaultCat);
-    setPurVehicleId('');
-    setPurDescription('');
-    setPurAmount('');
-    setPurDate(getTodayDateString());
-    setPurPayment('bank_transfer');
-    setPurInvoiceNumber('');
-    setPurInvoiceProofName('');
-    setPurInvoiceProofUrl('');
-    setPurVehicleDocs([]);
-    setNewDocLabel('');
-    setPurNotes('');
-    setPurError(null);
-    setIsPurchaseModalOpen(true);
+    setPurchasePresetSupplierId(presetSupplierId);
+    setPurchaseDraft(null);
+    setPurchaseDraftNonce((n) => n + 1);
+    setIsPurchaseFormOpen(true);
   };
 
-  const openEditPurchaseModal = (purchase: Purchase) => {
+  const openEditPurchaseForm = (purchase: Purchase) => {
     setEditingPurchase(purchase);
-    setPurSupplierId(purchase.supplierId);
-    setPurCategory(purchase.category);
-    setPurVehicleId(purchase.vehicleId || '');
-    setPurDescription(purchase.description);
-    setPurAmount(String(purchase.amount));
-    setPurDate(purchase.date);
-    setPurPayment(purchase.paymentMethod);
-    setPurInvoiceNumber(purchase.invoiceNumber || '');
-    setPurInvoiceProofName(purchase.invoiceProofName || '');
-    setPurInvoiceProofUrl(purchase.invoiceProofUrl || '');
-    setPurVehicleDocs(purchase.vehicleDocuments || []);
-    setNewDocLabel('');
-    setPurNotes(purchase.notes || '');
-    setPurError(null);
-    setIsPurchaseModalOpen(true);
+    setPurchasePresetSupplierId(undefined);
+    setPurchaseDraft(null);
+    setPurchaseDraftNonce((n) => n + 1);
+    setIsPurchaseFormOpen(true);
   };
 
-  const handleInvoiceProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setPurError(t('fileTooLargeAlert'));
-      e.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPurInvoiceProofName(file.name);
-        setPurInvoiceProofUrl(reader.result);
-        setPurError(null);
-      }
-    };
-    reader.readAsDataURL(file);
+  const handlePurchaseFormCancel = () => {
+    setIsPurchaseFormOpen(false);
+    setEditingPurchase(null);
+    setPurchasePresetSupplierId(undefined);
+    setPurchaseDraft(null);
   };
 
-  const handleVehicleDocFileAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      setPurError(t('fileTooLargeAlert'));
-      e.target.value = '';
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPurVehicleDocs((prev) => [
-          ...prev,
-          {
-            id: generateId('pdoc'),
-            name: file.name,
-            url: reader.result as string,
-            date: purDate || getTodayDateString(),
-            kind: 'vehicle_doc',
-          },
-        ]);
-        setPurError(null);
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+  const handlePurchaseFormSaved = (_purchaseId: string, _isEdit: boolean) => {
+    setIsPurchaseFormOpen(false);
+    setEditingPurchase(null);
+    setPurchasePresetSupplierId(undefined);
+    setPurchaseDraft(null);
   };
 
-  const handleAddNamedVehicleDoc = () => {
-    const trimmed = newDocLabel.trim();
-    if (!trimmed) return;
-    setPurVehicleDocs((prev) => [
-      ...prev,
-      {
-        id: generateId('pdoc'),
-        name: trimmed,
-        url: '',
-        date: purDate || getTodayDateString(),
-        kind: 'vehicle_doc',
-      },
-    ]);
-    setNewDocLabel('');
-  };
-
-  const handleSavePurchase = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const numericAmount = parseFloat(purAmount);
-    const errs = validatePurchaseInput({
-      supplierId: purSupplierId,
-      category: purCategory,
-      description: purDescription,
-      amount: Number.isNaN(numericAmount) ? -1 : numericAmount,
-      date: purDate,
-      paymentMethod: purPayment,
-    });
-    if (errs.length > 0) {
-      setPurError(formatValidationError(errs));
-      return;
-    }
-
-    const chosenSupplier = suppliers.find((s) => s.id === purSupplierId);
-    if (!chosenSupplier) {
-      setPurError(formatValidationError(['supplier_required']));
-      return;
-    }
-
-    const targetGarageId = activeGarageId || DEFAULT_GARAGE_ID;
-    let resolvedVehicleId = purVehicleId ? purVehicleId : undefined;
-    const existingLinkedVehicle = resolvedVehicleId ? vehicleMap.get(resolvedVehicleId) : undefined;
-    let vehicleLabel = existingLinkedVehicle
-      ? `${existingLinkedVehicle.make} ${existingLinkedVehicle.model} (${existingLinkedVehicle.year})`
-      : undefined;
-
-    try {
-      setIsSavingPurchase(true);
-      setPurError(null);
-
-      // 1. Auto-create a Vehicle when acquiring a vehicle without selecting an existing stock lot
-      if (shouldCreateVehicleForPurchase(purCategory, resolvedVehicleId)) {
-        const vehiclePayload = buildVehiclePayloadFromPurchase({
-          userId,
-          garageId: targetGarageId,
-          supplier: chosenSupplier,
-          description: purDescription,
-          amount: numericAmount,
-          date: purDate,
-          vehicleDocuments: purVehicleDocs,
-          invoiceProofName: purInvoiceProofName,
-          invoiceProofUrl: purInvoiceProofUrl,
-        });
-        const createdVehicleId = await createVehicle(vehiclePayload);
-        if (createdVehicleId) {
-          resolvedVehicleId = createdVehicleId;
-          vehicleLabel = `${vehiclePayload.make} ${vehiclePayload.model} (${vehiclePayload.year})`;
-
-          // Mirror uploaded documents into central Documents Vault for full traceability
-          const docsToMirror: Array<{ title: string; url: string; category: 'facture_achat' | 'documents_administratifs' }> = [
-            ...purVehicleDocs
-              .filter((d) => Boolean(d.url))
-              .map((d) => ({
-                title: d.name,
-                url: d.url,
-                category: 'documents_administratifs' as const,
-              })),
-            ...(purInvoiceProofName.trim() && purInvoiceProofUrl
-              ? [
-                  {
-                    title: purInvoiceProofName.trim(),
-                    url: purInvoiceProofUrl,
-                    category: 'facture_achat' as const,
-                  },
-                ]
-              : []),
-          ];
-
-          for (const item of docsToMirror) {
-            await createGarageDocument({
-              userId,
-              garageId: targetGarageId,
-              title: item.title,
-              category: item.category,
-              bindingType: 'vehicle',
-              vehicleId: createdVehicleId,
-              vehicleLabel,
-              fileName: item.title,
-              mimeType: item.url.startsWith('data:image/') ? 'image/jpeg' : 'application/pdf',
-              fileSize: Math.max(1024, Math.round((item.url.length * 3) / 4)),
-              fileUrl: item.url,
-              documentDate: purDate || getTodayDateString(),
-              notes: `${chosenSupplier.name} — ${purDescription.trim()}`,
-            });
-          }
-        }
-      }
-
-      // 2. Persist supplier purchase with final resolved vehicleId & label
-      let savedPurchaseId = editingPurchase?.id || '';
-      if (editingPurchase) {
-        await updatePurchase(editingPurchase.id, {
-          supplierId: chosenSupplier.id,
-          supplierName: chosenSupplier.name,
-          supplierType: chosenSupplier.type,
-          vehicleId: resolvedVehicleId,
-          vehicleLabel,
-          category: purCategory,
-          description: purDescription.trim(),
-          amount: numericAmount,
-          date: purDate,
-          paymentMethod: purPayment,
-          invoiceNumber: purInvoiceNumber.trim() || undefined,
-          invoiceProofName: purInvoiceProofName.trim() || undefined,
-          invoiceProofUrl: purInvoiceProofUrl || undefined,
-          vehicleDocuments: purVehicleDocs,
-          notes: purNotes.trim() || undefined,
-        });
-      } else {
-        const created = await createPurchase({
-          userId,
-          garageId: targetGarageId,
-          supplierId: chosenSupplier.id,
-          supplierName: chosenSupplier.name,
-          supplierType: chosenSupplier.type,
-          vehicleId: resolvedVehicleId,
-          vehicleLabel,
-          category: purCategory,
-          description: purDescription.trim(),
-          amount: numericAmount,
-          date: purDate,
-          paymentMethod: purPayment,
-          invoiceNumber: purInvoiceNumber.trim() || undefined,
-          invoiceProofName: purInvoiceProofName.trim() || undefined,
-          invoiceProofUrl: purInvoiceProofUrl || undefined,
-          vehicleDocuments: purVehicleDocs,
-          notes: purNotes.trim() || undefined,
-        });
-        savedPurchaseId = created.id;
-      }
-
-      // 3. Auto-sync parts/workshop/service purchase into linked vehicle's RepairTask & P&L
-      if (savedPurchaseId) {
-        const shouldSync = shouldSyncRepairForPurchase(purCategory, resolvedVehicleId);
-        const candidateVehicleIds = Array.from(
-          new Set(
-            [editingPurchase?.vehicleId, resolvedVehicleId].filter((id): id is string =>
-              Boolean(id)
-            )
-          )
-        );
-        await removeRepairTasksBySupplierPurchaseId(savedPurchaseId, {
-          exceptVehicleId: shouldSync ? resolvedVehicleId : undefined,
-          candidateVehicleIds,
-        });
-
-        if (shouldSync && resolvedVehicleId) {
-          const syncedTask = buildSyncedRepairTaskFromPurchase({
-            purchaseId: savedPurchaseId,
-            garageId: targetGarageId,
-            supplierName: chosenSupplier.name,
-            category: purCategory,
-            description: purDescription,
-            amount: numericAmount,
-            date: purDate,
-            invoiceNumber: purInvoiceNumber,
-            notes: purNotes,
-          });
-          await upsertRepairTaskBySupplierPurchaseId(resolvedVehicleId, userId, {
-            ...syncedTask,
-            supplierPurchaseId: savedPurchaseId,
-          });
-        }
-      }
-
-      setIsPurchaseModalOpen(false);
-    } catch (err) {
-      console.error('Save purchase error:', err);
-      setPurError(
-        pickLocalized(lang, {
-          fr: 'Erreur lors de l’enregistrement.',
-          ru: 'Ошибка сохранения закупки.',
-          hy: 'Գնման պահպանման սխալ։',
-          ka: 'შესყიდვის შენახვის შეცდომა.',
-        })
-      );
-    } finally {
-      setIsSavingPurchase(false);
-    }
+  const handleRequestNewSupplierFromPurchase = (draft: PurchaseFormDraft) => {
+    setPurchaseDraft(draft);
+    openNewSupplierForm(true);
   };
 
   const handleDeletePurchase = async (purchaseId: string) => {
@@ -845,8 +429,76 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
   return (
     <div data-testid="suppliers-view" className="space-y-4">
-      {/* Page Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      {isSupplierFormOpen ? (
+        <SupplierFormPage
+          key={editingSupplier?.id || 'new-supplier'}
+          editingSupplier={editingSupplier}
+          userId={userId}
+          activeGarageId={activeGarageId}
+          returnTargetLabel={
+            returnToPurchaseForm
+              ? pickLocalized(lang, {
+                  fr: 'Retour à l’achat',
+                  ru: 'Назад к оформлению закупки',
+                  hy: 'Վերադառնալ գնմանը',
+                  ka: 'დაბრუნება შესყიდვაზე',
+                })
+              : openedSupplierSummary
+              ? pickLocalized(lang, {
+                  fr: `Retour à ${openedSupplierSummary.supplier.name}`,
+                  ru: `Назад к карточке (${openedSupplierSummary.supplier.name})`,
+                  hy: `Վերադառնալ (${openedSupplierSummary.supplier.name})`,
+                  ka: `დაბრუნება (${openedSupplierSummary.supplier.name})`,
+                })
+              : undefined
+          }
+          onCancel={handleSupplierFormCancel}
+          onSaved={handleSupplierFormSaved}
+        />
+      ) : isPurchaseFormOpen ? (
+        <PurchaseFormPage
+          key={`${editingPurchase?.id || 'new-purchase'}-${purchaseDraftNonce}`}
+          editingPurchase={editingPurchase}
+          presetSupplierId={purchasePresetSupplierId}
+          initialDraft={purchaseDraft}
+          suppliers={suppliers}
+          vehicles={vehicles}
+          userId={userId}
+          activeGarageId={activeGarageId}
+          returnTargetLabel={
+            openedSupplierSummary
+              ? pickLocalized(lang, {
+                  fr: `Retour à ${openedSupplierSummary.supplier.name}`,
+                  ru: `Назад к карточке (${openedSupplierSummary.supplier.name})`,
+                  hy: `Վերադառնալ (${openedSupplierSummary.supplier.name})`,
+                  ka: `დაბრუნება (${openedSupplierSummary.supplier.name})`,
+                })
+              : undefined
+          }
+          onCancel={handlePurchaseFormCancel}
+          onSaved={handlePurchaseFormSaved}
+          onRequestNewSupplier={handleRequestNewSupplierFromPurchase}
+          onPreviewDocument={setPreviewDoc}
+        />
+      ) : openedSupplierSummary ? (
+        <SupplierDetailPage
+          summary={openedSupplierSummary}
+          purchases={purchases}
+          vehicles={vehicles}
+          activeGarageId={activeGarageId}
+          onBack={() => setOpenedSupplierId(null)}
+          onEditSupplier={openEditSupplierForm}
+          onDeleteSupplier={handleDeleteSupplier}
+          onNewPurchase={(supId) => openNewPurchaseForm(supId)}
+          onEditPurchase={openEditPurchaseForm}
+          onDeletePurchase={handleDeletePurchase}
+          onSelectVehicle={onSelectVehicle}
+          onPreviewDocument={setPreviewDoc}
+        />
+      ) : (
+        <>
+          {/* Page Header */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 flex items-center justify-center text-[var(--primary)] shrink-0">
@@ -877,7 +529,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           <button
             type="button"
             data-testid="new-supplier-btn"
-            onClick={openNewSupplierModal}
+            onClick={() => openNewSupplierForm(false)}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--card)] transition cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 text-[var(--primary)]" />
@@ -886,7 +538,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           <button
             type="button"
             data-testid="new-purchase-btn"
-            onClick={() => openNewPurchaseModal()}
+            onClick={() => openNewPurchaseForm()}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:opacity-95 transition cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -1234,7 +886,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => openNewPurchaseModal()}
+                  onClick={() => openNewPurchaseForm()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -1276,6 +928,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                             onClick={() => {
                               if (supplier) {
                                 setSelectedSupplierId(supplier.id);
+                                setOpenedSupplierId(supplier.id);
                                 setActiveTab('suppliers');
                               }
                             }}
@@ -1323,7 +976,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                             <div className="inline-flex items-center gap-0.5">
                               <button
                                 type="button"
-                                onClick={() => openEditPurchaseModal(p)}
+                                onClick={() => openEditPurchaseForm(p)}
                                 aria-label={`${pickLocalized(lang, {
                                   fr: 'Modifier',
                                   ru: 'Изменить',
@@ -1463,6 +1116,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                               onClick={() => {
                                 if (supplier) {
                                   setSelectedSupplierId(supplier.id);
+                                  setOpenedSupplierId(supplier.id);
                                   setActiveTab('suppliers');
                                 }
                               }}
@@ -1575,7 +1229,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                               <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => openEditPurchaseModal(p)}
+                                  onClick={() => openEditPurchaseForm(p)}
                                   aria-label={`${pickLocalized(lang, {
                                     fr: 'Modifier',
                                     ru: 'Изменить',
@@ -1629,7 +1283,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
               </span>
               <button
                 type="button"
-                onClick={openNewSupplierModal}
+                onClick={() => openNewSupplierForm(false)}
                 className="text-xs font-bold text-[var(--primary)] hover:underline cursor-pointer"
               >
                 + {t('newSupplierBtn')}
@@ -1649,8 +1303,11 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                       key={sum.supplier.id}
                       type="button"
                       data-testid={`supplier-list-item-${sum.supplier.id}`}
-                      onClick={() => setSelectedSupplierId(sum.supplier.id)}
-                      className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+                      onClick={() => {
+                        setSelectedSupplierId(sum.supplier.id);
+                        setOpenedSupplierId(sum.supplier.id);
+                      }}
+                      className={`w-full text-left p-3 rounded-xl border transition cursor-pointer group ${
                         isSelected
                           ? 'bg-[var(--primary)]/10 border-[var(--primary)]'
                           : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]/50'
@@ -1658,18 +1315,32 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-bold text-sm text-[var(--foreground)] truncate">
-                            {sum.supplier.name}
+                          <div className="font-bold text-sm text-[var(--foreground)] truncate flex items-center gap-1.5">
+                            <span className="truncate">{sum.supplier.name}</span>
+                            {sum.supplier.isConsignor && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold shrink-0">
+                                {pickLocalized(lang, {
+                                  fr: 'Déposant',
+                                  ru: 'Комитент',
+                                  hy: 'Կոմիտենտ',
+                                  ka: 'კომიტენტი',
+                                })}
+                              </span>
+                            )}
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--muted-foreground)]">
                             <span className="inline-flex items-center gap-1 text-[var(--primary)] font-medium">
                               {getSupplierTypeIcon(sum.supplier.type)}
                               <span>{getSupplierTypeLabel(sum.supplier.type, lang)}</span>
                             </span>
-                            {sum.supplier.city && (
+                            {(sum.supplier.postalCode || sum.supplier.city) && (
                               <>
                                 <span>·</span>
-                                <span>{sum.supplier.city}</span>
+                                <span>
+                                  {[sum.supplier.postalCode, sum.supplier.city]
+                                    .filter(Boolean)
+                                    .join(' ')}
+                                </span>
                               </>
                             )}
                           </div>
@@ -1689,30 +1360,41 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                           </div>
                         </div>
                       </div>
-                      {sum.soldVehiclesCount > 0 && (
-                        <div className="mt-2 pt-2 border-t border-[var(--border)] flex items-center justify-between text-[11px] tabular-nums">
+                      <div className="mt-2 pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                        {sum.soldVehiclesCount > 0 ? (
                           <span className="text-[var(--muted-foreground)]">
                             {pickLocalized(lang, {
-                              fr: 'Profit réalisé',
-                              ru: 'Реализованная прибыль',
-                              hy: 'Իրացված շահույթ',
-                              ka: 'რეალიზებული მოგება',
-                            })}{' '}
-                            ({sum.soldVehiclesCount}{' '}
-                            {pickLocalized(lang, {
-                              fr: 'vendus',
-                              ru: 'продано',
-                              hy: 'վաճառված',
-                              ka: 'გაყიდული',
+                              fr: 'Profit',
+                              ru: 'Прибыль',
+                              hy: 'Շահույթ',
+                              ka: 'მოგება',
                             })}
-                            )
+                            : <strong className="text-[var(--ag-profit-color)]">{formatEuro(sum.realizedNetProfit)}</strong>
+                            {sum.roiPercent !== null ? (
+                              <strong className="text-[var(--ag-profit-color)]">
+                                {` · ROI ${sum.roiPercent.toFixed(1)}%`}
+                              </strong>
+                            ) : null}
                           </span>
-                          <span className="font-bold text-[var(--ag-profit-color)]">
-                            {formatEuro(sum.realizedNetProfit)}
-                            {sum.roiPercent !== null ? ` · ROI ${sum.roiPercent.toFixed(1)}%` : ''}
+                        ) : (
+                          <span className="text-[var(--muted-foreground)]">
+                            {sum.linkedVehicleIds.length > 0
+                              ? `${sum.linkedVehicleIds.length} VO`
+                              : getSupplierTypeLabel(sum.supplier.type, lang)}
                           </span>
-                        </div>
-                      )}
+                        )}
+                        <span className="inline-flex items-center gap-1 font-bold text-[var(--primary)] group-hover:underline">
+                          <span>
+                            {pickLocalized(lang, {
+                              fr: 'Ouvrir la fiche',
+                              ru: 'Открыть карточку',
+                              hy: 'Բացել քարտը',
+                              ka: 'ბარათის გახსნა',
+                            })}
+                          </span>
+                          <ExternalLink className="w-3 h-3" />
+                        </span>
+                      </div>
                     </button>
                   );
                 })}
@@ -1791,10 +1473,26 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => openEditSupplierModal(selectedSupplierSummary.supplier)}
+                      data-testid="open-supplier-detail-btn"
+                      onClick={() => setOpenedSupplierId(selectedSupplierSummary.supplier.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>
+                        {pickLocalized(lang, {
+                          fr: 'Ouvrir la fiche fournisseur',
+                          ru: 'Открыть страницу поставщика',
+                          hy: 'Բացել մատակարարի էջը',
+                          ka: 'მომწოდებლის გვერდის გახსნა',
+                        })}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openEditSupplierForm(selectedSupplierSummary.supplier)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -1915,7 +1613,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     <button
                       type="button"
                       data-testid="supplier-new-deal-btn"
-                      onClick={() => openNewPurchaseModal(selectedSupplierSummary.supplier.id)}
+                      onClick={() => openNewPurchaseForm(selectedSupplierSummary.supplier.id)}
                       className="text-xs font-bold text-[var(--primary)] hover:underline cursor-pointer"
                     >
                       {t('supplierNewDealHere')}
@@ -1964,7 +1662,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                                 </div>
                                 <button
                                   type="button"
-                                  onClick={() => openEditPurchaseModal(deal)}
+                                  onClick={() => openEditPurchaseForm(deal)}
                                   className="text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
                                 >
                                   {pickLocalized(lang, {
@@ -2142,620 +1840,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           </div>
         </div>
       )}
-
-      {/* SUPPLIER CREATE / EDIT MODAL */}
-      {isSupplierModalOpen && (
-        <div
-          data-testid="supplier-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label={editingSupplier ? t('supplierModalEditTitle') : t('supplierModalAddTitle')}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto bg-[var(--ag-modal-bg)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl p-4 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
-              <h3 className="text-base font-extrabold text-[var(--foreground)]">
-                {editingSupplier ? t('supplierModalEditTitle') : t('supplierModalAddTitle')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsSupplierModalOpen(false)}
-                aria-label={t('closeForm')}
-                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {supError && (
-              <div
-                role="alert"
-                className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{supError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveSupplier} {...FORM_NO_AUTOFILL_PROPS} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierNameLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    data-testid="supplier-name-input"
-                    {...getNoAutofillProps('supplier-name', 'sensitive')}
-                    value={supName}
-                    onChange={(e) => setSupName(e.target.value)}
-                    placeholder={pickLocalized(lang, {
-                      fr: 'Ex. BCA Enchères ou Auto Distribution',
-                      ru: 'Напр. BCA Auto Enchères или Иван Петров',
-                      hy: 'Օրինակ՝ BCA Enchères կամ մատակարար',
-                      ka: 'მაგ. BCA Enchères ან მომწოდებელი',
-                    })}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierTypeLabel')}
-                  </label>
-                  <ThemedSelect
-                    testId="supplier-type-select"
-                    ariaLabel={t('supplierTypeLabel')}
-                    value={supType}
-                    onChange={(val) => setSupType(val as SupplierType)}
-                    options={SUPPLIER_TYPES.map((st) => ({
-                      value: st.id,
-                      label: getSupplierTypeLabel(st.id, lang),
-                    }))}
-                    triggerClassName="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs font-semibold text-[var(--foreground)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierContactLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    {...getNoAutofillProps('supplier-contact', 'sensitive')}
-                    value={supContact}
-                    onChange={(e) => setSupContact(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('phone')}
-                  </label>
-                  <input
-                    type="text"
-                    {...getNoAutofillProps('supplier-phone', 'sensitive')}
-                    value={supPhone}
-                    onChange={(e) => setSupPhone(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('email')}
-                  </label>
-                  <input
-                    type="email"
-                    {...getNoAutofillProps('supplier-email', 'sensitive')}
-                    value={supEmail}
-                    onChange={(e) => setSupEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierCityLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    {...getNoAutofillProps('supplier-city', 'sensitive')}
-                    value={supCity}
-                    onChange={(e) => setSupCity(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierAddressLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    {...getNoAutofillProps('supplier-address', 'sensitive')}
-                    value={supAddress}
-                    onChange={(e) => setSupAddress(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierSiretLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    {...getNoAutofillProps('supplier-siret', 'sensitive')}
-                    value={supSiret}
-                    onChange={(e) => setSupSiret(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('supplierNotesLabel')}
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={supNotes}
-                    onChange={(e) => setSupNotes(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
-                <button
-                  type="button"
-                  onClick={() => setIsSupplierModalOpen(false)}
-                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
-                >
-                  {t('cancelBtn')}
-                </button>
-                <button
-                  type="submit"
-                  data-testid="save-supplier-btn"
-                  disabled={isSavingSupplier}
-                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm cursor-pointer disabled:opacity-60"
-                >
-                  {isSavingSupplier
-                    ? pickLocalized(lang, {
-                        fr: 'Enregistrement...',
-                        ru: 'Сохранение...',
-                        hy: 'Պահպանում...',
-                        ka: 'შენახვა...',
-                      })
-                    : t('saveSupplierBtn')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* PURCHASE CREATE / EDIT MODAL */}
-      {isPurchaseModalOpen && (
-        <div
-          data-testid="purchase-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-label={editingPurchase ? t('purchaseModalEditTitle') : t('purchaseModalAddTitle')}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-[var(--ag-modal-bg)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl p-4 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
-              <h3 className="text-base font-extrabold text-[var(--foreground)]">
-                {editingPurchase ? t('purchaseModalEditTitle') : t('purchaseModalAddTitle')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsPurchaseModalOpen(false)}
-                aria-label={t('closeForm')}
-                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {purError && (
-              <div
-                role="alert"
-                data-testid="purchase-modal-error"
-                className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500"
-              >
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{purError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSavePurchase} {...FORM_NO_AUTOFILL_PROPS} className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Supplier Selector + Inline Quick Create */}
-                <div className="sm:col-span-2">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs font-bold text-[var(--secondary-foreground)]">
-                      {t('purchaseSupplierLabel')}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={openNewSupplierModal}
-                      className="text-[11px] font-bold text-[var(--primary)] hover:underline cursor-pointer"
-                    >
-                      + {t('newSupplierBtn')}
-                    </button>
-                  </div>
-                  {suppliers.length > 0 ? (
-                    <ThemedSelect
-                      testId="purchase-supplier-select"
-                      ariaLabel={t('purchaseSupplierLabel')}
-                      value={purSupplierId}
-                      onChange={(val) => {
-                        setPurSupplierId(val);
-                        if (!editingPurchase) {
-                          const nextSup = suppliers.find((s) => s.id === val);
-                          if (nextSup) {
-                            setPurCategory(getDefaultCategoryForSupplierType(nextSup.type));
-                          }
-                        }
-                      }}
-                      options={suppliers.map((s) => ({
-                        value: s.id,
-                        label: `${s.name} (${getSupplierTypeLabel(s.type, lang)})`,
-                      }))}
-                      triggerClassName="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs font-semibold text-[var(--foreground)]"
-                    />
-                  ) : (
-                    <div className="p-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] flex items-center justify-between">
-                      <span>
-                        {pickLocalized(lang, {
-                          fr: 'Ajoutez d’abord un fournisseur',
-                          ru: 'Сначала добавьте поставщика',
-                          hy: 'Նախ ավելացրեք մատակարար',
-                          ka: 'ჯერ დაამატეთ მომწოდებელი',
-                        })}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={openNewSupplierModal}
-                        className="font-bold text-[var(--primary)] hover:underline cursor-pointer"
-                      >
-                        + {t('newSupplierBtn')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchaseCategoryLabel')}
-                  </label>
-                  <ThemedSelect
-                    testId="purchase-category-select"
-                    ariaLabel={t('purchaseCategoryLabel')}
-                    value={purCategory}
-                    onChange={(val) => setPurCategory(val as PurchaseCategory)}
-                    options={PURCHASE_CATEGORIES.map((c) => ({
-                      value: c.id,
-                      label: getPurchaseCategoryLabel(c.id, lang),
-                    }))}
-                    triggerClassName="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs font-semibold text-[var(--foreground)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchaseVehicleLabel')}
-                  </label>
-                  <ThemedSelect
-                    testId="purchase-vehicle-select"
-                    ariaLabel={t('purchaseVehicleLabel')}
-                    value={purVehicleId}
-                    onChange={(val) => {
-                      setPurVehicleId(val);
-                      if (val && !purDescription.trim()) {
-                        const v = vehicleMap.get(val);
-                        if (v) {
-                          setPurDescription(`${v.make} ${v.model} ${v.year}`);
-                          if (purCategory === 'vehicle' && !purAmount) {
-                            setPurAmount(String(v.purchasePrice || ''));
-                          }
-                        }
-                      }
-                    }}
-                    options={[
-                      { value: '', label: t('purchaseNoVehicle') },
-                      ...vehicles.map((v) => ({
-                        value: v.id,
-                        label: `${v.make} ${v.model} (${v.year})${
-                          v.registrationNumber ? ` · ${v.registrationNumber}` : ''
-                        }`,
-                      })),
-                    ]}
-                    triggerClassName="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs font-semibold text-[var(--foreground)]"
-                  />
-                  {shouldCreateVehicleForPurchase(purCategory, purVehicleId) && (
-                    <p
-                      data-testid="purchase-auto-vehicle-hint"
-                      className="mt-1.5 text-[11px] text-emerald-400 flex items-center gap-1.5"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {pickLocalized(lang, {
-                          fr: 'Un nouveau véhicule en statut « Préparation » sera créé automatiquement avec ses documents.',
-                          ru: 'Автомобиль в статусе «Подготовка» и его документы будут созданы в парке автоматически.',
-                          hy: 'Նոր մեքենան «Նախապատրաստում» կարգավիճակով և փաստաթղթերով կստեղծվի ավտոմատ։',
-                          ka: 'ახალი ავტომობილი „მომზადების“ სტატუსით და მისი დოკუმენტები ავტომატურად შეიქმნება.',
-                        })}
-                      </span>
-                    </p>
-                  )}
-                  {shouldSyncRepairForPurchase(purCategory, purVehicleId) && (
-                    <p
-                      data-testid="purchase-auto-repair-hint"
-                      className="mt-1.5 text-[11px] text-sky-400 flex items-center gap-1.5"
-                    >
-                      <Wrench className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {pickLocalized(lang, {
-                          fr: 'Cette dépense sera synchronisée automatiquement dans l’atelier et le P&L du véhicule.',
-                          ru: 'Расход автоматически синхронизируется с карточкой автомобиля и пересчитает его рентабельность.',
-                          hy: 'Այս ծախսը ավտոմատ կսինխրոնացվի ընտրված մեքենայի քարտի և P&L-ի հետ։',
-                          ka: 'ეს ხარჯი ავტომატურად სინქრონიზდება არჩეული ავტომობილის ბარათთან და P&L-თან.',
-                        })}
-                      </span>
-                    </p>
-                  )}
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchaseDescLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    data-testid="purchase-desc-input"
-                    {...getNoAutofillProps('purchase-desc', 'standard')}
-                    value={purDescription}
-                    onChange={(e) => setPurDescription(e.target.value)}
-                    placeholder={pickLocalized(lang, {
-                      fr: 'Ex. BMW 320d Touring — Lot #112 ou Kit freinage',
-                      ru: 'Напр. BMW 320d Touring — лот №112 или комплект тормозов',
-                      hy: 'Օրինակ՝ BMW 320d Touring կամ արգելակման հավաքածու',
-                      ka: 'მაგ. BMW 320d Touring — ლოტი #112 ან სამუხრუჭე კომპლექტი',
-                    })}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchaseAmountLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    data-testid="purchase-amount-input"
-                    {...getNoAutofillProps('purchase-amount', 'standard')}
-                    value={purAmount}
-                    onChange={(e) => setPurAmount(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold tabular-nums text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchaseDateLabel')}
-                  </label>
-                  <input
-                    type="date"
-                    data-testid="purchase-date-input"
-                    {...getNoAutofillProps('purchase-date', 'sensitive')}
-                    value={purDate}
-                    onChange={(e) => setPurDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] tabular-nums focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchasePaymentLabel')}
-                  </label>
-                  <ThemedSelect
-                    testId="purchase-payment-select"
-                    ariaLabel={t('purchasePaymentLabel')}
-                    value={purPayment}
-                    onChange={(val) => setPurPayment(val as PurchasePaymentMethod)}
-                    options={PAYMENT_METHODS.map((pm) => ({
-                      value: pm.id,
-                      label: getPaymentMethodLabel(pm.id, lang),
-                    }))}
-                    triggerClassName="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs font-semibold text-[var(--foreground)]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {t('purchaseInvoiceNumLabel')}
-                  </label>
-                  <input
-                    type="text"
-                    data-testid="purchase-invoice-input"
-                    {...getNoAutofillProps('purchase-invoice-num', 'sensitive')}
-                    value={purInvoiceNumber}
-                    onChange={(e) => setPurInvoiceNumber(e.target.value)}
-                    placeholder="FACT-2026-001"
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                </div>
-              </div>
-
-              {/* Invoice Proof Upload / Name */}
-              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
-                <label className="block text-xs font-bold text-[var(--secondary-foreground)]">
-                  {t('purchaseInvoiceProofLabel')}
-                </label>
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
-                    <span>{t('purchaseUploadProof')}</span>
-                    <input
-                      type="file"
-                      accept="image/*,.pdf"
-                      autoComplete="off"
-                      onChange={handleInvoiceProofFileChange}
-                      className="sr-only"
-                    />
-                  </label>
-                  <input
-                    type="text"
-                    {...getNoAutofillProps('purchase-invoice-proof-name', 'sensitive')}
-                    value={purInvoiceProofName}
-                    onChange={(e) => setPurInvoiceProofName(e.target.value)}
-                    placeholder={pickLocalized(lang, {
-                      fr: 'Ou nom du justificatif...',
-                      ru: 'Или название файла / чека...',
-                      hy: 'Կամ անդորրագրի / ֆայլի անվանումը...',
-                      ka: 'ან ქვითრის / ფაილის სახელი...',
-                    })}
-                    className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
-                  {purInvoiceProofName && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPurInvoiceProofName('');
-                        setPurInvoiceProofUrl('');
-                      }}
-                      className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 cursor-pointer"
-                      aria-label={t('deleteTooltip')}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Vehicle Documents List & Builder */}
-              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
-                <label className="block text-xs font-bold text-[var(--secondary-foreground)]">
-                  {t('purchaseVehicleDocsLabel')}
-                </label>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
-                    <span>{t('purchaseAddVehicleDocFile')}</span>
-                    <input
-                      type="file"
-                      accept="image/*,.pdf"
-                      autoComplete="off"
-                      onChange={handleVehicleDocFileAdd}
-                      className="sr-only"
-                    />
-                  </label>
-                  <div className="flex-1 min-w-[200px] flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      data-testid="purchase-doc-name-input"
-                      {...getNoAutofillProps('purchase-doc-name', 'sensitive')}
-                      value={newDocLabel}
-                      onChange={(e) => setNewDocLabel(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddNamedVehicleDoc();
-                        }
-                      }}
-                      placeholder={t('purchaseAddVehicleDocPlaceholder')}
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                    />
-                    <button
-                      type="button"
-                      data-testid="purchase-add-doc-btn"
-                      onClick={handleAddNamedVehicleDoc}
-                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)] hover:opacity-90 cursor-pointer"
-                    >
-                      {t('purchaseAddDocBtn')}
-                    </button>
-                  </div>
-                </div>
-
-                {purVehicleDocs.length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    {purVehicleDocs.map((docItem) => (
-                      <div
-                        key={docItem.id}
-                        className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <FileText className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-                          <span className="truncate text-[var(--foreground)]">{docItem.name}</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPurVehicleDocs((prev) => prev.filter((d) => d.id !== docItem.id))
-                          }
-                          aria-label={`${t('deleteTooltip')} ${docItem.name}`}
-                          className="p-1 text-[var(--muted-foreground)] hover:text-rose-500 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                  {pickLocalized(lang, {
-                    fr: 'Notes',
-                    ru: 'Заметки',
-                    hy: 'Նշումներ',
-                    ka: 'შენიშვნები',
-                  })}
-                </label>
-                <textarea
-                  rows={2}
-                  value={purNotes}
-                  onChange={(e) => setPurNotes(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border)]">
-                <button
-                  type="button"
-                  onClick={() => setIsPurchaseModalOpen(false)}
-                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
-                >
-                  {t('cancelBtn')}
-                </button>
-                <button
-                  type="submit"
-                  data-testid="save-purchase-btn"
-                  disabled={isSavingPurchase}
-                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm cursor-pointer disabled:opacity-60"
-                >
-                  {isSavingPurchase
-                    ? pickLocalized(lang, {
-                        fr: 'Enregistrement...',
-                        ru: 'Сохранение...',
-                        hy: 'Պահպանում...',
-                        ka: 'შენახვა...',
-                      })
-                    : t('savePurchaseBtn')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        </>
       )}
 
       {/* INLINE DOCUMENT PREVIEW MODAL (Avoids window.open inside iFrame) */}
