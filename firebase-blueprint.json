@@ -230,7 +230,8 @@
         "personalProfiles": { "type": "array", "description": "Saved reusable personal (Particulier) seller profiles" },
         "isCalculationHistory": { "type": "array", "description": "Recorded annual corporate IS calculation history" },
         "taxAuditHistory": { "type": "array", "description": "Audit log of tax settings modifications" },
-        "hideSensitivePrices": { "type": "boolean", "description": "Client-showcase privacy mode hiding purchase prices, expenses, cost basis, and profit behind a blur toggle" }
+        "hideSensitivePrices": { "type": "boolean", "description": "Client-showcase privacy mode hiding purchase prices, expenses, cost basis, and profit behind a blur toggle" },
+        "billingRates": { "type": "object", "description": "Workshop labor hourly rates (T1, T2, T3), default VAT %, and invoice due days" }
       },
       "required": ["name"]
     },
@@ -493,7 +494,9 @@
             "settings_updated",
             "tax_settings_updated",
             "is_calculation_recorded",
-            "auth_login"
+            "auth_login",
+            "billing_doc_created",
+            "billing_doc_updated"
           ],
           "description": "Recorded action type"
         },
@@ -521,7 +524,7 @@
         },
         "entityType": {
           "type": "string",
-          "enum": ["vehicle", "repair", "expense", "supplier", "client", "purchase", "document", "settings", "backup"],
+          "enum": ["vehicle", "repair", "expense", "supplier", "client", "purchase", "document", "billing_document", "billing_catalog", "settings", "backup"],
           "description": "Target entity category"
         },
         "entityId": { "type": "string", "maxLength": 128, "description": "Target entity ID" },
@@ -610,6 +613,87 @@
         "updatedAt": { "type": "string", "description": "Firestore server timestamp" }
       },
       "required": ["plans"]
+    },
+    "BillingDocument": {
+      "title": "BillingDocument",
+      "description": "Quote (Devis), Invoice (Facture), or Repair Order (ODR) with itemized parts, labor, packages, and SIV taxes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Billing document ID" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Scoped garage workspace ID" },
+        "docNumber": { "type": "string", "maxLength": 40, "description": "Sequential number or Brouillon" },
+        "type": { "type": "string", "enum": ["devis", "facture", "odr"], "description": "Document type" },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "sent", "accepted", "refused", "converted", "signed", "issued", "pending", "paid"],
+          "description": "Lifecycle status"
+        },
+        "issueDate": { "type": "string", "maxLength": 30, "description": "Document date (YYYY-MM-DD)" },
+        "dueDate": { "type": "string", "maxLength": 30, "description": "Payment due date (YYYY-MM-DD)" },
+        "vehicleId": { "type": "string", "maxLength": 128, "description": "Linked vehicle ID" },
+        "vehicleLabel": { "type": "string", "maxLength": 160, "description": "Vehicle display label" },
+        "vehicleMake": { "type": "string", "maxLength": 80, "description": "Vehicle make" },
+        "vehicleModel": { "type": "string", "maxLength": 80, "description": "Vehicle model" },
+        "vehiclePlate": { "type": "string", "maxLength": 30, "description": "Vehicle registration plate" },
+        "vehicleVin": { "type": "string", "maxLength": 40, "description": "Vehicle VIN" },
+        "vehicleMileage": { "type": "number", "description": "Vehicle mileage" },
+        "clientId": { "type": "string", "maxLength": 128, "description": "Linked client ID" },
+        "clientType": { "type": "string", "enum": ["individual", "company"], "description": "Client type" },
+        "clientName": { "type": "string", "maxLength": 160, "description": "Client display name" },
+        "clientLastName": { "type": "string", "maxLength": 80, "description": "Client last name" },
+        "clientFirstName": { "type": "string", "maxLength": 80, "description": "Client first name" },
+        "clientCompanyName": { "type": "string", "maxLength": 140, "description": "Client company name" },
+        "clientSiret": { "type": "string", "maxLength": 30, "description": "Client SIRET" },
+        "clientPhone": { "type": "string", "maxLength": 40, "description": "Client phone" },
+        "clientEmail": { "type": "string", "maxLength": 160, "description": "Client email" },
+        "clientAddress": { "type": "string", "maxLength": 240, "description": "Client street address" },
+        "clientPostalCode": { "type": "string", "maxLength": 20, "description": "Client postal code" },
+        "clientCity": { "type": "string", "maxLength": 100, "description": "Client city" },
+        "clientCountry": { "type": "string", "maxLength": 80, "description": "Client country" },
+        "selectedLaborTier": { "type": "string", "enum": ["T1", "T2", "T3"], "description": "Selected labor tier" },
+        "appliedLaborRateHt": { "type": "number", "description": "Applied labor rate EUR/h HT" },
+        "lines": { "type": "array", "description": "Bounded itemized lines (max 100)" },
+        "partsHt": { "type": "number", "description": "Total parts HT" },
+        "laborHt": { "type": "number", "description": "Total labor HT" },
+        "forfaitsHt": { "type": "number", "description": "Total packages HT" },
+        "sivTotal": { "type": "number", "description": "Total SIV tax (0% VAT)" },
+        "totalHt": { "type": "number", "description": "Total HT" },
+        "totalTva": { "type": "number", "description": "Total VAT" },
+        "totalTtc": { "type": "number", "description": "Total TTC" },
+        "paymentMethod": { "type": "string", "enum": ["bank_transfer", "card", "cash", "check", "financing", "other", ""], "description": "Payment method" },
+        "paymentReference": { "type": "string", "maxLength": 120, "description": "Payment reference" },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "partial", "paid"], "description": "Payment status" },
+        "notes": { "type": "string", "maxLength": 2000, "description": "Notes or comments" },
+        "convertedFromId": { "type": "string", "maxLength": 128, "description": "Source Devis/ODR ID" },
+        "convertedFromNumber": { "type": "string", "maxLength": 40, "description": "Source Devis/ODR number" },
+        "convertedToId": { "type": "string", "maxLength": 128, "description": "Target Facture ID" },
+        "convertedToNumber": { "type": "string", "maxLength": 40, "description": "Target Facture number" },
+        "isDemo": { "type": "boolean", "description": "Demo marker" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": ["userId", "type", "status", "issueDate", "clientType", "clientName", "lines", "totalHt", "totalTva", "totalTtc"]
+    },
+    "BillingCatalogItem": {
+      "title": "BillingCatalogItem",
+      "description": "Reusable catalog item for parts, labor rates, or fixed packages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Catalog item ID" },
+        "userId": { "type": "string", "description": "Owner user UID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Scoped garage workspace ID" },
+        "type": { "type": "string", "enum": ["piece", "labor", "forfait"], "description": "Item type" },
+        "ref": { "type": "string", "maxLength": 60, "description": "SKU / reference code" },
+        "name": { "type": "string", "maxLength": 160, "description": "Item designation" },
+        "purchasePriceHt": { "type": "number", "description": "Purchase cost HT for margin calculation" },
+        "salePriceHt": { "type": "number", "description": "Sale price HT" },
+        "vatRate": { "type": "number", "description": "VAT rate %" },
+        "isDemo": { "type": "boolean", "description": "Demo marker" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": ["userId", "type", "name", "salePriceHt", "vatRate"]
     }
   },
   "firestore": {
@@ -700,6 +784,14 @@
     "/platform_settings/subscription_plans": {
       "schema": { "$ref": "#/entities/SubscriptionPlansConfig" },
       "description": "Global platform SaaS subscription plans synced between SuperAdmin and user settings."
+    },
+    "/billing_documents/{documentId}": {
+      "schema": { "$ref": "#/entities/BillingDocument" },
+      "description": "Workshop quotes (Devis), invoices (Factures), and repair orders (ODR) owned by authenticated garage users."
+    },
+    "/billing_catalog/{itemId}": {
+      "schema": { "$ref": "#/entities/BillingCatalogItem" },
+      "description": "Reusable parts, labor, and package catalog items owned by authenticated garage users."
     }
   }
 }

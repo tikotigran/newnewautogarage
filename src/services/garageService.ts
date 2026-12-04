@@ -569,6 +569,8 @@ export function clearLocalGarageCache(): void {
       'autogarage_activity_logs_store',
       'autogarage_change_logs_store',
       'autogarage_backup_snapshots_store',
+      'autogarage_billing_docs_store',
+      'autogarage_billing_catalog_store',
     ];
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
@@ -579,6 +581,7 @@ export function clearLocalGarageCache(): void {
     keysToRemove.forEach((k) => localStorage.removeItem(k));
     window.dispatchEvent(new Event('autogarage_store_updated'));
     window.dispatchEvent(new Event('autogarage_settings_updated'));
+    window.dispatchEvent(new Event('autogarage_billing_updated'));
   } catch (err) {
     console.warn('clearLocalGarageCache warning:', err);
   }

@@ -175,7 +175,15 @@ service cloud.firestore {
              (!('businessProfiles' in data) || (data.businessProfiles is list && data.businessProfiles.size() <= 20)) &&
              (!('personalProfiles' in data) || (data.personalProfiles is list && data.personalProfiles.size() <= 50)) &&
              (!('voDeskStatuses' in data) || (data.voDeskStatuses is list && data.voDeskStatuses.size() <= 10)) &&
-             (!('hideSensitivePrices' in data) || data.hideSensitivePrices is bool);
+             (!('hideSensitivePrices' in data) || data.hideSensitivePrices is bool) &&
+             (!('billingRates' in data) || (
+               data.billingRates is map &&
+               (!('t1' in data.billingRates) || (data.billingRates.t1 is number && data.billingRates.t1 >= 0)) &&
+               (!('t2' in data.billingRates) || (data.billingRates.t2 is number && data.billingRates.t2 >= 0)) &&
+               (!('t3' in data.billingRates) || (data.billingRates.t3 is number && data.billingRates.t3 >= 0)) &&
+               (!('defaultVatRate' in data.billingRates) || (data.billingRates.defaultVatRate is number && data.billingRates.defaultVatRate >= 0 && data.billingRates.defaultVatRate <= 100)) &&
+               (!('defaultDueDays' in data.billingRates) || (data.billingRates.defaultDueDays is number && data.billingRates.defaultDueDays >= 0 && data.billingRates.defaultDueDays <= 365))
+             ));
     }
 
     function isValidSupplier(data) {
@@ -347,7 +355,9 @@ service cloud.firestore {
                'settings_updated',
                'tax_settings_updated',
                'is_calculation_recorded',
-               'auth_login'
+               'auth_login',
+               'billing_doc_created',
+               'billing_doc_updated'
              ] &&
              data.targetLabel is string && data.targetLabel.size() > 0 && data.targetLabel.size() <= 200 &&
              data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 50 &&
@@ -362,7 +372,7 @@ service cloud.firestore {
              data.userId == request.auth.uid &&
              data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
              data.operation in ['create', 'update', 'delete', 'restore'] &&
-             data.entityType in ['vehicle', 'repair', 'expense', 'supplier', 'client', 'purchase', 'document', 'settings', 'backup'] &&
+             data.entityType in ['vehicle', 'repair', 'expense', 'supplier', 'client', 'purchase', 'document', 'billing_document', 'billing_catalog', 'settings', 'backup'] &&
              data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128 &&
              data.entityLabel is string && data.entityLabel.size() > 0 && data.entityLabel.size() <= 200 &&
              data.changes is list &&
@@ -380,6 +390,69 @@ service cloud.firestore {
              data.counts is map &&
              (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
              (!('payloadJson' in data) || (data.payloadJson is string && data.payloadJson.size() <= 850000));
+    }
+
+    function isValidBillingDocument(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.type in ['devis', 'facture', 'odr'] &&
+             data.status in ['draft', 'sent', 'accepted', 'refused', 'converted', 'signed', 'issued', 'pending', 'paid'] &&
+             data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 30 &&
+             data.clientType in ['individual', 'company'] &&
+             data.clientName is string && data.clientName.size() <= 160 &&
+             data.lines is list && data.lines.size() <= 100 &&
+             data.partsHt is number && data.partsHt >= 0 &&
+             data.laborHt is number && data.laborHt >= 0 &&
+             data.forfaitsHt is number && data.forfaitsHt >= 0 &&
+             data.sivTotal is number && data.sivTotal >= 0 &&
+             data.totalHt is number && data.totalHt >= 0 &&
+             data.totalTva is number && data.totalTva >= 0 &&
+             data.totalTtc is number && data.totalTtc >= 0 &&
+             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
+             (!('docNumber' in data) || (data.docNumber is string && data.docNumber.size() <= 40)) &&
+             (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 30)) &&
+             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
+             (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
+             (!('vehicleMake' in data) || (data.vehicleMake is string && data.vehicleMake.size() <= 80)) &&
+             (!('vehicleModel' in data) || (data.vehicleModel is string && data.vehicleModel.size() <= 80)) &&
+             (!('vehiclePlate' in data) || (data.vehiclePlate is string && data.vehiclePlate.size() <= 30)) &&
+             (!('vehicleVin' in data) || (data.vehicleVin is string && data.vehicleVin.size() <= 40)) &&
+             (!('vehicleMileage' in data) || (data.vehicleMileage is number && data.vehicleMileage >= 0)) &&
+             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+             (!('clientLastName' in data) || (data.clientLastName is string && data.clientLastName.size() <= 80)) &&
+             (!('clientFirstName' in data) || (data.clientFirstName is string && data.clientFirstName.size() <= 80)) &&
+             (!('clientCompanyName' in data) || (data.clientCompanyName is string && data.clientCompanyName.size() <= 140)) &&
+             (!('clientSiret' in data) || (data.clientSiret is string && data.clientSiret.size() <= 30)) &&
+             (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 40)) &&
+             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&
+             (!('clientAddress' in data) || (data.clientAddress is string && data.clientAddress.size() <= 240)) &&
+             (!('clientPostalCode' in data) || (data.clientPostalCode is string && data.clientPostalCode.size() <= 20)) &&
+             (!('clientCity' in data) || (data.clientCity is string && data.clientCity.size() <= 100)) &&
+             (!('clientCountry' in data) || (data.clientCountry is string && data.clientCountry.size() <= 80)) &&
+             (!('selectedLaborTier' in data) || data.selectedLaborTier in ['T1', 'T2', 'T3']) &&
+             (!('appliedLaborRateHt' in data) || (data.appliedLaborRateHt is number && data.appliedLaborRateHt >= 0)) &&
+             (!('paymentMethod' in data) || data.paymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other', '']) &&
+             (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
+             (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'partial', 'paid']) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             (!('convertedFromId' in data) || (data.convertedFromId is string && data.convertedFromId.size() <= 128)) &&
+             (!('convertedFromNumber' in data) || (data.convertedFromNumber is string && data.convertedFromNumber.size() <= 40)) &&
+             (!('convertedToId' in data) || (data.convertedToId is string && data.convertedToId.size() <= 128)) &&
+             (!('convertedToNumber' in data) || (data.convertedToNumber is string && data.convertedToNumber.size() <= 40)) &&
+             (!('isDemo' in data) || data.isDemo is bool);
+    }
+
+    function isValidBillingCatalogItem(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.type in ['piece', 'labor', 'forfait'] &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
+             data.salePriceHt is number && data.salePriceHt >= 0 &&
+             data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 100 &&
+             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
+             (!('ref' in data) || (data.ref is string && data.ref.size() <= 60)) &&
+             (!('purchasePriceHt' in data) || (data.purchasePriceHt is number && data.purchasePriceHt >= 0)) &&
+             (!('isDemo' in data) || data.isDemo is bool);
     }
 
     // Connection testing endpoint for boot verification
@@ -623,6 +696,30 @@ service cloud.firestore {
       allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(snapshotId) && isValidBackupSnapshot(incoming());
       allow delete: if isSignedIn() && isValidId(snapshotId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    // Devis, Factures & Ordres de réparation collection
+    match /billing_documents/{documentId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming());
+      allow update: if isSignedIn() && isValidId(documentId) &&
+                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    incoming().userId == existing().userId &&
+                    isValidBillingDocument(incoming());
+      allow delete: if isSignedIn() && isValidId(documentId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    // Billing Catalog (Parts, Labor presets, Packages) collection
+    match /billing_catalog/{itemId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(itemId) && isValidBillingCatalogItem(incoming());
+      allow update: if isSignedIn() && isValidId(itemId) &&
+                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    incoming().userId == existing().userId &&
+                    isValidBillingCatalogItem(incoming());
+      allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
   }
 }

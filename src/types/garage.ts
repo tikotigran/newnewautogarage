@@ -218,6 +218,7 @@ export interface GarageSettings {
   isCalculationHistory?: IsCalculationHistoryEntry[];
   taxAuditHistory?: TaxSettingsAuditEntry[];
   hideSensitivePrices?: boolean;
+  billingRates?: BillingLaborRates;
 }
 
 export type SaleChannelId = 'leboncoin' | 'direct' | 'referral' | 'other';
@@ -904,7 +905,9 @@ export type UserActivityAction =
   | 'settings_updated'
   | 'tax_settings_updated'
   | 'is_calculation_recorded'
-  | 'auth_login';
+  | 'auth_login'
+  | 'billing_doc_created'
+  | 'billing_doc_updated';
 
 export interface UserActivityLog {
   id: string;
@@ -929,6 +932,8 @@ export type ChangeLogEntityType =
   | 'client'
   | 'purchase'
   | 'document'
+  | 'billing_document'
+  | 'billing_catalog'
   | 'settings'
   | 'backup';
 
@@ -988,4 +993,118 @@ export interface BackupSnapshotRecord {
   counts: BackupSnapshotCounts;
   payloadJson?: string;
 }
+
+// --- Devis & Facturation (Quotes, Invoices & Repair Orders) ---
+
+export type BillingDocumentType = 'devis' | 'facture' | 'odr';
+
+export type BillingDocumentStatus =
+  | 'draft'
+  | 'sent'
+  | 'accepted'
+  | 'refused'
+  | 'converted'
+  | 'signed'
+  | 'issued'
+  | 'pending'
+  | 'paid';
+
+export type BillingLineType = 'piece' | 'labor' | 'forfait' | 'tax_siv';
+
+export type BillingCatalogType = 'piece' | 'labor' | 'forfait';
+
+export type BillingLaborRateTier = 'T1' | 'T2' | 'T3';
+
+export interface BillingLaborRates {
+  t1: number;
+  t2: number;
+  t3: number;
+  defaultVatRate?: number;
+  defaultDueDays?: number;
+}
+
+export interface BillingDocumentLine {
+  id: string;
+  type: BillingLineType;
+  ref?: string;
+  designation: string;
+  qty: number;
+  hours?: number;
+  unitPriceHt: number;
+  vatRate: number;
+  discountPercent: number;
+  purchaseCostHt?: number;
+  catalogItemId?: string;
+  laborTier?: BillingLaborRateTier;
+  totalHt: number;
+  totalTtc: number;
+}
+
+export interface BillingDocument {
+  id: string;
+  userId: string;
+  garageId?: string;
+  docNumber: string;
+  type: BillingDocumentType;
+  status: BillingDocumentStatus;
+  issueDate: string;
+  dueDate?: string;
+  vehicleId?: string;
+  vehicleLabel?: string;
+  vehicleMake?: string;
+  vehicleModel?: string;
+  vehiclePlate?: string;
+  vehicleVin?: string;
+  vehicleMileage?: number;
+  clientId?: string;
+  clientType: ClientType;
+  clientName: string;
+  clientLastName?: string;
+  clientFirstName?: string;
+  clientCompanyName?: string;
+  clientSiret?: string;
+  clientPhone?: string;
+  clientEmail?: string;
+  clientAddress?: string;
+  clientPostalCode?: string;
+  clientCity?: string;
+  clientCountry?: string;
+  selectedLaborTier?: BillingLaborRateTier;
+  appliedLaborRateHt?: number;
+  lines: BillingDocumentLine[];
+  partsHt: number;
+  laborHt: number;
+  forfaitsHt: number;
+  sivTotal: number;
+  totalHt: number;
+  totalTva: number;
+  totalTtc: number;
+  paymentMethod?: PurchasePaymentMethod | '';
+  paymentReference?: string;
+  paymentStatus?: 'unpaid' | 'partial' | 'paid';
+  notes?: string;
+  convertedFromId?: string;
+  convertedFromNumber?: string;
+  convertedToId?: string;
+  convertedToNumber?: string;
+  isDemo?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BillingCatalogItem {
+  id: string;
+  userId: string;
+  garageId?: string;
+  type: BillingCatalogType;
+  ref?: string;
+  name: string;
+  purchasePriceHt?: number;
+  salePriceHt: number;
+  vatRate: number;
+  isDemo?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 

@@ -10,6 +10,7 @@ import { Cerfa15776Modal } from './components/Cerfa15776Modal';
 import { AnalyticsView } from './components/AnalyticsView';
 import { SuppliersView } from './components/SuppliersView';
 import { ClientsView } from './components/ClientsView';
+import { BillingView } from './components/BillingView';
 import { DocumentsView } from './components/DocumentsView';
 import { PoliceBookView } from './components/PoliceBookView';
 import { ExportsBackupView } from './components/ExportsBackupView';
@@ -23,7 +24,7 @@ import { QuickVehicleExpenseModal } from './components/QuickVehicleExpenseModal'
 import { HeaderNotifications } from './components/HeaderNotifications';
 import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
-import { AppUserProfileType, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, Client, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan } from './types/garage';
+import { AppUserProfileType, BillingCatalogItem, BillingDocument, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, Client, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan } from './types/garage';
 import {
   auth,
   onAuthStateChanged,
@@ -115,6 +116,12 @@ import {
   filterDocumentHistoryByGarage,
 } from './utils/documents';
 import {
+  subscribeBillingCatalog,
+  subscribeBillingDocuments,
+  seedDemoBillingData,
+} from './services/billingService';
+import { filterBillingByGarage } from './utils/billing';
+import {
   logEntityChange,
   logUserActivity,
   subscribeActivityLogs,
@@ -142,6 +149,7 @@ export type ActiveAppView =
   | 'analytics'
   | 'suppliers'
   | 'clients'
+  | 'billing'
   | 'documents'
   | 'police_book'
   | 'exports'
@@ -216,6 +224,8 @@ export default function App() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [billingDocuments, setBillingDocuments] = useState<BillingDocument[]>([]);
+  const [billingCatalog, setBillingCatalog] = useState<BillingCatalogItem[]>([]);
   const [documents, setDocuments] = useState<GarageDocument[]>([]);
   const [documentHistory, setDocumentHistory] = useState<DocumentHistoryEvent[]>([]);
   const [activityLogs, setActivityLogs] = useState<UserActivityLog[]>([]);
@@ -526,6 +536,9 @@ export default function App() {
     setFleetExpenses([]);
     setSuppliers([]);
     setPurchases([]);
+    setClients([]);
+    setBillingDocuments([]);
+    setBillingCatalog([]);
     setDocuments([]);
     setDocumentHistory([]);
     setActivityLogs([]);
@@ -745,6 +758,8 @@ export default function App() {
       setSuppliers([]);
       setPurchases([]);
       setClients([]);
+      setBillingDocuments([]);
+      setBillingCatalog([]);
       setDocuments([]);
       setDocumentHistory([]);
       setActivityLogs([]);
@@ -755,6 +770,8 @@ export default function App() {
     const unsubSuppliers = subscribeSuppliers(effectiveUserId, setSuppliers);
     const unsubPurchases = subscribePurchases(effectiveUserId, setPurchases);
     const unsubClients = subscribeClients(effectiveUserId, setClients);
+    const unsubBillingDocs = subscribeBillingDocuments(effectiveUserId, setBillingDocuments);
+    const unsubBillingCatalog = subscribeBillingCatalog(effectiveUserId, setBillingCatalog);
     const unsubDocuments = subscribeDocuments(effectiveUserId, setDocuments);
     const unsubDocHistory = subscribeDocumentHistory(effectiveUserId, setDocumentHistory);
     const unsubActivity = subscribeActivityLogs(effectiveUserId, setActivityLogs);
@@ -764,6 +781,8 @@ export default function App() {
       unsubSuppliers();
       unsubPurchases();
       unsubClients();
+      unsubBillingDocs();
+      unsubBillingCatalog();
       unsubDocuments();
       unsubDocHistory();
       unsubActivity();
@@ -828,6 +847,16 @@ export default function App() {
   const garageClients = useMemo(
     () => filterClientsByGarage(clients, activeGarageId),
     [clients, activeGarageId]
+  );
+
+  const garageBillingDocuments = useMemo(
+    () => filterBillingByGarage(billingDocuments, activeGarageId),
+    [billingDocuments, activeGarageId]
+  );
+
+  const garageBillingCatalog = useMemo(
+    () => filterBillingByGarage(billingCatalog, activeGarageId),
+    [billingCatalog, activeGarageId]
   );
 
   const garageDocuments = useMemo(
@@ -909,6 +938,14 @@ export default function App() {
           userProfile?.email || user?.email || undefined
         );
       }
+      if (garageBillingDocuments.length === 0) {
+        await seedDemoBillingData(
+          effectiveUserId,
+          targetGarageId,
+          seededVehicles,
+          garageClients
+        );
+      }
       setIsDemoMode(true);
     } catch (err) {
       console.error('Seed demo error:', err);
@@ -939,6 +976,7 @@ export default function App() {
       const seededVehicles = await seedDemoGarageData(effectiveUserId, DEFAULT_GARAGE_ID);
       await seedDemoSuppliersAndPurchases(effectiveUserId, DEFAULT_GARAGE_ID, seededVehicles);
       await seedDemoDocuments(effectiveUserId, DEFAULT_GARAGE_ID, seededVehicles);
+      await seedDemoBillingData(effectiveUserId, DEFAULT_GARAGE_ID, seededVehicles);
     } catch (err) {
       console.error('Guest demo seed error:', err);
     } finally {
@@ -959,6 +997,9 @@ export default function App() {
     setFleetExpenses([]);
     setSuppliers([]);
     setPurchases([]);
+    setClients([]);
+    setBillingDocuments([]);
+    setBillingCatalog([]);
     setDocuments([]);
     setDocumentHistory([]);
     setActivityLogs([]);
@@ -1054,6 +1095,7 @@ export default function App() {
           const seededVehicles = await seedDemoGarageData(effectiveUserId, DEFAULT_GARAGE_ID);
           await seedDemoSuppliersAndPurchases(effectiveUserId, DEFAULT_GARAGE_ID, seededVehicles);
           await seedDemoDocuments(effectiveUserId, DEFAULT_GARAGE_ID, seededVehicles);
+          await seedDemoBillingData(effectiveUserId, DEFAULT_GARAGE_ID, seededVehicles);
         } finally {
           setIsSeeding(false);
         }
@@ -1545,6 +1587,8 @@ export default function App() {
     } else if (target === 'clients') {
       setPendingSaleReturnContext(null);
       handleSetActiveView('clients');
+    } else if (target === 'billing') {
+      handleSetActiveView('billing');
     } else if (target === 'documents' && effectiveFeatureFlags.documentsModule) {
       setDocumentsAlignerMode(false);
       handleSetActiveView('documents');
@@ -1914,6 +1958,31 @@ export default function App() {
                 setSelectedVehicle(v);
                 handleSetActiveView('desktop');
               }}
+            />
+          ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
+            activeView === 'billing' ? (
+            <BillingView
+              documents={garageBillingDocuments}
+              catalogItems={garageBillingCatalog}
+              vehicles={activeGarageId ? garageVehicles : vehicles}
+              clients={garageClients}
+              garageSettings={getGarageSettings(resolvedHeaderGarageId)}
+              userId={effectiveUserId}
+              userEmail={userProfile?.email || user?.email || null}
+              activeGarageId={activeGarageId}
+              hideSensitivePrices={hideSensitivePrices}
+              onAddClient={async (input) =>
+                addClient({
+                  ...input,
+                  userId: input.userId || effectiveUserId,
+                  garageId: input.garageId || activeGarageId || DEFAULT_GARAGE_ID,
+                })
+              }
+              onSaveSettings={async (nextSettings) => {
+                await saveGarageSettings(nextSettings, effectiveUserId, resolvedHeaderGarageId);
+                setSettingsVersion((n) => n + 1);
+              }}
+              onToast={showGlobalToast}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'documents' &&
