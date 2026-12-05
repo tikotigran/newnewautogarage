@@ -12,6 +12,10 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  Firestore,
   doc,
   getDocFromServer,
 } from 'firebase/firestore';
@@ -19,8 +23,24 @@ import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 
+function initPersistentFirestore(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
 /* CRITICAL: The app will break without this line as specified in instructions */
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initPersistentFirestore();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 

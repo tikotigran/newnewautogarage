@@ -4,6 +4,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  limit,
   onSnapshot,
   query,
   where,
@@ -64,7 +65,7 @@ export function subscribeSuppliers(
 ) {
   if (auth.currentUser) {
     const collectionPath = 'suppliers';
-    const q = query(collection(db, collectionPath), where('userId', '==', userId));
+    const q = query(collection(db, collectionPath), where('userId', '==', userId), limit(300));
     return onSnapshot(
       q,
       (snap) => {
@@ -76,7 +77,11 @@ export function subscribeSuppliers(
         onData(list);
       },
       (error) => {
-        if (onError) onError(error);
+        console.warn('subscribeSuppliers error:', error);
+        if (onError) {
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, collectionPath);
       }
     );
@@ -256,7 +261,7 @@ export function subscribePurchases(
 ) {
   if (auth.currentUser) {
     const collectionPath = 'purchases';
-    const q = query(collection(db, collectionPath), where('userId', '==', userId));
+    const q = query(collection(db, collectionPath), where('userId', '==', userId), limit(500));
     return onSnapshot(
       q,
       (snap) => {
@@ -268,7 +273,11 @@ export function subscribePurchases(
         onData(list);
       },
       (error) => {
-        if (onError) onError(error);
+        console.warn('subscribePurchases error:', error);
+        if (onError) {
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, collectionPath);
       }
     );

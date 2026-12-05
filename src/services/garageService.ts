@@ -8,6 +8,7 @@ import {
   onSnapshot,
   query,
   where,
+  limit,
   getDocs,
   getDoc,
 } from 'firebase/firestore';
@@ -690,7 +691,7 @@ export function subscribeGarages(
     );
 
   if (auth.currentUser) {
-    const q = query(collection(db, 'garages'), where('userId', '==', userId));
+    const q = query(collection(db, 'garages'), where('userId', '==', userId), limit(50));
     return onSnapshot(
       q,
       (snap) => {
@@ -1062,7 +1063,8 @@ export function subscribeVehicles(
     const collectionPath = 'vehicles';
     const q = query(
       collection(db, collectionPath),
-      where('userId', '==', userId)
+      where('userId', '==', userId),
+      limit(500)
     );
 
     return onSnapshot(
@@ -1356,7 +1358,7 @@ export function subscribeRepairs(
 ) {
   if (auth.currentUser) {
     const path = `vehicles/${vehicleId}/repairs`;
-    const q = collection(db, 'vehicles', vehicleId, 'repairs');
+    const q = query(collection(db, 'vehicles', vehicleId, 'repairs'), limit(200));
 
     return onSnapshot(
       q,
@@ -1369,7 +1371,11 @@ export function subscribeRepairs(
         onData(repairs);
       },
       (error) => {
-        if (onError) onError(error);
+        console.warn('subscribeRepairs error:', error);
+        if (onError) {
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, path);
       }
     );
@@ -1621,7 +1627,7 @@ export function subscribeExpenses(
 ) {
   if (auth.currentUser) {
     const path = `vehicles/${vehicleId}/expenses`;
-    const q = collection(db, 'vehicles', vehicleId, 'expenses');
+    const q = query(collection(db, 'vehicles', vehicleId, 'expenses'), limit(200));
 
     return onSnapshot(
       q,
@@ -1634,7 +1640,11 @@ export function subscribeExpenses(
         onData(expenses);
       },
       (error) => {
-        if (onError) onError(error);
+        console.warn('subscribeExpenses error:', error);
+        if (onError) {
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, path);
       }
     );
@@ -1662,37 +1672,58 @@ export function subscribeAllFleetExpensesAndRepairs(
 ): () => void {
   if (auth.currentUser) {
     let active = true;
+    const repairsByVehicle = new Map<string, RepairTask[]>();
+    const expensesByVehicle = new Map<string, GeneralExpense[]>();
+
+    const emitState = () => {
+      if (!active) return;
+      const repairs: RepairTask[] = [];
+      const expenses: GeneralExpense[] = [];
+      repairsByVehicle.forEach((items) => repairs.push(...items));
+      expensesByVehicle.forEach((items) => expenses.push(...items));
+      onData({ repairs, expenses });
+    };
+
+    const loadVehicleSubcollections = async (vehicleId: string) => {
+      const [rSnap, eSnap] = await Promise.all([
+        getDocs(query(collection(db, 'vehicles', vehicleId, 'repairs'), limit(100))),
+        getDocs(query(collection(db, 'vehicles', vehicleId, 'expenses'), limit(100))),
+      ]);
+      const vRepairs: RepairTask[] = [];
+      const vExpenses: GeneralExpense[] = [];
+      rSnap.forEach((docSnap) => {
+        vRepairs.push({ ...(docSnap.data() as RepairTask), id: docSnap.id });
+      });
+      eSnap.forEach((docSnap) => {
+        vExpenses.push({ ...(docSnap.data() as GeneralExpense), id: docSnap.id });
+      });
+      repairsByVehicle.set(vehicleId, vRepairs);
+      expensesByVehicle.set(vehicleId, vExpenses);
+    };
+
     const loadAll = async () => {
       try {
-        const repairs: RepairTask[] = [];
-        const expenses: GeneralExpense[] = [];
-        await Promise.all(
-          vehicles.map(async (v) => {
-            const [rSnap, eSnap] = await Promise.all([
-              getDocs(collection(db, 'vehicles', v.id, 'repairs')),
-              getDocs(collection(db, 'vehicles', v.id, 'expenses')),
-            ]);
-            rSnap.forEach((docSnap) => {
-              repairs.push({ ...(docSnap.data() as RepairTask), id: docSnap.id });
-            });
-            eSnap.forEach((docSnap) => {
-              expenses.push({ ...(docSnap.data() as GeneralExpense), id: docSnap.id });
-            });
-          })
-        );
-        if (active) {
-          onData({ repairs, expenses });
-        }
+        await Promise.all(vehicles.map((v) => loadVehicleSubcollections(v.id)));
+        emitState();
       } catch (err) {
         console.warn('subscribeAllFleetExpensesAndRepairs warning:', err);
       }
     };
-    loadAll();
-    const listener = () => loadAll();
-    window.addEventListener('autogarage_store_updated', listener);
+    void loadAll();
+
+    const targetedListener = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ vehicleId?: string }>;
+      const targetVehicleId = customEv?.detail?.vehicleId;
+      if (targetVehicleId) {
+        loadVehicleSubcollections(targetVehicleId)
+          .then(() => emitState())
+          .catch((err) => console.warn('subscribeAllFleetExpensesAndRepairs targeted warning:', err));
+      }
+    };
+    window.addEventListener('autogarage_vehicle_subcollection_updated', targetedListener);
     return () => {
       active = false;
-      window.removeEventListener('autogarage_store_updated', listener);
+      window.removeEventListener('autogarage_vehicle_subcollection_updated', targetedListener);
     };
   }
 
@@ -1835,7 +1866,11 @@ export async function recalculateAndSyncVehicleById(vehicleId: string): Promise<
     const expenses: GeneralExpense[] = [];
     expensesSnap.forEach((d) => expenses.push({ ...(d.data() as GeneralExpense), id: d.id }));
     await syncVehicleFinancials(target, repairs, expenses);
-    window.dispatchEvent(new Event('autogarage_store_updated'));
+    window.dispatchEvent(
+      new CustomEvent('autogarage_vehicle_subcollection_updated', {
+        detail: { vehicleId },
+      })
+    );
   } catch (err) {
     console.warn('recalculateAndSyncVehicleById warning:', err);
   }
@@ -2285,7 +2320,7 @@ export function subscribeClients(
 ) {
   if (auth.currentUser) {
     const collectionPath = 'clients';
-    const q = query(collection(db, collectionPath), where('userId', '==', userId));
+    const q = query(collection(db, collectionPath), where('userId', '==', userId), limit(500));
     return onSnapshot(
       q,
       (snap) => {
@@ -2297,7 +2332,11 @@ export function subscribeClients(
         onData(list);
       },
       (error) => {
-        if (onError) onError(error);
+        console.warn('subscribeClients error:', error);
+        if (onError) {
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, collectionPath);
       }
     );

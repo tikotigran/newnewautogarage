@@ -138,7 +138,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (mode === 'register') {
         setPendingProfileType(selectedProfileType);
       }
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      try {
+        const empSession = await resolveEmployeeSessionFromFirebaseUser({
+          uid: cred.user.uid,
+          email: cred.user.email || cred.user.providerData?.[0]?.email || null,
+        });
+        if (empSession) {
+          onTeamEmployeeLogin?.(empSession);
+        }
+      } catch (empErr: unknown) {
+        await firebaseSignOut(auth).catch(() => {});
+        clearActiveTeamSession();
+        applyAuthError(empErr);
+        return;
+      }
       onClose();
     } catch (err: unknown) {
       applyAuthError(err);
@@ -174,10 +188,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           ka: 'თანამშრომლის პაროლი არასწორია.',
         });
 
-        // 1. ALWAYS check employee access (local directory / team_access / team_members by normalized email) FIRST
+        // 1. ALWAYS check employee access (team_access / team_members / local directory by normalized email) FIRST
         const employeeAuth = await authenticateTeamEmployee(cleanEmail, password);
         if (employeeAuth.status === 'ok') {
-          if (!auth.currentUser || normalizeEmail(auth.currentUser.email) !== cleanEmail) {
+          if (!auth.currentUser || normalizeEmail(auth.currentUser.email || '') !== cleanEmail) {
+            if (auth.currentUser) {
+              await firebaseSignOut(auth).catch(() => {});
+            }
             await signInWithEmailAndPassword(auth, cleanEmail, password).catch(() => {});
           }
           onTeamEmployeeLogin?.(employeeAuth.session);
@@ -197,9 +214,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         try {
           const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
 
-          // 3. After Firebase Auth succeeds, STILL check team_access by normalized email FIRST
+          // 3. After Firebase Auth succeeds, ALWAYS check team_access by normalized email FIRST
           // so any matching active employee is forced into employee mode even if they also exist in Firebase Auth.
           try {
+            const remoteEmployeeSession = await resolveEmployeeSessionFromFirebaseUser({
+              uid: cred.user.uid,
+              email: cred.user.email || cred.user.providerData?.[0]?.email || cleanEmail,
+            });
+            if (remoteEmployeeSession) {
+              onTeamEmployeeLogin?.(remoteEmployeeSession);
+              onClose();
+              return;
+            }
+
             const localStatus = await verifyLocalEmployeeCredentials(cleanEmail, password);
             if (localStatus === 'blocked') {
               await firebaseSignOut(auth).catch(() => {});
@@ -211,16 +238,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               await firebaseSignOut(auth).catch(() => {});
               clearActiveTeamSession();
               setError(invalidEmployeePasswordMessage);
-              return;
-            }
-
-            const remoteEmployeeSession = await resolveEmployeeSessionFromFirebaseUser({
-              uid: cred.user.uid,
-              email: cred.user.email || cleanEmail,
-            });
-            if (remoteEmployeeSession) {
-              onTeamEmployeeLogin?.(remoteEmployeeSession);
-              onClose();
               return;
             }
           } catch (empErr: unknown) {

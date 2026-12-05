@@ -498,6 +498,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     const handleOpenSubscriptionFromPopover = () => {
       setProfileOpen(false);
+      if (isEmployee) {
+        onNavigate('inventory');
+        if (isMobileDrawer) {
+          onCloseMobile();
+        }
+        return;
+      }
       if (onOpenSubscription) {
         onOpenSubscription();
       } else {

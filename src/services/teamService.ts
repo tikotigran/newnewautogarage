@@ -10,6 +10,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -202,21 +203,25 @@ function toFirestoreTeamMemberDoc(member: TeamMemberRecord): TeamMemberRecord & 
   ownerUserId: string;
   status: 'active' | 'blocked';
 } {
-  const cleanEmail = normalizeEmail(member.email);
-  const cleanOwnerUid = resolveRecordOwnerUid(member as TeamMemberRecord & { ownerUserId?: string });
-  const cleanDisplayName =
-    (member.displayName || '').trim() || cleanEmail.split('@')[0] || 'Employé';
-  const cleanFirebaseUid = member.employeeFirebaseUid?.trim() || undefined;
+  const cleanEmail = normalizeEmail(member.email).slice(0, 160);
+  const cleanOwnerUid = resolveRecordOwnerUid(member as TeamMemberRecord & { ownerUserId?: string }).slice(0, 128);
+  const cleanDisplayName = (
+    (member.displayName || '').trim() ||
+    cleanEmail.split('@')[0] ||
+    'Employé'
+  ).slice(0, 120);
+  const cleanFirebaseUid = member.employeeFirebaseUid?.trim().slice(0, 128) || undefined;
+  const cleanGarageId = (member.garageId || DEFAULT_GARAGE_ID).slice(0, 128);
   const blocked = Boolean(member.blocked);
   return stripUndefined({
     ...member,
-    id: member.id,
+    id: member.id.slice(0, 128),
     ownerUid: cleanOwnerUid,
     ownerUserId: cleanOwnerUid,
     email: cleanEmail,
     displayName: cleanDisplayName,
     role: 'employee' as const,
-    garageId: member.garageId || DEFAULT_GARAGE_ID,
+    garageId: cleanGarageId,
     blocked,
     status: blocked ? ('blocked' as const) : ('active' as const),
     employeeFirebaseUid: cleanFirebaseUid,
@@ -225,21 +230,25 @@ function toFirestoreTeamMemberDoc(member: TeamMemberRecord): TeamMemberRecord & 
 }
 
 function toFirestoreTeamAccessDoc(member: TeamMemberRecord): StoredTeamAccessDoc | null {
-  const cleanFirebaseUid = member.employeeFirebaseUid?.trim();
+  const cleanFirebaseUid = member.employeeFirebaseUid?.trim().slice(0, 128);
   if (!cleanFirebaseUid) return null;
-  const cleanEmail = normalizeEmail(member.email);
-  const cleanOwnerUid = resolveRecordOwnerUid(member as TeamMemberRecord & { ownerUserId?: string });
-  const cleanDisplayName =
-    (member.displayName || '').trim() || cleanEmail.split('@')[0] || 'Employé';
+  const cleanEmail = normalizeEmail(member.email).slice(0, 160);
+  const cleanOwnerUid = resolveRecordOwnerUid(member as TeamMemberRecord & { ownerUserId?: string }).slice(0, 128);
+  const cleanDisplayName = (
+    (member.displayName || '').trim() ||
+    cleanEmail.split('@')[0] ||
+    'Employé'
+  ).slice(0, 120);
+  const cleanGarageId = (member.garageId || DEFAULT_GARAGE_ID).slice(0, 128);
   const blocked = Boolean(member.blocked);
   return stripUndefined({
     employeeFirebaseUid: cleanFirebaseUid,
-    memberId: member.id,
+    memberId: member.id.slice(0, 128),
     ownerUid: cleanOwnerUid,
     ownerUserId: cleanOwnerUid,
-    ownerEmail: member.ownerEmail ? normalizeEmail(member.ownerEmail) : undefined,
-    garageId: member.garageId || DEFAULT_GARAGE_ID,
-    garageName: member.garageName?.trim() || undefined,
+    ownerEmail: member.ownerEmail ? normalizeEmail(member.ownerEmail).slice(0, 160) : undefined,
+    garageId: cleanGarageId,
+    garageName: member.garageName?.trim().slice(0, 120) || undefined,
     employeeEmail: cleanEmail,
     displayName: cleanDisplayName,
     blocked,
@@ -309,7 +318,8 @@ export function subscribeTeamMembers(
   if (auth.currentUser && auth.currentUser.uid === ownerUid) {
     const q = query(
       collection(db, TEAM_MEMBERS_COLLECTION),
-      where('ownerUid', '==', ownerUid)
+      where('ownerUid', '==', ownerUid),
+      limit(20)
     );
     const unsubSnap = onSnapshot(
       q,
@@ -405,8 +415,6 @@ export async function createTeamEmployee(input: CreateEmployeeInput): Promise<Te
     updatedAt: now,
   });
 
-  setLocalTeamDirectory([member, ...directory]);
-
   if (auth.currentUser && auth.currentUser.uid === input.ownerUid) {
     try {
       await setDoc(
@@ -414,6 +422,7 @@ export async function createTeamEmployee(input: CreateEmployeeInput): Promise<Te
         toFirestoreTeamMemberDoc(member)
       );
     } catch (err) {
+      setLocalTeamDirectory(directory);
       handleFirestoreError(err, OperationType.CREATE, `${TEAM_MEMBERS_COLLECTION}/${id}`);
     }
     const accessDoc = toFirestoreTeamAccessDoc(member);
@@ -424,6 +433,8 @@ export async function createTeamEmployee(input: CreateEmployeeInput): Promise<Te
           accessDoc
         );
       } catch (err) {
+        await deleteDoc(doc(db, TEAM_MEMBERS_COLLECTION, id)).catch(() => {});
+        setLocalTeamDirectory(directory);
         handleFirestoreError(
           err,
           OperationType.CREATE,
@@ -432,6 +443,8 @@ export async function createTeamEmployee(input: CreateEmployeeInput): Promise<Te
       }
     }
   }
+
+  setLocalTeamDirectory([member, ...directory]);
 
   return member;
 }
@@ -507,6 +520,7 @@ export async function updateTeamEmployee(
         toFirestoreTeamMemberDoc(updated)
       );
     } catch (err) {
+      setLocalTeamDirectory(directory);
       handleFirestoreError(err, OperationType.UPDATE, `${TEAM_MEMBERS_COLLECTION}/${memberId}`);
     }
     const accessDoc = toFirestoreTeamAccessDoc(updated);
@@ -517,6 +531,7 @@ export async function updateTeamEmployee(
           accessDoc
         );
       } catch (err) {
+        setLocalTeamDirectory(directory);
         handleFirestoreError(
           err,
           OperationType.UPDATE,
@@ -532,6 +547,52 @@ export async function updateTeamEmployee(
 export async function deleteTeamEmployee(ownerUid: string, memberId: string): Promise<void> {
   const directory = getLocalTeamDirectory();
   const target = directory.find((m) => m.id === memberId && m.ownerUid === ownerUid);
+
+  if (auth.currentUser && auth.currentUser.uid === ownerUid) {
+    let employeeFirebaseUid = target?.employeeFirebaseUid;
+    let memberExistsInCloud = true;
+
+    try {
+      const snap = await getDoc(doc(db, TEAM_MEMBERS_COLLECTION, memberId));
+      memberExistsInCloud = snap.exists();
+      if (snap.exists() && !employeeFirebaseUid) {
+        employeeFirebaseUid = (snap.data() as TeamMemberRecord).employeeFirebaseUid;
+      }
+    } catch (err) {
+      try {
+        const ownerSnap = await getDocs(
+          query(collection(db, TEAM_MEMBERS_COLLECTION), where('ownerUid', '==', ownerUid))
+        );
+        const found = ownerSnap.docs.find((d) => d.id === memberId);
+        memberExistsInCloud = Boolean(found);
+        if (found && !employeeFirebaseUid) {
+          employeeFirebaseUid = (found.data() as TeamMemberRecord).employeeFirebaseUid;
+        }
+      } catch {
+        handleFirestoreError(err, OperationType.GET, `${TEAM_MEMBERS_COLLECTION}/${memberId}`);
+      }
+    }
+
+    if (memberExistsInCloud) {
+      try {
+        await deleteDoc(doc(db, TEAM_MEMBERS_COLLECTION, memberId));
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `${TEAM_MEMBERS_COLLECTION}/${memberId}`);
+      }
+    }
+
+    if (employeeFirebaseUid) {
+      try {
+        const accessSnap = await getDoc(doc(db, TEAM_ACCESS_COLLECTION, employeeFirebaseUid));
+        if (accessSnap.exists()) {
+          await deleteDoc(doc(db, TEAM_ACCESS_COLLECTION, employeeFirebaseUid)).catch(() => {});
+        }
+      } catch {
+        // Ignore non-fatal team_access cleanup error
+      }
+    }
+  }
+
   setLocalTeamDirectory(
     directory.filter((m) => !(m.id === memberId && m.ownerUid === ownerUid))
   );
@@ -539,29 +600,6 @@ export async function deleteTeamEmployee(ownerUid: string, memberId: string): Pr
   const active = getActiveTeamSession();
   if (active && active.memberId === memberId) {
     clearActiveTeamSession();
-  }
-
-  if (auth.currentUser && auth.currentUser.uid === ownerUid) {
-    let employeeFirebaseUid = target?.employeeFirebaseUid;
-    if (!employeeFirebaseUid) {
-      try {
-        const snap = await getDoc(doc(db, TEAM_MEMBERS_COLLECTION, memberId));
-        if (snap.exists()) {
-          employeeFirebaseUid = (snap.data() as TeamMemberRecord).employeeFirebaseUid;
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    try {
-      await deleteDoc(doc(db, TEAM_MEMBERS_COLLECTION, memberId));
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `${TEAM_MEMBERS_COLLECTION}/${memberId}`);
-    }
-    if (employeeFirebaseUid) {
-      await deleteDoc(doc(db, TEAM_ACCESS_COLLECTION, employeeFirebaseUid)).catch(() => {});
-    }
   }
 }
 
@@ -641,6 +679,53 @@ async function ensureSelfLinkedTeamAccessDoc(
   }
 }
 
+async function findTeamAccessRecordByEmail(cleanEmail: string): Promise<{
+  docs: Array<{ id: string; data: StoredTeamAccessDoc }>;
+}> {
+  const results: Array<{ id: string; data: StoredTeamAccessDoc }> = [];
+  const seenIds = new Set<string>();
+
+  try {
+    const byIdSnap = await getDoc(doc(db, TEAM_ACCESS_COLLECTION, cleanEmail));
+    if (byIdSnap.exists()) {
+      seenIds.add(byIdSnap.id);
+      results.push({
+        id: byIdSnap.id,
+        data: byIdSnap.data() as StoredTeamAccessDoc,
+      });
+      return { docs: results };
+    }
+  } catch {
+    // Ignore if doc ID lookup by email is not allowed or missing
+  }
+
+  const primarySnap = await getDocs(
+    query(collection(db, TEAM_ACCESS_COLLECTION), where('employeeEmail', '==', cleanEmail), limit(1))
+  );
+  primarySnap.forEach((docSnap) => {
+    seenIds.add(docSnap.id);
+    results.push({ id: docSnap.id, data: docSnap.data() as StoredTeamAccessDoc });
+  });
+
+  if (results.length === 0) {
+    try {
+      const altSnap = await getDocs(
+        query(collection(db, TEAM_ACCESS_COLLECTION), where('email', '==', cleanEmail), limit(1))
+      );
+      altSnap.forEach((docSnap) => {
+        if (!seenIds.has(docSnap.id)) {
+          seenIds.add(docSnap.id);
+          results.push({ id: docSnap.id, data: docSnap.data() as StoredTeamAccessDoc });
+        }
+      });
+    } catch {
+      // Rules may restrict querying by `email` if only `employeeEmail` is indexed/allowed
+    }
+  }
+
+  return { docs: results };
+}
+
 export async function resolveEmployeeSessionFromFirebaseUser(firebaseUser: {
   uid: string;
   email?: string | null;
@@ -649,85 +734,111 @@ export async function resolveEmployeeSessionFromFirebaseUser(firebaseUser: {
   const now = new Date().toISOString();
   const cleanEmail = normalizeEmail(firebaseUser.email || '');
 
+  let emailLookupPermissionDenied: unknown = null;
+
   try {
-    // 1. ALWAYS check team_access by normalized email first (even if user exists independently in Firebase Auth)
-    if (cleanEmail) {
-      const emailQuery = query(
-        collection(db, TEAM_ACCESS_COLLECTION),
-        where('employeeEmail', '==', cleanEmail)
-      );
-      const emailSnap = await getDocs(emailQuery);
-      if (!emailSnap.empty) {
-        const docSnap = emailSnap.docs[0];
-        const data = docSnap.data() as StoredTeamAccessDoc;
-        if (!isTeamAccessRecordActive(data)) {
-          clearActiveTeamSession();
-          throw createTeamAccessError('employee-access-blocked', 'EMPLOYEE_ACCESS_BLOCKED');
+    // 1. Targeted point-read by Firebase UID when team_access/{uid} already exists and matches email
+    try {
+      const directAccessSnap = await getDoc(doc(db, TEAM_ACCESS_COLLECTION, firebaseUser.uid));
+      if (directAccessSnap.exists()) {
+        const directData = directAccessSnap.data() as StoredTeamAccessDoc;
+        const directEmail = resolveTeamRecordEmail(directData);
+        if (!cleanEmail || !directEmail || directEmail === cleanEmail) {
+          if (!isTeamAccessRecordActive(directData)) {
+            clearActiveTeamSession();
+            throw createTeamAccessError('employee-access-blocked', 'EMPLOYEE_ACCESS_BLOCKED');
+          }
+          const resolvedOwnerUid = resolveRecordOwnerUid(directData);
+          if (resolvedOwnerUid) {
+            const session: ActiveTeamSession = {
+              role: 'employee',
+              memberId: String(directData.memberId || directAccessSnap.id).trim(),
+              ownerUid: resolvedOwnerUid,
+              ownerEmail: directData.ownerEmail,
+              garageId: directData.garageId || DEFAULT_GARAGE_ID,
+              garageName: directData.garageName,
+              employeeEmail: directEmail || cleanEmail,
+              employeeName: directData.displayName || cleanEmail || 'Employé',
+              permissions: normalizeTeamPermissions(directData.permissions),
+              loggedInAt: now,
+            };
+            restoreTeamWorkspaceMirror(session.ownerUid, session.garageId);
+            saveActiveTeamSession(session);
+            return session;
+          }
         }
-        const resolvedOwnerUid = resolveRecordOwnerUid(data);
-        if (resolvedOwnerUid) {
-          if (docSnap.id !== firebaseUser.uid && data.memberId) {
-            await ensureSelfLinkedTeamAccessDoc(firebaseUser.uid, {
-              id: data.memberId,
+      }
+    } catch (directErr) {
+      if (directErr instanceof Error && directErr.message === 'EMPLOYEE_ACCESS_BLOCKED') {
+        throw directErr;
+      }
+      if (!isFirestorePermissionDeniedError(directErr)) {
+        throw directErr;
+      }
+    }
+
+    // 2. Check team_access by normalized email (even if user exists independently in Firebase Auth)
+    if (cleanEmail) {
+      try {
+        const { docs: emailDocs } = await findTeamAccessRecordByEmail(cleanEmail);
+        if (emailDocs.length > 0) {
+          const activeEntry = emailDocs.find(
+            (entry) => isTeamAccessRecordActive(entry.data) && Boolean(resolveRecordOwnerUid(entry.data))
+          );
+          if (!activeEntry) {
+            const hasBlockedMatch = emailDocs.some((entry) => !isTeamAccessRecordActive(entry.data));
+            if (hasBlockedMatch) {
+              clearActiveTeamSession();
+              throw createTeamAccessError('employee-access-blocked', 'EMPLOYEE_ACCESS_BLOCKED');
+            }
+          } else {
+            const { id: docId, data } = activeEntry;
+            const resolvedOwnerUid = resolveRecordOwnerUid(data);
+            const resolvedMemberId = String(data.memberId || docId).trim();
+            if (docId !== firebaseUser.uid && data.memberId) {
+              await ensureSelfLinkedTeamAccessDoc(firebaseUser.uid, {
+                id: resolvedMemberId,
+                ownerUid: resolvedOwnerUid,
+                ownerEmail: data.ownerEmail,
+                garageId: data.garageId || DEFAULT_GARAGE_ID,
+                garageName: data.garageName,
+                email: resolveTeamRecordEmail(data) || cleanEmail,
+                displayName: data.displayName || cleanEmail || 'Employé',
+                role: 'employee',
+                passwordHash: data.passwordHash || '',
+                employeeFirebaseUid: firebaseUser.uid,
+                blocked: false,
+                permissions: normalizeTeamPermissions(data.permissions),
+                createdAt: data.createdAt || now,
+                updatedAt: data.updatedAt || now,
+              });
+            }
+            const session: ActiveTeamSession = {
+              role: 'employee',
+              memberId: resolvedMemberId,
               ownerUid: resolvedOwnerUid,
               ownerEmail: data.ownerEmail,
               garageId: data.garageId || DEFAULT_GARAGE_ID,
               garageName: data.garageName,
-              email: resolveTeamRecordEmail(data) || cleanEmail,
-              displayName: data.displayName || cleanEmail || 'Employé',
-              role: 'employee',
-              passwordHash: data.passwordHash || '',
-              employeeFirebaseUid: firebaseUser.uid,
-              blocked: false,
+              employeeEmail: resolveTeamRecordEmail(data) || cleanEmail,
+              employeeName: data.displayName || cleanEmail || 'Employé',
               permissions: normalizeTeamPermissions(data.permissions),
-              createdAt: data.createdAt || now,
-              updatedAt: data.updatedAt || now,
-            });
+              loggedInAt: now,
+            };
+            restoreTeamWorkspaceMirror(session.ownerUid, session.garageId);
+            saveActiveTeamSession(session);
+            return session;
           }
-          const session: ActiveTeamSession = {
-            role: 'employee',
-            memberId: data.memberId,
-            ownerUid: resolvedOwnerUid,
-            ownerEmail: data.ownerEmail,
-            garageId: data.garageId || DEFAULT_GARAGE_ID,
-            garageName: data.garageName,
-            employeeEmail: resolveTeamRecordEmail(data) || cleanEmail,
-            employeeName: data.displayName || cleanEmail || 'Employé',
-            permissions: normalizeTeamPermissions(data.permissions),
-            loggedInAt: now,
-          };
-          restoreTeamWorkspaceMirror(session.ownerUid, session.garageId);
-          saveActiveTeamSession(session);
-          return session;
         }
-      }
-    }
-
-    // 2. Direct team_access/{uid} lookup
-    const accessSnap = await getDoc(doc(db, TEAM_ACCESS_COLLECTION, firebaseUser.uid));
-    if (accessSnap.exists()) {
-      const data = accessSnap.data() as StoredTeamAccessDoc;
-      if (!isTeamAccessRecordActive(data)) {
-        clearActiveTeamSession();
-        throw createTeamAccessError('employee-access-blocked', 'EMPLOYEE_ACCESS_BLOCKED');
-      }
-      const resolvedOwnerUid = resolveRecordOwnerUid(data);
-      if (resolvedOwnerUid) {
-        const session: ActiveTeamSession = {
-          role: 'employee',
-          memberId: data.memberId,
-          ownerUid: resolvedOwnerUid,
-          ownerEmail: data.ownerEmail,
-          garageId: data.garageId || DEFAULT_GARAGE_ID,
-          garageName: data.garageName,
-          employeeEmail: resolveTeamRecordEmail(data) || cleanEmail,
-          employeeName: data.displayName || cleanEmail || 'Employé',
-          permissions: normalizeTeamPermissions(data.permissions),
-          loggedInAt: now,
-        };
-        restoreTeamWorkspaceMirror(session.ownerUid, session.garageId);
-        saveActiveTeamSession(session);
-        return session;
+      } catch (emailErr) {
+        if (emailErr instanceof Error && emailErr.message === 'EMPLOYEE_ACCESS_BLOCKED') {
+          throw emailErr;
+        }
+        if (isFirestorePermissionDeniedError(emailErr)) {
+          emailLookupPermissionDenied = emailErr;
+        } else {
+          throw emailErr;
+        }
       }
     }
 
@@ -735,7 +846,8 @@ export async function resolveEmployeeSessionFromFirebaseUser(firebaseUser: {
     if (cleanEmail) {
       const memberEmailQuery = query(
         collection(db, TEAM_MEMBERS_COLLECTION),
-        where('email', '==', cleanEmail)
+        where('email', '==', cleanEmail),
+        limit(1)
       );
       const memberEmailSnap = await getDocs(memberEmailQuery);
       if (!memberEmailSnap.empty) {
@@ -776,7 +888,8 @@ export async function resolveEmployeeSessionFromFirebaseUser(firebaseUser: {
 
     const q = query(
       collection(db, TEAM_MEMBERS_COLLECTION),
-      where('employeeFirebaseUid', '==', firebaseUser.uid)
+      where('employeeFirebaseUid', '==', firebaseUser.uid),
+      limit(1)
     );
     const snap = await getDocs(q);
     if (!snap.empty) {
@@ -838,6 +951,10 @@ export async function resolveEmployeeSessionFromFirebaseUser(firebaseUser: {
       saveActiveTeamSession(session);
       return session;
     }
+
+    if (emailLookupPermissionDenied) {
+      throw emailLookupPermissionDenied;
+    }
   } catch (err) {
     if (err instanceof Error && err.message === 'EMPLOYEE_ACCESS_BLOCKED') {
       throw err;
@@ -866,9 +983,23 @@ export function subscribeEmployeeAccessForSession(
   onRevoked: (reason: 'blocked' | 'deleted') => void
 ): () => void {
   const unsubs: Array<() => void> = [];
+  let currentSession = session;
+
+  const hasSessionDiff = (next: ActiveTeamSession): boolean =>
+    JSON.stringify(next.permissions) !== JSON.stringify(currentSession.permissions) ||
+    next.employeeName !== currentSession.employeeName ||
+    next.ownerUid !== currentSession.ownerUid ||
+    next.garageId !== currentSession.garageId;
+
+  const applyUpdatedSession = (refreshed: ActiveTeamSession) => {
+    if (!hasSessionDiff(refreshed)) return;
+    currentSession = refreshed;
+    saveActiveTeamSession(refreshed);
+    onUpdate(refreshed);
+  };
 
   // 1. Live Firestore listener when Employee is authenticated with Firebase Auth
-  if (firebaseUid && firebaseUid !== session.ownerUid) {
+  if (firebaseUid && firebaseUid !== currentSession.ownerUid) {
     let hadAccessDoc = false;
     const unsubDoc = onSnapshot(
       doc(db, TEAM_ACCESS_COLLECTION, firebaseUid),
@@ -884,31 +1015,22 @@ export function subscribeEmployeeAccessForSession(
         }
         hadAccessDoc = true;
         const data = snap.data() as StoredTeamAccessDoc;
-        if (data.blocked) {
+        if (!isTeamAccessRecordActive(data)) {
           clearActiveTeamSession();
           onRevoked('blocked');
           return;
         }
-        const nextOwnerUid = resolveRecordOwnerUid(data) || session.ownerUid;
+        const nextOwnerUid = resolveRecordOwnerUid(data) || currentSession.ownerUid;
         const nextPermissions = normalizeTeamPermissions(data.permissions);
-        const nextName = data.displayName || session.employeeName;
-        const nextGarageId = data.garageId || session.garageId;
-        const changed =
-          JSON.stringify(nextPermissions) !== JSON.stringify(session.permissions) ||
-          nextName !== session.employeeName ||
-          nextOwnerUid !== session.ownerUid ||
-          nextGarageId !== session.garageId;
-        if (changed) {
-          const refreshed: ActiveTeamSession = {
-            ...session,
-            ownerUid: nextOwnerUid,
-            garageId: nextGarageId,
-            employeeName: nextName,
-            permissions: nextPermissions,
-          };
-          saveActiveTeamSession(refreshed);
-          onUpdate(refreshed);
-        }
+        const nextName = data.displayName || currentSession.employeeName;
+        const nextGarageId = data.garageId || currentSession.garageId;
+        applyUpdatedSession({
+          ...currentSession,
+          ownerUid: nextOwnerUid,
+          garageId: nextGarageId,
+          employeeName: nextName,
+          permissions: nextPermissions,
+        });
       },
       (err) => {
         console.warn('subscribeEmployeeAccessForSession warning:', err);
@@ -916,10 +1038,10 @@ export function subscribeEmployeeAccessForSession(
     );
     unsubs.push(unsubDoc);
 
-    if (session.memberId) {
+    if (currentSession.memberId) {
       let hadMemberDoc = false;
       const unsubMemberDoc = onSnapshot(
-        doc(db, TEAM_MEMBERS_COLLECTION, session.memberId),
+        doc(db, TEAM_MEMBERS_COLLECTION, currentSession.memberId),
         (snap) => {
           if (!snap.exists()) {
             if (hadMemberDoc) {
@@ -935,26 +1057,17 @@ export function subscribeEmployeeAccessForSession(
             onRevoked('blocked');
             return;
           }
-          const nextOwnerUid = resolveRecordOwnerUid(member) || session.ownerUid;
+          const nextOwnerUid = resolveRecordOwnerUid(member) || currentSession.ownerUid;
           const nextPermissions = normalizeTeamPermissions(member.permissions);
-          const nextName = member.displayName || session.employeeName;
-          const nextGarageId = member.garageId || session.garageId;
-          const changed =
-            JSON.stringify(nextPermissions) !== JSON.stringify(session.permissions) ||
-            nextName !== session.employeeName ||
-            nextOwnerUid !== session.ownerUid ||
-            nextGarageId !== session.garageId;
-          if (changed) {
-            const refreshed: ActiveTeamSession = {
-              ...session,
-              ownerUid: nextOwnerUid,
-              garageId: nextGarageId,
-              employeeName: nextName,
-              permissions: nextPermissions,
-            };
-            saveActiveTeamSession(refreshed);
-            onUpdate(refreshed);
-          }
+          const nextName = member.displayName || currentSession.employeeName;
+          const nextGarageId = member.garageId || currentSession.garageId;
+          applyUpdatedSession({
+            ...currentSession,
+            ownerUid: nextOwnerUid,
+            garageId: nextGarageId,
+            employeeName: nextName,
+            permissions: nextPermissions,
+          });
         },
         (err) => {
           console.warn('subscribeEmployeeAccessForSession member listener warning:', err);
@@ -969,7 +1082,8 @@ export function subscribeEmployeeAccessForSession(
     const res = syncActiveSessionWithDirectory();
     if (res.revokedReason) {
       onRevoked(res.revokedReason);
-    } else if (res.session) {
+    } else if (res.session && hasSessionDiff(res.session)) {
+      currentSession = res.session;
       onUpdate(res.session);
     }
   };
@@ -1040,10 +1154,10 @@ export async function authenticateTeamEmployee(
   const cleanEmail = normalizeEmail(email);
   if (!cleanEmail) return { status: 'not_found' };
 
-  // 1. Check same-browser employee directory first (supports Owner password updates & offline fallback)
-  const directory = getLocalTeamDirectory();
-  const member = directory.find((m) => normalizeEmail(m.email) === cleanEmail);
-  if (member) {
+  const tryLocalEmployeeFallback = async (): Promise<EmployeeLoginResult | null> => {
+    const directory = getLocalTeamDirectory();
+    const member = directory.find((m) => normalizeEmail(m.email) === cleanEmail);
+    if (!member) return null;
     if (member.blocked) {
       return { status: 'blocked', member };
     }
@@ -1075,21 +1189,20 @@ export async function authenticateTeamEmployee(
     };
     saveActiveTeamSession(session);
     return { status: 'ok', session, member: updatedMember };
-  }
+  };
 
-  // 2. Check Firestore `team_access` and `team_members` by normalized lowercase email
+  // 1. ALWAYS check Firestore `team_access` FIRST by normalized lowercase email
   try {
-    const accessQuery = query(
-      collection(db, TEAM_ACCESS_COLLECTION),
-      where('employeeEmail', '==', cleanEmail)
-    );
-    const accessSnap = await getDocs(accessQuery);
-    if (!accessSnap.empty) {
-      const data = accessSnap.docs[0].data() as StoredTeamAccessDoc;
-      if (!isTeamAccessRecordActive(data)) {
+    const { docs: accessDocs } = await findTeamAccessRecordByEmail(cleanEmail);
+    if (accessDocs.length > 0) {
+      const activeEntry = accessDocs.find(
+        (entry) => isTeamAccessRecordActive(entry.data) && Boolean(resolveRecordOwnerUid(entry.data))
+      );
+      if (!activeEntry) {
         return { status: 'blocked' };
       }
 
+      const { id: accessDocId, data } = activeEntry;
       let passwordHash = data.passwordHash;
       let resolvedMember: TeamMemberRecord | undefined;
       if (!passwordHash && data.memberId) {
@@ -1104,6 +1217,8 @@ export async function authenticateTeamEmployee(
           }
         } catch (memberErr) {
           if (isFirestorePermissionDeniedError(memberErr)) {
+            const localRes = await tryLocalEmployeeFallback();
+            if (localRes) return localRes;
             return {
               status: 'permission_denied',
               errorMessage:
@@ -1115,6 +1230,8 @@ export async function authenticateTeamEmployee(
       }
 
       if (!passwordHash) {
+        const localRes = await tryLocalEmployeeFallback();
+        if (localRes) return localRes;
         return {
           status: 'permission_denied',
           errorMessage: 'permission-denied',
@@ -1134,7 +1251,7 @@ export async function authenticateTeamEmployee(
       restoreTeamWorkspaceMirror(resolvedOwnerUid, data.garageId);
       const session: ActiveTeamSession = {
         role: 'employee',
-        memberId: data.memberId,
+        memberId: String(data.memberId || accessDocId).trim(),
         ownerUid: resolvedOwnerUid,
         ownerEmail: data.ownerEmail,
         ownerDisplayName: resolvedMember?.ownerDisplayName,
@@ -1151,7 +1268,8 @@ export async function authenticateTeamEmployee(
 
     const memberQuery = query(
       collection(db, TEAM_MEMBERS_COLLECTION),
-      where('email', '==', cleanEmail)
+      where('email', '==', cleanEmail),
+      limit(1)
     );
     const memberSnap = await getDocs(memberQuery);
     if (!memberSnap.empty) {
@@ -1191,8 +1309,14 @@ export async function authenticateTeamEmployee(
       return { status: 'ok', session, member: cloudMember };
     }
 
+    const localRes = await tryLocalEmployeeFallback();
+    if (localRes) return localRes;
+
     return { status: 'not_found' };
   } catch (err) {
+    const localRes = await tryLocalEmployeeFallback();
+    if (localRes) return localRes;
+
     if (isFirestorePermissionDeniedError(err)) {
       return {
         status: 'permission_denied',
@@ -1400,7 +1524,7 @@ export async function syncPendingEmployeeChangesToCloud(ownerUid: string): Promi
       } else if (op.kind === 'notification_create') {
         await setDoc(
           doc(db, TEAM_NOTIFICATIONS_COLLECTION, op.id),
-          stripUndefined({ ...op.payload, ownerUid, read: Boolean(op.payload.read) }),
+          stripUndefined({ ...op.payload, ownerUid, ownerUserId: ownerUid, read: Boolean(op.payload.read) }),
           { merge: true }
         );
       }
@@ -1451,6 +1575,7 @@ export async function emitTeamActionNotification(input: {
   const notif: TeamActionNotification = stripUndefined({
     id,
     ownerUid: input.session.ownerUid,
+    ownerUserId: input.session.ownerUid,
     garageId: input.garageId || input.session.garageId || DEFAULT_GARAGE_ID,
     actorRole: 'employee',
     actorMemberId: input.session.memberId,
@@ -1527,25 +1652,32 @@ export function subscribeTeamNotifications(
   ownerUid: string,
   onData: (notifications: TeamActionNotification[]) => void
 ): () => void {
+  const belongsToOwner = (n: TeamActionNotification): boolean => {
+    const resolved = n.ownerUserId || n.ownerUid;
+    return resolved === ownerUid;
+  };
+
   const emitMerged = (cloudList?: TeamActionNotification[]) => {
-    const localList = getLocalTeamNotifications(ownerUid);
+    const localList = getLocalTeamNotifications(ownerUid).filter(belongsToOwner);
     if (!cloudList) {
-      onData(localList);
+      onData(localList.slice(0, 30));
       return;
     }
     const map = new Map<string, TeamActionNotification>();
     for (const n of localList) map.set(n.id, n);
     for (const n of cloudList) map.set(n.id, n);
     const merged = Array.from(map.values())
+      .filter(belongsToOwner)
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
-      .slice(0, 100);
+      .slice(0, 30);
     onData(merged);
   };
 
   if (auth.currentUser && auth.currentUser.uid === ownerUid) {
     const q = query(
       collection(db, TEAM_NOTIFICATIONS_COLLECTION),
-      where('ownerUid', '==', ownerUid)
+      where('ownerUid', '==', ownerUid),
+      limit(30)
     );
     const unsubSnap = onSnapshot(
       q,
@@ -1553,7 +1685,7 @@ export function subscribeTeamNotifications(
         const cloudList: TeamActionNotification[] = [];
         snap.forEach((docSnap) => {
           const raw = docSnap.data() as TeamActionNotification;
-          if (raw && raw.actorRole === 'employee') {
+          if (raw && raw.actorRole === 'employee' && belongsToOwner(raw)) {
             cloudList.push({ ...raw, id: docSnap.id });
           }
         });

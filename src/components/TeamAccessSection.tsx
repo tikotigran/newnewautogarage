@@ -122,6 +122,17 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
         'ეს ელფოსტა უკვე გამოიყენება.'
       );
     }
+    if (
+      code.toLowerCase().includes('permission-denied') ||
+      code.toLowerCase().includes('missing or insufficient permissions')
+    ) {
+      return L(
+        'Permissions Firestore insuffisantes pour enregistrer le compte employé.',
+        'Недостаточно прав Firestore (permission-denied) для сохранения аккаунта сотрудника.',
+        'Firestore-ի թույլտվությունները բավարար չեն աշխատակցի հաշիվը պահպանելու համար։',
+        'Firestore-ის უფლებები არასაკმარისია თანამშრომლის ანგარიშის შესანახად.'
+      );
+    }
     return L(
       'Impossible de mettre à jour le compte employé.',
       'Не удалось выполнить операцию для аккаунта сотрудника.',

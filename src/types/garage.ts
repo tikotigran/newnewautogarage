@@ -1245,6 +1245,7 @@ export type TeamActionNotificationType =
 export interface TeamActionNotification {
   id: string;
   ownerUid: string;
+  ownerUserId?: string;
   garageId: string;
   actorRole: 'employee';
   actorMemberId: string;

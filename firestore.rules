@@ -1056,11 +1056,13 @@ service cloud.firestore {
     match /team_access/{employeeUid} {
       allow get: if isSignedIn() && isValidId(employeeUid) && (
         request.auth.uid == employeeUid ||
-        isRecordOwner(existing()) ||
-        (request.auth.token.email != null &&
-         'employeeEmail' in existing() &&
-         existing().employeeEmail == request.auth.token.email.lower()) ||
-        isSuperAdmin()
+        isSuperAdmin() ||
+        (resource != null && (
+          isRecordOwner(existing()) ||
+          (request.auth.token.email != null &&
+           'employeeEmail' in existing() &&
+           existing().employeeEmail == request.auth.token.email.lower())
+        ))
       );
       allow list: if isSignedIn() && (
         isRecordOwner(resource.data) ||
@@ -1083,19 +1085,21 @@ service cloud.firestore {
         isSuperAdmin()
       );
       allow delete: if isSignedIn() && isValidId(employeeUid) && (
-        isRecordOwner(existing()) || isSuperAdmin()
+        isSuperAdmin() || (resource != null && isRecordOwner(existing()))
       );
     }
 
     // Owner-managed Employee Account Records
     match /team_members/{memberId} {
       allow get: if isSignedIn() && isValidId(memberId) && (
-        isRecordOwner(existing()) ||
-        ('employeeFirebaseUid' in existing() && existing().employeeFirebaseUid == request.auth.uid) ||
-        (request.auth.token.email != null &&
-         'email' in existing() &&
-         existing().email == request.auth.token.email.lower()) ||
-        isSuperAdmin()
+        isSuperAdmin() ||
+        (resource != null && (
+          isRecordOwner(existing()) ||
+          ('employeeFirebaseUid' in existing() && existing().employeeFirebaseUid == request.auth.uid) ||
+          (request.auth.token.email != null &&
+           'email' in existing() &&
+           existing().email == request.auth.token.email.lower())
+        ))
       );
       allow list: if isSignedIn() && (
         isRecordOwner(resource.data) ||
@@ -1115,31 +1119,31 @@ service cloud.firestore {
         isSuperAdmin()
       );
       allow delete: if isSignedIn() && isValidId(memberId) && (
-        isRecordOwner(existing()) || isSuperAdmin()
+        isSuperAdmin() || (resource != null && isRecordOwner(existing()))
       );
     }
 
     // Owner Notifications triggered exclusively by Employee Actions
     match /team_notifications/{notificationId} {
       allow get: if isSignedIn() && isValidId(notificationId) && (
-        existing().ownerUid == request.auth.uid || isSuperAdmin()
+        isRecordOwner(existing()) || isSuperAdmin()
       );
       allow list: if isSignedIn() && (
-        resource.data.ownerUid == request.auth.uid || isSuperAdmin()
+        isRecordOwner(resource.data) || isSuperAdmin()
       );
       allow create: if isSignedIn() && isValidId(notificationId) && isValidTeamNotification(incoming()) && (
-        incoming().ownerUid == request.auth.uid ||
+        isRecordOwner(incoming()) ||
         isActiveEmployeeOf(incoming().ownerUid) ||
         isSuperAdmin()
       );
       allow update: if isSignedIn() && isValidId(notificationId) && (
-        (existing().ownerUid == request.auth.uid &&
+        (isRecordOwner(existing()) &&
          incoming().ownerUid == existing().ownerUid &&
          incoming().diff(existing()).affectedKeys().hasOnly(['read'])) ||
         isSuperAdmin()
       );
       allow delete: if isSignedIn() && isValidId(notificationId) && (
-        existing().ownerUid == request.auth.uid || isSuperAdmin()
+        isRecordOwner(existing()) || isSuperAdmin()
       );
     }
   }

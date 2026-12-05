@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -94,7 +95,7 @@ export function subscribeActivityLogs(
   onError?: (err: unknown) => void
 ): () => void {
   if (auth.currentUser) {
-    const q = query(collection(db, 'user_activity_logs'), where('userId', '==', userId));
+    const q = query(collection(db, 'user_activity_logs'), where('userId', '==', userId), limit(200));
     return onSnapshot(
       q,
       (snap) => {
@@ -104,8 +105,8 @@ export function subscribeActivityLogs(
         onData(list);
       },
       (error) => {
+        console.warn('subscribeActivityLogs error:', error);
         if (onError) onError(error);
-        handleFirestoreError(error, OperationType.LIST, 'user_activity_logs');
       }
     );
   }
@@ -126,7 +127,7 @@ export function subscribeChangeLogs(
   onError?: (err: unknown) => void
 ): () => void {
   if (auth.currentUser) {
-    const q = query(collection(db, 'change_logs'), where('userId', '==', userId));
+    const q = query(collection(db, 'change_logs'), where('userId', '==', userId), limit(200));
     return onSnapshot(
       q,
       (snap) => {
@@ -136,8 +137,8 @@ export function subscribeChangeLogs(
         onData(list);
       },
       (error) => {
+        console.warn('subscribeChangeLogs error:', error);
         if (onError) onError(error);
-        handleFirestoreError(error, OperationType.LIST, 'change_logs');
       }
     );
   }
@@ -158,7 +159,7 @@ export function subscribeBackupSnapshots(
   onError?: (err: unknown) => void
 ): () => void {
   if (auth.currentUser) {
-    const q = query(collection(db, 'backup_snapshots'), where('userId', '==', userId));
+    const q = query(collection(db, 'backup_snapshots'), where('userId', '==', userId), limit(50));
     return onSnapshot(
       q,
       (snap) => {
@@ -168,8 +169,8 @@ export function subscribeBackupSnapshots(
         onData(list);
       },
       (error) => {
+        console.warn('subscribeBackupSnapshots error:', error);
         if (onError) onError(error);
-        handleFirestoreError(error, OperationType.LIST, 'backup_snapshots');
       }
     );
   }

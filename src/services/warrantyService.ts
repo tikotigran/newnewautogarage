@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
   query,
   setDoc,
@@ -112,7 +113,11 @@ export function subscribeWarranties(
   onError?: (err: unknown) => void
 ) {
   if (auth.currentUser) {
-    const q = query(collection(db, GARAGE_DOCUMENTS_COLLECTION), where('userId', '==', userId));
+    const q = query(
+      collection(db, GARAGE_DOCUMENTS_COLLECTION),
+      where('userId', '==', userId),
+      limit(300)
+    );
     return onSnapshot(
       q,
       (snap) => {
@@ -130,7 +135,11 @@ export function subscribeWarranties(
         onData(list);
       },
       (error) => {
-        if (onError) onError(error);
+        console.warn('subscribeWarranties error:', error);
+        if (onError) {
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, GARAGE_DOCUMENTS_COLLECTION);
       }
     );

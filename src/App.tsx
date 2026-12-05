@@ -132,7 +132,7 @@ import {
 } from './utils/suppliers';
 import { filterClientsByGarage } from './utils/clients';
 import {
-  subscribeDocuments,
+  subscribeGarageDocumentsBundle,
   subscribeDocumentHistory,
   seedDemoDocuments,
   deleteGarageDocument,
@@ -152,9 +152,7 @@ import {
   seedDemoBillingData,
 } from './services/billingService';
 import { filterBillingByGarage } from './utils/billing';
-import { subscribeWarranties } from './services/warrantyService';
 import { filterWarrantiesByGarage } from './utils/warranty';
-import { subscribeReminders } from './services/remindersService';
 import { filterRemindersByGarage } from './utils/reminders';
 import {
   logEntityChange,
@@ -165,7 +163,7 @@ import {
 } from './services/auditAndBackupService';
 import { computeEntityFieldDiffs, filterAuditLogsByGarage } from './utils/exportBackup';
 import { createDemoCerfaVehicle } from './utils/cerfa15776';
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Menu, Moon, Sun } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Menu, Moon, ShieldAlert, Sun } from 'lucide-react';
 import { useI18n } from './i18n/I18nContext';
 import { pickLocalized } from './utils/i18nUtils';
 import { buildSoldRevertUpdate, resolvePendingVehicleSelection } from './utils/vehicleFormUtils';
@@ -247,9 +245,13 @@ const readGuestDemoStorage = (): boolean => {
 
 export default function App() {
   const { lang, t } = useI18n();
+  const langRef = useRef(lang);
+  langRef.current = lang;
   const [activeTeamSession, setActiveTeamSession] = useState<ActiveTeamSession | null>(
     () => getActiveTeamSession()
   );
+  const activeTeamSessionRef = useRef<ActiveTeamSession | null>(activeTeamSession);
+  activeTeamSessionRef.current = activeTeamSession;
   const [authExternalError, setAuthExternalError] = useState<string | null>(null);
   const [teamNotifications, setTeamNotifications] = useState<TeamActionNotification[]>([]);
   const isEmployee = isEmployeeSession(activeTeamSession);
@@ -293,7 +295,10 @@ export default function App() {
     return null;
   });
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const vehiclesRef = useRef<Vehicle[]>([]);
+  vehiclesRef.current = vehicles;
   const [vehiclesLoadError, setVehiclesLoadError] = useState<'permission_denied' | 'error' | null>(null);
+  const [firestoreQuotaExceeded, setFirestoreQuotaExceeded] = useState(false);
   const [fleetRepairs, setFleetRepairs] = useState<RepairTask[]>([]);
   const [fleetExpenses, setFleetExpenses] = useState<GeneralExpense[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -650,7 +655,7 @@ export default function App() {
         try {
           const empSession = await resolveEmployeeSessionFromFirebaseUser({
             uid: currentUser.uid,
-            email: currentUser.email,
+            email: currentUser.email || currentUser.providerData?.[0]?.email || null,
           });
           if (empSession) {
             try {
@@ -666,11 +671,15 @@ export default function App() {
               // ignore
             }
             setIsDemoMode(false);
+            if (typeof window !== 'undefined' && (isAdminUrl() || isDemoUrl())) {
+              window.history.replaceState({}, '', '/');
+            }
             setAuthExternalError(null);
             setUser(currentUser);
             setActiveTeamSession(empSession);
             setActiveGarageId(empSession.garageId);
             persistActiveGarageId(empSession.garageId);
+            setDocumentsAlignerMode(false);
             setIsAdminMode(false);
             setActiveView((prev) => (prev === 'settings' || prev === 'admin' ? 'desktop' : prev));
             setUserProfile({
@@ -697,7 +706,7 @@ export default function App() {
             setActiveTeamSession(null);
             setUser(null);
             setUserProfile(null);
-            setAuthExternalError(formatAuthErrorMessage(err, lang).message);
+            setAuthExternalError(formatAuthErrorMessage(err, langRef.current).message);
             setAuthReady(true);
             await signOut(auth).catch(() => {});
             return;
@@ -764,7 +773,7 @@ export default function App() {
       setUserProfile(null);
       if (localCheck.revokedReason) {
         setAuthExternalError(
-          pickLocalized(lang, {
+          pickLocalized(langRef.current, {
             fr: 'Accès employé bloqué ou supprimé par le propriétaire.',
             ru: 'Доступ сотрудника заблокирован или удалён владельцем.',
             hy: 'Աշխատակցի մուտքը արգելափակվել կամ ջնջվել է սեփականատիրոջ կողմից։',
@@ -776,7 +785,7 @@ export default function App() {
     });
 
     return () => unsubscribe();
-  }, [lang]);
+  }, []);
 
   // Real-time sync of current Owner's subscription & profile document (never for Employee)
   useEffect(() => {
@@ -789,9 +798,10 @@ export default function App() {
 
   // Real-time permission sync & remote block enforcement for active Employee
   useEffect(() => {
-    if (!isEmployee || !activeTeamSession) return;
+    const currentSession = activeTeamSessionRef.current;
+    if (!isEmployee || !currentSession) return;
     return subscribeEmployeeAccessForSession(
-      activeTeamSession,
+      currentSession,
       user?.uid || null,
       (nextSession) => {
         setActiveTeamSession(nextSession);
@@ -803,7 +813,7 @@ export default function App() {
         setSelectedVehicle(null);
         setActiveView('desktop');
         setAuthExternalError(
-          pickLocalized(lang, {
+          pickLocalized(langRef.current, {
             fr: 'Votre accès employé a été bloqué ou supprimé par le propriétaire.',
             ru: 'Ваш доступ сотрудника был заблокирован или удалён владельцем.',
             hy: 'Ձեր աշխատակցի մուտքը արգելափակվել կամ ջնջվել է սեփականատիրոջ կողմից։',
@@ -815,7 +825,7 @@ export default function App() {
         }
       }
     );
-  }, [isEmployee, activeTeamSession, user?.uid, lang]);
+  }, [isEmployee, activeTeamSession?.memberId, activeTeamSession?.ownerUid, user?.uid]);
 
   const handleTeamEmployeeLogin = (session: ActiveTeamSession) => {
     try {
@@ -865,6 +875,11 @@ export default function App() {
     setActiveTeamSession(null);
     setAuthExternalError(null);
     clearLocalGarageCache();
+    try {
+      localStorage.removeItem('autogarage_last_uid');
+    } catch {
+      // ignore
+    }
     persistActiveGarageId(null);
     setActiveGarageId(null);
     setSelectedVehicle(null);
@@ -872,6 +887,7 @@ export default function App() {
     setGarages([]);
     setVehicles([]);
     setVehiclesLoadError(null);
+    setFirestoreQuotaExceeded(false);
     setFleetRepairs([]);
     setFleetExpenses([]);
     setSuppliers([]);
@@ -950,9 +966,6 @@ export default function App() {
     setSelectedVehicle(null);
     setPendingSelectedVehicleId(null);
     persistActiveGarageId(garageId);
-    if (garageId && effectiveUserId && effectiveUserId !== 'garage_pro_dealer') {
-      fetchGarageSettingsFromCloud(effectiveUserId, garageId).catch(() => {});
-    }
     if (garageId === null && activeView !== 'desktop' && activeView !== 'settings') {
       handleSetActiveView('desktop');
     }
@@ -1076,6 +1089,7 @@ export default function App() {
   );
 
   const handleTogglePrivacyMode = async () => {
+    if (isEmployee) return;
     const current = getGarageSettings(resolvedHeaderGarageId);
     const next = {
       ...current,
@@ -1095,10 +1109,15 @@ export default function App() {
     }
 
     setVehiclesLoadError(null);
+    const isQuotaErr = (err: unknown): boolean => {
+      const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+      return msg.includes('quota') && (msg.includes('exceeded') || msg.includes('free daily'));
+    };
     const unsubscribe = subscribeVehicles(
       effectiveUserId,
       (data) => {
         setVehiclesLoadError(null);
+        setFirestoreQuotaExceeded(false);
         setVehicles(data);
 
         // Keep selected vehicle in sync if updated
@@ -1108,6 +1127,9 @@ export default function App() {
         });
       },
       (err) => {
+        if (isQuotaErr(err)) {
+          setFirestoreQuotaExceeded(true);
+        }
         setVehiclesLoadError(
           isFirestorePermissionDeniedError(err) ? 'permission_denied' : 'error'
         );
@@ -1117,24 +1139,29 @@ export default function App() {
     return () => unsubscribe();
   }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
 
-  // Subscribe to all fleet repair tasks and general expenses for accurate Active Inventory financial totals
+  const fleetVehicleIdsKey = useMemo(
+    () => vehicles.map((v) => v.id).sort().join(','),
+    [vehicles]
+  );
+
+  // Subscribe to all fleet repair tasks and general expenses only when vehicle IDs set changes
   useEffect(() => {
-    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode || vehicles.length === 0) {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode || !fleetVehicleIdsKey) {
       setFleetRepairs([]);
       setFleetExpenses([]);
       return;
     }
     const unsub = subscribeAllFleetExpensesAndRepairs(
-      vehicles,
+      vehiclesRef.current,
       ({ repairs, expenses }) => {
         setFleetRepairs(repairs);
         setFleetExpenses(expenses);
       }
     );
     return () => unsub();
-  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, vehicles]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, fleetVehicleIdsKey]);
 
-  // Subscribe to real-time suppliers, purchases, documents & document history
+  // Subscribe to real-time core operational collections
   useEffect(() => {
     if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode) {
       setSuppliers([]);
@@ -1145,39 +1172,83 @@ export default function App() {
       setWarranties([]);
       setReminders([]);
       setDocuments([]);
-      setDocumentHistory([]);
-      setActivityLogs([]);
-      setChangeLogs([]);
-      setBackupSnapshots([]);
       return;
     }
-    const unsubSuppliers = subscribeSuppliers(effectiveUserId, setSuppliers);
-    const unsubPurchases = subscribePurchases(effectiveUserId, setPurchases);
-    const unsubClients = subscribeClients(effectiveUserId, setClients);
-    const unsubBillingDocs = subscribeBillingDocuments(effectiveUserId, setBillingDocuments);
-    const unsubBillingCatalog = subscribeBillingCatalog(effectiveUserId, setBillingCatalog);
-    const unsubWarranties = subscribeWarranties(effectiveUserId, setWarranties);
-    const unsubReminders = subscribeReminders(effectiveUserId, setReminders);
-    const unsubDocuments = subscribeDocuments(effectiveUserId, setDocuments);
-    const unsubDocHistory = subscribeDocumentHistory(effectiveUserId, setDocumentHistory);
-    const unsubActivity = subscribeActivityLogs(effectiveUserId, setActivityLogs);
-    const unsubChanges = subscribeChangeLogs(effectiveUserId, setChangeLogs);
-    const unsubSnapshots = subscribeBackupSnapshots(effectiveUserId, setBackupSnapshots);
+    const handleQuotaErr = (err: unknown) => {
+      const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+      if (msg.includes('quota') && (msg.includes('exceeded') || msg.includes('free daily'))) {
+        setFirestoreQuotaExceeded(true);
+      }
+    };
+    const unsubSuppliers = subscribeSuppliers(effectiveUserId, setSuppliers, handleQuotaErr);
+    const unsubPurchases = subscribePurchases(effectiveUserId, setPurchases, handleQuotaErr);
+    const unsubClients = subscribeClients(effectiveUserId, setClients, handleQuotaErr);
+    const unsubBillingDocs = subscribeBillingDocuments(
+      effectiveUserId,
+      setBillingDocuments,
+      handleQuotaErr
+    );
+    const unsubBillingCatalog = subscribeBillingCatalog(
+      effectiveUserId,
+      setBillingCatalog,
+      handleQuotaErr
+    );
+    const unsubGarageDocsBundle = subscribeGarageDocumentsBundle(effectiveUserId, {
+      onDocuments: setDocuments,
+      onWarranties: setWarranties,
+      onReminders: setReminders,
+      onError: handleQuotaErr,
+    });
     return () => {
       unsubSuppliers();
       unsubPurchases();
       unsubClients();
       unsubBillingDocs();
       unsubBillingCatalog();
-      unsubWarranties();
-      unsubReminders();
-      unsubDocuments();
-      unsubDocHistory();
+      unsubGarageDocsBundle();
+    };
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
+
+  // Lazy-subscribe to document_history only when viewing documents, exports, or a vehicle detail
+  const needsDocumentHistory =
+    activeView === 'documents' || activeView === 'exports' || Boolean(selectedVehicle);
+  useEffect(() => {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode || !needsDocumentHistory) {
+      setDocumentHistory([]);
+      return;
+    }
+    return subscribeDocumentHistory(effectiveUserId, setDocumentHistory, (err) => {
+      const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+      if (msg.includes('quota') && (msg.includes('exceeded') || msg.includes('free daily'))) {
+        setFirestoreQuotaExceeded(true);
+      }
+    });
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId, needsDocumentHistory]);
+
+  // Lazy-subscribe to audit logs & backup snapshots only when Exports & Backup view is open
+  const needsAuditAndBackups = activeView === 'exports' && canViewOwnerFinances;
+  useEffect(() => {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode || !needsAuditAndBackups) {
+      setActivityLogs([]);
+      setChangeLogs([]);
+      setBackupSnapshots([]);
+      return;
+    }
+    const handleQuotaErr = (err: unknown) => {
+      const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+      if (msg.includes('quota') && (msg.includes('exceeded') || msg.includes('free daily'))) {
+        setFirestoreQuotaExceeded(true);
+      }
+    };
+    const unsubActivity = subscribeActivityLogs(effectiveUserId, setActivityLogs, handleQuotaErr);
+    const unsubChanges = subscribeChangeLogs(effectiveUserId, setChangeLogs, handleQuotaErr);
+    const unsubSnapshots = subscribeBackupSnapshots(effectiveUserId, setBackupSnapshots, handleQuotaErr);
+    return () => {
       unsubActivity();
       unsubChanges();
       unsubSnapshots();
     };
-  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId, needsAuditAndBackups]);
 
   // Persist Owner workspace mirror for same-browser employee fallback login
   useEffect(() => {
@@ -2291,6 +2362,10 @@ export default function App() {
       handleSetActiveView('settings');
     } else if (target === 'admin' && !isEmployee) {
       handleSetActiveView('admin');
+    } else if (isEmployee && (target === 'settings' || target === 'admin')) {
+      setPendingSelectedVehicleId(null);
+      setSelectedVehicle(null);
+      handleSetActiveView('desktop');
     }
   };
 
@@ -2522,7 +2597,7 @@ export default function App() {
 
               <HeaderLanguageDropdown />
 
-              {(!isEmployee || canViewOwnerFinances) && (
+              {!isEmployee && (
                 <button
                   type="button"
                   data-testid="header-privacy-toggle-btn"
@@ -2634,6 +2709,65 @@ export default function App() {
               </button>
             </div>
           )}
+
+          {firestoreQuotaExceeded && (
+            <div
+              data-testid="firestore-quota-exceeded-banner"
+              role="alert"
+              className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold">
+                  {pickLocalized(lang, {
+                    fr: 'Quota journalier Firestore dépassé (Free daily read units). Les lectures reprendront à minuit (heure du Pacifique).',
+                    ru: 'Превышена дневная квота чтения Firestore (Free daily read units). Лимит обновится в полночь по тихоокеанскому времени (PT).',
+                    hy: 'Firestore-ի օրական ընթերցման քվոտան սպառվել է։ Սահմանաչափը կվերականգնվի կեսգիշերին (PT)։',
+                    ka: 'Firestore-ის დღიური წაკითხვის კვოტა ამოიწურა. ლიმიტი განახლდება შუაღამისას (PT).',
+                  })}
+                </p>
+                <a
+                  href="https://console.firebase.google.com/project/gen-lang-client-0991582754/firestore/databases/ai-studio-032a65ec-8c40-4191-badb-5e3c9b87e4c5/data?openUpgradeDialog=true"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block underline font-semibold text-amber-300 hover:text-amber-200"
+                >
+                  {pickLocalized(lang, {
+                    fr: 'Ouvrir les options de mise à niveau Firestore →',
+                    ru: 'Открыть параметры квоты и тарифа Firestore →',
+                    hy: 'Բացել Firestore-ի արդիականացման ընտրանքները →',
+                    ka: 'გახსენით Firestore-ის განახლების პარამეტრები →',
+                  })}
+                </a>
+              </div>
+            </div>
+          )}
+
+          {vehiclesLoadError === 'permission_denied' &&
+            (garageVehicles.length > 0 ||
+              (activeView !== 'desktop' && activeView !== 'sold_vehicles') ||
+              selectedVehicle !== null) && (
+              <div
+                data-testid="workspace-permission-error-banner"
+                role="alert"
+                className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-300 flex items-start gap-2.5"
+              >
+                <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold text-red-200">
+                    {pickLocalized(lang, {
+                      fr: 'Accès Firestore refusé (permission-denied) lors du chargement des véhicules du propriétaire.',
+                      ru: 'Ошибка доступа Firestore (permission-denied) при загрузке автомобилей владельца.',
+                      hy: 'Firestore մուտքի սխալ (permission-denied) սեփականատիրոջ մեքենաները բեռնելիս։',
+                      ka: 'Firestore წვდომის შეცდომა (permission-denied) მფლობელის ავტომობილების ჩატვირთვისას.',
+                    })}
+                  </p>
+                  <p className="font-mono text-[11px] text-red-300/80">
+                    ownerUid: {effectiveUserId} · path: vehicles (userId == {effectiveUserId})
+                  </p>
+                </div>
+              </div>
+            )}
 
           {hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
           activeView === 'analytics' &&
@@ -3010,8 +3144,6 @@ export default function App() {
               activeTeamSession={activeTeamSession}
               teamPermissions={teamPermissions}
               canViewOwnerFinances={canViewOwnerFinances}
-              loadError={vehiclesLoadError}
-              ownerUid={effectiveUserId}
             />
           ) : (
             <VehicleList
@@ -3059,6 +3191,8 @@ export default function App() {
               activeTeamSession={activeTeamSession}
               teamPermissions={teamPermissions}
               canViewOwnerFinances={canViewOwnerFinances}
+              loadError={vehiclesLoadError}
+              ownerUid={effectiveUserId}
             />
           )}
         </main>
