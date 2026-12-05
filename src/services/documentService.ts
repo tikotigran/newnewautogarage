@@ -70,7 +70,16 @@ export function subscribeDocuments(
       (snap) => {
         const list: GarageDocument[] = [];
         snap.forEach((docSnap) => {
-          list.push({ ...(docSnap.data() as GarageDocument), id: docSnap.id });
+          const raw = docSnap.data() as GarageDocument & { recordKind?: string };
+          if (
+            raw.recordKind === 'warranty' ||
+            raw.recordKind === 'reminder' ||
+            raw.recordKind === 'team_member' ||
+            raw.recordKind === 'team_notification'
+          ) {
+            return;
+          }
+          list.push({ ...raw, id: docSnap.id });
         });
         list.sort((a, b) => (b.documentDate || b.createdAt).localeCompare(a.documentDate || a.createdAt));
         onData(list);

@@ -10,6 +10,7 @@ import { formatEuro, formatDate } from '../utils/finance';
 import {
   computeVehicleInventoryFinancials,
   formatMileageKm,
+  formatVehicleDisplayName,
   VehicleInventoryFinancials,
 } from '../utils/inventoryUtils';
 import { useI18n } from '../i18n/I18nContext';
@@ -106,7 +107,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
         <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-sm sm:text-base font-bold !text-white tracking-tight truncate group-hover:text-[var(--primary)] transition-colors">
-              {vehicle.make} {vehicle.model}
+              {formatVehicleDisplayName(vehicle.make, vehicle.model)}
             </h3>
             <p className="text-[11px] !text-slate-200 font-medium truncate">
               {vehicle.trim || 'Standard'}

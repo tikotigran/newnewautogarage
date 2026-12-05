@@ -552,7 +552,7 @@ export async function importGarageDatabase(
   }
 }
 
-export function clearLocalGarageCache(): void {
+export function clearLocalGarageCache(options?: { includeTeamData?: boolean }): void {
   try {
     const keysToRemove = [
       LOCAL_STORAGE_KEY,
@@ -574,11 +574,26 @@ export function clearLocalGarageCache(): void {
       'autogarage_backup_snapshots_store',
       'autogarage_billing_docs_store',
       'autogarage_billing_catalog_store',
+      'autogarage_warranties_store',
+      'autogarage_reminders_store',
       'autogarage_expense_templates_store',
+      'autogarage_active_team_session_v1',
     ];
+    if (options?.includeTeamData) {
+      keysToRemove.push('autogarage_team_directory_v1');
+    }
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
       if (k && k.startsWith(`${LOCAL_SETTINGS_KEY}_`)) {
+        keysToRemove.push(k);
+      }
+      if (
+        options?.includeTeamData &&
+        k &&
+        (k.startsWith('autogarage_team_workspace_mirror_v1_') ||
+          k.startsWith('autogarage_team_pending_sync_v1_') ||
+          k.startsWith('autogarage_team_notifications_v1_'))
+      ) {
         keysToRemove.push(k);
       }
     }
@@ -586,6 +601,8 @@ export function clearLocalGarageCache(): void {
     window.dispatchEvent(new Event('autogarage_store_updated'));
     window.dispatchEvent(new Event('autogarage_settings_updated'));
     window.dispatchEvent(new Event('autogarage_billing_updated'));
+    window.dispatchEvent(new Event('autogarage_warranties_updated'));
+    window.dispatchEvent(new Event('autogarage_reminders_updated'));
     window.dispatchEvent(new Event('autogarage_expense_templates_updated'));
   } catch (err) {
     console.warn('clearLocalGarageCache warning:', err);

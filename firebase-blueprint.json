@@ -725,6 +725,49 @@
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
       "required": ["userId", "label", "category"]
+    },
+    "Warranty": {
+      "title": "Warranty",
+      "description": "Issued vehicle warranty certificate linked to an inventory vehicle or entered manually.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Warranty document ID" },
+        "userId": { "type": "string", "maxLength": 128, "description": "Owner user UID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Scoped garage workspace ID" },
+        "sourceMode": { "type": "string", "enum": ["from_vehicle", "manual"], "description": "Data source mode" },
+        "docNumber": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[0-9]+$", "description": "Numeric warranty certificate number" },
+        "vehicleId": { "type": "string", "maxLength": 128, "description": "Optional linked vehicle ID" },
+        "vehiclePlate": { "type": "string", "maxLength": 30, "description": "Vehicle registration plate (Immatriculation)" },
+        "vehicleMake": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle make (Marque)" },
+        "vehicleModel": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle model (Modèle)" },
+        "vehicleMileage": { "type": "number", "description": "Vehicle mileage at warranty start (Kilométrage)" },
+        "vehicleVin": { "type": "string", "maxLength": 40, "description": "Vehicle VIN" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 160, "description": "Buyer full name or company" },
+        "buyerPhone": { "type": "string", "maxLength": 40, "description": "Buyer phone number" },
+        "buyerAddress": { "type": "string", "maxLength": 240, "description": "Buyer postal address" },
+        "buyerEmail": { "type": "string", "maxLength": 160, "description": "Buyer email" },
+        "startDate": { "type": "string", "minLength": 4, "maxLength": 30, "description": "Warranty start date (YYYY-MM-DD)" },
+        "durationMonths": { "type": "number", "description": "Warranty duration in months" },
+        "endDate": { "type": "string", "minLength": 4, "maxLength": 30, "description": "Warranty end date (YYYY-MM-DD)" },
+        "mileageLimitKm": { "type": "number", "description": "Warranty mileage limit in km" },
+        "coveredComponents": { "type": "array", "description": "Selected covered mechanical/electrical components (max 30)" },
+        "conditionsText": { "type": "string", "maxLength": 4000, "description": "Warranty conditions and exclusions" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": [
+        "userId",
+        "sourceMode",
+        "docNumber",
+        "vehicleMake",
+        "vehicleModel",
+        "buyerName",
+        "startDate",
+        "durationMonths",
+        "endDate",
+        "mileageLimitKm",
+        "coveredComponents"
+      ]
     }
   },
   "firestore": {
@@ -827,6 +870,10 @@
     "/expense_templates/{templateId}": {
       "schema": { "$ref": "#/entities/ExpenseTemplate" },
       "description": "Account-wide multilingual expense templates owned by authenticated garage users."
+    },
+    "/warranties/{warrantyId}": {
+      "schema": { "$ref": "#/entities/Warranty" },
+      "description": "Vehicle warranty certificates owned by authenticated garage users."
     }
   }
 }

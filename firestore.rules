@@ -482,6 +482,73 @@ service cloud.firestore {
              ));
     }
 
+    function isValidWarranty(data) {
+      return data.keys().hasAll([
+               'userId',
+               'sourceMode',
+               'docNumber',
+               'vehicleMake',
+               'vehicleModel',
+               'buyerName',
+               'startDate',
+               'durationMonths',
+               'endDate',
+               'mileageLimitKm',
+               'coveredComponents'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'userId',
+               'garageId',
+               'sourceMode',
+               'docNumber',
+               'vehicleId',
+               'vehiclePlate',
+               'vehicleMake',
+               'vehicleModel',
+               'vehicleMileage',
+               'vehicleVin',
+               'buyerName',
+               'buyerPhone',
+               'buyerAddress',
+               'buyerEmail',
+               'startDate',
+               'durationMonths',
+               'endDate',
+               'mileageLimitKm',
+               'coveredComponents',
+               'conditionsText',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.sourceMode in ['from_vehicle', 'manual'] &&
+             data.docNumber is string && data.docNumber.size() >= 1 && data.docNumber.size() <= 40 &&
+             data.docNumber.matches('^[0-9]+$') &&
+             data.vehicleMake is string && data.vehicleMake.size() >= 1 && data.vehicleMake.size() <= 80 &&
+             data.vehicleModel is string && data.vehicleModel.size() >= 1 && data.vehicleModel.size() <= 80 &&
+             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 160 &&
+             data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 30 &&
+             data.durationMonths is number && data.durationMonths >= 1 && data.durationMonths <= 120 &&
+             data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 30 &&
+             data.mileageLimitKm is number && data.mileageLimitKm >= 0 &&
+             data.coveredComponents is list && data.coveredComponents.size() <= 30 &&
+             (data.coveredComponents.size() == 0 || (data.coveredComponents[0] is string && data.coveredComponents[0].size() <= 80)) &&
+             (!('id' in data) || isValidId(data.id)) &&
+             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
+             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
+             (!('vehiclePlate' in data) || (data.vehiclePlate is string && data.vehiclePlate.size() <= 30)) &&
+             (!('vehicleMileage' in data) || (data.vehicleMileage is number && data.vehicleMileage >= 0)) &&
+             (!('vehicleVin' in data) || (data.vehicleVin is string && data.vehicleVin.size() <= 40)) &&
+             (!('buyerPhone' in data) || (data.buyerPhone is string && data.buyerPhone.size() <= 40)) &&
+             (!('buyerAddress' in data) || (data.buyerAddress is string && data.buyerAddress.size() <= 240)) &&
+             (!('buyerEmail' in data) || (data.buyerEmail is string && data.buyerEmail.size() <= 160)) &&
+             (!('conditionsText' in data) || (data.conditionsText is string && data.conditionsText.size() <= 4000)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
     // Connection testing endpoint for boot verification
     match /test/connection {
       allow read: if true;
@@ -760,6 +827,40 @@ service cloud.firestore {
                     isValidExpenseTemplate(incoming()) &&
                     incoming().diff(existing()).affectedKeys().hasOnly(['label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(templateId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    // Vehicle Warranties collection
+    match /warranties/{warrantyId} {
+      allow get: if isSignedIn() && isValidId(warrantyId) && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(warrantyId) && isValidWarranty(incoming());
+      allow update: if isSignedIn() && isValidId(warrantyId) &&
+                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    incoming().userId == existing().userId &&
+                    isValidWarranty(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'garageId',
+                      'sourceMode',
+                      'docNumber',
+                      'vehicleId',
+                      'vehiclePlate',
+                      'vehicleMake',
+                      'vehicleModel',
+                      'vehicleMileage',
+                      'vehicleVin',
+                      'buyerName',
+                      'buyerPhone',
+                      'buyerAddress',
+                      'buyerEmail',
+                      'startDate',
+                      'durationMonths',
+                      'endDate',
+                      'mileageLimitKm',
+                      'coveredComponents',
+                      'conditionsText',
+                      'updatedAt'
+                    ]);
+      allow delete: if isSignedIn() && isValidId(warrantyId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
   }
 }

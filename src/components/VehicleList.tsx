@@ -34,8 +34,8 @@ import {
   computeInventorySummaryTotals,
   computeVehicleInventoryFinancials,
   filterVehiclesByInventoryScope,
-  formatListTrimSubtitle,
   formatMileageKm,
+  formatVehicleDisplayName,
   getVehicleTransactionBadgeInfo,
   InventoryScope,
   InventorySortField,
@@ -758,7 +758,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       const fin =
                         financialsById.get(v.id) || computeVehicleInventoryFinancials(v);
                       const hasPhoto = Boolean(v.photos && v.photos.length > 0);
-                      const trimSubtitle = formatListTrimSubtitle(v.trim, 15);
+                      const vehicleTitle = formatVehicleDisplayName(v.make, v.model);
                       const txBadge = getVehicleTransactionBadgeInfo(v, lang, profileType);
                       return (
                         <tr
@@ -784,7 +784,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center gap-1 flex-nowrap min-w-0">
                                   <span className="font-bold text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors truncate">
-                                    {v.make} {v.model}
+                                    {vehicleTitle}
                                   </span>
                                   <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)] font-mono text-[10px] font-bold tabular-nums shrink-0">
                                     {v.year}
@@ -807,7 +807,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                         e.stopPropagation();
                                         onEditVehicle(v);
                                       }}
-                                      aria-label={`${t('editVehicleTitle')}: ${v.make} ${v.model}`}
+                                      aria-label={`${t('editVehicleTitle')}: ${vehicleTitle}`}
                                       title={t('editVehicleTitle')}
                                       className="p-0.5 rounded-md text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--surface-muted)] transition opacity-70 group-hover:opacity-100 shrink-0"
                                     >
@@ -815,23 +815,16 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                     </button>
                                   )}
                                 </div>
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {v.registrationNumber && (
+                                {v.registrationNumber && (
+                                  <div className="flex items-center min-w-0">
                                     <span
                                       data-testid={`list-row-plate-${v.id}`}
                                       className="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] leading-none shrink-0"
                                     >
                                       {v.registrationNumber}
                                     </span>
-                                  )}
-                                  <span
-                                    data-testid={`list-row-trim-${v.id}`}
-                                    title={trimSubtitle.full}
-                                    className="text-[11px] text-[var(--muted-foreground)] truncate"
-                                  >
-                                    {trimSubtitle.display}
-                                  </span>
-                                </div>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -959,6 +952,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 const fin =
                   financialsById.get(v.id) || computeVehicleInventoryFinancials(v);
                 const hasPhoto = Boolean(v.photos && v.photos.length > 0);
+                const vehicleTitle = formatVehicleDisplayName(v.make, v.model);
                 return (
                   <div
                     key={v.id}
@@ -981,7 +975,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="font-bold text-sm text-[var(--foreground)] truncate">
-                            {v.make} {v.model}
+                            {vehicleTitle}
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)] font-mono text-[10px] font-bold">
                             {v.year}

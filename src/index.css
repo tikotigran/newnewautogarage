@@ -220,20 +220,24 @@ select option:checked {
   border-color: var(--preview-border) !important;
 }
 
-/* Isolate printable white A4 sheet (.ag-billing-print-sheet) from dark/light app theme overrides */
-.ag-billing-print-sheet .bg-slate-900 {
+/* Isolate printable white A4 sheets (.ag-billing-print-sheet & .ag-warranty-print-sheet) from dark/light app theme overrides */
+.ag-billing-print-sheet .bg-slate-900,
+.ag-warranty-print-sheet .bg-slate-900 {
   background-color: #0f172a !important;
 }
 
-.ag-billing-print-sheet .text-white {
+.ag-billing-print-sheet .text-white,
+.ag-warranty-print-sheet .text-white {
   color: #ffffff !important;
 }
 
-.ag-billing-print-sheet .text-slate-400 {
+.ag-billing-print-sheet .text-slate-400,
+.ag-warranty-print-sheet .text-slate-400 {
   color: #94a3b8 !important;
 }
 
-.ag-billing-print-sheet .text-slate-500 {
+.ag-billing-print-sheet .text-slate-500,
+.ag-warranty-print-sheet .text-slate-500 {
   color: #64748b !important;
 }
 
@@ -243,18 +247,21 @@ select option:checked {
     margin: 10mm;
   }
 
-  body:has([data-billing-print-portal="true"]) {
+  body:has([data-billing-print-portal="true"]),
+  body:has([data-warranty-print-portal="true"]) {
     background: #ffffff !important;
     color: #0f172a !important;
     margin: 0 !important;
     padding: 0 !important;
   }
 
-  body:has([data-billing-print-portal="true"]) > *:not([data-billing-print-portal="true"]) {
+  body:has([data-billing-print-portal="true"]) > *:not([data-billing-print-portal="true"]),
+  body:has([data-warranty-print-portal="true"]) > *:not([data-warranty-print-portal="true"]) {
     display: none !important;
   }
 
-  [data-billing-print-portal="true"] {
+  [data-billing-print-portal="true"],
+  [data-warranty-print-portal="true"] {
     display: block !important;
     position: static !important;
     width: 100% !important;
@@ -264,7 +271,8 @@ select option:checked {
     color: #0f172a !important;
   }
 
-  [data-billing-print-portal="true"] .ag-billing-print-sheet {
+  [data-billing-print-portal="true"] .ag-billing-print-sheet,
+  [data-warranty-print-portal="true"] .ag-warranty-print-sheet {
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
@@ -278,4 +286,5 @@ select option:checked {
     print-color-adjust: exact !important;
   }
 }
+
 

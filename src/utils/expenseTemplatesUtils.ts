@@ -23,7 +23,7 @@ interface DefaultTemplateSeed {
   labels: Record<ExpenseTemplateLang, string>;
 }
 
-const DEFAULT_EXPENSE_TEMPLATE_SEEDS: DefaultTemplateSeed[] = [
+const CORE_DEFAULT_EXPENSE_TEMPLATE_SEEDS: DefaultTemplateSeed[] = [
   {
     id: 'tpl_fuel',
     category: 'fuel',
@@ -135,10 +135,6 @@ const DEFAULT_EXPENSE_TEMPLATE_SEEDS: DefaultTemplateSeed[] = [
     },
   },
 ];
-
-export const DEFAULT_EXPENSE_TEMPLATE_IDS = new Set(
-  DEFAULT_EXPENSE_TEMPLATE_SEEDS.map((s) => s.id)
-);
 
 interface GlossaryEntry {
   labels: Record<ExpenseTemplateLang, string>;
@@ -376,17 +372,6 @@ const AUTOMOTIVE_GLOSSARY: GlossaryEntry[] = [
   },
 ];
 
-export function foldDiacritics(input: string): string {
-  return String(input || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/œ/g, 'oe')
-    .replace(/Œ/g, 'oe')
-    .replace(/æ/g, 'ae')
-    .replace(/Æ/g, 'ae')
-    .toLowerCase();
-}
-
 const LATIN_TO_CYR_MULTI: [string, string][] = [
   ['shch', 'щ'],
   ['sch', 'щ'],
@@ -574,6 +559,305 @@ export function autoTranslateTemplateLabel(
 
   return { sourceLang, labels };
 }
+
+const BUILTIN_CATALOG_EXPENSE_ENTRIES: readonly [string, string][] = [
+  ['Filtre à huile', 'parts_labor'],
+  ['Plaquette de frein', 'parts_labor'],
+  ['Disque de frein', 'parts_labor'],
+  ['Protection de disque de frein', 'parts_labor'],
+  ['Tambour de frein', 'parts_labor'],
+  ['Étrier de frein', 'parts_labor'],
+  ["Support d'étrier de frein", 'parts_labor'],
+  ["Piston d'étrier de frein", 'parts_labor'],
+  ['Câble de frein à main', 'parts_labor'],
+  ['Mâchoires de frein à main', 'parts_labor'],
+  ['Cylindre de roue', 'parts_labor'],
+  ['Flexible de frein', 'parts_labor'],
+  ['Tuyau de frein', 'parts_labor'],
+  ['Durite de dépression', 'parts_labor'],
+  ['Maître-cylindre', 'parts_labor'],
+  ['Réservoir de liquide de frein', 'parts_labor'],
+  ['Capteur ABS', 'parts_labor'],
+  ['Bloc ABS', 'parts_labor'],
+  ['Contacteur de feux stop', 'parts_labor'],
+  ['Pompe à vide de frein', 'parts_labor'],
+  ['Mastervac', 'parts_labor'],
+  ['Répartiteur de frein', 'parts_labor'],
+  ['Filtre à air', 'parts_labor'],
+  ["Filtre d'habitacle", 'parts_labor'],
+  ['Filtre à carburant', 'parts_labor'],
+  ['Filtre boite automatique', 'parts_labor'],
+  ['Huile moteur', 'fluids'],
+  ['Huile pour boîte de vitesse automatique', 'fluids'],
+  ['Huile boîte de vitesse', 'fluids'],
+  ['Huile direction assistée', 'fluids'],
+  ['Huile hydraulique', 'fluids'],
+  ['Liquide de refroidissement', 'fluids'],
+  ['Eau distillée', 'fluids'],
+  ['Liquide de frein', 'fluids'],
+  ['Lave-glace', 'fluids'],
+  ['Liquide d’échappement diesel', 'fluids'],
+  ['Essuie-glace', 'parts_labor'],
+  ['Essuie-glace arrière', 'parts_labor'],
+  ["Bras d'essuie-glace", 'parts_labor'],
+  ["Lame d'essuie-glace", 'parts_labor'],
+  ["Moteur d'essuie-glace", 'parts_labor'],
+  ["Tringlerie d'essuie-glace", 'parts_labor'],
+  ['Pompe de lave-glace', 'parts_labor'],
+  ['Réservoir lave-glace', 'parts_labor'],
+  ['Gicleur de lave-glace', 'parts_labor'],
+  ['Gicleur de lave-phare', 'parts_labor'],
+  ['Pompe lave phare', 'parts_labor'],
+  ['Bouchon de vidange', 'parts_labor'],
+  ['Joint de bouchon vidange', 'parts_labor'],
+  ["Jauge d'huile", 'parts_labor'],
+  ["Carter d'huile", 'parts_labor'],
+  ["Joint de carter d'huile", 'parts_labor'],
+  ['Pompe à huile', 'parts_labor'],
+  ["Capteur de pression d'huile", 'parts_labor'],
+  ["Refroidisseur d'huile", 'parts_labor'],
+  ["Joint de refroidisseur d'huile", 'parts_labor'],
+  ['Tuyau de graissage turbo', 'parts_labor'],
+  ["Sonde de temperature d'huile", 'parts_labor'],
+  ['Joint de pompe à huile', 'parts_labor'],
+  ["Reniflard d'huile", 'parts_labor'],
+  ['Joint de reniflard', 'parts_labor'],
+  ["Tuyau d'huile", 'parts_labor'],
+  ['Courroie de distribution', 'parts_labor'],
+  ['Galet tendeur de courroie de distribution', 'parts_labor'],
+  ['Tendeur de courroie de distribution', 'parts_labor'],
+  ['Chaîne de distribution', 'parts_labor'],
+  ['Tendeur de chaine de distribution', 'parts_labor'],
+  ['Guide fixe de chaîne de distribution', 'parts_labor'],
+  ['Joint de carter de distribution', 'parts_labor'],
+  ["Courroie d'alternateur", 'parts_labor'],
+  ["Poulie tendeur de courroie d'accessoire", 'parts_labor'],
+  ['Courroie trapézoïdale', 'parts_labor'],
+  ["Galet tendeur de courroie d'accessoire", 'parts_labor'],
+  ['Poulie damper', 'parts_labor'],
+  ["Poulie d'alternateur", 'parts_labor'],
+  ['Vis de poulie de vilebrequin', 'parts_labor'],
+  ['Joint de cache-culbuteurs', 'parts_labor'],
+  ['Joint de culasse', 'parts_labor'],
+  ['Vis de culasse', 'parts_labor'],
+  ["Bouchon d'huile moteur", 'parts_labor'],
+  ['Poussoir hydraulique', 'parts_labor'],
+  ['Joint de queue de soupape', 'parts_labor'],
+  ["Soupape d'échappement", 'parts_labor'],
+  ['Arbre à came', 'parts_labor'],
+  ["Soupape d'admission", 'parts_labor'],
+  ['Culbuteur', 'parts_labor'],
+  ["Joint d'arbre", 'parts_labor'],
+  ['Culasse', 'parts_labor'],
+  ['Cache-culbuteur', 'parts_labor'],
+  ['Vanne EGR', 'parts_labor'],
+  ['Joint de vanne egr', 'parts_labor'],
+  ['Refroidisseur EGR', 'parts_labor'],
+  ['Support moteur', 'parts_labor'],
+  ['Joint spi de vilebrequin', 'parts_labor'],
+  ['Segment de piston', 'parts_labor'],
+  ['Coussinet de bielle', 'parts_labor'],
+  ['Coussinet de vilebrequin', 'parts_labor'],
+  ['Carter de protection sous moteur', 'parts_labor'],
+  ['Vis de volant moteur', 'parts_labor'],
+  ["Joint collecteur d'admission", 'parts_labor'],
+  ["Joints de collecteur d'échappement", 'parts_labor'],
+  ["Collecteur d'admission", 'parts_labor'],
+  ["Collecteur d'échappement", 'parts_labor'],
+  ['Radiateur', 'parts_labor'],
+  ['Ventilateur moteur', 'parts_labor'],
+  ['Thermostat', 'parts_labor'],
+  ['Pompe à eau', 'parts_labor'],
+  ["Vase d'expansion", 'parts_labor'],
+  ['Durite de refroidissement', 'parts_labor'],
+  ['Sonde de température de liquide de refroidissement', 'parts_labor'],
+  ['Bouchon liquide de refroidissement', 'parts_labor'],
+  ['Joint de liquide de refroidissement', 'parts_labor'],
+  ['Bride de liquide de refroidissement', 'parts_labor'],
+  ['Joint de calorstat', 'parts_labor'],
+  ['Bouchon de radiateur', 'parts_labor'],
+  ['Joint pompe à eau', 'parts_labor'],
+  ['Pompe à eau additionnelle', 'parts_labor'],
+  ['Faisceau moteur', 'parts_labor'],
+  ["Module d'allumage", 'parts_labor'],
+  ["Bougies d'allumage", 'parts_labor'],
+  ['Bougie de préchauffage', 'parts_labor'],
+  ["Bobine d'allumage", 'parts_labor'],
+  ["Faisceau d'allumage", 'parts_labor'],
+  ['Boîtier de préchauffage', 'parts_labor'],
+  ['Capteur PMH', 'parts_labor'],
+  ["Capteur d'arbre à cames", 'parts_labor'],
+  ['Capteur de cliquetis', 'parts_labor'],
+  ['Turbo', 'parts_labor'],
+  ['Durite de turbo', 'parts_labor'],
+  ['Intercooler', 'parts_labor'],
+  ['Joint de turbo', 'parts_labor'],
+  ['Électrovanne de turbo', 'parts_labor'],
+  ["Débitmètre d'air", 'parts_labor'],
+  ['Boîtier papillon', 'parts_labor'],
+  ["Capteur de pression d'admission", 'parts_labor'],
+  ['Capteur de pression de suralimentation', 'parts_labor'],
+  ["Capteur température d'air admission", 'parts_labor'],
+  ["Câble d'accélérateur", 'parts_labor'],
+  ["Capteur de position de pédale d'accélérateur", 'parts_labor'],
+  ["Durite d'admission d'air", 'parts_labor'],
+  ['Injecteur', 'parts_labor'],
+  ["Rampe d'injection", 'parts_labor'],
+  ['Joint injecteur', 'parts_labor'],
+  ['Pompe à injection', 'parts_labor'],
+  ['Régulateur de pression du carburant', 'parts_labor'],
+  ['Capteur pression de carburant', 'parts_labor'],
+  ['Tuyau de carburant', 'parts_labor'],
+  ['Pompe à carburant dans le réservoir', 'parts_labor'],
+  ['Bouchon de réservoir de carburant', 'parts_labor'],
+  ['Sonde lambda', 'parts_labor'],
+  ['Sonde lambda (NOx)', 'parts_labor'],
+  ["Tuyau d'échappement", 'parts_labor'],
+  ["Joint d'étanchéité tuyau d'échappement", 'parts_labor'],
+  ['Catalyseur', 'parts_labor'],
+  ['Filtre à particules (FAP)', 'parts_labor'],
+  ["Capteur de pression des gaz d'échappement", 'parts_labor'],
+  ["Capteur de température des gaz d'échappement", 'parts_labor'],
+  ['Silencieux intermédiaire', 'parts_labor'],
+  ["Pot d'échappement", 'parts_labor'],
+  ["Tresse d'échappement", 'parts_labor'],
+  ["Collier de serrage d'échappement", 'parts_labor'],
+  ["Silent-bloc d'échappement", 'parts_labor'],
+  ['Écrou de roue', 'parts_labor'],
+  ['Roulement de roue', 'parts_labor'],
+  ['Moyeu de roue', 'parts_labor'],
+  ['Bras de suspension', 'parts_labor'],
+  ['Silent bloc de triangle', 'parts_labor'],
+  ['Rotule de suspension', 'parts_labor'],
+  ['Barre stabilisatrice', 'parts_labor'],
+  ['Biellette de barre stabilisatrice', 'parts_labor'],
+  ['Silent bloc de barre stabilisatrice', 'parts_labor'],
+  ['Rotule axiale', 'parts_labor'],
+  ['Soufflet de direction', 'parts_labor'],
+  ['Barre de direction', 'parts_labor'],
+  ['Crémaillère de direction', 'parts_labor'],
+  ['Pompe de direction assistée', 'parts_labor'],
+  ['Colonne de direction', 'parts_labor'],
+  ['Rotule de direction', 'parts_labor'],
+  ['Biellette de direction', 'parts_labor'],
+  ['Antivols de roue', 'parts_labor'],
+  ['Élargisseur de voie', 'parts_labor'],
+  ['Support de boite de vitesse', 'parts_labor'],
+  ["Silent bloc d'essieu", 'parts_labor'],
+  ['Amortisseur', 'parts_labor'],
+  ["Ressort d'amortisseur", 'parts_labor'],
+  ['Support amortisseur', 'parts_labor'],
+  ["Butée d'amortisseur", 'parts_labor'],
+  ['Réservoir de liquide de direction assistée', 'parts_labor'],
+  ['Cardan', 'parts_labor'],
+  ['Soufflet de cardan', 'parts_labor'],
+  ['Joint homocinétique', 'parts_labor'],
+  ['Ampoule pour feu de croisement', 'parts_labor'],
+  ['Ampoule feu de route', 'parts_labor'],
+  ['Ampoule antibrouillard', 'parts_labor'],
+  ['Ampoule de clignotant', 'parts_labor'],
+  ['Ampoule de feu arrière', 'parts_labor'],
+  ['Ampoule feu éclaireur de plaque', 'parts_labor'],
+  ['Ampoule de feu stop', 'parts_labor'],
+  ['Phare avant', 'parts_labor'],
+  ['Phare avant LED', 'parts_labor'],
+  ['Feux arrière LED', 'parts_labor'],
+  ['Phare xénon', 'parts_labor'],
+  ['Feu arrière', 'parts_labor'],
+  ['Feu antibrouillard', 'parts_labor'],
+  ['Clignotant', 'parts_labor'],
+  ["Éclairage de plaque d'immatriculation", 'parts_labor'],
+  ['Contacteur de feu de recul', 'parts_labor'],
+  ['Commodo de phare', 'parts_labor'],
+  ['3e feu de stop', 'parts_labor'],
+  ['Éclairage intérieur', 'parts_labor'],
+  ['Bouton warning', 'parts_labor'],
+  ['Feu diurne', 'parts_labor'],
+  ['Batterie', 'parts_labor'],
+  ['Alternateur', 'parts_labor'],
+  ['Démarreur', 'parts_labor'],
+  ['Klaxon', 'parts_labor'],
+  ['Calculateur moteur', 'parts_labor'],
+  ['Contacteur tournant', 'parts_labor'],
+  ['Bouton de lève-vitre', 'parts_labor'],
+  ['Moteur de lève-vitre', 'parts_labor'],
+  ['Radar de recul', 'parts_labor'],
+  ['Caméra de recul', 'parts_labor'],
+  ['Capteur de pression pneu (TPMS)', 'parts_labor'],
+  ['Fermeture centralisée', 'parts_labor'],
+  ['Compresseur de climatisation', 'parts_labor'],
+  ['Pressostat de clim', 'parts_labor'],
+  ['Sonde de température extérieure', 'parts_labor'],
+  ['Sonde de température habitacle', 'parts_labor'],
+  ['Capteur de vitesse', 'parts_labor'],
+  ['Fusible', 'parts_labor'],
+  ['Relais multifonction', 'parts_labor'],
+  ['Condenseur de clim', 'parts_labor'],
+  ['Évaporateur de clim', 'parts_labor'],
+  ['Détendeur de climatisation', 'parts_labor'],
+  ['Bouteille déshydratante', 'parts_labor'],
+  ["Pulseur d'air", 'parts_labor'],
+  ['Radiateur de chauffage', 'parts_labor'],
+  ['Résistance de chauffage', 'parts_labor'],
+  ['Tuyau de clim', 'parts_labor'],
+  ["Kit d'embrayage", 'parts_labor'],
+  ["Disque d'embrayage", 'parts_labor'],
+  ["Mécanisme d'embrayage", 'parts_labor'],
+  ["Butée d'embrayage", 'parts_labor'],
+  ["Butée d'embrayage hydraulique", 'parts_labor'],
+  ["Émetteur d'embrayage", 'parts_labor'],
+  ["Récepteur d'embrayage", 'parts_labor'],
+  ["Câble d'embrayage", 'parts_labor'],
+  ["Capteur d'embrayage", 'parts_labor'],
+  ['Volant moteur', 'parts_labor'],
+  ['Tringlerie de boîte de vitesse', 'parts_labor'],
+  ['Joint spi de boîte de vitesse manuel', 'parts_labor'],
+  ['Rétroviseur', 'parts_labor'],
+  ['Miroir de rétroviseur', 'parts_labor'],
+  ['Coque de rétroviseur', 'parts_labor'],
+  ['Rétroviseur intérieur', 'parts_labor'],
+  ['Vérin de coffre', 'parts_labor'],
+  ['Pare-boue', 'parts_labor'],
+  ['Pare-choc', 'parts_labor'],
+  ['Barillet de porte', 'parts_labor'],
+  ['Joint de porte', 'parts_labor'],
+  ['Joint de pare brise', 'parts_labor'],
+  ['Serrure de hayon', 'parts_labor'],
+  ['Serrure de porte', 'parts_labor'],
+  ['Poignée de porte', 'parts_labor'],
+  ['Pommeau de levier de vitesse', 'parts_labor'],
+  ['Pare-brise', 'parts_labor'],
+  ['Pneus', 'other'],
+  ['Jantes', 'other'],
+];
+
+function buildCatalogExpenseTemplateSeeds(): DefaultTemplateSeed[] {
+  return BUILTIN_CATALOG_EXPENSE_ENTRIES.map(([frLabel, category], idx) => {
+    const cleanFr = frLabel.trim().slice(0, 140);
+    const id = `tpl_cat_${String(idx + 1).padStart(3, '0')}`;
+    const labels: Record<ExpenseTemplateLang, string> = {
+      fr: cleanFr,
+      ru: translateAutomotiveComposite(cleanFr, 'fr', 'ru').slice(0, 140) || cleanFr,
+      en: translateAutomotiveComposite(cleanFr, 'fr', 'en').slice(0, 140) || cleanFr,
+      hy: translateAutomotiveComposite(cleanFr, 'fr', 'hy').slice(0, 140) || cleanFr,
+      ka: translateAutomotiveComposite(cleanFr, 'fr', 'ka').slice(0, 140) || cleanFr,
+    };
+    return {
+      id,
+      category,
+      labels,
+    };
+  });
+}
+
+const DEFAULT_EXPENSE_TEMPLATE_SEEDS: DefaultTemplateSeed[] = [
+  ...CORE_DEFAULT_EXPENSE_TEMPLATE_SEEDS,
+  ...buildCatalogExpenseTemplateSeeds(),
+];
+
+export const DEFAULT_EXPENSE_TEMPLATE_IDS = new Set(
+  DEFAULT_EXPENSE_TEMPLATE_SEEDS.map((s) => s.id)
+);
 
 export function sanitizeTemplateCategory(raw?: string, fallback = 'other'): string {
   const trimmed = String(raw || '').trim();
@@ -931,7 +1215,7 @@ export function removeExpenseTemplate(
 
 const KNOWN_CATEGORY_SYNONYMS: { category: string; keywords: string[] }[] = [
   { category: 'fuel', keywords: ['fuel', 'carburant', 'топливо', 'бензин', 'заправк', 'essence'] },
-  { category: 'fluids', keywords: ['fluids', 'fluid', 'fluide', 'fluides', 'жидкост', 'смазк', 'антифриз', 'масла'] },
+  { category: 'fluids', keywords: ['fluids', 'fluid', 'fluide', 'fluides', 'liquide', 'liquides', 'жидкост', 'смазк', 'антифриз', 'масла'] },
   { category: 'transport', keywords: ['transport', 'эвакуатор', 'доставк', 'перегон', 'convoyage', 'depann', 'dépanneuse'] },
   { category: 'parts_labor', keywords: ['parts_labor', 'запчаст', 'ремонт', 'сервис', 'масло', 'грм', 'шин', 'покрыш', 'тормоз', 'диагностик', 'piece', 'pièce', 'reparation', 'réparation', 'atelier', 'vidange', 'pneu', 'frein'] },
   { category: 'controle_technique', keywords: ['controle_technique', 'техосмотр', 'contrôle technique', 'controle technique', 'ct'] },
@@ -964,7 +1248,7 @@ export function parseBulkExpenseTemplates(
   defaultCategory = 'other'
 ): { label: string; category: string }[] {
   const safeDefault = sanitizeTemplateCategory(defaultCategory, 'other');
-  const lines = String(rawText || '').split(/\r?\n/);
+  const lines = String(rawText || '').replace(/^\uFEFF/, '').split(/\r?\n/);
   const parsed: { label: string; category: string }[] = [];
 
   for (const rawLine of lines) {
@@ -987,7 +1271,7 @@ export function parseBulkExpenseTemplates(
     const lowerLabel = labelPart.toLowerCase();
     const lowerCat = categoryPart.toLowerCase();
     if (
-      (lowerLabel === 'название' || lowerLabel === 'шаблон' || lowerLabel === 'label' || lowerLabel === 'description' || lowerLabel === 'libellé' || lowerLabel === 'libelle') &&
+      (lowerLabel === 'название' || lowerLabel === 'шаблон' || lowerLabel === 'label' || lowerLabel === 'name' || lowerLabel === 'nom' || lowerLabel === 'title' || lowerLabel === 'description' || lowerLabel === 'libellé' || lowerLabel === 'libelle') &&
       (!lowerCat || lowerCat === 'категория' || lowerCat === 'category' || lowerCat === 'catégorie' || lowerCat === 'categorie')
     ) {
       continue;

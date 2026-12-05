@@ -4,7 +4,7 @@ import {
   Wrench,
   DollarSign,
   TrendingUp,
-  Calendar,
+  BellRing,
   Gauge,
   Tag,
   CheckCircle2,
@@ -35,6 +35,7 @@ import {
   BookOpenCheck,
   Search,
   X,
+  Award,
 } from 'lucide-react';
 import {
   AppUserProfileType,
@@ -42,7 +43,6 @@ import {
   VehiclePurchaseStatus,
   VehicleStatus,
   RepairTask,
-  RepairTaskStatus,
   GeneralExpense,
   GeneralExpenseCategory,
   DynamicExpenseCategory,
@@ -146,6 +146,8 @@ interface VehicleDetailProps {
   onOpenEdit: (vehicle: Vehicle) => void;
   onOpenSellModal: (vehicle: Vehicle) => void;
   onRequestCancelSale?: (vehicle: Vehicle, targetStatus?: VehicleStatus) => void;
+  onOpenWarranty?: (vehicle: Vehicle) => void;
+  onOpenReminder?: (vehicle: Vehicle) => void;
   onDeleteVehicle: (vehicleId: string) => void;
   userId: string;
   userEmail?: string | null;
@@ -169,6 +171,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   onOpenEdit,
   onOpenSellModal,
   onRequestCancelSale,
+  onOpenWarranty,
+  onOpenReminder,
   onDeleteVehicle,
   userId,
   userEmail = null,
@@ -334,11 +338,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     }
   };
 
-  // Checklist task form state (pure to-do checklist without price fields)
+  // Checklist task form state (pure to-do checklist without dates or price fields)
   const [showAddTask, setShowAddTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
-  const [taskStatus, setTaskStatus] = useState<RepairTaskStatus>('todo');
-  const [taskDate, setTaskDate] = useState(new Date().toISOString().split('T')[0]);
   const [taskNotes, setTaskNotes] = useState('');
 
   // Unified vehicle expenses form & template search state
@@ -564,24 +566,21 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     ka: 'გაყიდვის გაუქმება',
   });
 
-  // Add checklist task handler (never sends prices to expenses)
+  // Add checklist task handler (pure checkbox item: no dates, no prices, no expense link)
   const handleCreateRepairTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
 
     await addRepairTask(vehicle.id, userId, {
       title: taskTitle.trim(),
-      status: taskStatus,
+      status: 'todo',
       partsCost: 0,
       laborCost: 0,
-      date: taskDate || new Date().toISOString().split('T')[0],
       notes: taskNotes.trim() || undefined,
     });
 
     // Reset checklist form
     setTaskTitle('');
-    setTaskStatus('todo');
-    setTaskDate(new Date().toISOString().split('T')[0]);
     setTaskNotes('');
     setShowAddTask(false);
   };
@@ -752,6 +751,30 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <span>{cancelSaleBtnLabel}</span>
               </button>
             </>
+          )}
+
+          {onOpenWarranty && (
+            <button
+              type="button"
+              data-testid="vehicle-open-warranty-btn"
+              onClick={() => onOpenWarranty(vehicle)}
+              className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 text-[var(--primary)] border border-[var(--primary)]/40 transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Award className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('navWarranty')}</span>
+            </button>
+          )}
+
+          {onOpenReminder && (
+            <button
+              type="button"
+              data-testid="vehicle-open-reminder-btn"
+              onClick={() => onOpenReminder(vehicle)}
+              className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)]/45 transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BellRing className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+              <span>{t('navReminders')}</span>
+            </button>
           )}
 
           <button
@@ -2210,6 +2233,81 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               );
             })()}
 
+            {/* Contrôle Technique (CT) Expiry Tracking */}
+            <div
+              data-testid="vehicle-ct-card"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                  <FileCheck className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                  <span>
+                    {pickLocalized(lang, {
+                      fr: 'Contrôle Technique (CT)',
+                      ru: 'Техосмотр (CT)',
+                      hy: 'Տեխզննում (CT)',
+                      ka: 'ტექდათვალიერება (CT)',
+                    })}
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  data-testid="vehicle-ct-passed-toggle"
+                  onClick={() => void updateVehicle(vehicle.id, { ctPassed: !vehicle.ctPassed })}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                    vehicle.ctPassed
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+                      : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
+                  }`}
+                >
+                  {vehicle.ctPassed
+                    ? pickLocalized(lang, { fr: 'CT OK', ru: 'Пройден', hy: 'Անցած է', ka: 'გავლილია' })
+                    : pickLocalized(lang, { fr: 'À faire', ru: 'Не пройден', hy: 'Անհրաժեշտ է', ka: 'გასავლელია' })}
+                </button>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="vehicle-ct-expiry-input"
+                  className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
+                >
+                  {pickLocalized(lang, {
+                    fr: 'Date limite de validité du CT',
+                    ru: 'Срок действия техосмотра (до)',
+                    hy: 'CT վավերականության ժամկետը',
+                    ka: 'CT მოქმედების ვადა',
+                  })}
+                </label>
+                <div className="flex items-center gap-2">
+                  <LocaleDateInput
+                    id="vehicle-ct-expiry-input"
+                    testId="vehicle-ct-expiry-input"
+                    value={vehicle.ctExpiryDate || ''}
+                    onChange={(nextIso) => {
+                      void updateVehicle(vehicle.id, { ctExpiryDate: nextIso || '' });
+                    }}
+                    ariaLabel={pickLocalized(lang, {
+                      fr: 'Date limite de validité du CT',
+                      ru: 'Срок действия техосмотра',
+                      hy: 'CT վավերականության ժամկետ',
+                      ka: 'CT მოქმედების ვადა',
+                    })}
+                    className="w-full px-3 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                  {vehicle.ctExpiryDate && (
+                    <button
+                      type="button"
+                      onClick={() => void updateVehicle(vehicle.id, { ctExpiryDate: '' })}
+                      title={pickLocalized(lang, { fr: 'Effacer', ru: 'Очистить', hy: 'Մաքրել', ka: 'გასუფთავება' })}
+                      className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Quick Checklist Progress (price-free) */}
             {featureFlags.repairChecklist && (
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3">
@@ -2365,56 +2463,21 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 />
               </div>
 
-              {/* Date, Status and Notes (zero cost inputs) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="new-repair-date-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('expenseDateLabel')}
-                  </label>
-                  <input
-                    id="new-repair-date-input"
-                    data-testid="new-repair-date-input"
-                    type="date"
-                    required
-                    {...getNoAutofillProps('new-repair-date-input', 'sensitive')}
-                    value={taskDate}
-                    onChange={(e) => setTaskDate(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="new-repair-status-select" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('taskStatusLabel')}
-                  </label>
-                  <ThemedSelect<RepairTaskStatus>
-                    id="new-repair-status-select"
-                    testId="new-repair-status-select"
-                    ariaLabel={t('taskStatusLabel')}
-                    value={taskStatus}
-                    onChange={(val) => setTaskStatus(val)}
-                    options={[
-                      { value: 'todo', label: t('taskTodo') },
-                      { value: 'in_progress', label: t('taskInProgress') },
-                      { value: 'done', label: t('taskDone') },
-                    ]}
-                    triggerClassName="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="checklist-task-notes" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('taskNotesLabel')}
-                  </label>
-                  <input
-                    id="checklist-task-notes"
-                    data-testid="checklist-task-notes-input"
-                    type="text"
-                    {...getNoAutofillProps('checklist-task-notes', 'standard')}
-                    value={taskNotes}
-                    onChange={(e) => setTaskNotes(e.target.value)}
-                    placeholder={t('taskNotesPlaceholder')}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
+              {/* Optional Notes (no dates, no prices, no expense link) */}
+              <div>
+                <label htmlFor="checklist-task-notes" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                  {t('taskNotesLabel')}
+                </label>
+                <input
+                  id="checklist-task-notes"
+                  data-testid="checklist-task-notes-input"
+                  type="text"
+                  {...getNoAutofillProps('checklist-task-notes', 'standard')}
+                  value={taskNotes}
+                  onChange={(e) => setTaskNotes(e.target.value)}
+                  placeholder={t('taskNotesPlaceholder')}
+                  className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                />
               </div>
 
               {/* Submit Buttons */}
@@ -2483,7 +2546,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             </button>
                           </td>
 
-                          {/* Title, date and notes */}
+                          {/* Title and optional notes (no dates, no prices) */}
                           <td className="py-3.5 px-4">
                             <div
                               className={`font-bold text-sm transition ${
@@ -2494,41 +2557,30 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             >
                               {task.title}
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                              {(task.date || task.createdAt) && (
-                                <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                                  <Calendar className="w-3 h-3" />
-                                  {formatDate((task.date || task.createdAt).slice(0, 10))}
-                                </span>
-                              )}
-                              {task.notes && <span>· {task.notes}</span>}
-                            </div>
+                            {task.notes && (
+                              <div className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                                {task.notes}
+                              </div>
+                            )}
                           </td>
 
-                          {/* Status Toggle Badge */}
+                          {/* Simple Done / Todo indicator */}
                           <td className="py-3.5 px-4">
-                            <ThemedSelect<RepairTaskStatus>
-                              testId={`repair-status-select-${task.id}`}
-                              ariaLabel={`${t('thStatus')} - ${task.title}`}
-                              value={task.status}
-                              onChange={(nextStatus) =>
+                            <button
+                              type="button"
+                              onClick={() =>
                                 updateRepairTask(vehicle.id, task.id, {
-                                  status: nextStatus,
+                                  status: isDone ? 'todo' : 'done',
                                 })
                               }
-                              options={[
-                                { value: 'todo', label: t('taskTodo') },
-                                { value: 'in_progress', label: t('taskInProgress') },
-                                { value: 'done', label: t('taskDone') },
-                              ]}
-                              triggerClassName={`text-xs font-bold rounded-lg px-2.5 py-1 border ${
-                                task.status === 'done'
+                              className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition cursor-pointer ${
+                                isDone
                                   ? 'bg-emerald-500/15 text-[var(--success)] border-emerald-500/35'
-                                  : task.status === 'in_progress'
-                                  ? 'bg-blue-500/15 text-blue-500 border-blue-500/35'
                                   : 'bg-amber-500/15 text-[var(--warning)] border-amber-500/35'
                               }`}
-                            />
+                            >
+                              {isDone ? t('taskDone') : t('taskTodo')}
+                            </button>
                           </td>
 
                           {/* Delete button */}

@@ -1,8 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, CheckCheck, Clock, Wrench, AlertTriangle, Activity } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  Bell,
+  BellRing,
+  CheckCheck,
+  Receipt,
+} from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
-import { UserActivityLog, Vehicle } from '../types/garage';
+import {
+  BillingDocument,
+  GarageDocument,
+  ReminderRecord,
+  Vehicle,
+  WarrantyRecord,
+} from '../types/garage';
 import {
   buildWorkspaceNotifications,
   countUnreadNotifications,
@@ -11,16 +24,28 @@ import {
 
 interface HeaderNotificationsProps {
   vehicles: Vehicle[];
-  activityLogs: UserActivityLog[];
+  reminders?: ReminderRecord[];
+  warranties?: WarrantyRecord[];
+  billingDocuments?: BillingDocument[];
+  documents?: GarageDocument[];
   onSelectVehicleId?: (vehicleId: string) => void;
+  onOpenReminders?: (reminderDate?: string) => void;
+  onOpenWarranty?: () => void;
+  onOpenBilling?: () => void;
 }
 
 const READ_STORAGE_KEY = 'autogarage_notifications_read_ids';
 
 export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   vehicles,
-  activityLogs,
+  reminders = [],
+  warranties = [],
+  billingDocuments = [],
+  documents = [],
   onSelectVehicleId,
+  onOpenReminders,
+  onOpenWarranty,
+  onOpenBilling,
 }) => {
   const { lang } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
@@ -62,8 +87,16 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   }, [isOpen]);
 
   const notifications = useMemo(
-    () => buildWorkspaceNotifications({ vehicles, activityLogs, lang }),
-    [vehicles, activityLogs, lang]
+    () =>
+      buildWorkspaceNotifications({
+        vehicles,
+        reminders,
+        warranties,
+        billingDocuments,
+        documents,
+        lang,
+      }),
+    [vehicles, reminders, warranties, billingDocuments, documents, lang]
   );
 
   const readSet = useMemo(() => new Set(readIds), [readIds]);
@@ -73,7 +106,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   );
 
   const persistReadIds = (nextIds: string[]) => {
-    const trimmed = Array.from(new Set(nextIds)).slice(-100);
+    const trimmed = Array.from(new Set(nextIds)).slice(-150);
     setReadIds(trimmed);
     try {
       localStorage.setItem(READ_STORAGE_KEY, JSON.stringify(trimmed));
@@ -91,36 +124,49 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
       persistReadIds([...readIds, item.id]);
     }
     setIsOpen(false);
+
+    if (item.kind === 'reminder_due') {
+      onOpenReminders?.(item.reminderDate);
+      return;
+    }
+    if (item.kind === 'warranty_expiring') {
+      onOpenWarranty?.();
+      return;
+    }
+    if (item.kind === 'unpaid_facture') {
+      onOpenBilling?.();
+      return;
+    }
     if (item.vehicleId && onSelectVehicleId) {
       onSelectVehicleId(item.vehicleId);
     }
   };
 
   const renderKindIcon = (kind: WorkspaceNotificationItem['kind']) => {
-    if (kind === 'repair') {
+    if (kind === 'reminder_due') {
       return (
         <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
-          <Wrench className="w-3.5 h-3.5" />
+          <BellRing className="w-3.5 h-3.5" />
         </span>
       );
     }
-    if (kind === 'prep') {
-      return (
-        <span className="w-7 h-7 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
-          <Clock className="w-3.5 h-3.5" />
-        </span>
-      );
-    }
-    if (kind === 'incomplete') {
+    if (kind === 'ct_expiring') {
       return (
         <span className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
           <AlertTriangle className="w-3.5 h-3.5" />
         </span>
       );
     }
+    if (kind === 'warranty_expiring') {
+      return (
+        <span className="w-7 h-7 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
+          <Award className="w-3.5 h-3.5" />
+        </span>
+      );
+    }
     return (
-      <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-400 flex items-center justify-center shrink-0">
-        <Activity className="w-3.5 h-3.5" />
+      <span className="w-7 h-7 rounded-lg bg-orange-500/15 text-orange-400 flex items-center justify-center shrink-0">
+        <Receipt className="w-3.5 h-3.5" />
       </span>
     );
   };
@@ -155,7 +201,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           role="dialog"
           aria-label={titleLabel}
           data-testid="header-notifications-menu"
-          className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden z-50"
+          className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden z-50"
         >
           <div className="px-3.5 py-2.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -200,10 +246,10 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
               </p>
               <p className="text-[11px] text-[var(--muted-foreground)]">
                 {L(
-                  'Tous vos véhicules et dossiers sont à jour.',
-                  'Все автомобили и документы в порядке.',
-                  'Բոլոր մեքենաներն ու փաստաթղթերը թարմացված են։',
-                  'ყველა ავტომობილი და დოკუმენტი განახლებულია.'
+                  'Rappels, CT, garanties et factures sont à jour.',
+                  'Все напоминания, CT, гарантии и счета в порядке.',
+                  'Բոլոր հիշեցումները, CT-ն, երաշխիքները և հաշիվները կարգին են։',
+                  'ყველა შეხსენება, CT, გარანტია და ინვოისი წესრიგშია.'
                 )}
               </p>
             </div>

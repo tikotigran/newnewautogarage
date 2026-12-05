@@ -11,6 +11,8 @@ import { AnalyticsView } from './components/AnalyticsView';
 import { SuppliersView } from './components/SuppliersView';
 import { ClientsView } from './components/ClientsView';
 import { BillingView } from './components/BillingView';
+import { WarrantyView } from './components/WarrantyView';
+import { RemindersView } from './components/RemindersView';
 import { DocumentsView } from './components/DocumentsView';
 import { PoliceBookView } from './components/PoliceBookView';
 import { ExportsBackupView } from './components/ExportsBackupView';
@@ -24,7 +26,7 @@ import { QuickVehicleExpenseModal } from './components/QuickVehicleExpenseModal'
 import { HeaderNotifications } from './components/HeaderNotifications';
 import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
-import { AppUserProfileType, BillingCatalogItem, BillingDocument, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, Client, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan } from './types/garage';
+import { AppUserProfileType, BillingCatalogItem, BillingDocument, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, Client, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan, WarrantyRecord, ReminderRecord } from './types/garage';
 import {
   auth,
   onAuthStateChanged,
@@ -121,6 +123,10 @@ import {
   seedDemoBillingData,
 } from './services/billingService';
 import { filterBillingByGarage } from './utils/billing';
+import { subscribeWarranties } from './services/warrantyService';
+import { filterWarrantiesByGarage } from './utils/warranty';
+import { subscribeReminders } from './services/remindersService';
+import { filterRemindersByGarage } from './utils/reminders';
 import {
   logEntityChange,
   logUserActivity,
@@ -150,6 +156,8 @@ export type ActiveAppView =
   | 'suppliers'
   | 'clients'
   | 'billing'
+  | 'warranty'
+  | 'reminders'
   | 'documents'
   | 'police_book'
   | 'exports'
@@ -226,6 +234,17 @@ export default function App() {
   const [clients, setClients] = useState<Client[]>([]);
   const [billingDocuments, setBillingDocuments] = useState<BillingDocument[]>([]);
   const [billingCatalog, setBillingCatalog] = useState<BillingCatalogItem[]>([]);
+  const [warranties, setWarranties] = useState<WarrantyRecord[]>([]);
+  const [warrantyPrefill, setWarrantyPrefill] = useState<{
+    vehicle: Vehicle;
+    nonce: number;
+  } | null>(null);
+  const [reminders, setReminders] = useState<ReminderRecord[]>([]);
+  const [reminderPrefill, setReminderPrefill] = useState<{
+    vehicle?: Vehicle | null;
+    date?: string | null;
+    nonce: number;
+  } | null>(null);
   const [documents, setDocuments] = useState<GarageDocument[]>([]);
   const [documentHistory, setDocumentHistory] = useState<DocumentHistoryEvent[]>([]);
   const [activityLogs, setActivityLogs] = useState<UserActivityLog[]>([]);
@@ -760,6 +779,8 @@ export default function App() {
       setClients([]);
       setBillingDocuments([]);
       setBillingCatalog([]);
+      setWarranties([]);
+      setReminders([]);
       setDocuments([]);
       setDocumentHistory([]);
       setActivityLogs([]);
@@ -772,6 +793,8 @@ export default function App() {
     const unsubClients = subscribeClients(effectiveUserId, setClients);
     const unsubBillingDocs = subscribeBillingDocuments(effectiveUserId, setBillingDocuments);
     const unsubBillingCatalog = subscribeBillingCatalog(effectiveUserId, setBillingCatalog);
+    const unsubWarranties = subscribeWarranties(effectiveUserId, setWarranties);
+    const unsubReminders = subscribeReminders(effectiveUserId, setReminders);
     const unsubDocuments = subscribeDocuments(effectiveUserId, setDocuments);
     const unsubDocHistory = subscribeDocumentHistory(effectiveUserId, setDocumentHistory);
     const unsubActivity = subscribeActivityLogs(effectiveUserId, setActivityLogs);
@@ -783,6 +806,8 @@ export default function App() {
       unsubClients();
       unsubBillingDocs();
       unsubBillingCatalog();
+      unsubWarranties();
+      unsubReminders();
       unsubDocuments();
       unsubDocHistory();
       unsubActivity();
@@ -857,6 +882,16 @@ export default function App() {
   const garageBillingCatalog = useMemo(
     () => filterBillingByGarage(billingCatalog, activeGarageId),
     [billingCatalog, activeGarageId]
+  );
+
+  const garageWarranties = useMemo(
+    () => filterWarrantiesByGarage(warranties, activeGarageId),
+    [warranties, activeGarageId]
+  );
+
+  const garageReminders = useMemo(
+    () => filterRemindersByGarage(reminders, activeGarageId),
+    [reminders, activeGarageId]
   );
 
   const garageDocuments = useMemo(
@@ -1589,6 +1624,10 @@ export default function App() {
       handleSetActiveView('clients');
     } else if (target === 'billing') {
       handleSetActiveView('billing');
+    } else if (target === 'warranty') {
+      handleSetActiveView('warranty');
+    } else if (target === 'reminders') {
+      handleSetActiveView('reminders');
     } else if (target === 'documents' && effectiveFeatureFlags.documentsModule) {
       setDocumentsAlignerMode(false);
       handleSetActiveView('documents');
@@ -1760,7 +1799,10 @@ export default function App() {
 
               <HeaderNotifications
                 vehicles={activeGarageId ? garageVehicles : vehicles}
-                activityLogs={garageActivityLogs}
+                reminders={garageReminders}
+                warranties={garageWarranties}
+                billingDocuments={garageBillingDocuments}
+                documents={garageDocuments}
                 onSelectVehicleId={(vehicleId) => {
                   const target =
                     (activeGarageId ? garageVehicles : vehicles).find(
@@ -1771,6 +1813,22 @@ export default function App() {
                     setSelectedVehicle(target);
                     handleSetActiveView('desktop');
                   }
+                }}
+                onOpenReminders={(reminderDate) => {
+                  setPendingSelectedVehicleId(null);
+                  setSelectedVehicle(null);
+                  setReminderPrefill({ date: reminderDate || null, nonce: Date.now() });
+                  handleSetActiveView('reminders');
+                }}
+                onOpenWarranty={() => {
+                  setPendingSelectedVehicleId(null);
+                  setSelectedVehicle(null);
+                  handleSetActiveView('warranty');
+                }}
+                onOpenBilling={() => {
+                  setPendingSelectedVehicleId(null);
+                  setSelectedVehicle(null);
+                  handleSetActiveView('billing');
                 }}
               />
 
@@ -1985,6 +2043,37 @@ export default function App() {
               onToast={showGlobalToast}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
+            activeView === 'warranty' ? (
+            <WarrantyView
+              warranties={garageWarranties}
+              vehicles={activeGarageId ? garageVehicles : vehicles}
+              garageSettings={getGarageSettings(resolvedHeaderGarageId)}
+              userId={effectiveUserId}
+              activeGarageId={activeGarageId}
+              prefillVehicle={warrantyPrefill?.vehicle || null}
+              prefillNonce={warrantyPrefill?.nonce || 0}
+              onConsumePrefill={() => setWarrantyPrefill(null)}
+              onToast={showGlobalToast}
+            />
+          ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
+            activeView === 'reminders' ? (
+            <RemindersView
+              reminders={garageReminders}
+              vehicles={activeGarageId ? garageVehicles : vehicles}
+              userId={effectiveUserId}
+              activeGarageId={activeGarageId}
+              prefillVehicle={reminderPrefill?.vehicle || null}
+              prefillDate={reminderPrefill?.date || null}
+              prefillNonce={reminderPrefill?.nonce || 0}
+              onConsumePrefill={() => setReminderPrefill(null)}
+              onOpenVehicle={(v) => {
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(v);
+                handleSetActiveView('desktop');
+              }}
+              onToast={showGlobalToast}
+            />
+          ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'documents' &&
             effectiveFeatureFlags.documentsModule ? (
             documentsAlignerMode && effectiveFeatureFlags.cerfaGenerator ? (
@@ -2177,6 +2266,18 @@ export default function App() {
               onRequestCancelSale={(v, targetStatus = 'for_sale') =>
                 setCancelSaleTarget({ vehicle: v, targetStatus })
               }
+              onOpenWarranty={(v) => {
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(null);
+                setWarrantyPrefill({ vehicle: v, nonce: Date.now() });
+                handleSetActiveView('warranty');
+              }}
+              onOpenReminder={(v) => {
+                setPendingSelectedVehicleId(null);
+                setSelectedVehicle(null);
+                setReminderPrefill({ vehicle: v, nonce: Date.now() });
+                handleSetActiveView('reminders');
+              }}
               onDeleteVehicle={handleDeleteVehicle}
               userId={effectiveUserId}
               userEmail={userProfile?.email || user?.email || null}

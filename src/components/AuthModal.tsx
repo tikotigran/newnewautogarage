@@ -25,7 +25,8 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { SUPERADMIN_BOOTSTRAP_EMAIL } from '../utils/adminUtils';
 import { getPendingProfileType, setPendingProfileType } from '../services/adminService';
-import { AppUserProfileType, UserProfile } from '../types/garage';
+import { AppUserProfileType, ActiveTeamSession, UserProfile } from '../types/garage';
+import { authenticateTeamEmployee } from '../services/teamService';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { BrandLogo } from './BrandLogo';
@@ -34,6 +35,7 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onDevSuperAdminLogin: (profile: UserProfile) => void;
+  onTeamEmployeeLogin?: (session: ActiveTeamSession) => void;
   variant?: 'modal' | 'page';
   initialMode?: 'login' | 'register';
   onEnterDemoMode?: () => void;
@@ -43,6 +45,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   onDevSuperAdminLogin,
+  onTeamEmployeeLogin,
   variant = 'modal',
   initialMode = 'login',
   onEnterDemoMode,
@@ -151,6 +154,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsLoading(true);
     try {
       if (mode === 'login') {
+        const employeeAuth = await authenticateTeamEmployee(email.trim(), password);
+        if (employeeAuth.status === 'blocked') {
+          setError(
+            pickLocalized(lang, {
+              fr: "L'accès de cet employé a été bloqué par le propriétaire.",
+              ru: 'Доступ сотрудника заблокирован владельцем гаража.',
+              hy: 'Աշխատակցի մուտքը արգելափակված է սեփականատիրոջ կողմից։',
+              ka: 'თანამშრომლის წვდომა დაბლოკილია მფლობელის მიერ.',
+            })
+          );
+          return;
+        }
+        if (employeeAuth.status === 'invalid_password') {
+          setError(
+            pickLocalized(lang, {
+              fr: 'Mot de passe incorrect.',
+              ru: 'Неверный пароль сотрудника.',
+              hy: 'Սխալ գաղտնաբառ։',
+              ka: 'არასწორი პაროლი.',
+            })
+          );
+          return;
+        }
+        if (employeeAuth.status === 'ok') {
+          onTeamEmployeeLogin?.(employeeAuth.session);
+          onClose();
+          return;
+        }
         await signInWithEmailAndPassword(auth, email.trim(), password);
       } else {
         setPendingProfileType(selectedProfileType);

@@ -22,6 +22,8 @@ import {
   BookOpenCheck,
   Users,
   Receipt,
+  Award,
+  BellRing,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -46,6 +48,8 @@ export type SidebarNavTarget =
   | 'suppliers'
   | 'clients'
   | 'billing'
+  | 'warranty'
+  | 'reminders'
   | 'documents'
   | 'police_book'
   | 'exports'
@@ -65,6 +69,8 @@ interface SidebarProps {
     | 'suppliers'
     | 'clients'
     | 'billing'
+    | 'warranty'
+    | 'reminders'
     | 'documents'
     | 'police_book'
     | 'exports'
@@ -261,6 +267,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: t('navBilling'),
       icon: <Receipt className="w-4 h-4 shrink-0" />,
       active: activeView === 'billing',
+      visible: hasOpenedGarage,
+    },
+    {
+      id: 'warranty',
+      label: t('navWarranty'),
+      icon: <Award className="w-4 h-4 shrink-0" />,
+      active: activeView === 'warranty',
+      visible: hasOpenedGarage,
+    },
+    {
+      id: 'reminders',
+      label: t('navReminders'),
+      icon: <BellRing className="w-4 h-4 shrink-0" />,
+      active: activeView === 'reminders',
       visible: hasOpenedGarage,
     },
     {

@@ -311,6 +311,49 @@ export function formatListTrimSubtitle(
   };
 }
 
+export function formatVehicleDisplayName(
+  make?: string | null,
+  model?: string | null
+): string {
+  const cleanMake = (make || '').trim().replace(/\s+/g, ' ');
+  let cleanModel = (model || '').trim().replace(/\s+/g, ' ');
+
+  if (cleanMake && cleanModel) {
+    const lowerMake = cleanMake.toLowerCase();
+    const lowerModel = cleanModel.toLowerCase();
+    if (lowerModel === lowerMake) {
+      cleanModel = '';
+    } else if (lowerModel.startsWith(`${lowerMake} `)) {
+      cleanModel = cleanModel.slice(cleanMake.length).trim();
+    }
+  }
+
+  const rawTokens = [...(cleanMake ? cleanMake.split(' ') : []), ...(cleanModel ? cleanModel.split(' ') : [])];
+  const makeTokensLower = new Set(
+    cleanMake
+      .split(' ')
+      .map((t) => t.toLowerCase())
+      .filter(Boolean)
+  );
+  const singleMakeToken = makeTokensLower.size === 1 ? [...makeTokensLower][0] : null;
+
+  const deduped: string[] = [];
+  for (let i = 0; i < rawTokens.length; i += 1) {
+    const token = rawTokens[i];
+    const lower = token.toLowerCase();
+    const prevLower = deduped.length > 0 ? deduped[deduped.length - 1].toLowerCase() : null;
+    if (prevLower === lower) continue;
+    // If single-word make is repeated inside model tokens (e.g. "Peugeot 208 Peugeot"), skip duplicate after make
+    const insideModelSection = cleanMake ? i >= cleanMake.split(' ').length : false;
+    if (insideModelSection && singleMakeToken && lower === singleMakeToken && deduped.length > 0) {
+      continue;
+    }
+    deduped.push(token);
+  }
+
+  return deduped.join(' ').trim();
+}
+
 const STATUS_SORT_ORDER: Record<string, number> = {
   preparation: 0,
   repair: 1,

@@ -219,7 +219,7 @@ export const AUTOMOTIVE_GLOSSARY: GlossaryEntry[] = [
   g('Soufflet de cardan', 'Пыльник ШРУСа', 'CV boot', 'Կիսաառանցքի փոշեկալ', 'ყუმბარის მტვერდამცავი', ['пыльник шруса']),
   g('Boîte de vitesses', 'Коробка передач', 'Gearbox', 'Փոխանցման տուփ', 'გადაცემათა კოლოფი', ['коробка передач', 'акпп', 'мкпп', 'кпп', 'transmission']),
   g('Support de boîte de vitesses', 'Опора / Подушка КПП', 'Gearbox mount', 'Փոխանցման տուփի հենարան', 'კოლოფის ბალიში', ['подушка кпп']),
-  g('Tringlerie de boîte de vitesses', 'Кулиса / тяги КПП', 'Gear linkage', 'Փոխանցման տուփի մեխանիզմ', 'კოლოფის მექანიზმი', ['câble de boîte de vitesses']),
+  g('Tringlerie de boîte de vitesses', 'Кулиса / тяги КПП', 'Gear linkage', 'Փոխանցման տուփի մեխանիզմ', 'კოლოფის მექანიზმი', ['câble de boîte de vitesses', 'tringlerie de boîte de vitesse', 'tringlerie de boite de vitesse']),
   g('Différentiel', 'Дифференциал / Редуктор', 'Differential', 'Դիֆերենցիալ', 'დიფერენციალი', ['pont arrière']),
 
   // --- Suspension & Steering ---
@@ -235,7 +235,7 @@ export const AUTOMOTIVE_GLOSSARY: GlossaryEntry[] = [
   g('Silentbloc de triangle', 'Сайлентблок рычага', 'Control arm bushing', 'Լծակի սայլենտբլոկ', 'ბერკეტის საილენტბლოკი', ['сайлентблок']),
   g('Barre stabilisatrice', 'Стабилизатор поперечной устойчивости', 'Stabilizer / Sway bar', 'Կայունարար ձող', 'სტაბილიზატორის ძელი'),
   g('Biellette de barre stabilisatrice', 'Стойка стабилизатора', 'Stabilizer link', 'Կայունարարի կապ', 'სტაბილიზატორის სადგამი', ['стойка стабилизатора']),
-  g('Silentbloc de barre stabilisatrice', 'Втулка стабилизатора', 'Stabilizer bar bushing', 'Կայունարարի վտուլկա', 'სტაბილიზატორის მილისი', ['втулка стабилизатора']),
+  g('Silentbloc de barre stabilisatrice', 'Втулка стабилизатора', 'Stabilizer bar bushing', 'Կայունարարի վտուլկա', 'სტაბილიზატორის მილისი', ['втулка стабилизатора', 'silent bloc de barre stabilisatrice', 'silent-bloc de barre stabilisatrice']),
   g('Roulement de roue', 'Ступичный подшипник', 'Wheel bearing', 'Անվի առանցքակալ', 'ბორბლის საკისარი', ['подшипник', 'ступица']),
   g('Moyeu de roue', 'Ступица колеса', 'Wheel hub', 'Անվի կենտրոնական հանգույց', 'ბორბლის მორგვი', ['ступица']),
   g("Fusée d'essieu", 'Поворотный кулак', 'Steering knuckle', 'Պտտվող հանգույց', 'საჭის მუხლი', ['porte-fusée', 'поворотный кулак']),
@@ -258,8 +258,8 @@ export const AUTOMOTIVE_GLOSSARY: GlossaryEntry[] = [
   g('Sonde NOx', 'Датчик NOx (оксидов азота)', 'NOx sensor', 'NOx տվիչ', 'NOx სენსორი'),
   g('Capteur de pression différentielle', 'Датчик дифференциального давления (сажевого фильтра)', 'Differential pressure sensor', 'Դիֆերենցիալ ճնշման տվիչ', 'დიფერენციალური წნევის სენსორი'),
   g("Tresse d'échappement", 'Гофра глушителя', 'Exhaust flex pipe', 'Խլացուցիչի գոֆրա', 'მაყუჩის გოფრა', ['гофра глушителя']),
-  g("Collier d'échappement", 'Хомут глушителя', 'Exhaust clamp', 'Խլացուցիչի սեղմիչ', 'მაყუჩის სამაგრი'),
-  g("Silentbloc d'échappement", 'Резинка / подвес глушителя', 'Exhaust hanger', 'Խլացուցիչի կախիչ', 'მაყუჩის საკიდი'),
+  g("Collier d'échappement", 'Хомут глушителя', 'Exhaust clamp', 'Խլացուցիչի սեղմիչ', 'მაყუჩის სამაგრი', ["collier de serrage d'échappement", "collier de serrage d'echappement"]),
+  g("Silentbloc d'échappement", 'Резинка / подвес глушителя', 'Exhaust hanger', 'Խլացուցիչի կախիչ', 'მაყუჩის საკიდი', ["silent-bloc d'échappement", "silent bloc d'échappement", "silent-bloc d'echappement"]),
 
   // --- Electrical, Lighting, Glass & Wipers ---
   g('Batterie', 'Аккумулятор', 'Battery', 'Մարտկոց', 'აკუმულატორი', ['акб', 'батарея']),
@@ -301,7 +301,140 @@ export const AUTOMOTIVE_GLOSSARY: GlossaryEntry[] = [
   g('Tapis de sol', 'Коврики салона', 'Floor mats', 'Հատակի գորգեր', 'სალონის ხალიჩები'),
   g('Ceinture de sécurité', 'Ремень безопасности', 'Seat belt', 'Անվտանգության գոտի', 'უსაფრთხოების ღვედი'),
   g('Airbag', 'Подушка безопасности (Airbag)', 'Airbag', 'Անվտանգության բարձիկ', 'უსაფრთხოების ბალიში'),
-  g('Pommeau de levier de vitesses', 'Ручка КПП', 'Gear shift knob', 'Փոխանցման լծակի բռնակ', 'გადაცემათა ბერკეტის სახელური'),
+  g('Pommeau de levier de vitesses', 'Ручка КПП', 'Gear shift knob', 'Փոխանցման լծակի բռնակ', 'გადაცემათა ბერკეტის სახელური', ['pommeau de levier de vitesse']),
+
+  // --- Additional Catalog Items (Fluids, Wipers, Engine, Timing, Cooling, Fuel, Exhaust, Suspension, Lighting, Clutch, Body) ---
+  g('Eau distillée', 'Дистиллированная вода', 'Distilled water', 'Թորած ջուր', 'გამოხდილი წყალი'),
+  g('Lave-glace', 'Омыватель стекла', 'Windshield washer fluid', 'Ապակելվացման հեղուկ', 'მინასაწმენდი სითხე'),
+  g('Liquide d’échappement diesel', 'Жидкость AdBlue (мочевина)', 'Diesel exhaust fluid (DEF / AdBlue)', 'Դիզելային արտանետման հեղուկ (AdBlue)', 'დიზელის გამონაბოლქვის სითხე (AdBlue)', ["liquide d'echappement diesel"]),
+  g('Essuie-glace', 'Щётка стеклоочистителя', 'Wiper blade', 'Ապակեմաքրիչ', 'მინასაწმენდი', ['essuie-glace avant']),
+  g('Essuie-glace arrière', 'Задний стеклоочиститель', 'Rear wiper blade', 'Հետևի ապակեմաքրիչ', 'უკანა მინასაწმენდი'),
+  g("Bras d'essuie-glace", 'Поводок стеклоочистителя', 'Wiper arm', 'Ապակեմաքրիչի լծակ', 'მინასაწმენდის ბერკეტი'),
+  g("Lame d'essuie-glace", 'Резинка / лезвие стеклоочистителя', 'Wiper blade refill', 'Ապակեմաքրիչի ռետին', 'მინასაწმენდის პირი'),
+  g("Tringlerie d'essuie-glace", 'Трапеция стеклоочистителя', 'Wiper linkage', 'Ապակեմաքրիչի մեխանիզմ', 'მინასაწმენდის მექანიზმი'),
+  g('Réservoir lave-glace', 'Бачок омывателя стекла', 'Washer fluid reservoir', 'Ապակելվացման բաք', 'მინასაწმენდის ავზი', ['reservoir de lave-glace']),
+  g('Gicleur de lave-glace', 'Форсунка омывателя стекла', 'Windshield washer nozzle', 'Ապակելվացման ծայրակ', 'მინასაწმენდის საქშენი'),
+  g('Gicleur de lave-phare', 'Форсунка омывателя фар', 'Headlight washer nozzle', 'Լուսարձակի լվացման ծայրակ', 'ფარების სარეცხი საქშენი'),
+  g('Pompe lave phare', 'Насос омывателя фар', 'Headlight washer pump', 'Լուսարձակի լվացման պոմպ', 'ფარების სარეცხი ტუმბო', ['pompe lave-phare', 'pompe de lave-phare']),
+  g('Joint de bouchon vidange', 'Шайба / прокладка сливной пробки', 'Drain plug washer / gasket', 'Դատարկման խցանի միջադիր', 'სადრენაჟე საცობის შუასადები', ['joint de bouchon de vidange']),
+  g('Pompe à huile', 'Масляный насос', 'Oil pump', 'Յուղի պոմպ', 'ზეთის ტუმბო'),
+  g("Refroidisseur d'huile", 'Масляный радиатор / теплообменник', 'Oil cooler', 'Յուղի հովացուցիչ', 'ზეთის გამაგრილებელი'),
+  g("Joint de refroidisseur d'huile", 'Прокладка масляного теплообменника', 'Oil cooler gasket', 'Յուղի հովացուցչի միջադիր', 'ზეთის გამაგრილებლის შუასადები'),
+  g('Tuyau de graissage turbo', 'Трубка подачи масла турбины', 'Turbo oil feed pipe', 'Տուրբինի յուղման խողովակ', 'ტურბინის შეზეთვის მილი'),
+  g("Sonde de température d'huile", 'Датчик температуры масла', 'Oil temperature sensor', 'Յուղի ջերմաստիճանի տվիչ', 'ზეთის ტემპერატურის სენსორი', ["sonde de temperature d'huile"]),
+  g("Joint de pompe à huile", 'Прокладка масляного насоса', 'Oil pump gasket', 'Յուղի պոմպի միջադիր', 'ზეთის ტუმბოს შუასადები'),
+  g('Joint de reniflard', 'Прокладка клапана КВКГ (сапуна)', 'Crankcase breather gasket', 'Կարտերային գազերի փականի միջադիր', 'საპუნის შუასადები'),
+  g("Tuyau d'huile", 'Масляный шланг / трубка', 'Oil pipe / hose', 'Յուղի խողովակ', 'ზეთის მილი'),
+  g('Galet tendeur de courroie de distribution', 'Натяжной ролик ремня ГРМ', 'Timing belt tensioner pulley', 'ԳՐՄ փոկի ձգիչ գլան', 'ძრავის ღვედის დამჭიმი როლიკი'),
+  g('Tendeur de courroie de distribution', 'Натяжитель ремня ГРМ', 'Timing belt tensioner', 'ԳՐՄ փոկի ձգիչ', 'ძრავის ღვედის დამჭიმი'),
+  g('Guide fixe de chaîne de distribution', 'Успокоитель цепи ГРМ', 'Timing chain guide rail', 'ԳՐՄ շղթայի ուղղորդիչ', 'ძრავის ჯაჭვის მიმმართველი'),
+  g('Joint de carter de distribution', 'Прокладка крышки ГРМ', 'Timing cover gasket', 'ԳՐՄ կափարիչի միջադիր', 'ძრავის ღვედის ხუფის შუასადები'),
+  g("Courroie d'alternateur", 'Ремень генератора', 'Alternator / Serpentine belt', 'Գեներատորի փոկ', 'გენერატორის ღვედი'),
+  g("Poulie tendeur de courroie d'accessoire", 'Натяжной ролик приводного ремня', 'Accessory belt tensioner pulley', 'Օժանդակ փոկի ձգիչ փոկանիվ', 'ამძრავი ღვედის დამჭიმი შკივი'),
+  g('Courroie trapézoïdale', 'Клиновой ремень', 'V-belt', 'Սեպաձև փոկ', 'სოლისებრი ღვედი'),
+  g("Galet tendeur de courroie d'accessoire", 'Ролик-натяжитель ремня генератора', 'Accessory belt tensioner roller', 'Օժանդակ փոկի ձգիչ գլան', 'ამძრავი ღვედის დამჭიმი როლიკი'),
+  g('Vis de poulie de vilebrequin', 'Болт шкива коленвала', 'Crankshaft pulley bolt', 'Ծնկաձև լիսեռի փոկանիվի հեղույս', 'მუხლა ლილვის შკივის ჭანჭიკი'),
+  g("Bouchon d'huile moteur", 'Крышка маслозаливной горловины', 'Engine oil filler cap', 'Շարժիչի յուղի խցան', 'ძრავის ზეთის ხუფი'),
+  g('Joint de queue de soupape', 'Маслосъёмный колпачок клапана', 'Valve stem oil seal', 'Փականի սալնիկ', 'სარქველის ზეთამრთმევი ხუფი'),
+  g("Soupape d'échappement", 'Выпускной клапан', 'Exhaust valve', 'Արտանետման փական', 'გამშვები სარქველი'),
+  g('Arbre à came', 'Распределительный вал (распредвал)', 'Camshaft', 'Բաշխիչ լիսեռ', 'გამანაწილებელი ლილვი'),
+  g("Soupape d'admission", 'Впускной клапан', 'Intake valve', 'Ներծծման փական', 'შემშვები სარქველი'),
+  g("Joint d'arbre", 'Сальник вала', 'Shaft oil seal', 'Լիսեռի սալնիկ', 'ლილვის ჩობალი'),
+  g('Cache-culbuteur', 'Клапанная крышка', 'Valve cover', 'Փականների կափարիչ', 'სარქველების სახურავი', ['cache-culbuteurs']),
+  g('Joint de vanne EGR', 'Прокладка клапана EGR', 'EGR valve gasket', 'EGR փականի միջադիր', 'EGR სარქველის შუასადები', ['joint de vanne egr']),
+  g('Carter de protection sous moteur', 'Защита картера двигателя', 'Engine undertray / Skid plate', 'Շարժիչի ստորին պաշտպանիչ', 'ძრავის ქვედა დამცავი'),
+  g('Vis de volant moteur', 'Болты маховика', 'Flywheel bolts', 'Թափանիվի հեղույսներ', 'მქნევარას ჭანჭიკები'),
+  g("Joint collecteur d'admission", 'Прокладка впускного коллектора', 'Intake manifold gasket', 'Ներծծման կոլեկտորի միջադիր', 'შემშვები კოლექტორის შუასადები', ["joint de collecteur d'admission"]),
+  g("Joints de collecteur d'échappement", 'Прокладка выпускного коллектора', 'Exhaust manifold gasket', 'Արտանետման կոլեկտորի միջադիր', 'გამშვები კოლექტორის შუასადები', ["joints de collecteur d'echappement", "joint de collecteur d'echappement"]),
+  g('Sonde de température de liquide de refroidissement', 'Датчик температуры ОЖ', 'Coolant temperature sensor', 'Հովացման հեղուկի ջերմաստիճանի տվիչ', 'ანტიფრიზის ტემპერატურის სენსორი'),
+  g('Bouchon liquide de refroidissement', 'Крышка бачка ОЖ', 'Coolant cap', 'Հովացման հեղուկի կափարիչ', 'ანტიფრიზის ხუფი'),
+  g('Joint de liquide de refroidissement', 'Прокладка системы охлаждения', 'Cooling system gasket', 'Հովացման համակարգի միջադիր', 'გაგრილების სისტემის შუასადები'),
+  g('Bride de liquide de refroidissement', 'Фланец системы охлаждения', 'Coolant flange', 'Հովացման համակարգի ֆլանեց', 'გაგრილების სისტემის ფლანეცი'),
+  g('Joint de calorstat', 'Прокладка термостата', 'Thermostat gasket', 'Թերմոստատի միջադիր', 'თერմოსტატის შუასადები'),
+  g('Bouchon de radiateur', 'Крышка радиатора', 'Radiator cap', 'Ռադիատորի կափարիչ', 'რადიატორის ხუფი'),
+  g('Joint pompe à eau', 'Прокладка водяного насоса (помпы)', 'Water pump gasket', 'Ջրի պոմպի միջադիր', 'წყლის ტუმბოს შუასადები', ['joint de pompe a eau']),
+  g('Pompe à eau additionnelle', 'Дополнительная электрическая помпа', 'Auxiliary water pump', 'Լրացուցիչ ջրի պոմպ', 'დამატებითი წყლის ტუმბო'),
+  g('Faisceau moteur', 'Жгут проводов двигателя', 'Engine wiring harness', 'Շարժիչի էլեկտրական լարեր', 'ძრავის სადენების კონა'),
+  g("Module d'allumage", 'Модуль / коммутатор зажигания', 'Ignition control module', 'Այրման մոդուլ', 'ანთების მოდული'),
+  g('Joint de turbo', 'Прокладка турбины', 'Turbocharger gasket', 'Տուրբինի միջադիր', 'ტურბინის შუასადები'),
+  g('Électrovanne de turbo', 'Электромагнитный клапан турбины (актуатор)', 'Turbo boost solenoid valve', 'Տուրբինի էլեկտրամագնիսական փական', 'ტურბინის ელექტრომაგნიტური სარქველი'),
+  g("Capteur de pression d'admission", 'Датчик давления во впуске (MAP)', 'Intake manifold pressure sensor', 'Ներծծման ճնշման տվիչ', 'შეშვების წნევის სენსორი'),
+  g("Capteur température d'air admission", 'Датчик температуры впускного воздуха', 'Intake air temperature sensor', 'Ներծծվող օդի ջերմաստիճանի տվիչ', 'შემშვები ჰაერის ტემპერატურის სენსორი', ["capteur de temperature d'air d'admission"]),
+  g("Câble d'accélérateur", 'Трос газа (акселератора)', 'Throttle / Accelerator cable', 'Գազի մալուխ', 'გაზის ტროსი'),
+  g("Capteur de position de pédale d'accélérateur", 'Датчик положения педали газа', 'Accelerator pedal position sensor', 'Գազի ոտնակի դիրքի տվիչ', 'გაზის პედლის პოზიციის სენსორი'),
+  g("Durite d'admission d'air", 'Патрубок воздушного фильтра / впуска', 'Air intake hose', 'Օդի ներծծման խողովակ', 'ჰაერის შეშვების შლანგი'),
+  g('Joint injecteur', 'Уплотнительная шайба форсунки', 'Fuel injector seal', 'Ներարկիչի միջադիր', 'ინჟექტორის შუასადები'),
+  g('Pompe à injection', 'Топливный насос высокого давления (ТНВД)', 'Fuel injection pump', 'Վառելիքի բարձր ճնշման պոմպ', 'საწვავის მაღალი წნევის ტუმბო'),
+  g('Régulateur de pression du carburant', 'Регулятор давления топлива', 'Fuel pressure regulator', 'Վառելիքի ճնշման կարգավորիչ', 'საწვავის წნევის რეგულატორი'),
+  g('Capteur pression de carburant', 'Датчик давления топлива', 'Fuel rail pressure sensor', 'Վառելիքի ճնշման տվիչ', 'საწვავის წნევის სენსორი', ['capteur de pression de carburant']),
+  g('Tuyau de carburant', 'Топливная трубка / шланг', 'Fuel line / hose', 'Վառելիքի խողովակ', 'საწვავის მილი'),
+  g('Pompe à carburant dans le réservoir', 'Топливный модуль в баке', 'In-tank fuel pump', 'Բաքի վառելիքի պոմպ', 'ავზის საწვავის ტუმბო'),
+  g('Bouchon de réservoir de carburant', 'Крышка топливного бака', 'Fuel tank cap', 'Վառելիքի բաքի կափարիչ', 'საწვავის ავზის ხუფი'),
+  g('Sonde lambda (NOx)', 'Лямбда-зонд / датчик NOx', 'Lambda / NOx oxygen sensor', 'Լյամբդա / NOx տվիչ', 'ლამბდა / NOx სენსორი'),
+  g("Tuyau d'échappement", 'Выхлопная труба', 'Exhaust pipe', 'Արտանետման խողովակ', 'გამონაბოლქვის მილი'),
+  g("Joint d'étanchéité tuyau d'échappement", 'Уплотнительное кольцо выхлопной трубы', 'Exhaust pipe gasket / ring', 'Արտանետման խողովակի միջադիր', 'გამონაბოლქვის მილის შუასადები', ["joint d'etancheite tuyau d'echappement"]),
+  g('Filtre à particules (FAP)', 'Сажевый фильтр (FAP / DPF)', 'Diesel particulate filter (DPF)', 'Մրի ֆիլտր (FAP)', 'ჭვარტლის ფილტრი (DPF)'),
+  g("Capteur de pression des gaz d'échappement", 'Датчик давления выхлопных газов', 'Exhaust gas pressure sensor', 'Արտանետվող գազերի ճնշման տվիչ', 'გამონაბოლქვი აირების წნევის სენსორი', ["capteur de pression des gaz d'echappement"]),
+  g("Capteur de température des gaz d'échappement", 'Датчик температуры выхлопных газов', 'Exhaust gas temperature sensor (EGT)', 'Արտանետվող գազերի ջերմաստիճանի տվիչ', 'გამონაბოლქვი აირების ტემპერატურის სენსორი', ["capteur de temperature des gaz d'echappement"]),
+  g('Écrou de roue', 'Колёсная гайка / болт', 'Wheel lug nut', 'Անիվի պտուտակ / գայկա', 'ბორბლის ქანჩი'),
+  g('Bras de suspension', 'Рычаг подвески', 'Suspension control arm', 'Կախոցի լծակ', 'სავალი ნაწილის ბერკეტი'),
+  g('Silent bloc de triangle', 'Сайлентблок рычага подвески', 'Control arm bushing', 'Լծակի սայլենտբլոկ', 'ბერკეტის საილენტბლოკი'),
+  g('Rotule axiale', 'Осевой шарнир рулевой тяги', 'Axial inner tie rod', 'Ղեկային ձգանի առանցքային հոդակապ', 'საჭის წევის ღერძული სახსარი'),
+  g('Soufflet de direction', 'Пыльник рулевой рейки', 'Steering rack boot', 'Ղեկային մեխանիզմի փոշեկալ', 'საჭის რეიკის მტვერდამცავი'),
+  g('Barre de direction', 'Рулевая тяга / трапеция', 'Steering tie rod / drag link', 'Ղեկային ձող', 'საჭის ძელი'),
+  g('Antivols de roue', 'Секретки (секретные болты) колёс', 'Wheel lock bolts / nuts', 'Անիվի հակաառևանգման հեղույսներ', 'ბორბლის საიდუმლო ჭანჭიკები'),
+  g('Élargisseur de voie', 'Колёсные проставки', 'Wheel spacers', 'Անիվի լայնացուցիչներ', 'ბორბლის გამაფართოებელი'),
+  g('Support de boite de vitesse', 'Опора / подушка КПП', 'Gearbox mount', 'Փոխանցման տուփի հենարան', 'კოლოფის საყრდენი', ['support de boîte de vitesse']),
+  g("Silent bloc d'essieu", 'Сайлентблок задней балки / оси', 'Axle beam bushing', 'Կամրջի սայլենտբլոկ', 'ღერძის საილენტბლოკი'),
+  g("Ressort d'amortisseur", 'Пружина подвески / амортизатора', 'Suspension coil spring', 'Մեղմիչի զսպանակ', 'ამორტიზატორის ზამბარა'),
+  g('Support amortisseur', 'Опора амортизатора', 'Shock absorber mount', 'Մեղմիչի հենարան', 'ამორტიზატორის საყრდენი'),
+  g('Réservoir de liquide de direction assistée', 'Бачок жидкости ГУР', 'Power steering fluid reservoir', 'Ղեկի ուժեղացուցիչի բաք', 'საჭის გამაძლიერებლის ავზი'),
+  g('Joint homocinétique', 'ШРУС (граната)', 'CV joint (Constant velocity joint)', 'Կարդանային հոդակապ (ՇՌՈՒՍ)', 'ყუმბარა (CV სახსარი)'),
+  g('Ampoule pour feu de croisement', 'Лампа ближнего света', 'Low beam headlight bulb', 'Մոտակա լույսի լամպ', 'ახლო განათების ნათურა'),
+  g('Ampoule feu de route', 'Лампа дальнего света', 'High beam headlight bulb', 'Հեռակա լույսի լամպ', 'შორი განათების ნათურა'),
+  g('Ampoule antibrouillard', 'Лампа противотуманной фары', 'Fog light bulb', 'Հակամառախուղային լամպ', 'ნისლსაწინააღმდეგო ფარის ნათურა'),
+  g('Ampoule de clignotant', 'Лампа поворотника', 'Turn signal bulb', 'Շրջադարձի ցուցչի լամպ', 'მოხვევის მაჩვენებლის ნათურა'),
+  g('Ampoule de feu arrière', 'Лампа заднего фонаря', 'Tail light bulb', 'Հետևի լուսարձակի լամպ', 'უკანა ფარის ნათურა'),
+  g('Ampoule feu éclaireur de plaque', 'Лампа подсветки номера', 'License plate light bulb', 'Համարանիշի լուսավորման լամպ', 'სანომრე ნიშნის განათების ნათურა', ['ampoule feu eclaireur de plaque']),
+  g('Ampoule de feu stop', 'Лампа стоп-сигнала', 'Brake light bulb', 'Արգելակման լույսի լամպ', 'სტოპ-სიგნალის ნათურა'),
+  g('Phare avant', 'Передняя фара', 'Front headlight', 'Առջևի լուսարձակ', 'წინა ფარი'),
+  g('Phare avant LED', 'Светодиодная (LED) передняя фара', 'LED front headlight', 'LED առջևի լուսարձակ', 'LED წინა ფარი'),
+  g('Feux arrière LED', 'Светодиодные (LED) задние фонари', 'LED tail lights', 'LED հետևի լուսարձակներ', 'LED უკანა ფარები'),
+  g('Phare xénon', 'Ксеноновая фара', 'Xenon headlight', 'Քսենոնային լուսարձակ', 'ქსენონის ფარი'),
+  g("Éclairage de plaque d'immatriculation", 'Плафон подсветки номерного знака', 'License plate light', 'Համարանիշի լուսավորում', 'სანომრე ნიშნის განათება'),
+  g('Contacteur de feu de recul', 'Датчик / выключатель заднего хода', 'Reverse light switch', 'Հետընթացի լույսի անջատիչ', 'უკუსვლის განათების გადამრთველი'),
+  g('Commodo de phare', 'Подрулевой переключатель света', 'Headlight stalk switch', 'Լուսարձակի անջատիչ', 'ფარების გადამრთველი'),
+  g('3e feu de stop', 'Дополнительный (3-й) стоп-сигнал', 'Third brake light', '3-րդ արգելակման լույս', 'მესამე სტოპ-სიგნალი'),
+  g('Éclairage intérieur', 'Салонное освещение (плафон)', 'Interior cabin light', 'Սրահի լուսավորություն', 'სალონის განათება'),
+  g('Bouton warning', 'Кнопка аварийной сигнализации', 'Hazard warning switch', 'Վթարային լույսերի կոճակ', 'ავარიული სიგნალიზაციის ღილაკი'),
+  g('Feu diurne', 'Дневной ходовой огонь (ДХО)', 'Daytime running light (DRL)', 'Ցերեկային լույս', 'დღის სავალი განათება'),
+  g('Bouton de lève-vitre', 'Кнопка стеклоподъёмника', 'Window switch', 'Ապակեբարձիչի կոճակ', 'მინის ამწევის ღილაკი'),
+  g('Radar de recul', 'Парктроник (датчик парковки)', 'Parking sensor', 'Կայանման տվիչ', 'პარკინგის სენსორი'),
+  g('Capteur de pression pneu (TPMS)', 'Датчик давления в шинах (TPMS)', 'TPMS tire pressure sensor', 'Անվադողերի ճնշման տվիչ (TPMS)', 'საბურავის წნევის სენსორი (TPMS)'),
+  g('Fermeture centralisée', 'Центральный замок', 'Central locking system', 'Կենտրոնական փական', 'ცენტრალური საკეტი'),
+  g('Pressostat de clim', 'Датчик давления кондиционера', 'AC pressure switch', 'Օդորակիչի ճնշման տվիչ', 'კონდიციონერის წნევის სენსორი'),
+  g('Sonde de température extérieure', 'Датчик наружной температуры', 'Ambient outside temperature sensor', 'Արտաքին ջերմաստիճանի տվիչ', 'გარე ტემპერატურის სენსორი'),
+  g('Sonde de température habitacle', 'Датчик температуры в салоне', 'Cabin temperature sensor', 'Սրահի ջերմաստիճանի տվիչ', 'სალონის ტემპერატურის სენსორი'),
+  g('Capteur de vitesse', 'Датчик скорости', 'Vehicle speed sensor', 'Արագության տվիչ', 'სიჩქარის სენსორი'),
+  g('Fusible', 'Предохранитель', 'Fuse', 'Ապահովիչ', 'დამცველი'),
+  g('Relais multifonction', 'Многофункциональное реле', 'Multifunction relay', 'Բազմաֆունկցիոնալ ռելե', 'მრავალფუნქციური რელე'),
+  g('Condenseur de clim', 'Радиатор (конденсор) кондиционера', 'AC condenser', 'Օդորակիչի կոնդենսատոր', 'კონდიციონერის კონდენსატორი'),
+  g('Évaporateur de clim', 'Испаритель кондиционера', 'AC evaporator', 'Օդորակիչի գոլորշիացուցիչ', 'კონდიციონერის ამაორთქლებელი'),
+  g("Pulseur d'air", 'Вентилятор печки салона', 'Cabin blower motor', 'Սրահի օդափոխիչ', 'სალონის ვენტილატორი'),
+  g('Tuyau de clim', 'Трубка / шланг кондиционера', 'AC pipe / hose', 'Օդորակիչի խողովակ', 'კონდიციონერის მილი'),
+  g("Butée d'embrayage hydraulique", 'Гидравлический выжимной подшипник', 'Hydraulic clutch slave cylinder / bearing', 'Հիդրավլիկ սեղմակի առանցքակալ', 'ჰიդრავლიკური გადაბმულობის საკისარი'),
+  g("Capteur d'embrayage", 'Датчик педали сцепления', 'Clutch pedal switch / sensor', 'Սեղմակի տվիչ', 'გადაბმულობის სენსორი'),
+  g('Joint spi de boîte de vitesse manuel', 'Сальник механической КПП', 'Manual gearbox oil seal', 'Մեխանիկական փոխանցման տուփի սալնիկ', 'მექანიკური კოლოფის ჩობალი'),
+  g("Miroir de rétroviseur", 'Зеркальный элемент бокового зеркала', 'Side mirror glass', 'Հայելու ապակի', 'გვერდითი სარკის მინა'),
+  g('Coque de rétroviseur', 'Корпус / крышка бокового зеркала', 'Side mirror cover / cap', 'Հայելու կափարիչ', 'გვერდითი სარკის ხუფი'),
+  g('Rétroviseur intérieur', 'Салонное зеркало заднего вида', 'Interior rearview mirror', 'Սրահի հայելի', 'სალონის უკანა ხედვის სარკე'),
+  g('Vérin de coffre', 'Газовый упор багажника', 'Tailgate gas strut', 'Բեռնախցիկի գազային հենարան', 'საბარგულის გაზის ამორტიზატორი'),
+  g('Pare-boue', 'Подкрылок / локер', 'Wheel arch liner / Mudguard', 'Անվաթևի պաշտպանիչ', 'ფრთის ქვედა საფარი'),
+  g('Pare-choc', 'Бампер', 'Bumper', 'Բամպեր', 'ბამպერი'),
+  g('Barillet de porte', 'Личинка дверного замка', 'Door lock cylinder', 'Դռան փականի գլան', 'კარის საკეტის ცილინდრი'),
+  g('Joint de porte', 'Уплотнитель двери', 'Door weatherstrip seal', 'Դռան միջադիր', 'კარის შემამჭიდროებელი'),
+  g('Joint de pare brise', 'Уплотнитель / молдинг лобового стекла', 'Windshield seal / molding', 'Դիմապակու միջադիր', 'საქარე მინის შემამჭიდროებელი', ['joint de pare-brise']),
+  g('Serrure de hayon', 'Замок крышки багажника', 'Tailgate lock latch', 'Բեռնախցիկի փական', 'საბარგულის საკეტი'),
 ];
 
 interface PrefixRule {
@@ -434,11 +567,14 @@ for (const entry of ALL_LOOKUP_ENTRIES) {
       EXACT_LOOKUP_MAP.set(strippedAlias, entry);
     }
     if (fAlias.length >= 5 && !fAlias.includes(' ')) {
-      const stem5 = fAlias.slice(0, 5);
-      if (!SINGLE_WORD_STEM5_MAP.has(stem5)) {
-        SINGLE_WORD_STEM5_MAP.set(stem5, entry);
+      const isCyrillic = /^[\u0400-\u04ff]+$/.test(fAlias);
+      if (isCyrillic || fAlias.length >= 8) {
+        const stemKey = isCyrillic ? fAlias.slice(0, 5) : fAlias.slice(0, 8);
+        if (!SINGLE_WORD_STEM5_MAP.has(stemKey)) {
+          SINGLE_WORD_STEM5_MAP.set(stemKey, entry);
+        }
+        SINGLE_WORD_FOLDED_LIST.push({ folded: fAlias, entry });
       }
-      SINGLE_WORD_FOLDED_LIST.push({ folded: fAlias, entry });
     }
   }
 }
@@ -454,17 +590,37 @@ export function findGlossaryMatch(fragment: string): GlossaryEntry | null {
   if (directHit) return directHit;
 
   const strippedNorm = normalizeLookupKey(fragment);
-  return strippedNorm ? EXACT_LOOKUP_MAP.get(strippedNorm) ?? null : null;
+  if (strippedNorm) {
+    const normHit = EXACT_LOOKUP_MAP.get(strippedNorm);
+    if (normHit) return normHit;
+    if (!strippedNorm.includes(' ') && strippedNorm.length > 4 && /[sx]$/.test(strippedNorm)) {
+      const singular = strippedNorm.slice(0, -1);
+      const singularHit = EXACT_LOOKUP_MAP.get(singular);
+      if (singularHit) return singularHit;
+    }
+  }
+  return null;
 }
 
 function findSingleWordStemMatch(foldedWord: string): GlossaryEntry | null {
-  if (foldedWord.length < 5) return null;
-  const stemHit = SINGLE_WORD_STEM5_MAP.get(foldedWord.slice(0, 5));
-  if (stemHit) return stemHit;
-  for (const item of SINGLE_WORD_FOLDED_LIST) {
-    if (item.folded.startsWith(foldedWord.slice(0, 5))) {
-      return item.entry;
+  const isCyrillic = /^[\u0400-\u04ff]+$/.test(foldedWord);
+  if (isCyrillic) {
+    if (foldedWord.length < 5) return null;
+    const stem5 = foldedWord.slice(0, 5);
+    const stemHit = SINGLE_WORD_STEM5_MAP.get(stem5);
+    if (stemHit) return stemHit;
+    for (const item of SINGLE_WORD_FOLDED_LIST) {
+      if (/^[\u0400-\u04ff]+$/.test(item.folded) && item.folded.startsWith(stem5)) {
+        return item.entry;
+      }
     }
+    return null;
+  }
+
+  if (foldedWord.length >= 8) {
+    const stem8 = foldedWord.slice(0, 8);
+    const stemHit = SINGLE_WORD_STEM5_MAP.get(stem8);
+    if (stemHit) return stemHit;
   }
   return null;
 }

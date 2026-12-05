@@ -6,7 +6,12 @@ import {
   getHeaderLanguageOption,
   HEADER_LANGUAGE_OPTIONS,
 } from './headerUtils';
-import type { Vehicle } from '../types/garage';
+import type {
+  BillingDocument,
+  ReminderRecord,
+  Vehicle,
+  WarrantyRecord,
+} from '../types/garage';
 
 const makeVehicle = (overrides: Partial<Vehicle>): Vehicle => ({
   id: 'v1',
@@ -51,40 +56,175 @@ test('HEADER_LANGUAGE_OPTIONS exposes FR, RU, AM, GE badges mapped to internal l
   assert.equal(getHeaderLanguageOption('fr').badge, 'FR');
 });
 
-test('buildWorkspaceNotifications builds actionable alerts and respects unread tracking', () => {
+test('buildWorkspaceNotifications emits only reminders, expiring CT/warranty, and unpaid factures without activity noise', () => {
+  const today = '2026-12-05';
   const vehicles = [
     makeVehicle({
-      id: 'v-repair',
-      status: 'repair',
+      id: 'v-ct-soon',
       make: 'Renault',
       model: 'Clio V',
-      updatedAt: '2026-10-05T10:00:00.000Z',
+      status: 'for_sale',
+      ctExpiryDate: '2026-12-20',
     }),
     makeVehicle({
-      id: 'v-prep',
-      status: 'preparation',
-      make: 'Peugeot',
-      model: '208',
-      vin: '',
-      updatedAt: '2026-10-04T10:00:00.000Z',
-    }),
-    makeVehicle({
-      id: 'v-sold',
-      status: 'sold',
+      id: 'v-sold-ct',
       make: 'Audi',
       model: 'A3',
+      status: 'sold',
+      ctExpiryDate: '2026-12-10',
+    }),
+    makeVehicle({
+      id: 'v-repair-no-ct',
+      make: 'BMW',
+      model: 'Serie 1',
+      status: 'repair',
       vin: '',
-      updatedAt: '2026-10-06T10:00:00.000Z',
     }),
   ];
 
-  const notifications = buildWorkspaceNotifications({ vehicles, lang: 'ru' });
-  // Sold vehicle with missing VIN should NOT raise missing-VIN alert
-  assert.equal(notifications.some((n) => n.vehicleId === 'v-sold'), false);
-  // Repair + preparation + missing-VIN alert for Peugeot 208
-  assert.equal(notifications.length, 3);
-  assert.equal(notifications[0].id, 'veh-repair-v-repair');
+  const reminders: ReminderRecord[] = [
+    {
+      id: 'r-due',
+      userId: 'u1',
+      text: 'Appeler le client',
+      date: '2026-12-05',
+      time: '14:30',
+      vehicleId: 'v-ct-soon',
+      completed: false,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+    {
+      id: 'r-done',
+      userId: 'u1',
+      text: 'Déjà fait',
+      date: '2026-12-04',
+      completed: true,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+    {
+      id: 'r-future',
+      userId: 'u1',
+      text: 'Dans 3 jours',
+      date: '2026-12-08',
+      completed: false,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+  ];
 
-  const readSet = new Set<string>(['veh-repair-v-repair']);
-  assert.equal(countUnreadNotifications(notifications, readSet), 2);
+  const warranties: WarrantyRecord[] = [
+    {
+      id: 'w-soon',
+      userId: 'u1',
+      sourceMode: 'from_vehicle',
+      docNumber: '20260001',
+      vehicleMake: 'Peugeot',
+      vehicleModel: '208',
+      buyerName: 'Marc Dupont',
+      startDate: '2026-06-25',
+      durationMonths: 6,
+      endDate: '2026-12-25',
+      mileageLimitKm: 10000,
+      coveredComponents: ['moteur'],
+      createdAt: '2026-06-25T10:00:00.000Z',
+      updatedAt: '2026-06-25T10:00:00.000Z',
+    },
+  ];
+
+  const billingDocuments: BillingDocument[] = [
+    {
+      id: 'f-unpaid',
+      userId: 'u1',
+      docNumber: 'FAC-2026-001',
+      type: 'facture',
+      status: 'issued',
+      paymentStatus: 'unpaid',
+      issueDate: '2026-12-01',
+      clientType: 'individual',
+      clientName: 'Paul Martin',
+      lines: [],
+      partsHt: 100,
+      laborHt: 100,
+      forfaitsHt: 0,
+      sivTotal: 0,
+      totalHt: 200,
+      totalTva: 40,
+      totalTtc: 240,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+    {
+      id: 'f-paid',
+      userId: 'u1',
+      docNumber: 'FAC-2026-002',
+      type: 'facture',
+      status: 'paid',
+      paymentStatus: 'paid',
+      issueDate: '2026-12-01',
+      clientType: 'individual',
+      clientName: 'Lucie Bernard',
+      lines: [],
+      partsHt: 100,
+      laborHt: 0,
+      forfaitsHt: 0,
+      sivTotal: 0,
+      totalHt: 100,
+      totalTva: 20,
+      totalTtc: 120,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+    {
+      id: 'd-quote',
+      userId: 'u1',
+      docNumber: 'DEV-2026-001',
+      type: 'devis',
+      status: 'sent',
+      paymentStatus: 'unpaid',
+      issueDate: '2026-12-01',
+      clientType: 'individual',
+      clientName: 'Devis Client',
+      lines: [],
+      partsHt: 100,
+      laborHt: 0,
+      forfaitsHt: 0,
+      sivTotal: 0,
+      totalHt: 100,
+      totalTva: 20,
+      totalTtc: 120,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+  ];
+
+  const notifications = buildWorkspaceNotifications({
+    vehicles,
+    reminders,
+    warranties,
+    billingDocuments,
+    lang: 'ru',
+    todayIso: today,
+  });
+
+  // Should contain 4 actionable items: r-due, ct-v-ct-soon, war-w-soon, fac-f-unpaid
+  assert.deepEqual(
+    notifications.map((n) => n.id),
+    ['rem-r-due', 'ct-v-ct-soon', 'war-w-soon', 'fac-f-unpaid']
+  );
+
+  // Sold vehicle CT, repair status, missing VIN, paid facture, and devis must NOT appear
+  assert.equal(notifications.some((n) => n.vehicleId === 'v-sold-ct'), false);
+  assert.equal(notifications.some((n) => n.vehicleId === 'v-repair-no-ct'), false);
+  assert.equal(notifications.some((n) => n.id.includes('f-paid') || n.id.includes('d-quote')), false);
+
+  // Descriptions are strictly in Russian for lang='ru'
+  assert.match(notifications[0].description, /Напоминание на сегодня/);
+  assert.match(notifications[1].description, /Техосмотр \(CT\) истекает через 15 дн/);
+  assert.match(notifications[2].description, /Гарантия заканчивается через 20 дн/);
+  assert.match(notifications[3].description, /Счёт не оплачен/);
+
+  const readSet = new Set<string>(['rem-r-due']);
+  assert.equal(countUnreadNotifications(notifications, readSet), 3);
 });

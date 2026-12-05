@@ -41,6 +41,7 @@ import {
   ChevronDown,
   Search,
   ListFilter,
+  Users,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -65,6 +66,7 @@ import {
   buildExpenseTemplateDraft,
   bulkAddExpenseTemplates,
   commitExpenseTemplateDraft,
+  DEFAULT_EXPENSE_TEMPLATE_IDS,
   ExpenseTemplateDraft,
   filterAndLimitExpenseTemplates,
   getTemplateDisplayLabel,
@@ -84,6 +86,7 @@ import {
 import { DEFAULT_DYNAMIC_EXPENSE_CATEGORIES } from '../utils/adminUtils';
 import { subscribeDynamicExpenseCategories } from '../services/adminService';
 import { SubscriptionPlanTab } from './SubscriptionPlanTab';
+import { TeamAccessSection } from './TeamAccessSection';
 import { SignaturePad } from './SignaturePad';
 import { ThemedSelect } from './ThemedSelect';
 import { LocaleDateInput } from './LocaleDateInput';
@@ -160,6 +163,7 @@ export type SettingsTab =
   | 'accounting'
   | 'taxes_backup'
   | 'templates'
+  | 'team'
   | 'finance'
   | 'appearance'
   | 'subscription'
@@ -185,6 +189,7 @@ interface SettingsProps {
   onOpenAlignerMode?: () => void;
   userEmail?: string | null;
   userRole?: string;
+  isEmployee?: boolean;
   variant?: 'modal' | 'page';
   activeTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
@@ -203,13 +208,20 @@ const STREET_TYPES = [
   'Square',
 ];
 
-type PrimarySettingsTab = 'company' | 'branding' | 'templates' | 'accounting' | 'taxes_backup';
+type PrimarySettingsTab =
+  | 'company'
+  | 'branding'
+  | 'templates'
+  | 'accounting'
+  | 'taxes_backup'
+  | 'team';
 
 function resolveDisplayTab(tab: SettingsTab): PrimarySettingsTab | 'subscription' {
   if (tab === 'subscription') return 'subscription';
   if (tab === 'templates') return 'templates';
   if (tab === 'branding') return 'branding';
   if (tab === 'accounting') return 'accounting';
+  if (tab === 'team') return 'team';
   if (
     tab === 'taxes_backup' ||
     tab === 'finance' ||
@@ -253,6 +265,7 @@ export const Settings: React.FC<SettingsProps> = ({
   onOpenAlignerMode,
   userEmail,
   userRole = 'user',
+  isEmployee = false,
   variant = 'modal',
   activeTab: controlledActiveTab,
   onTabChange,
@@ -1379,6 +1392,20 @@ export const Settings: React.FC<SettingsProps> = ({
       ),
       icon: Coins,
     },
+    ...(!isEmployee
+      ? [
+          {
+            id: 'team' as PrimarySettingsTab,
+            label: L(
+              'Команда / Доступ · Équipe',
+              'Команда / Доступ',
+              'Թիմ / Մուտք',
+              'გუნდი / წვდომა'
+            ),
+            icon: Users,
+          },
+        ]
+      : []),
   ];
 
   const inputClass =
@@ -1784,6 +1811,7 @@ export const Settings: React.FC<SettingsProps> = ({
     try {
       if (res.addedCount > 0) {
         await bulkSaveExpenseTemplatesToDb(userId, res.addedItems);
+        setAccountExpenseTemplates(res.list);
         if (!rawSource) {
           setBulkTplText('');
         }
@@ -1837,13 +1865,14 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleResetDefaultTemplates = async () => {
     await resetDefaultExpenseTemplatesInDb(userId);
     setEditingTplId(null);
+    const defaultCount = DEFAULT_EXPENSE_TEMPLATE_IDS.size;
     setTplFeedback({
       type: 'success',
       text: L(
-        'Les 10 modèles par défaut ont été restaurés.',
-        'Восстановлены 10 стандартных шаблонов.',
-        'Վերականգնված է 10 ստանդարտ շաբլոն։',
-        'აღდგენილია 10 სტანდაրտული შაბლონი.'
+        `Les ${defaultCount} modèles par défaut ont été restaurés.`,
+        `Восстановлены ${defaultCount} стандартных шаблонов.`,
+        `Վերականգնված է ${defaultCount} ստանդարտ շաբլոն։`,
+        `აღდგენილია ${defaultCount} სტანდაրտული შაბლონი.`
       ),
     });
   };
@@ -3530,10 +3559,10 @@ export const Settings: React.FC<SettingsProps> = ({
               <RefreshCw className="w-3.5 h-3.5" />
               <span>
                 {L(
-                  'Réinitialiser (10 par défaut)',
-                  'Сбросить к стандартным (10)',
-                  'Վերականգնել ստանդարտը (10)',
-                  'სტანდარტულის აღდგენა (10)'
+                  `Réinitialiser (${DEFAULT_EXPENSE_TEMPLATE_IDS.size} par défaut)`,
+                  `Сбросить к стандартным (${DEFAULT_EXPENSE_TEMPLATE_IDS.size})`,
+                  `Վերականգնել ստանդարտը (${DEFAULT_EXPENSE_TEMPLATE_IDS.size})`,
+                  `სტანდარტულის აღდგენა (${DEFAULT_EXPENSE_TEMPLATE_IDS.size})`
                 )}
               </span>
             </button>
@@ -4807,6 +4836,19 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ============================================================
+          TEAM / EMPLOYEE ACCESS TAB (Owner only)
+      ============================================================ */}
+      {displayTab === 'team' && !isEmployee && (
+        <TeamAccessSection
+          ownerUid={resolvedUserId}
+          ownerEmail={resolvedEmail}
+          ownerDisplayName={userProfile?.displayName || settings.name}
+          garageId={targetGarageId}
+          garageName={settings.name}
+        />
       )}
 
       {/* ============================================================

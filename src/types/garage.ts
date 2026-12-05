@@ -323,8 +323,17 @@ export interface Vehicle {
   netProfit: number;
   marginPercentage: number;
   ctPassed?: boolean;
+  ctExpiryDate?: string;
   docsCompleted?: boolean;
+  createdByRole?: 'owner' | 'employee';
+  createdByUserId?: string;
+  createdByName?: string;
+  createdByEmail?: string;
   isDemo?: boolean;
+  createdByRole?: 'owner' | 'employee';
+  createdByUserId?: string;
+  createdByName?: string;
+  createdByEmail?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -359,6 +368,10 @@ export interface GeneralExpense {
   date: string;
   receiptUrl?: string;
   supplierPurchaseId?: string;
+  createdByRole?: 'owner' | 'employee';
+  createdByUserId?: string;
+  createdByName?: string;
+  createdByEmail?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1113,4 +1126,142 @@ export interface BillingCatalogItem {
   updatedAt: string;
 }
 
+// --- Vehicle Warranty (Garantie Véhicule) ---
 
+export type WarrantySourceMode = 'from_vehicle' | 'manual';
+
+export type WarrantyDurationMonths = 3 | 6 | 12;
+
+export type WarrantyCoveredComponentId =
+  | 'moteur'
+  | 'boite_vitesses'
+  | 'turbo'
+  | 'transmission_pont'
+  | 'injection'
+  | 'refroidissement'
+  | 'alternateur_demarreur'
+  | 'direction'
+  | 'freinage_abs'
+  | 'climatisation'
+  | 'electronique';
+
+export interface WarrantyRecord {
+  id: string;
+  userId: string;
+  garageId?: string;
+  sourceMode: WarrantySourceMode;
+  docNumber: string;
+  vehicleId?: string;
+  vehiclePlate?: string;
+  vehicleMake: string;
+  vehicleModel: string;
+  vehicleMileage?: number;
+  vehicleVin?: string;
+  buyerName: string;
+  buyerPhone?: string;
+  buyerAddress?: string;
+  buyerEmail?: string;
+  startDate: string;
+  durationMonths: number;
+  endDate: string;
+  mileageLimitKm: number;
+  coveredComponents: string[];
+  conditionsText?: string;
+  createdByRole?: 'owner' | 'employee';
+  createdByUserId?: string;
+  createdByName?: string;
+  createdByEmail?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// --- Reminders & Calendar (Напоминания / Rappels) ---
+
+export interface ReminderRecord {
+  id: string;
+  userId: string;
+  garageId?: string;
+  text: string;
+  date: string; // YYYY-MM-DD
+  time?: string; // HH:mm (optional)
+  vehicleId?: string;
+  vehicleLabel?: string;
+  completed: boolean;
+  completedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// --- Two-Account Team Access & Employee Permissions ---
+
+export type TeamAccountRole = 'owner' | 'employee';
+
+export interface TeamPermissions {
+  canAddVehicles: boolean;
+  canEditAndSellVehicles: boolean;
+  canDeleteVehicles: boolean;
+  canCreateDocsAndWarranty: boolean;
+  canUseChecklistAndReminders: boolean;
+  canViewOwnerFinances: boolean;
+}
+
+export interface TeamMemberRecord {
+  id: string;
+  ownerUid: string;
+  ownerEmail?: string;
+  ownerDisplayName?: string;
+  garageId: string;
+  garageName?: string;
+  email: string;
+  displayName: string;
+  role: 'employee';
+  passwordHash: string;
+  employeeFirebaseUid?: string;
+  blocked: boolean;
+  permissions: TeamPermissions;
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ActiveTeamSession {
+  role: 'employee';
+  memberId: string;
+  ownerUid: string;
+  ownerEmail?: string;
+  ownerDisplayName?: string;
+  garageId: string;
+  garageName?: string;
+  employeeEmail: string;
+  employeeName: string;
+  permissions: TeamPermissions;
+  loggedInAt: string;
+}
+
+export type TeamActionNotificationType =
+  | 'vehicle_added'
+  | 'vehicle_status'
+  | 'vehicle_sold'
+  | 'expense_added'
+  | 'billing_created'
+  | 'warranty_created';
+
+export interface TeamActionNotification {
+  id: string;
+  ownerUid: string;
+  garageId: string;
+  actorRole: 'employee';
+  actorMemberId: string;
+  actorName: string;
+  actorEmail: string;
+  actionType: TeamActionNotificationType;
+  vehicleId?: string;
+  vehicleLabel?: string;
+  billingDocId?: string;
+  warrantyId?: string;
+  docNumber?: string;
+  amount?: number;
+  statusLabel?: string;
+  details?: string;
+  createdAt: string;
+}

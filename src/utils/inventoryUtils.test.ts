@@ -9,6 +9,7 @@ import {
   filterVehiclesByInventoryScope,
   formatListTrimSubtitle,
   formatMileageKm,
+  formatVehicleDisplayName,
   getVehicleTransactionBadgeInfo,
   matchesVehicleSearch,
   matchesVehicleTransactionType,
@@ -355,6 +356,17 @@ test('computeActiveInventoryStatusCounts excludes sold vehicles from all and cat
     for_sale: 1,
   });
 });
+
+test('formatVehicleDisplayName combines make and model without repeating duplicate brand or words', () => {
+  assert.equal(formatVehicleDisplayName('Renault', 'Clio V'), 'Renault Clio V');
+  assert.equal(formatVehicleDisplayName('Renault', 'Renault Clio V'), 'Renault Clio V');
+  assert.equal(formatVehicleDisplayName('Volkswagen', 'Volkswagen Golf VII'), 'Volkswagen Golf VII');
+  assert.equal(formatVehicleDisplayName('BMW', 'BMW'), 'BMW');
+  assert.equal(formatVehicleDisplayName('Peugeot', '208 Peugeot'), 'Peugeot 208');
+  assert.equal(formatVehicleDisplayName('Land Rover', 'Range Rover Evoque'), 'Land Rover Range Rover Evoque');
+  assert.equal(formatVehicleDisplayName('Land Rover', 'Land Rover Defender'), 'Land Rover Defender');
+});
+
 
 
 

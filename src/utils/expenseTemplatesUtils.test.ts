@@ -7,6 +7,7 @@ import {
   bulkAddExpenseTemplates,
   commitExpenseTemplateDraft,
   cyrillicToLatin,
+  DEFAULT_EXPENSE_TEMPLATE_IDS,
   filterAndLimitExpenseTemplates,
   getDefaultExpenseTemplates,
   getTemplateDisplayLabel,
@@ -24,17 +25,40 @@ import {
 } from './expenseTemplatesUtils';
 import { DEFAULT_DYNAMIC_EXPENSE_CATEGORIES } from './adminUtils';
 
-test('getDefaultExpenseTemplates returns up to 10 templates using Топливо and no diesel/fuel combo', () => {
+test('getDefaultExpenseTemplates includes core and full multilingual automotive catalog in all 5 languages without preset prices', () => {
   const ruTemplates = getDefaultExpenseTemplates('ru');
-  assert.ok(ruTemplates.length > 0 && ruTemplates.length <= MAX_VISIBLE_QUICK_TEMPLATES);
-  const fuel = ruTemplates.find((t) => t.category === 'fuel');
+  assert.equal(ruTemplates.length, DEFAULT_EXPENSE_TEMPLATE_IDS.size);
+  assert.ok(ruTemplates.length >= 270);
+
+  const fuel = ruTemplates.find((t) => t.id === 'tpl_fuel');
   assert.ok(fuel);
   assert.equal(fuel.label, 'Топливо');
   assert.equal(fuel.labels?.fr, 'Carburant');
   assert.equal(fuel.labels?.en, 'Fuel');
+
+  const oilFilter = ruTemplates.find((t) => t.labels?.fr === 'Filtre à huile');
+  assert.ok(oilFilter);
+  assert.equal(oilFilter.category, 'parts_labor');
+  assert.equal(oilFilter.label, 'Масляный фильтр');
+  assert.equal(oilFilter.labels?.en, 'Oil filter');
+
+  const engineOil = ruTemplates.find((t) => t.labels?.fr === 'Huile moteur');
+  assert.ok(engineOil);
+  assert.equal(engineOil.category, 'fluids');
+  assert.equal(engineOil.labels?.ru, 'Моторное масло');
+
+  const rims = ruTemplates.find((t) => t.labels?.fr === 'Jantes');
+  assert.ok(rims);
+  assert.equal(rims.category, 'other');
+  assert.equal(rims.labels?.ru, 'Диск колёсный');
+
   for (const tpl of ruTemplates) {
     assert.equal(/дизель/i.test(tpl.label), false);
     assert.equal('defaultAmount' in (tpl as unknown as Record<string, unknown>), false);
+    for (const langKey of TEMPLATE_TRANSLATION_LANGS) {
+      const val = tpl.labels?.[langKey];
+      assert.ok(val && val.trim().length > 0 && val.length <= 140, `Missing ${langKey} on ${tpl.id}`);
+    }
   }
 });
 
@@ -48,19 +72,23 @@ test('filterAndLimitExpenseTemplates filters entire base by letters and caps vis
   ];
 
   const unfiltered = filterAndLimitExpenseTemplates(extended, '', 10);
-  assert.equal(unfiltered.filtered.length, 13);
-  assert.equal(unfiltered.visible.length, 10);
+  assert.equal(unfiltered.filtered.length, base.length + 3);
+  assert.equal(unfiltered.visible.length, MAX_VISIBLE_QUICK_TEMPLATES);
 
   const fuelMatch = filterAndLimitExpenseTemplates(extended, 'топ', 10);
-  assert.equal(fuelMatch.filtered.length, 2);
-  assert.deepEqual(
-    fuelMatch.visible.map((t) => t.label),
-    ['Топливо', 'Топливо (трасса)']
-  );
+  assert.ok(fuelMatch.filtered.length >= 2);
+  assert.equal(fuelMatch.visible.length, MAX_VISIBLE_QUICK_TEMPLATES);
+  assert.ok(fuelMatch.filtered.some((t) => t.label === 'Топливо'));
+  assert.ok(fuelMatch.filtered.some((t) => t.label === 'Топливо (трасса)'));
+
+  const klaxonMatch = filterAndLimitExpenseTemplates(base, 'klaxon', 10);
+  assert.ok(klaxonMatch.filtered.some((t) => t.labels?.fr === 'Klaxon'));
+  const tormozMatch = filterAndLimitExpenseTemplates(base, 'tormoz', 10);
+  assert.ok(tormozMatch.filtered.some((t) => t.labels?.fr === 'Plaquette de frein'));
 
   const clutchMatch = filterAndLimitExpenseTemplates(extended, 'сцеп', 10);
-  assert.equal(clutchMatch.visible.length, 1);
-  assert.equal(clutchMatch.visible[0].label, 'Замена сцепления');
+  assert.ok(clutchMatch.filtered.some((t) => t.label === 'Замена сцепления'));
+  assert.ok(clutchMatch.visible.length >= 1 && clutchMatch.visible.length <= MAX_VISIBLE_QUICK_TEMPLATES);
 });
 
 test('autoTranslateTemplateLabel translates Покрышка and compound automotive phrases across all languages', () => {
@@ -177,7 +205,7 @@ test('mergeExpenseTemplatesWithDefaults merges cloud custom items, overrides, an
   assert.equal(mergedFr[0].id, customAdded.added.id);
   assert.equal(mergedFr[0].label, 'Pneu');
   assert.equal(mergedFr.some((t) => t.id === 'tpl_ct'), false);
-  assert.equal(mergedFr.length, 10); // 1 custom + 9 remaining defaults
+  assert.equal(mergedFr.length, DEFAULT_EXPENSE_TEMPLATE_IDS.size); // 1 custom + (N - 1) remaining defaults
 
   const mergedRu = mergeExpenseTemplatesWithDefaults(remote, 'ru');
   assert.equal(mergedRu[0].label, 'Покрышка');
@@ -274,7 +302,8 @@ test('bulkAddExpenseTemplates supports 260+ items with fluids/parts_labor/other 
   );
 
   assert.equal(res.limitTruncated, 0);
-  assert.ok(res.addedCount >= 260, `Expected >= 260 added items, got ${res.addedCount}`);
+  assert.equal(res.skippedDuplicates, 32);
+  assert.equal(res.addedCount, 231);
   assert.equal(res.list.length, initial.length + res.addedCount);
 
   // Verify every added item has all 5 languages, <= 140 chars, and NO defaultAmount
@@ -286,18 +315,18 @@ test('bulkAddExpenseTemplates supports 260+ items with fluids/parts_labor/other 
     }
   }
 
-  const oilFilter = res.addedItems.find((t) => t.labels?.fr === 'Filtre à huile');
+  const oilFilter = res.list.find((t) => t.labels?.fr === 'Filtre à huile');
   assert.ok(oilFilter);
   assert.equal(oilFilter.category, 'parts_labor');
   assert.equal(oilFilter.label, 'Масляный фильтр');
   assert.equal(oilFilter.labels?.ru, 'Масляный фильтр');
   assert.equal(oilFilter.labels?.en, 'Oil filter');
 
-  const brakeShield = res.addedItems.find((t) => t.labels?.fr === 'Protection de disque de frein');
+  const brakeShield = res.list.find((t) => t.labels?.fr === 'Protection de disque de frein');
   assert.ok(brakeShield);
   assert.equal(brakeShield.labels?.ru, 'Защита тормозного диска (пыльник)');
 
-  const atf = res.addedItems.find((t) => t.labels?.fr === 'Huile pour boîte de vitesse automatique');
+  const atf = res.list.find((t) => t.labels?.fr === 'Huile pour boîte de vitesse automatique');
   assert.ok(atf);
   assert.equal(atf.category, 'fluids');
   assert.equal(atf.labels?.ru, 'Масло для АКПП (ATF)');
@@ -305,6 +334,30 @@ test('bulkAddExpenseTemplates supports 260+ items with fluids/parts_labor/other 
   const fallbackItem = res.addedItems.find((t) => t.labels?.fr === 'Pièce personnalisée sans catégorie');
   assert.ok(fallbackItem);
   assert.equal(fallbackItem.category, 'other');
+
+  // Verify tricky terms translate cleanly without stem collisions
+  const reg = autoTranslateTemplateLabel('Régulateur de pression du carburant', 'ru');
+  assert.equal(reg.labels.ru, 'Регулятор давления топлива');
+  assert.equal(reg.labels.en, 'Fuel pressure regulator');
+  const silentTriangle = autoTranslateTemplateLabel('Silent bloc de triangle', 'ru');
+  assert.equal(silentTriangle.labels.ru, 'Сайлентблок рычага подвески');
+  const silentExhaust = autoTranslateTemplateLabel("Silent-bloc d'échappement", 'ru');
+  assert.equal(silentExhaust.labels.ru, 'Резинка / подвес глушителя');
+  const clamp = autoTranslateTemplateLabel("Collier de serrage d'échappement", 'ru');
+  assert.equal(clamp.labels.ru, 'Хомут глушителя');
+  const linkage = autoTranslateTemplateLabel('Tringlerie de boîte de vitesse', 'ru');
+  assert.equal(linkage.labels.ru, 'Кулиса / тяги КПП');
+  const interiorLight = autoTranslateTemplateLabel('Éclairage intérieur', 'ru');
+  assert.equal(interiorLight.labels.ru, 'Салонное освещение (плафон)');
+  const jantes = autoTranslateTemplateLabel('Jantes', 'ru');
+  assert.equal(jantes.labels.ru, 'Диск колёсный');
+
+  // Verify UTF-8 BOM + missing category fallback
+  const bomParsed = parseBulkExpenseTemplates('\uFEFFEau distillée ; fluids\nJantes\n', 'parts_labor');
+  assert.deepEqual(bomParsed, [
+    { label: 'Eau distillée', category: 'fluids' },
+    { label: 'Jantes', category: 'parts_labor' },
+  ]);
 
   // Verify search works in RU and Latin transliteration across the 270+ items
   const maslResults = filterAndLimitExpenseTemplates(res.list, 'masl', 10);
@@ -314,7 +367,7 @@ test('bulkAddExpenseTemplates supports 260+ items with fluids/parts_labor/other 
 });
 
 test('resolveExpenseTemplates falls back to defaults when undefined and preserves explicit empty array', () => {
-  assert.equal(resolveExpenseTemplates({ expenseTemplates: undefined }, 'ru').length, 10);
+  assert.equal(resolveExpenseTemplates({ expenseTemplates: undefined }, 'ru').length, DEFAULT_EXPENSE_TEMPLATE_IDS.size);
   assert.equal(resolveExpenseTemplates({ expenseTemplates: [] }, 'ru').length, 0);
   const normalized = normalizeExpenseTemplates([
     { id: 'x1', label: 'Тест', category: 'fuel', labels: { ru: 'Тест', fr: 'Test' } },
@@ -342,7 +395,7 @@ test('buildExpenseTemplateDraft populates only source language without auto-tran
     lang: 'ru',
   });
   assert.equal(draftRes.ok, true);
-  assert.equal(initial.length, 10);
+  assert.equal(initial.length, DEFAULT_EXPENSE_TEMPLATE_IDS.size);
   if (!draftRes.ok) return;
 
   assert.equal(draftRes.draft.sourceLang, 'ru');
@@ -366,7 +419,7 @@ test('buildExpenseTemplateDraft populates only source language without auto-tran
   assert.equal(commitRes.ok, true);
   if (!commitRes.ok) return;
 
-  assert.equal(commitRes.list.length, 11);
+  assert.equal(commitRes.list.length, initial.length + 1);
   assert.equal(commitRes.added.label, 'Покрышка');
   assert.equal(commitRes.added.labels?.ru, 'Покрышка');
   assert.equal(commitRes.added.labels?.fr, 'Pneu été');

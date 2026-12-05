@@ -1,5 +1,13 @@
-import { UserActivityLog, Vehicle } from '../types/garage';
+import {
+  BillingDocument,
+  GarageDocument,
+  ReminderRecord,
+  Vehicle,
+  WarrantyRecord,
+} from '../types/garage';
 import { Language, pickLocalized } from './i18nUtils';
+import { formatVehicleDisplayName } from './inventoryUtils';
+import { diffDaysBetweenIso, getTodayIsoDate } from './reminders';
 
 export type HeaderLanguageBadge = 'FR' | 'RU' | 'AM' | 'GE';
 
@@ -22,7 +30,11 @@ export function getHeaderLanguageOption(lang: Language): HeaderLanguageOption {
   );
 }
 
-export type WorkspaceNotificationKind = 'prep' | 'repair' | 'incomplete' | 'activity';
+export type WorkspaceNotificationKind =
+  | 'reminder_due'
+  | 'ct_expiring'
+  | 'warranty_expiring'
+  | 'unpaid_facture';
 
 export interface WorkspaceNotificationItem {
   id: string;
@@ -30,7 +42,11 @@ export interface WorkspaceNotificationItem {
   title: string;
   description: string;
   vehicleId?: string;
+  reminderDate?: string;
+  warrantyId?: string;
+  billingDocId?: string;
   timestampMs: number;
+  priority: number;
 }
 
 function toTimestampMs(value?: string | number | null): number {
@@ -44,80 +60,259 @@ function toTimestampMs(value?: string | number | null): number {
   return 0;
 }
 
+function addTwoYearsIso(isoDate: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec((isoDate || '').trim());
+  if (!match) return null;
+  const year = Number(match[1]) + 2;
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (!Number.isFinite(dt.getTime())) return null;
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(
+    dt.getUTCDate()
+  ).padStart(2, '0')}`;
+}
+
+function resolveVehicleLabel(vehicle: Vehicle): string {
+  const name = formatVehicleDisplayName(vehicle.make, vehicle.model);
+  const plate = vehicle.registrationNumber?.trim();
+  return plate ? `${name} (${plate})` : name;
+}
+
+function resolveVehicleCtExpiry(vehicle: Vehicle, documents: GarageDocument[]): string | null {
+  if (vehicle.ctExpiryDate?.trim()) {
+    return vehicle.ctExpiryDate.trim().slice(0, 10);
+  }
+  const ctDocs = documents
+    .filter((d) => d.vehicleId === vehicle.id && d.category === 'controle_technique' && d.documentDate)
+    .sort((a, b) => (b.documentDate || '').localeCompare(a.documentDate || ''));
+  if (ctDocs.length > 0) {
+    return addTwoYearsIso(ctDocs[0].documentDate);
+  }
+  return null;
+}
+
 export function buildWorkspaceNotifications(params: {
   vehicles: Vehicle[];
-  activityLogs?: UserActivityLog[];
+  reminders?: ReminderRecord[];
+  warranties?: WarrantyRecord[];
+  billingDocuments?: BillingDocument[];
+  documents?: GarageDocument[];
   lang: Language;
+  todayIso?: string;
   maxItems?: number;
 }): WorkspaceNotificationItem[] {
-  const { vehicles, activityLogs = [], lang, maxItems = 8 } = params;
+  const {
+    vehicles,
+    reminders = [],
+    warranties = [],
+    billingDocuments = [],
+    documents = [],
+    lang,
+    todayIso = getTodayIsoDate(),
+    maxItems = 20,
+  } = params;
+
   const items: WorkspaceNotificationItem[] = [];
-
-  for (const vehicle of vehicles) {
-    const label = `${vehicle.make} ${vehicle.model}`.trim();
-    const plate = vehicle.registrationNumber?.trim();
-    const displayTitle = plate ? `${label} (${plate})` : label;
-    const vehTs = toTimestampMs(vehicle.updatedAt) || toTimestampMs(vehicle.createdAt);
-
-    if (vehicle.status === 'repair') {
-      items.push({
-        id: `veh-repair-${vehicle.id}`,
-        kind: 'repair',
-        title: displayTitle,
-        description: pickLocalized(lang, {
-          fr: 'Véhicule actuellement en réparation atelier',
-          ru: 'Автомобиль находится в ремонте',
-          hy: 'Ավտոմեքենան գտնվում է վերանորոգման փուլում',
-          ka: 'ავტომობილი იმყოფება შეკეთების პროცესში',
-        }),
-        vehicleId: vehicle.id,
-        timestampMs: vehTs,
-      });
-    } else if (vehicle.status === 'preparation') {
-      items.push({
-        id: `veh-prep-${vehicle.id}`,
-        kind: 'prep',
-        title: displayTitle,
-        description: pickLocalized(lang, {
-          fr: 'En préparation avant mise en vente',
-          ru: 'В подготовке к выставлению на продажу',
-          hy: 'Նախապատրաստվում է վաճառքի համար',
-          ka: 'გასაყიდად მზადების პროცესშია',
-        }),
-        vehicleId: vehicle.id,
-        timestampMs: vehTs,
-      });
-    }
-
-    if (vehicle.status !== 'sold' && (!vehicle.vin?.trim() || !vehicle.registrationNumber?.trim())) {
-      items.push({
-        id: `veh-missing-${vehicle.id}`,
-        kind: 'incomplete',
-        title: displayTitle,
-        description: pickLocalized(lang, {
-          fr: 'VIN ou immatriculation manquant pour les documents Cerfa',
-          ru: 'Не заполнен VIN или госномер для документов Cerfa',
-          hy: 'Պակասում է VIN կամ պետհամարանիշը Cerfa փաստաթղթերի համար',
-          ka: 'Cerfa დოკუმენტებისთვის აკლია VIN ან სახელმწიფო ნომერი',
-        }),
-        vehicleId: vehicle.id,
-        timestampMs: vehTs - 1,
-      });
-    }
+  const seenIds = new Set<string>();
+  const vehicleById = new Map<string, Vehicle>();
+  for (const v of vehicles) {
+    vehicleById.set(v.id, v);
   }
 
-  for (const log of activityLogs.slice(0, 5)) {
-    items.push({
-      id: `log-${log.id}`,
-      kind: 'activity',
-      title: log.targetLabel || log.action,
-      description: log.details || log.action,
-      vehicleId: log.entityType === 'vehicle' ? log.entityId : undefined,
-      timestampMs: toTimestampMs(log.timestamp),
+  const pushUnique = (item: WorkspaceNotificationItem) => {
+    if (seenIds.has(item.id)) return;
+    seenIds.add(item.id);
+    items.push(item);
+  };
+
+  // 1. Calendar Reminders due today or overdue (incomplete only)
+  for (const reminder of reminders) {
+    if (reminder.completed || !reminder.date) continue;
+    const reminderDate = reminder.date.slice(0, 10);
+    if (reminderDate > todayIso) continue;
+
+    const isOverdue = reminderDate < todayIso;
+    const linkedVehicle = reminder.vehicleId ? vehicleById.get(reminder.vehicleId) : undefined;
+    const vehicleLabel = linkedVehicle
+      ? resolveVehicleLabel(linkedVehicle)
+      : reminder.vehicleLabel?.trim() || '';
+
+    const dueLabel = isOverdue
+      ? pickLocalized(lang, {
+          fr: `Rappel en retard (${reminderDate})`,
+          ru: `Просроченное напоминание (${reminderDate})`,
+          hy: `Ժամկետանց հիշեցում (${reminderDate})`,
+          ka: `ვადაგასული შეხსენება (${reminderDate})`,
+        })
+      : pickLocalized(lang, {
+          fr: "Rappel pour aujourd'hui",
+          ru: 'Напоминание на сегодня',
+          hy: 'Այսօրվա հիշեցում',
+          ka: 'დღევანდელი შეხსენება',
+        });
+
+    const parts = [dueLabel];
+    if (reminder.time?.trim()) {
+      parts.push(reminder.time.trim());
+    }
+    if (vehicleLabel) {
+      parts.push(vehicleLabel);
+    }
+
+    pushUnique({
+      id: `rem-${reminder.id}`,
+      kind: 'reminder_due',
+      title: reminder.text.trim(),
+      description: parts.join(' · '),
+      vehicleId: reminder.vehicleId,
+      reminderDate,
+      timestampMs: toTimestampMs(reminder.date) || toTimestampMs(reminder.updatedAt),
+      priority: isOverdue ? 1 : 2,
     });
   }
 
-  items.sort((a, b) => b.timestampMs - a.timestampMs);
+  // 2. Expiring Contrôle Technique (< 30 days) for in-stock vehicles
+  for (const vehicle of vehicles) {
+    if (vehicle.status === 'sold') continue;
+    const ctExpiry = resolveVehicleCtExpiry(vehicle, documents);
+    if (!ctExpiry) continue;
+    const daysLeft = diffDaysBetweenIso(todayIso, ctExpiry);
+    if (daysLeft === null || daysLeft >= 30) continue;
+
+    const label = resolveVehicleLabel(vehicle);
+    const description =
+      daysLeft < 0
+        ? pickLocalized(lang, {
+            fr: `Contrôle technique expiré (${ctExpiry})`,
+            ru: `Срок техосмотра (CT) истёк (${ctExpiry})`,
+            hy: `Տեխզննման (CT) ժամկետն ավարտվել է (${ctExpiry})`,
+            ka: `ტექდათვალიერების (CT) ვადა ამოიწურა (${ctExpiry})`,
+          })
+        : daysLeft === 0
+        ? pickLocalized(lang, {
+            fr: "Le contrôle technique expire aujourd'hui",
+            ru: 'Срок техосмотра (CT) истекает сегодня',
+            hy: 'Տեխզննման (CT) ժամկետն ավարտվում է այսօր',
+            ka: 'ტექდათვალიერების (CT) ვადა იწურება დღეს',
+          })
+        : pickLocalized(lang, {
+            fr: `Contrôle technique expire dans ${daysLeft} j. (${ctExpiry})`,
+            ru: `Техосмотр (CT) истекает через ${daysLeft} дн. (${ctExpiry})`,
+            hy: `Տեխզննումը (CT) ավարտվում է ${daysLeft} օրից (${ctExpiry})`,
+            ka: `ტექდათვალიერება (CT) იწურება ${daysLeft} დღეში (${ctExpiry})`,
+          });
+
+    pushUnique({
+      id: `ct-${vehicle.id}`,
+      kind: 'ct_expiring',
+      title: label,
+      description,
+      vehicleId: vehicle.id,
+      timestampMs: toTimestampMs(ctExpiry),
+      priority: daysLeft < 0 ? 2 : 3,
+    });
+  }
+
+  // 3. Issued Warranties approaching expiration (< 30 days)
+  for (const warranty of warranties) {
+    const endDate = warranty.endDate?.slice(0, 10);
+    if (!endDate) continue;
+    const daysLeft = diffDaysBetweenIso(todayIso, endDate);
+    if (daysLeft === null || daysLeft < 0 || daysLeft >= 30) continue;
+
+    const vehText = [warranty.vehicleMake, warranty.vehicleModel, warranty.vehiclePlate]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    const title = pickLocalized(lang, {
+      fr: `Garantie N° ${warranty.docNumber}${vehText ? ` — ${vehText}` : ''}`,
+      ru: `Гарантия № ${warranty.docNumber}${vehText ? ` — ${vehText}` : ''}`,
+      hy: `Երաշխիք № ${warranty.docNumber}${vehText ? ` — ${vehText}` : ''}`,
+      ka: `გარანტია № ${warranty.docNumber}${vehText ? ` — ${vehText}` : ''}`,
+    });
+
+    const expiryText =
+      daysLeft === 0
+        ? pickLocalized(lang, {
+            fr: "La garantie expire aujourd'hui",
+            ru: 'Срок выданной гарантии истекает сегодня',
+            hy: 'Տրված երաշխիքի ժամկետն ավարտվում է այսօր',
+            ka: 'გაცემული გარანტიის ვადა იწურება დღეს',
+          })
+        : pickLocalized(lang, {
+            fr: `La garantie expire dans ${daysLeft} j. (${endDate})`,
+            ru: `Гарантия заканчивается через ${daysLeft} дн. (${endDate})`,
+            hy: `Երաշխիքը ավարտվում է ${daysLeft} օրից (${endDate})`,
+            ka: `გარანტია იწურება ${daysLeft} დღეში (${endDate})`,
+          });
+
+    const description = warranty.buyerName?.trim()
+      ? `${expiryText} · ${warranty.buyerName.trim()}`
+      : expiryText;
+
+    pushUnique({
+      id: `war-${warranty.id}`,
+      kind: 'warranty_expiring',
+      title,
+      description,
+      warrantyId: warranty.id,
+      vehicleId: warranty.vehicleId,
+      timestampMs: toTimestampMs(endDate),
+      priority: 4,
+    });
+  }
+
+  // 4. Unpaid Invoices (Facture)
+  for (const doc of billingDocuments) {
+    if (doc.type !== 'facture') continue;
+    if (doc.paymentStatus === 'paid' || doc.status === 'paid') continue;
+
+    const amountStr = `${Math.round((Number(doc.totalTtc) || 0) * 100) / 100} €`;
+    const title = pickLocalized(lang, {
+      fr: `Facture N° ${doc.docNumber}${doc.clientName ? ` · ${doc.clientName}` : ''}`,
+      ru: `Счёт № ${doc.docNumber}${doc.clientName ? ` · ${doc.clientName}` : ''}`,
+      hy: `Հաշիվ-ապրանքագիր № ${doc.docNumber}${doc.clientName ? ` · ${doc.clientName}` : ''}`,
+      ka: `ინვოისი № ${doc.docNumber}${doc.clientName ? ` · ${doc.clientName}` : ''}`,
+    });
+
+    const unpaidStatus =
+      doc.paymentStatus === 'partial'
+        ? pickLocalized(lang, {
+            fr: `Paiement partiel · Solde TTC : ${amountStr}`,
+            ru: `Частично оплачен · Сумма: ${amountStr}`,
+            hy: `Մասնակի վճարված · Գումար՝ ${amountStr}`,
+            ka: `ნაწილობრივ გადახდილი · თანხა: ${amountStr}`,
+          })
+        : pickLocalized(lang, {
+            fr: `Facture impayée · ${amountStr}`,
+            ru: `Счёт не оплачен · ${amountStr}`,
+            hy: `Չվճարված հաշիվ · ${amountStr}`,
+            ka: `გადაუხდელი ინვოისი · ${amountStr}`,
+          });
+
+    const description = doc.vehicleLabel?.trim()
+      ? `${unpaidStatus} · ${doc.vehicleLabel.trim()}`
+      : unpaidStatus;
+
+    pushUnique({
+      id: `fac-${doc.id}`,
+      kind: 'unpaid_facture',
+      title,
+      description,
+      billingDocId: doc.id,
+      vehicleId: doc.vehicleId,
+      timestampMs: toTimestampMs(doc.dueDate) || toTimestampMs(doc.issueDate) || toTimestampMs(doc.updatedAt),
+      priority: 5,
+    });
+  }
+
+  items.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority - b.priority;
+    return a.timestampMs - b.timestampMs;
+  });
+
   return items.slice(0, maxItems);
 }
 
