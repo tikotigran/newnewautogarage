@@ -27,6 +27,7 @@ import {
   Tag,
   Activity,
   Car,
+  Droplets,
 } from 'lucide-react';
 import {
   AppUserProfileType,
@@ -68,6 +69,7 @@ interface AnalyticsViewProps {
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
   parts_labor: <Wrench className="w-4 h-4" />,
   fuel: <Fuel className="w-4 h-4" />,
+  fluids: <Droplets className="w-4 h-4" />,
   detailing: <Sparkles className="w-4 h-4" />,
   registration: <FileText className="w-4 h-4" />,
   transport: <Truck className="w-4 h-4" />,
@@ -77,6 +79,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 const DYNAMIC_ICON_MAP: Record<string, React.ReactNode> = {
   Truck: <Truck className="w-4 h-4" />,
   Fuel: <Fuel className="w-4 h-4" />,
+  Droplets: <Droplets className="w-4 h-4" />,
   FileCheck: <FileCheck className="w-4 h-4" />,
   Sparkles: <Sparkles className="w-4 h-4" />,
   FileText: <FileText className="w-4 h-4" />,

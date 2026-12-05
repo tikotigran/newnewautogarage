@@ -1058,6 +1058,7 @@ export const EXPENSE_CATEGORY_ICON_OPTIONS: {
 }[] = [
   { id: 'Truck', labelFr: 'Transport / Plateau', labelRu: 'Эвакуатор / Доставка', labelHy: 'Տեղափոխում / Էվակուատոր', labelKa: 'ტრანსპორტირება / ევაკუატორი' },
   { id: 'Fuel', labelFr: 'Carburant', labelRu: 'Топливо', labelHy: 'Վառելիք', labelKa: 'საწვავი' },
+  { id: 'Droplets', labelFr: 'Fluides & Huiles', labelRu: 'Жидкости и масла', labelHy: 'Հեղուկներ և յուղեր', labelKa: 'სითხეები და ზეთები' },
   { id: 'FileCheck', labelFr: 'Contrôle Technique', labelRu: 'Техосмотр / CT', labelHy: 'Տեխզննում / CT', labelKa: 'ტექდათვალიერება / CT' },
   { id: 'Sparkles', labelFr: 'Lavage / Detailing', labelRu: 'Мойка / Детейлинг', labelHy: 'Լվացում / Դեթեյլինգ', labelKa: 'რეცხვა / დეტეილინგი' },
   { id: 'FileText', labelFr: 'Carte Grise / Admin', labelRu: 'Документы / Carte Grise', labelHy: 'Փաստաթղթեր / Carte Grise', labelKa: 'დოკუმენტები / Carte Grise' },
@@ -1127,8 +1128,10 @@ export function resolveNewExpenseCategoryId(params: {
 }
 
 export const DEFAULT_DYNAMIC_EXPENSE_CATEGORIES: DynamicExpenseCategory[] = [
+  { id: 'parts_labor', labelFr: 'Pièces & Réparations', labelRu: 'Запчасти и ремонт', labelHy: 'Պահեստամասեր և վերանորոգում', labelKa: 'ნაწილები და შეკეთება', icon: 'Wrench', defaultAmount: 0, order: 0 },
   { id: 'transport', labelFr: 'Transport / Rapatriement', labelRu: 'Доставка / Эвакуатор', labelHy: 'Տեղափոխում / Էվակուատոր', labelKa: 'ტრანსპორტირება / ევაკუატორი', icon: 'Truck', defaultAmount: 0, order: 1 },
   { id: 'fuel', labelFr: 'Carburant', labelRu: 'Топливо', labelHy: 'Վառելիք', labelKa: 'საწვავი', icon: 'Fuel', defaultAmount: 0, order: 2 },
+  { id: 'fluids', labelFr: 'Fluides & Huiles', labelRu: 'Жидкости и масла', labelHy: 'Հեղուկներ և յուղեր', labelKa: 'სითხეები და ზეთები', icon: 'Droplets', defaultAmount: 0, order: 2.5 },
   { id: 'controle_technique', labelFr: 'Contrôle Technique', labelRu: 'Техосмотр (Contrôle Technique)', labelHy: 'Տեխզննում (Contrôle Technique)', labelKa: 'ტექდათვალიერება (Contrôle Technique)', icon: 'FileCheck', defaultAmount: 0, order: 3 },
   { id: 'detailing', labelFr: 'Lavage / Detailing', labelRu: 'Мойка / Детейлинг', labelHy: 'Լվացում / Դեթեյլինգ', labelKa: 'რეცხვა / დეტეილინგი', icon: 'Sparkles', defaultAmount: 0, order: 4 },
   { id: 'admin', labelFr: 'Frais Administratifs / Carte Grise', labelRu: 'Оформление и Carte Grise', labelHy: 'Պետտուրքեր և Carte Grise', labelKa: 'ადმინისტრაციული ხარჯები და Carte Grise', icon: 'FileText', defaultAmount: 0, order: 5 },

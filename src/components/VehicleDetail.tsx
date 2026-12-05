@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
   Wrench,
@@ -8,6 +8,7 @@ import {
   Gauge,
   Tag,
   CheckCircle2,
+  Circle,
   Clock,
   Plus,
   Trash2,
@@ -31,9 +32,9 @@ import {
   FolderOpen,
   Image as ImageIcon,
   RotateCcw,
-  Eye,
-  EyeOff,
   BookOpenCheck,
+  Search,
+  X,
 } from 'lucide-react';
 import {
   AppUserProfileType,
@@ -45,14 +46,27 @@ import {
   GeneralExpense,
   GeneralExpenseCategory,
   DynamicExpenseCategory,
+  ExpenseTemplateItem,
   FeatureFlagsConfig,
   GarageDocument,
   GarageDocumentCategory,
   DocumentHistoryEvent,
   Purchase,
   PurchasePaymentMethod,
-  TASK_PRESETS,
 } from '../types/garage';
+import {
+  mergeVehicleCostRows,
+  UnifiedVehicleCostRow,
+} from '../utils/quickListUtils';
+import {
+  filterAndLimitExpenseTemplates,
+  getTemplateDisplayLabel,
+  MAX_VISIBLE_QUICK_TEMPLATES,
+} from '../utils/expenseTemplatesUtils';
+import {
+  getMergedLocalExpenseTemplates,
+  subscribeExpenseTemplates,
+} from '../services/expenseTemplatesService';
 import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
 import { ThemedSelect } from './ThemedSelect';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
@@ -125,95 +139,6 @@ import {
   resolveVehicleStatusBadge,
 } from '../utils/voStatusUtils';
 import { SensitiveAmount } from './SensitiveAmount';
-
-interface RepairCostCellProps {
-  hidden: boolean;
-  value: number;
-  testId: string;
-  onChangeValue: (val: number) => void;
-}
-
-const RepairCostCell: React.FC<RepairCostCellProps> = ({
-  hidden,
-  value,
-  testId,
-  onChangeValue,
-}) => {
-  const { lang } = useI18n();
-  const [revealed, setRevealed] = useState(false);
-
-  useEffect(() => {
-    setRevealed(false);
-  }, [hidden]);
-
-  if (!hidden) {
-    return (
-      <input
-        type="number"
-        min={0}
-        {...getNoAutofillProps(testId, 'standard')}
-        value={value}
-        onChange={(e) => onChangeValue(Number(e.target.value) || 0)}
-        className="w-20 px-2 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-right font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] tabular-nums"
-      />
-    );
-  }
-
-  if (!revealed) {
-    const revealHint = pickLocalized(lang, {
-      fr: 'Montant masqué — cliquez pour afficher',
-      ru: 'Скрытая сумма — нажмите, чтобы показать',
-      hy: 'Թաքցված գումար — սեղմեք ցուցադրելու համար',
-      ka: 'დამალული თანხა — დააწკაპუნეთ საჩვენებლად',
-    });
-    return (
-      <button
-        type="button"
-        title={revealHint}
-        aria-label={revealHint}
-        onClick={() => setRevealed(true)}
-        className="inline-flex items-center justify-end gap-1 px-2 py-1 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs text-[var(--foreground)] cursor-pointer hover:border-[var(--primary)] transition group/sensitive tabular-nums"
-      >
-        <span className="blur-[6px] select-none pointer-events-none opacity-85">
-          {formatEuro(value)}
-        </span>
-        <Eye
-          className="w-3.5 h-3.5 text-[var(--muted-foreground)] group-hover/sensitive:text-[var(--primary)] shrink-0"
-          aria-hidden="true"
-        />
-      </button>
-    );
-  }
-
-  const hideHint = pickLocalized(lang, {
-    fr: 'Cliquez pour masquer à nouveau',
-    ru: 'Нажмите, чтобы снова скрыть сумму',
-    hy: 'Սեղմեք՝ գումարը կրկին թաքցնելու համար',
-    ka: 'დააწკაპუნეთ თანხის ხელახლა დასამალად',
-  });
-
-  return (
-    <div className="inline-flex items-center justify-end gap-1">
-      <input
-        type="number"
-        min={0}
-        {...getNoAutofillProps(testId, 'standard')}
-        value={value}
-        onChange={(e) => onChangeValue(Number(e.target.value) || 0)}
-        className="w-20 px-2 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-right font-mono text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] tabular-nums"
-      />
-      <button
-        type="button"
-        title={hideHint}
-        aria-label={hideHint}
-        onClick={() => setRevealed(false)}
-        className="p-1 rounded-md text-[var(--primary)]/80 hover:bg-[var(--surface-muted)] cursor-pointer"
-      >
-        <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-    </div>
-  );
-};
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -409,35 +334,56 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     }
   };
 
-  // New repair task form state
+  // Checklist task form state (pure to-do checklist without price fields)
   const [showAddTask, setShowAddTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
-  const [taskPartsCost, setTaskPartsCost] = useState<number | ''>('');
-  const [taskLaborCost, setTaskLaborCost] = useState<number | ''>('');
   const [taskStatus, setTaskStatus] = useState<RepairTaskStatus>('todo');
   const [taskDate, setTaskDate] = useState(new Date().toISOString().split('T')[0]);
   const [taskNotes, setTaskNotes] = useState('');
-  const [taskPresetKey, setTaskPresetKey] = useState<string>('');
 
-  // New general expense form state
+  // Unified vehicle expenses form & template search state
   const [dynamicCategories, setDynamicCategories] = useState<DynamicExpenseCategory[]>(
     DEFAULT_DYNAMIC_EXPENSE_CATEGORIES
   );
   const [showAddExpense, setShowAddExpense] = useState(false);
-  const [expenseCategory, setExpenseCategory] = useState<GeneralExpenseCategory | string>('transport');
+  const [expenseCategory, setExpenseCategory] = useState<GeneralExpenseCategory | string>('parts_labor');
   const [expenseDesc, setExpenseDesc] = useState('');
   const [expenseAmount, setExpenseAmount] = useState<number | ''>('');
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
   const [expenseReceipt, setExpenseReceipt] = useState('');
   const [expenseError, setExpenseError] = useState<string | null>(null);
   const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [expenseTemplateQuery, setExpenseTemplateQuery] = useState('');
+  const [accountExpenseTemplates, setAccountExpenseTemplates] = useState<ExpenseTemplateItem[]>(
+    () => getMergedLocalExpenseTemplates(lang)
+  );
+  const expenseAmountInputRef = useRef<HTMLInputElement | null>(null);
+
+  const availableExpenseCategories = useMemo(() => {
+    const base = [...dynamicCategories];
+    for (const reqId of ['parts_labor', 'fluids']) {
+      const fallback = DEFAULT_DYNAMIC_EXPENSE_CATEGORIES.find((c) => c.id === reqId);
+      if (fallback && !base.some((c) => c.id === reqId)) {
+        base.push(fallback);
+      }
+    }
+    base.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    return base;
+  }, [dynamicCategories]);
+
+  useEffect(() => {
+    const unsubTemplates = subscribeExpenseTemplates(userId, lang, (templates) => {
+      setAccountExpenseTemplates(templates);
+    });
+    return () => unsubTemplates();
+  }, [userId, lang]);
 
   useEffect(() => {
     const unsubCats = subscribeDynamicExpenseCategories((cats) => {
       setDynamicCategories(cats);
       if (cats.length > 0) {
         setExpenseCategory((prev) =>
-          cats.some((c) => c.id === prev) ? prev : cats[0].id
+          cats.some((c) => c.id === prev) || prev === 'parts_labor' ? prev : cats[0].id
         );
       }
     });
@@ -618,7 +564,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     ka: 'გაყიდვის გაუქმება',
   });
 
-  // Add repair task handler
+  // Add checklist task handler (never sends prices to expenses)
   const handleCreateRepairTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
@@ -626,35 +572,18 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     await addRepairTask(vehicle.id, userId, {
       title: taskTitle.trim(),
       status: taskStatus,
-      partsCost: Number(taskPartsCost) || 0,
-      laborCost: Number(taskLaborCost) || 0,
+      partsCost: 0,
+      laborCost: 0,
       date: taskDate || new Date().toISOString().split('T')[0],
-      categoryPreset: taskPresetKey || undefined,
       notes: taskNotes.trim() || undefined,
     });
 
-    // Reset task form
+    // Reset checklist form
     setTaskTitle('');
-    setTaskPartsCost('');
-    setTaskLaborCost('');
     setTaskStatus('todo');
     setTaskDate(new Date().toISOString().split('T')[0]);
     setTaskNotes('');
-    setTaskPresetKey('');
     setShowAddTask(false);
-  };
-
-  // Preset selection helper (fills title/key only; prices stay manual)
-  const handleSelectPreset = (preset: (typeof TASK_PRESETS)[0]) => {
-    setTaskTitle(
-      pickLocalized(lang, {
-        fr: preset.labelFr,
-        ru: preset.labelRu,
-        hy: preset.labelHy,
-        ka: preset.labelKa,
-      })
-    );
-    setTaskPresetKey(preset.id);
   };
 
   // Add general expense handler
@@ -863,8 +792,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </span>
           </div>
 
-          {/* 6 Key Financial Metric Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          {/* 5 Key Financial Metric Cards (with unified vehicle expenses) */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             {/* 1. Prix d'achat */}
             <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
               <span
@@ -883,27 +812,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               </span>
             </div>
 
-            {/* 2. Travaux Réparations (Pièces + MO) */}
-            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
-              <span
-                style={getTextStyle('workshopRepairsLabel')}
-                className="text-[11px] text-[var(--muted-foreground)] block mb-1"
-              >
-                {t('workshopRepairsLabel')}
-              </span>
-              <div className="text-base sm:text-lg font-bold text-[var(--warning)] tabular-nums">
-                <SensitiveAmount hidden={hideSensitivePrices} testId="detail-repairs-total">
-                  {formatEuro(fin.repairCostTotal)}
-                </SensitiveAmount>
-              </div>
-              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums block">
-                <SensitiveAmount hidden={hideSensitivePrices}>
-                  {t('partsAndLaborBreakdown', { parts: formatEuro(fin.repairPartsTotal), labor: formatEuro(fin.repairLaborTotal) })}
-                </SensitiveAmount>
-              </span>
-            </div>
-
-            {/* 3. Frais Généraux Non-Réparations */}
+            {/* 2. Dépenses véhicule unifiées */}
             <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
               <span
                 style={getTextStyle('generalExpensesLabel')}
@@ -911,17 +820,19 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               >
                 {t('generalExpensesLabel')}
               </span>
-              <div className="text-base sm:text-lg font-bold text-[var(--foreground)] tabular-nums">
+              <div className="text-base sm:text-lg font-bold text-[var(--warning)] tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices} testId="detail-expenses-total">
-                  {formatEuro(fin.generalExpensesTotal)}
+                  {formatEuro(fin.totalExpenses)}
                 </SensitiveAmount>
               </div>
               <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums">
-                {t('expensesCount', { count: expenses.length })}
+                {t('expensesCount', {
+                  count: mergeVehicleCostRows(vehicle.id, expenses, repairs).length,
+                })}
               </span>
             </div>
 
-            {/* 4. Total Capital Investi */}
+            {/* 3. Total Capital Investi */}
             <div
               className="p-3 rounded-xl border"
               style={{
@@ -1327,6 +1238,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
         {featureFlags.repairChecklist && (
           <button
+            type="button"
+            data-testid="vehicle-tab-repairs"
             onClick={() => setActiveTab('repairs')}
             className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap ${
               activeTab === 'repairs'
@@ -1340,6 +1253,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
         )}
 
         <button
+          type="button"
+          data-testid="vehicle-tab-expenses"
           onClick={() => setActiveTab('expenses')}
           className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap ${
             activeTab === 'expenses'
@@ -1348,7 +1263,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           }`}
         >
           <Receipt className="w-4 h-4" />
-          <span>{t('tabExpenses', { count: expenses.length })}</span>
+          <span>
+            {t('tabExpenses', {
+              count: mergeVehicleCostRows(vehicle.id, expenses, repairs).length,
+            })}
+          </span>
         </button>
 
         <button
@@ -2291,7 +2210,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               );
             })()}
 
-            {/* Quick Repairs Checklist Progress */}
+            {/* Quick Checklist Progress (price-free) */}
             {featureFlags.repairChecklist && (
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
@@ -2315,12 +2234,12 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 ></div>
               </div>
 
-              {/* Top 3 tasks preview */}
+              {/* Top 3 checklist items preview (no costs) */}
               <div className="space-y-2 pt-1">
                 {repairs.slice(0, 3).map((task) => (
                   <div
                     key={task.id}
-                    className="p-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] flex items-center justify-between text-xs"
+                    className="p-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="flex items-center gap-2 truncate">
                       <span
@@ -2334,18 +2253,37 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               : 'var(--warning)',
                         }}
                       ></span>
-                      <span className="text-[var(--foreground)] truncate">{task.title}</span>
+                      <span
+                        className={`truncate ${
+                          task.status === 'done'
+                            ? 'line-through text-[var(--muted-foreground)]'
+                            : 'text-[var(--foreground)]'
+                        }`}
+                      >
+                        {task.title}
+                      </span>
                     </div>
-                    <span className="text-[var(--primary)] font-bold shrink-0 ml-2 tabular-nums">
-                      <SensitiveAmount hidden={hideSensitivePrices}>
-                        {formatEuro(task.totalCost)}
-                      </SensitiveAmount>
+                    <span
+                      className={`text-[10px] font-bold shrink-0 px-2 py-0.5 rounded-md border ${
+                        task.status === 'done'
+                          ? 'bg-emerald-500/15 text-[var(--success)] border-emerald-500/35'
+                          : task.status === 'in_progress'
+                          ? 'bg-blue-500/15 text-blue-500 border-blue-500/35'
+                          : 'bg-amber-500/15 text-[var(--warning)] border-amber-500/35'
+                      }`}
+                    >
+                      {task.status === 'done'
+                        ? t('taskDone')
+                        : task.status === 'in_progress'
+                        ? t('taskInProgress')
+                        : t('taskTodo')}
                     </span>
                   </div>
                 ))}
               </div>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('repairs')}
                 className="w-full py-2 text-xs font-bold text-[var(--primary)] flex items-center justify-center gap-1 transition pt-1"
               >
@@ -2359,14 +2297,14 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
         );
       })()}
 
-      {/* TAB 2: REPAIR WORKS & TASKS MODULE (TO-DO CHECKLIST) */}
+      {/* TAB 2: VEHICLE CHECKLIST MODULE (PURE TO-DO LIST, ZERO PRICE FIELDS) */}
       {featureFlags.repairChecklist && activeTab === 'repairs' && (
-        <div className="space-y-4">
-          {/* Header & Add Task CTA */}
+        <div data-testid="vehicle-checklist-panel" className="space-y-4">
+          {/* Header & Add Checklist CTA */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)]">
             <div>
               <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
-                <Wrench className="w-5 h-5 text-[var(--primary)]" />
+                <ListCheck className="w-5 h-5 text-[var(--primary)]" />
                 {t('repairChecklistTitle', { count: repairs.length })}
               </h2>
               <p className="text-xs text-[var(--muted-foreground)]">
@@ -2376,6 +2314,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
             <div className="flex items-center gap-2">
               <button
+                type="button"
+                data-testid="checklist-toggle-add-btn"
                 onClick={() => setShowAddTask(!showAddTask)}
                 className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5"
               >
@@ -2385,16 +2325,17 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </div>
           </div>
 
-          {/* Add Task Form (Expanded) */}
+          {/* Add Checklist Item Form (No Prices, No Expense Sync) */}
           {showAddTask && (
             <form
+              data-testid="vehicle-checklist-form"
               onSubmit={handleCreateRepairTask}
               {...FORM_NO_AUTOFILL_PROPS}
               className="bg-[var(--card)] border border-[var(--primary)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
             >
               <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
                 <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-[var(--primary)]" />
+                  <ListCheck className="w-4 h-4 text-[var(--primary)]" />
                   {t('addRepairOperation')}
                 </h3>
                 <button
@@ -2406,43 +2347,17 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </button>
               </div>
 
-              {/* Template Presets Buttons */}
+              {/* Checklist Item Title */}
               <div>
-                <label className="block text-xs font-semibold text-[var(--muted-foreground)] mb-1.5">
-                  {t('presetsHelp')}
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {TASK_PRESETS.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleSelectPreset(preset)}
-                      className={`text-xs px-2.5 py-1 rounded-lg border transition ${
-                        taskPresetKey === preset.id
-                          ? 'bg-[var(--surface-muted)] border-[var(--primary)] text-[var(--primary)] font-bold'
-                          : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:bg-[var(--surface-muted)]'
-                      }`}
-                    >
-                      {pickLocalized(lang, {
-                        fr: preset.labelFr,
-                        ru: preset.labelRu,
-                        hy: preset.labelHy,
-                        ka: preset.labelKa,
-                      })}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Task Title */}
-              <div>
-                <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                <label htmlFor="checklist-task-title" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                   {t('taskTitleLabel')}
                 </label>
                 <input
+                  id="checklist-task-title"
+                  data-testid="checklist-task-title-input"
                   type="text"
                   required
-                  {...getNoAutofillProps('repair-task-title', 'standard')}
+                  {...getNoAutofillProps('checklist-task-title', 'standard')}
                   value={taskTitle}
                   onChange={(e) => setTaskTitle(e.target.value)}
                   placeholder={t('taskTitlePlaceholder')}
@@ -2450,38 +2365,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 />
               </div>
 
-              {/* Cost Breakdown: Separate Parts Cost (€), Labor Cost (€), Date, and Status */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('partsCostLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    {...getNoAutofillProps('repair-task-parts-cost', 'standard')}
-                    value={taskPartsCost}
-                    onChange={(e) => setTaskPartsCost(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="0"
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('laborCostLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    {...getNoAutofillProps('repair-task-labor-cost', 'standard')}
-                    value={taskLaborCost}
-                    onChange={(e) => setTaskLaborCost(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="0"
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
+              {/* Date, Status and Notes (zero cost inputs) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="new-repair-date-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {t('expenseDateLabel')}
@@ -2515,21 +2400,21 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     triggerClassName="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)]"
                   />
                 </div>
-              </div>
-
-              {/* Optional Notes */}
-              <div>
-                <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                  {t('taskNotesLabel')}
-                </label>
-                <input
-                  type="text"
-                  {...getNoAutofillProps('repair-task-notes', 'standard')}
-                  value={taskNotes}
-                  onChange={(e) => setTaskNotes(e.target.value)}
-                  placeholder={t('taskNotesPlaceholder')}
-                  className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
-                />
+                <div>
+                  <label htmlFor="checklist-task-notes" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                    {t('taskNotesLabel')}
+                  </label>
+                  <input
+                    id="checklist-task-notes"
+                    data-testid="checklist-task-notes-input"
+                    type="text"
+                    {...getNoAutofillProps('checklist-task-notes', 'standard')}
+                    value={taskNotes}
+                    onChange={(e) => setTaskNotes(e.target.value)}
+                    placeholder={t('taskNotesPlaceholder')}
+                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                  />
+                </div>
               </div>
 
               {/* Submit Buttons */}
@@ -2543,6 +2428,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </button>
                 <button
                   type="submit"
+                  data-testid="checklist-submit-btn"
                   className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
@@ -2552,383 +2438,105 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </form>
           )}
 
-          {/* Table / List of Repair Tasks */}
+          {/* Checklist Table (Strictly price-free) */}
           {repairs.length > 0 ? (
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] overflow-hidden shadow-sm">
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table data-testid="vehicle-checklist-table" className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-[var(--background)] border-b border-[var(--border)] text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
+                      <th className="py-3 px-4 w-12 text-center">
+                        {pickLocalized(lang, { fr: 'Fait', ru: 'Готово', hy: 'Արված', ka: 'მზად' })}
+                      </th>
                       <th className="py-3 px-4">{t('thTaskDesc')}</th>
                       <th className="py-3 px-4">{t('thStatus')}</th>
-                      <th className="py-3 px-4 text-right">{t('thPartsCost')}</th>
-                      <th className="py-3 px-4 text-right">{t('thLaborCost')}</th>
-                      <th className="py-3 px-4 text-right">{t('thTotalTask')}</th>
                       <th className="py-3 px-4 text-center">{t('thActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)] text-xs">
-                    {repairs.map((task) => (
-                      <tr key={task.id} className="hover:bg-[var(--surface-muted)] transition">
-                        {/* Title, date and notes */}
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-[var(--foreground)] text-sm">{task.title}</div>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-[var(--muted-foreground)]">
-                            {(task.date || task.createdAt) && (
-                              <span className="inline-flex items-center gap-1 font-mono tabular-nums">
-                                <Calendar className="w-3 h-3" />
-                                {formatDate((task.date || task.createdAt).slice(0, 10))}
-                              </span>
-                            )}
-                            {task.notes && <span>· {task.notes}</span>}
-                          </div>
-                        </td>
-
-                        {/* Status Toggle Badge */}
-                        <td className="py-3.5 px-4">
-                          <ThemedSelect<RepairTaskStatus>
-                            testId={`repair-status-select-${task.id}`}
-                            ariaLabel={`${t('thStatus')} - ${task.title}`}
-                            value={task.status}
-                            onChange={(nextStatus) =>
-                              updateRepairTask(vehicle.id, task.id, {
-                                status: nextStatus,
-                              })
-                            }
-                            options={[
-                              { value: 'todo', label: t('taskTodo') },
-                              { value: 'in_progress', label: t('taskInProgress') },
-                              { value: 'done', label: t('taskDone') },
-                            ]}
-                            triggerClassName={`text-xs font-bold rounded-lg px-2.5 py-1 border ${
-                              task.status === 'done'
-                                ? 'bg-emerald-500/15 text-[var(--success)] border-emerald-500/35'
-                                : task.status === 'in_progress'
-                                ? 'bg-blue-500/15 text-blue-500 border-blue-500/35'
-                                : 'bg-amber-500/15 text-[var(--warning)] border-amber-500/35'
-                            }`}
-                          />
-                        </td>
-
-                        {/* Parts Cost Input */}
-                        <td className="py-3.5 px-4 text-right">
-                          <RepairCostCell
-                            hidden={hideSensitivePrices}
-                            value={task.partsCost}
-                            testId={`vehicle-detail-task-parts-${task.id}`}
-                            onChangeValue={(val) =>
-                              updateRepairTask(vehicle.id, task.id, {
-                                partsCost: val,
-                              })
-                            }
-                          />
-                        </td>
-
-                        {/* Labor Cost Input */}
-                        <td className="py-3.5 px-4 text-right">
-                          <RepairCostCell
-                            hidden={hideSensitivePrices}
-                            value={task.laborCost}
-                            testId={`vehicle-detail-task-labor-${task.id}`}
-                            onChangeValue={(val) =>
-                              updateRepairTask(vehicle.id, task.id, {
-                                laborCost: val,
-                              })
-                            }
-                          />
-                        </td>
-
-                        {/* Total Cost for this task */}
-                        <td className="py-3.5 px-4 text-right font-bold text-[var(--primary)] font-mono text-sm tabular-nums">
-                          <SensitiveAmount hidden={hideSensitivePrices}>
-                            {formatEuro(task.totalCost)}
-                          </SensitiveAmount>
-                        </td>
-
-                        {/* Delete button */}
-                        <td className="py-3.5 px-4 text-center">
-                          <button
-                            onClick={() => deleteRepairTask(vehicle.id, task.id)}
-                            className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
-                            title={t('deleteTooltip')}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  {/* Aggregation summary footer */}
-                  <tfoot>
-                    <tr className="bg-[var(--surface-muted)] font-bold border-t border-[var(--border)] text-xs">
-                      <td colSpan={2} className="py-3 px-4 text-[var(--secondary-foreground)]">
-                        {t('totalCumulativeRepairs', { count: repairs.length })}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-[var(--secondary-foreground)] tabular-nums">
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(fin.repairPartsTotal)}
-                        </SensitiveAmount>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-[var(--secondary-foreground)] tabular-nums">
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(fin.repairLaborTotal)}
-                        </SensitiveAmount>
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-base text-[var(--primary)] tabular-nums">
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(fin.repairCostTotal)}
-                        </SensitiveAmount>
-                      </td>
-                      <td></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--surface-muted)] text-[var(--primary)] flex items-center justify-center mx-auto border border-[var(--border)]">
-                <Wrench className="w-6 h-6" />
-              </div>
-              <h3 className="text-base font-bold text-[var(--foreground)]">{t('emptyRepairsTitle')}</h3>
-              <p className="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">
-                {t('emptyRepairsSubtitle')}
-              </p>
-              <button
-                onClick={() => setShowAddTask(true)}
-                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition"
-              >
-                {t('addFirstTask')}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: GENERAL EXPENSES MODULE (NON-REPAIR FINANCIAL EXPENSES) */}
-      {activeTab === 'expenses' && (
-        <div className="space-y-4">
-          {/* Header & Add CTA */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)]">
-            <div>
-              <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
-                <Receipt className="w-5 h-5 text-blue-500" />
-                {t('generalExpensesTitle', { count: expenses.length })}
-              </h2>
-              <p className="text-xs text-[var(--muted-foreground)]">
-                {t('generalExpensesSubtitle')}
-              </p>
-            </div>
-
-            <button
-              onClick={() => setShowAddExpense(!showAddExpense)}
-              className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{t('newExpenseBtn')}</span>
-            </button>
-          </div>
-
-          {/* Add Expense Form */}
-          {showAddExpense && (
-            <form
-              onSubmit={handleCreateExpense}
-              {...FORM_NO_AUTOFILL_PROPS}
-              className="bg-[var(--card)] border border-blue-500/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
-            >
-              <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-                <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-blue-500" />
-                  {t('recordExpenseTitle')}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowAddExpense(false)}
-                  className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                >
-                  {t('closeForm')}
-                </button>
-              </div>
-
-              {/* Category & Amount */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="new-expense-category-select" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('expenseCategoryLabel')}
-                  </label>
-                  <ThemedSelect
-                    id="new-expense-category-select"
-                    testId="new-expense-category-select"
-                    ariaLabel={t('expenseCategoryLabel')}
-                    value={expenseCategory}
-                    onChange={(nextId) => {
-                      setExpenseCategory(nextId);
-                      setExpenseError(null);
-                    }}
-                    options={dynamicCategories.map((cat) => ({
-                      value: cat.id,
-                      label: pickLocalized(lang, {
-                        fr: cat.labelFr,
-                        ru: cat.labelRu,
-                        hy: cat.labelHy || cat.labelRu || cat.labelFr,
-                        ka: cat.labelKa || cat.labelRu || cat.labelFr,
-                      }),
-                    }))}
-                    triggerClassName="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('expenseAmountLabel')}
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    step="any"
-                    {...getNoAutofillProps('vehicle-expense-amount', 'standard')}
-                    value={expenseAmount}
-                    onChange={(e) => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="0"
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500 font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('expenseDateLabel')}
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    {...getNoAutofillProps('vehicle-expense-date', 'sensitive')}
-                    value={expenseDate}
-                    onChange={(e) => setExpenseDate(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* Description */}
-              <div>
-                <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                  {t('expenseDescLabel')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  {...getNoAutofillProps('vehicle-expense-desc', 'standard')}
-                  value={expenseDesc}
-                  onChange={(e) => setExpenseDesc(e.target.value)}
-                  placeholder={t('expenseDescPlaceholder')}
-                  className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Receipt Reference or attachment note */}
-              <div>
-                <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                  {t('expenseReceiptLabel')}
-                </label>
-                <input
-                  type="text"
-                  {...getNoAutofillProps('vehicle-expense-receipt', 'sensitive')}
-                  value={expenseReceipt}
-                  onChange={(e) => setExpenseReceipt(e.target.value)}
-                  placeholder={pickLocalized(lang, {
-                    fr: 'ex. Facture N° 2026-89 Dekra...',
-                    ru: 'напр. Счёт № 2026-89 Dekra...',
-                    hy: 'օր.՝ Հաշիվ № 2026-89 Dekra...',
-                    ka: 'მაგ. ინვოისი № 2026-89 Dekra...',
-                  })}
-                  className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {expenseError && (
-                <div
-                  role="alert"
-                  data-testid="vehicle-expense-error"
-                  className="px-3.5 py-2.5 rounded-[var(--ag-button-radius)] bg-rose-500/10 border border-rose-500/35 text-xs text-rose-400 font-medium flex items-start gap-2"
-                >
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{expenseError}</span>
-                </div>
-              )}
-
-              {/* Submit Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setExpenseError(null);
-                    setShowAddExpense(false);
-                  }}
-                  className="px-4 py-2 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-[var(--ag-button-radius)] transition"
-                >
-                  {t('cancelBtn')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingExpense}
-                  data-testid="save-expense-submit-btn"
-                  className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white shadow transition flex items-center gap-1.5"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>{t('saveExpenseBtn')}</span>
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* List of General Expenses */}
-          {expenses.length > 0 ? (
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] overflow-hidden shadow-sm">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-[var(--background)] border-b border-[var(--border)] text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
-                      <th className="py-3 px-4">{t('thCategory')}</th>
-                      <th className="py-3 px-4">{t('thDescription')}</th>
-                      <th className="py-3 px-4">{t('thDate')}</th>
-                      <th className="py-3 px-4 text-right">{t('thAmount')}</th>
-                      <th className="py-3 px-4 text-center">{t('thActions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border)] text-xs">
-                    {expenses.map((expense) => {
-                      const catInfo = dynamicCategories.find((c) => c.id === expense.category);
-                      const catLabel = catInfo
-                        ? pickLocalized(lang, {
-                            fr: catInfo.labelFr,
-                            ru: catInfo.labelRu,
-                            hy: catInfo.labelHy || catInfo.labelRu || catInfo.labelFr,
-                            ka: catInfo.labelKa || catInfo.labelRu || catInfo.labelFr,
-                          })
-                        : expense.category;
+                    {repairs.map((task) => {
+                      const isDone = task.status === 'done';
                       return (
-                        <tr key={expense.id} className="hover:bg-[var(--surface-muted)] transition">
-                          <td className="py-3.5 px-4">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]">
-                              {catLabel}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <div className="font-semibold text-[var(--foreground)]">{expense.description}</div>
-                            {expense.receiptUrl && (
-                              <div className="text-[11px] text-[var(--muted-foreground)]">
-                                {pickLocalized(lang, { fr: 'Réf :', ru: 'Док.:', hy: 'Հղում՝', ka: 'რეფ.:' })} {expense.receiptUrl}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4 text-[var(--secondary-foreground)] tabular-nums">{formatDate(expense.date)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono font-bold text-sm text-[var(--foreground)] tabular-nums">
-                            <SensitiveAmount hidden={hideSensitivePrices}>
-                              {formatEuro(expense.amount)}
-                            </SensitiveAmount>
-                          </td>
+                        <tr key={task.id} data-testid={`checklist-row-${task.id}`} className="hover:bg-[var(--surface-muted)] transition">
                           <td className="py-3.5 px-4 text-center">
                             <button
-                              onClick={() => deleteGeneralExpense(vehicle.id, expense.id)}
+                              type="button"
+                              data-testid={`checklist-toggle-${task.id}`}
+                              aria-pressed={isDone}
+                              onClick={() =>
+                                updateRepairTask(vehicle.id, task.id, {
+                                  status: isDone ? 'todo' : 'done',
+                                })
+                              }
+                              title={isDone ? t('taskTodo') : t('taskDone')}
+                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition cursor-pointer ${
+                                isDone
+                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-[var(--success)]'
+                                  : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
+                              }`}
+                            >
+                              {isDone ? (
+                                <CheckCircle2 className="w-4 h-4" />
+                              ) : (
+                                <Circle className="w-4 h-4" />
+                              )}
+                            </button>
+                          </td>
+
+                          {/* Title, date and notes */}
+                          <td className="py-3.5 px-4">
+                            <div
+                              className={`font-bold text-sm transition ${
+                                isDone
+                                  ? 'line-through text-[var(--muted-foreground)]'
+                                  : 'text-[var(--foreground)]'
+                              }`}
+                            >
+                              {task.title}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                              {(task.date || task.createdAt) && (
+                                <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                                  <Calendar className="w-3 h-3" />
+                                  {formatDate((task.date || task.createdAt).slice(0, 10))}
+                                </span>
+                              )}
+                              {task.notes && <span>· {task.notes}</span>}
+                            </div>
+                          </td>
+
+                          {/* Status Toggle Badge */}
+                          <td className="py-3.5 px-4">
+                            <ThemedSelect<RepairTaskStatus>
+                              testId={`repair-status-select-${task.id}`}
+                              ariaLabel={`${t('thStatus')} - ${task.title}`}
+                              value={task.status}
+                              onChange={(nextStatus) =>
+                                updateRepairTask(vehicle.id, task.id, {
+                                  status: nextStatus,
+                                })
+                              }
+                              options={[
+                                { value: 'todo', label: t('taskTodo') },
+                                { value: 'in_progress', label: t('taskInProgress') },
+                                { value: 'done', label: t('taskDone') },
+                              ]}
+                              triggerClassName={`text-xs font-bold rounded-lg px-2.5 py-1 border ${
+                                task.status === 'done'
+                                  ? 'bg-emerald-500/15 text-[var(--success)] border-emerald-500/35'
+                                  : task.status === 'in_progress'
+                                  ? 'bg-blue-500/15 text-blue-500 border-blue-500/35'
+                                  : 'bg-amber-500/15 text-[var(--warning)] border-amber-500/35'
+                              }`}
+                            />
+                          </td>
+
+                          {/* Delete button */}
+                          <td className="py-3.5 px-4 text-center">
+                            <button
+                              type="button"
+                              data-testid={`checklist-delete-${task.id}`}
+                              onClick={() => deleteRepairTask(vehicle.id, task.id)}
                               className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
                               title={t('deleteTooltip')}
                             >
@@ -2939,42 +2547,466 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       );
                     })}
                   </tbody>
-                  {/* Aggregation summary */}
-                  <tfoot>
-                    <tr className="bg-[var(--surface-muted)] font-bold border-t border-[var(--border)] text-xs">
-                      <td colSpan={3} className="py-3 px-4 text-[var(--secondary-foreground)]">
-                        {t('totalCumulativeExpenses', { count: expenses.length })}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-base text-[var(--foreground)] tabular-nums">
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(fin.generalExpensesTotal)}
-                        </SensitiveAmount>
-                      </td>
-                      <td></td>
-                    </tr>
-                  </tfoot>
                 </table>
               </div>
             </div>
           ) : (
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-500 flex items-center justify-center mx-auto border border-blue-500/20">
-                <Receipt className="w-6 h-6" />
+              <div className="w-12 h-12 rounded-2xl bg-[var(--surface-muted)] text-[var(--primary)] flex items-center justify-center mx-auto border border-[var(--border)]">
+                <ListCheck className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-[var(--foreground)]">{t('emptyExpensesTitle')}</h3>
+              <h3 className="text-base font-bold text-[var(--foreground)]">{t('emptyRepairsTitle')}</h3>
               <p className="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">
-                {t('emptyExpensesSubtitle')}
+                {t('emptyRepairsSubtitle')}
               </p>
               <button
-                onClick={() => setShowAddExpense(true)}
-                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition"
+                type="button"
+                onClick={() => setShowAddTask(true)}
+                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition"
               >
-                {t('addFirstExpense')}
+                {t('addFirstTask')}
               </button>
             </div>
           )}
         </div>
       )}
+
+      {/* TAB 3: UNIFIED VEHICLE EXPENSES MODULE (WITH TOP TEMPLATE SEARCH & 1-CLICK QUICK TEMPLATES) */}
+      {activeTab === 'expenses' && (() => {
+        const unifiedExpenseRows: UnifiedVehicleCostRow[] = mergeVehicleCostRows(
+          vehicle.id,
+          expenses,
+          repairs
+        );
+        const allExpenseTemplates = accountExpenseTemplates;
+        const templateFilterResult = filterAndLimitExpenseTemplates(
+          allExpenseTemplates,
+          expenseTemplateQuery,
+          MAX_VISIBLE_QUICK_TEMPLATES
+        );
+
+        const handlePickExpenseTemplate = (tplLabel: string, tplCategory: string) => {
+          const validCat = availableExpenseCategories.some((c) => c.id === tplCategory)
+            ? tplCategory
+            : availableExpenseCategories.find((c) => c.id === 'other')?.id ||
+              availableExpenseCategories[0]?.id ||
+              'other';
+          setExpenseCategory(validCat);
+          setExpenseDesc(tplLabel);
+          setExpenseAmount('');
+          setExpenseError(null);
+          setShowAddExpense(true);
+          requestAnimationFrame(() => {
+            expenseAmountInputRef.current?.focus();
+          });
+        };
+
+        const resolveCategoryLabel = (row: UnifiedVehicleCostRow) => {
+          const lookupId = row.source === 'repair' ? 'parts_labor' : row.category;
+          const catInfo = availableExpenseCategories.find((c) => c.id === lookupId);
+          if (catInfo) {
+            return pickLocalized(lang, {
+              fr: catInfo.labelFr,
+              ru: catInfo.labelRu,
+              hy: catInfo.labelHy || catInfo.labelRu || catInfo.labelFr,
+              ka: catInfo.labelKa || catInfo.labelRu || catInfo.labelFr,
+            });
+          }
+          if (row.source === 'repair') {
+            return pickLocalized(lang, {
+              fr: 'Pièces & Réparations',
+              ru: 'Запчасти и ремонт',
+              hy: 'Պահեստամասեր և վերանորոգում',
+              ka: 'ნაწილები და შეკეთება',
+            });
+          }
+          return row.category;
+        };
+
+        return (
+          <div data-testid="vehicle-expenses-panel" className="space-y-4">
+            {/* Search bar AT THE TOP + Popular Quick Templates (max 10, no preset prices) */}
+            <div
+              data-testid="expense-templates-panel"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm space-y-3"
+            >
+              <div className="relative">
+                <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="expense-template-search-input"
+                  {...getNoAutofillProps('expense-template-search-input', 'standard')}
+                  value={expenseTemplateQuery}
+                  onChange={(e) => setExpenseTemplateQuery(e.target.value)}
+                  placeholder={pickLocalized(lang, {
+                    fr: 'Rechercher un modèle (ex. Pneu, Vidange, ou translittération)...',
+                    ru: 'Поиск шаблона (напр. Топливо, Покрышка или латиницей pokr)...',
+                    hy: 'Փնտրել ծախսի շաբլոնը (կամ լատինատառ)...',
+                    ka: 'ხარჯის შაბლონის ძებნა...',
+                  })}
+                  className="w-full pl-10 pr-9 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                />
+                {expenseTemplateQuery && (
+                  <button
+                    type="button"
+                    data-testid="expense-template-search-clear"
+                    aria-label={pickLocalized(lang, { fr: 'Effacer', ru: 'Очистить', hy: 'Մաքրել', ka: 'გასუფთავება' })}
+                    onClick={() => setExpenseTemplateQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-bold text-[var(--secondary-foreground)]">
+                    {pickLocalized(lang, {
+                      fr: 'Modèles populaires de dépenses (en 1 clic) :',
+                      ru: 'Популярные шаблоны работ (в 1 клик) :',
+                      hy: 'Հայտնի ծախսերի շաբլոններ (1 սեղմումով) :',
+                      ka: 'პოპულარული ხარჯების შაბლონები (1 კლიკით) :',
+                    })}
+                  </span>
+                  <span className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
+                    {templateFilterResult.visible.length} / {templateFilterResult.filtered.length}
+                  </span>
+                </div>
+
+                {templateFilterResult.visible.length > 0 ? (
+                  <div data-testid="expense-quick-templates-list" className="flex flex-wrap gap-1.5">
+                    {templateFilterResult.visible.map((tpl) => {
+                      const displayLabel = getTemplateDisplayLabel(tpl, lang);
+                      const isActiveMatch =
+                        showAddExpense &&
+                        expenseDesc.trim().toLowerCase() === displayLabel.trim().toLowerCase();
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          data-testid={`expense-template-chip-${tpl.id}`}
+                          onClick={() => handlePickExpenseTemplate(displayLabel, tpl.category)}
+                          className={`text-xs px-3 py-1.5 rounded-lg border transition cursor-pointer ${
+                            isActiveMatch
+                              ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] font-bold'
+                              : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:bg-[var(--surface-muted)] hover:border-[var(--primary)]/50'
+                          }`}
+                        >
+                          {displayLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-[var(--muted-foreground)] italic">
+                    {pickLocalized(lang, {
+                      fr: 'Aucun modèle trouvé pour cette recherche.',
+                      ru: 'По вашему запросу шаблоны не найдены.',
+                      hy: 'Համապատասխան շաբլոններ չեն գտնվել։',
+                      ka: 'შაბლონები ვერ მოიძებნა.',
+                    })}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Header & Add Expense CTA */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)]">
+              <div>
+                <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
+                  <Receipt className="w-5 h-5 text-blue-500" />
+                  {t('generalExpensesTitle', { count: unifiedExpenseRows.length })}
+                </h2>
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  {t('generalExpensesSubtitle')}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                data-testid="toggle-add-expense-btn"
+                onClick={() => {
+                  setExpenseError(null);
+                  setShowAddExpense(!showAddExpense);
+                }}
+                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t('newExpenseBtn')}</span>
+              </button>
+            </div>
+
+            {/* Add Expense Form (manual amount entry, no auto-filled prices) */}
+            {showAddExpense && (
+              <form
+                data-testid="vehicle-expense-form"
+                onSubmit={handleCreateExpense}
+                {...FORM_NO_AUTOFILL_PROPS}
+                className="bg-[var(--card)] border border-blue-500/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
+              >
+                <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+                  <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <Receipt className="w-4 h-4 text-blue-500" />
+                    {t('recordExpenseTitle')}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddExpense(false)}
+                    className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                  >
+                    {t('closeForm')}
+                  </button>
+                </div>
+
+                {/* Category & Amount */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label htmlFor="new-expense-category-select" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                      {t('expenseCategoryLabel')}
+                    </label>
+                    <ThemedSelect
+                      id="new-expense-category-select"
+                      testId="new-expense-category-select"
+                      ariaLabel={t('expenseCategoryLabel')}
+                      value={expenseCategory}
+                      onChange={(nextId) => {
+                        setExpenseCategory(nextId);
+                        setExpenseError(null);
+                      }}
+                      options={availableExpenseCategories.map((cat) => ({
+                        value: cat.id,
+                        label: pickLocalized(lang, {
+                          fr: cat.labelFr,
+                          ru: cat.labelRu,
+                          hy: cat.labelHy || cat.labelRu || cat.labelFr,
+                          ka: cat.labelKa || cat.labelRu || cat.labelFr,
+                        }),
+                      }))}
+                      triggerClassName="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="vehicle-expense-amount-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                      {t('expenseAmountLabel')}
+                    </label>
+                    <input
+                      ref={expenseAmountInputRef}
+                      id="vehicle-expense-amount-input"
+                      data-testid="vehicle-expense-amount-input"
+                      type="number"
+                      required
+                      min={0}
+                      step="any"
+                      {...getNoAutofillProps('vehicle-expense-amount', 'standard')}
+                      value={expenseAmount}
+                      onChange={(e) => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="0"
+                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500 font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="vehicle-expense-date-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                      {t('expenseDateLabel')}
+                    </label>
+                    <input
+                      id="vehicle-expense-date-input"
+                      type="date"
+                      required
+                      {...getNoAutofillProps('vehicle-expense-date', 'sensitive')}
+                      value={expenseDate}
+                      onChange={(e) => setExpenseDate(e.target.value)}
+                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Description */}
+                <div>
+                  <label htmlFor="vehicle-expense-desc-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                    {t('expenseDescLabel')}
+                  </label>
+                  <input
+                    id="vehicle-expense-desc-input"
+                    data-testid="vehicle-expense-desc-input"
+                    type="text"
+                    required
+                    {...getNoAutofillProps('vehicle-expense-desc', 'standard')}
+                    value={expenseDesc}
+                    onChange={(e) => setExpenseDesc(e.target.value)}
+                    placeholder={t('expenseDescPlaceholder')}
+                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                {/* Receipt Reference or attachment note */}
+                <div>
+                  <label htmlFor="vehicle-expense-receipt-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                    {t('expenseReceiptLabel')}
+                  </label>
+                  <input
+                    id="vehicle-expense-receipt-input"
+                    type="text"
+                    {...getNoAutofillProps('vehicle-expense-receipt', 'sensitive')}
+                    value={expenseReceipt}
+                    onChange={(e) => setExpenseReceipt(e.target.value)}
+                    placeholder={pickLocalized(lang, {
+                      fr: 'ex. Facture N° 2026-89 Dekra...',
+                      ru: 'напр. Счёт № 2026-89 Dekra...',
+                      hy: 'օր.՝ Հաշիվ № 2026-89 Dekra...',
+                      ka: 'მაგ. ინვოისი № 2026-89 Dekra...',
+                    })}
+                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                {expenseError && (
+                  <div
+                    role="alert"
+                    data-testid="vehicle-expense-error"
+                    className="px-3.5 py-2.5 rounded-[var(--ag-button-radius)] bg-rose-500/10 border border-rose-500/35 text-xs text-rose-400 font-medium flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{expenseError}</span>
+                  </div>
+                )}
+
+                {/* Submit Buttons */}
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpenseError(null);
+                      setShowAddExpense(false);
+                    }}
+                    className="px-4 py-2 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-[var(--ag-button-radius)] transition"
+                  >
+                    {t('cancelBtn')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingExpense}
+                    data-testid="save-expense-submit-btn"
+                    className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white shadow transition flex items-center gap-1.5"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>{t('saveExpenseBtn')}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Unified List of All Vehicle Monetary Expenses */}
+            {unifiedExpenseRows.length > 0 ? (
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] overflow-hidden shadow-sm">
+                <div className="overflow-x-auto">
+                  <table data-testid="unified-expenses-table" className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-[var(--background)] border-b border-[var(--border)] text-[11px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">
+                        <th className="py-3 px-4">{t('thCategory')}</th>
+                        <th className="py-3 px-4">{t('thDescription')}</th>
+                        <th className="py-3 px-4">{t('thDate')}</th>
+                        <th className="py-3 px-4 text-right">{t('thAmount')}</th>
+                        <th className="py-3 px-4 text-center">{t('thActions')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)] text-xs">
+                      {unifiedExpenseRows.map((row) => {
+                        const catLabel = resolveCategoryLabel(row);
+                        const receiptRef =
+                          row.source === 'expense'
+                            ? expenses.find((e) => e.id === row.id)?.receiptUrl
+                            : undefined;
+                        return (
+                          <tr
+                            key={`${row.source}:${row.id}`}
+                            data-testid={`expense-row-${row.id}`}
+                            className="hover:bg-[var(--surface-muted)] transition"
+                          >
+                            <td className="py-3.5 px-4">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)]">
+                                {catLabel}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <div className="font-semibold text-[var(--foreground)]">{row.title}</div>
+                              {receiptRef && (
+                                <div className="text-[11px] text-[var(--muted-foreground)]">
+                                  {pickLocalized(lang, { fr: 'Réf :', ru: 'Док.:', hy: 'Հղում՝', ka: 'რეფ.:' })} {receiptRef}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4 text-[var(--secondary-foreground)] tabular-nums">{formatDate(row.date)}</td>
+                            <td className="py-3.5 px-4 text-right font-mono font-bold text-sm text-[var(--foreground)] tabular-nums">
+                              <SensitiveAmount hidden={hideSensitivePrices}>
+                                {formatEuro(row.amount)}
+                              </SensitiveAmount>
+                            </td>
+                            <td className="py-3.5 px-4 text-center">
+                              <button
+                                type="button"
+                                data-testid={`expense-delete-${row.id}`}
+                                onClick={() => {
+                                  if (row.source === 'expense') {
+                                    void deleteGeneralExpense(vehicle.id, row.id);
+                                  } else {
+                                    void updateRepairTask(vehicle.id, row.id, {
+                                      partsCost: 0,
+                                      laborCost: 0,
+                                    });
+                                  }
+                                }}
+                                className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
+                                title={t('deleteTooltip')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    {/* Aggregation summary */}
+                    <tfoot>
+                      <tr className="bg-[var(--surface-muted)] font-bold border-t border-[var(--border)] text-xs">
+                        <td colSpan={3} className="py-3 px-4 text-[var(--secondary-foreground)]">
+                          {t('totalCumulativeExpenses', { count: unifiedExpenseRows.length })}
+                        </td>
+                        <td
+                          data-testid="unified-expenses-total"
+                          className="py-3 px-4 text-right font-mono text-base text-[var(--foreground)] tabular-nums"
+                        >
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(fin.totalExpenses)}
+                          </SensitiveAmount>
+                        </td>
+                        <td></td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-8 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-500 flex items-center justify-center mx-auto border border-blue-500/20">
+                  <Receipt className="w-6 h-6" />
+                </div>
+                <h3 className="text-base font-bold text-[var(--foreground)]">{t('emptyExpensesTitle')}</h3>
+                <p className="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">
+                  {t('emptyExpensesSubtitle')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAddExpense(true)}
+                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition"
+                >
+                  {t('addFirstExpense')}
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* TAB 4: VEHICLE DOCUMENTS VAULT & SALES PDF GENERATION */}
       {activeTab === 'documents' && (

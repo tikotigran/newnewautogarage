@@ -694,6 +694,37 @@
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
       "required": ["userId", "type", "name", "salePriceHt", "vatRate"]
+    },
+    "ExpenseTemplate": {
+      "title": "ExpenseTemplate",
+      "description": "Account-wide multilingual expense template without preset prices, synchronized across all vehicles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Template document ID" },
+        "userId": { "type": "string", "maxLength": 128, "description": "Owner user UID" },
+        "label": { "type": "string", "maxLength": 140, "description": "Primary fallback label" },
+        "labels": {
+          "type": "object",
+          "description": "Multilingual translations keyed by language code (fr, ru, hy, ka, en)"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Expense category identifier"
+        },
+        "sourceLang": {
+          "type": "string",
+          "enum": ["fr", "ru", "hy", "ka", "en"],
+          "description": "Detected or user-entered source language"
+        },
+        "isDefault": { "type": "boolean", "description": "Default seeded template marker" },
+        "isDeleted": { "type": "boolean", "description": "Tombstone marker when hiding a default template" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": ["userId", "label", "category"]
     }
   },
   "firestore": {
@@ -792,6 +823,10 @@
     "/billing_catalog/{itemId}": {
       "schema": { "$ref": "#/entities/BillingCatalogItem" },
       "description": "Reusable parts, labor, and package catalog items owned by authenticated garage users."
+    },
+    "/expense_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/ExpenseTemplate" },
+      "description": "Account-wide multilingual expense templates owned by authenticated garage users."
     }
   }
 }

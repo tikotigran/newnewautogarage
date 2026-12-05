@@ -114,7 +114,8 @@ test('computeAdminDashboardMetrics calculates totalUsers, activeGarages, and MRR
 test('sortExpenseCategories sorts categories by order ascending', () => {
   const reversed = [...DEFAULT_DYNAMIC_EXPENSE_CATEGORIES].reverse();
   const sorted = sortExpenseCategories(reversed);
-  assert.equal(sorted[0].id, 'transport');
+  assert.equal(sorted[0].id, 'parts_labor');
+  assert.ok(sorted.some((c) => c.id === 'fluids'));
   assert.equal(sorted[sorted.length - 1].id, 'other');
 });
 

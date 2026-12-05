@@ -455,6 +455,33 @@ service cloud.firestore {
              (!('isDemo' in data) || data.isDemo is bool);
     }
 
+    function isValidExpenseTemplate(data) {
+      return data.keys().hasAll(['userId', 'label', 'category']) &&
+             data.keys().hasOnly(['id', 'userId', 'label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'createdAt', 'updatedAt']) &&
+             data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.label is string && data.label.size() > 0 && data.label.size() <= 140 &&
+             data.category is string &&
+             data.category.size() >= 1 &&
+             data.category.size() <= 64 &&
+             data.category.matches('^[a-zA-Z0-9_\\-]+$') &&
+             (!('id' in data) || isValidId(data.id)) &&
+             (!('sourceLang' in data) || data.sourceLang in ['fr', 'ru', 'hy', 'ka', 'en']) &&
+             (!('isDefault' in data) || data.isDefault is bool) &&
+             (!('isDeleted' in data) || data.isDeleted is bool) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50)) &&
+             (!('labels' in data) || (
+               data.labels is map &&
+               data.labels.keys().hasOnly(['fr', 'ru', 'hy', 'ka', 'en']) &&
+               (!('fr' in data.labels) || (data.labels.fr is string && data.labels.fr.size() <= 140)) &&
+               (!('ru' in data.labels) || (data.labels.ru is string && data.labels.ru.size() <= 140)) &&
+               (!('hy' in data.labels) || (data.labels.hy is string && data.labels.hy.size() <= 140)) &&
+               (!('ka' in data.labels) || (data.labels.ka is string && data.labels.ka.size() <= 140)) &&
+               (!('en' in data.labels) || (data.labels.en is string && data.labels.en.size() <= 140))
+             ));
+    }
+
     // Connection testing endpoint for boot verification
     match /test/connection {
       allow read: if true;
@@ -720,6 +747,19 @@ service cloud.firestore {
                     incoming().userId == existing().userId &&
                     isValidBillingCatalogItem(incoming());
       allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    // Account-wide Multilingual Expense Templates collection
+    match /expense_templates/{templateId} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(templateId) && isValidExpenseTemplate(incoming());
+      allow update: if isSignedIn() && isValidId(templateId) &&
+                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    incoming().userId == existing().userId &&
+                    isValidExpenseTemplate(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(templateId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
   }
 }

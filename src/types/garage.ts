@@ -173,6 +173,29 @@ export interface SellerProfileEntry extends StatusProfileData {
   updatedAt?: string;
 }
 
+export type ExpenseTemplateLang = 'fr' | 'ru' | 'hy' | 'ka' | 'en';
+
+export interface ExpenseTemplateTranslations {
+  fr?: string;
+  ru?: string;
+  hy?: string;
+  ka?: string;
+  en?: string;
+}
+
+export interface ExpenseTemplateItem {
+  id: string;
+  userId?: string;
+  label: string;
+  labels?: ExpenseTemplateTranslations;
+  category: string;
+  sourceLang?: ExpenseTemplateLang;
+  isDefault?: boolean;
+  isDeleted?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface GarageSettings {
   garageId?: string;
   profileType?: AppUserProfileType;
@@ -219,6 +242,7 @@ export interface GarageSettings {
   taxAuditHistory?: TaxSettingsAuditEntry[];
   hideSensitivePrices?: boolean;
   billingRates?: BillingLaborRates;
+  expenseTemplates?: ExpenseTemplateItem[];
 }
 
 export type SaleChannelId = 'leboncoin' | 'direct' | 'referral' | 'other';

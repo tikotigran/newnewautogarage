@@ -39,11 +39,15 @@ import {
   EyeOff,
   ChevronUp,
   ChevronDown,
+  Search,
   ListFilter,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
 import {
+  DynamicExpenseCategory,
+  ExpenseTemplateItem,
+  ExpenseTemplateLang,
   FrenchTaxConfiguration,
   GarageSettings,
   GeneralExpense,
@@ -57,6 +61,28 @@ import {
   Vehicle,
   VoDeskStatusItem,
 } from '../types/garage';
+import {
+  buildExpenseTemplateDraft,
+  bulkAddExpenseTemplates,
+  commitExpenseTemplateDraft,
+  ExpenseTemplateDraft,
+  filterAndLimitExpenseTemplates,
+  getTemplateDisplayLabel,
+  MAX_EXPENSE_TEMPLATES,
+  normalizeExpenseTemplates,
+  TEMPLATE_TRANSLATION_LANGS,
+} from '../utils/expenseTemplatesUtils';
+import {
+  bulkSaveExpenseTemplatesToDb,
+  deleteExpenseTemplateFromDb,
+  getMergedLocalExpenseTemplates,
+  resetDefaultExpenseTemplatesInDb,
+  saveExpenseTemplateToDb,
+  subscribeExpenseTemplates,
+  updateExpenseTemplateInDb,
+} from '../services/expenseTemplatesService';
+import { DEFAULT_DYNAMIC_EXPENSE_CATEGORIES } from '../utils/adminUtils';
+import { subscribeDynamicExpenseCategories } from '../services/adminService';
 import { SubscriptionPlanTab } from './SubscriptionPlanTab';
 import { SignaturePad } from './SignaturePad';
 import { ThemedSelect } from './ThemedSelect';
@@ -177,11 +203,12 @@ const STREET_TYPES = [
   'Square',
 ];
 
-type PrimarySettingsTab = 'company' | 'branding' | 'accounting' | 'taxes_backup';
+type PrimarySettingsTab = 'company' | 'branding' | 'templates' | 'accounting' | 'taxes_backup';
 
 function resolveDisplayTab(tab: SettingsTab): PrimarySettingsTab | 'subscription' {
   if (tab === 'subscription') return 'subscription';
-  if (tab === 'branding' || tab === 'templates') return 'branding';
+  if (tab === 'templates') return 'templates';
+  if (tab === 'branding') return 'branding';
   if (tab === 'accounting') return 'accounting';
   if (
     tab === 'taxes_backup' ||
@@ -291,6 +318,57 @@ export const Settings: React.FC<SettingsProps> = ({
   const [newVoStatusLabel, setNewVoStatusLabel] = useState('');
   const [voStatusError, setVoStatusError] = useState<string | null>(null);
   const [voStatusNotice, setVoStatusNotice] = useState<string | null>(null);
+
+  // Expense templates database state (real-time account-wide Firestore + local cache)
+  const [accountExpenseTemplates, setAccountExpenseTemplates] = useState<ExpenseTemplateItem[]>(
+    () => getMergedLocalExpenseTemplates(lang)
+  );
+  const [dynamicCategories, setDynamicCategories] = useState<DynamicExpenseCategory[]>(
+    DEFAULT_DYNAMIC_EXPENSE_CATEGORIES
+  );
+  const [newTplLabel, setNewTplLabel] = useState('');
+  const [newTplCategory, setNewTplCategory] = useState('parts_labor');
+  const [newTplDraft, setNewTplDraft] = useState<ExpenseTemplateDraft | null>(null);
+  const [bulkTplText, setBulkTplText] = useState('');
+  const [bulkTplDefaultCategory, setBulkTplDefaultCategory] = useState('parts_labor');
+  const [tplFilterQuery, setTplFilterQuery] = useState('');
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
+  const [editingTplCategory, setEditingTplCategory] = useState('parts_labor');
+  const [editingTplLabels, setEditingTplLabels] = useState<Record<ExpenseTemplateLang, string>>({
+    ru: '',
+    fr: '',
+    en: '',
+    hy: '',
+    ka: '',
+  });
+  const [isSavingTpl, setIsSavingTpl] = useState(false);
+  const [tplFeedback, setTplFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const bulkTplFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const unsubTemplates = subscribeExpenseTemplates(userId, lang, (templates) => {
+      setAccountExpenseTemplates(templates);
+    });
+    return () => unsubTemplates();
+  }, [userId, lang]);
+
+  useEffect(() => {
+    const unsubCats = subscribeDynamicExpenseCategories((cats) => {
+      const merged = [...cats];
+      for (const reqId of ['parts_labor', 'fluids']) {
+        const fallback = DEFAULT_DYNAMIC_EXPENSE_CATEGORIES.find((c) => c.id === reqId);
+        if (fallback && !merged.some((c) => c.id === reqId)) {
+          merged.push(fallback);
+        }
+      }
+      merged.sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+      setDynamicCategories(merged.length > 0 ? merged : DEFAULT_DYNAMIC_EXPENSE_CATEGORIES);
+    });
+    return () => unsubCats();
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -888,6 +966,7 @@ export const Settings: React.FC<SettingsProps> = ({
           DEFAULT_BRAND_SECONDARY_COLOR
         ),
         voDeskStatuses: normalizeVoDeskStatuses(settings.voDeskStatuses, lang),
+        expenseTemplates: normalizeExpenseTemplates(settings.expenseTemplates),
         accountantEmail: (settings.accountantEmail || '').trim(),
         theme,
       },
@@ -1271,6 +1350,16 @@ export const Settings: React.FC<SettingsProps> = ({
       icon: Palette,
     },
     {
+      id: 'templates',
+      label: L(
+        'Modèles de frais',
+        'Шаблоны расходов',
+        'Ծախսերի շաբլոններ',
+        'ხარჯების შაბლონები'
+      ),
+      icon: ListFilter,
+    },
+    {
       id: 'accounting',
       label: L(
         'Comptabilité & Export',
@@ -1398,6 +1487,365 @@ export const Settings: React.FC<SettingsProps> = ({
       )
     );
     await persistImmediatePatch({ voDeskStatuses: res.list });
+  };
+
+  const expenseTemplatesList = accountExpenseTemplates;
+
+  const filteredSettingsTemplates = useMemo(
+    () =>
+      filterAndLimitExpenseTemplates(
+        expenseTemplatesList,
+        tplFilterQuery,
+        MAX_EXPENSE_TEMPLATES
+      ).filtered,
+    [expenseTemplatesList, tplFilterQuery]
+  );
+
+  const templateCategoryOptions = useMemo(
+    () =>
+      dynamicCategories.map((cat) => ({
+        value: cat.id,
+        label: pickLocalized(lang, {
+          fr: cat.labelFr,
+          ru: cat.labelRu,
+          hy: cat.labelHy || cat.labelRu || cat.labelFr,
+          ka: cat.labelKa || cat.labelRu || cat.labelFr,
+        }),
+      })),
+    [dynamicCategories, lang]
+  );
+
+  const resolveTemplateCategoryLabel = (catId: string) => {
+    const found = dynamicCategories.find((c) => c.id === catId);
+    if (!found) return catId;
+    return pickLocalized(lang, {
+      fr: found.labelFr,
+      ru: found.labelRu,
+      hy: found.labelHy || found.labelRu || found.labelFr,
+      ka: found.labelKa || found.labelRu || found.labelFr,
+    });
+  };
+
+  const showTemplateErrorFeedback = (errorCode: 'empty' | 'duplicate' | 'limit_reached') => {
+    if (errorCode === 'duplicate') {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Ce modèle existe déjà dans la base.',
+          'Такой шаблон уже есть в базе.',
+          'Այս շաբլոնը արդեն գոյություն ունի։',
+          'ასეთი შაბლონი უკვე არსებობს.'
+        ),
+      });
+    } else if (errorCode === 'limit_reached') {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          `Limite atteinte (${MAX_EXPENSE_TEMPLATES} modèles max).`,
+          `Достигнут лимит (${MAX_EXPENSE_TEMPLATES} шаблонов).`,
+          `Սահմանաչափը սպառվել է (${MAX_EXPENSE_TEMPLATES})։`,
+          `ლიმიტი ამოწურულია (${MAX_EXPENSE_TEMPLATES}).`
+        ),
+      });
+    } else {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Veuillez saisir un libellé de modèle.',
+          'Введите название шаблона.',
+          'Մուտքագրեք շաբլոնի անվանումը։',
+          'შეიყვანეთ შაბლონის დასახელება.'
+        ),
+      });
+    }
+  };
+
+  const handlePreviewNewTemplate = () => {
+    if (isSavingTpl) return;
+    if (!newTplLabel.trim()) {
+      setNewTplDraft({
+        sourceLabel: '',
+        sourceLang: lang,
+        category: newTplCategory,
+        labels: {
+          ru: '',
+          fr: '',
+          en: '',
+          hy: '',
+          ka: '',
+        },
+      });
+      setTplFeedback(null);
+      return;
+    }
+    const res = buildExpenseTemplateDraft(expenseTemplatesList, {
+      label: newTplLabel,
+      category: newTplCategory,
+      lang,
+    });
+    if (!res.ok) {
+      setNewTplDraft(null);
+      showTemplateErrorFeedback(res.errorCode);
+      return;
+    }
+    setNewTplDraft(res.draft);
+    setTplFeedback(null);
+  };
+
+  const handleCancelNewTemplatePreview = () => {
+    setNewTplDraft(null);
+    setTplFeedback(null);
+  };
+
+  const handleApproveNewTemplate = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isSavingTpl) return;
+
+    let draftToCommit = newTplDraft;
+    if (!draftToCommit) {
+      const draftRes = buildExpenseTemplateDraft(expenseTemplatesList, {
+        label: newTplLabel,
+        category: newTplCategory,
+        lang,
+      });
+      if (!draftRes.ok) {
+        showTemplateErrorFeedback(draftRes.errorCode);
+        return;
+      }
+      draftToCommit = draftRes.draft;
+    }
+
+    const res = commitExpenseTemplateDraft(expenseTemplatesList, {
+      labels: draftToCommit.labels,
+      category: draftToCommit.category,
+      sourceLang: draftToCommit.sourceLang,
+      lang,
+      userId,
+    });
+    if (!res.ok) {
+      showTemplateErrorFeedback(res.errorCode);
+      return;
+    }
+
+    setIsSavingTpl(true);
+    try {
+      await saveExpenseTemplateToDb(userId, res.added);
+      const displayAdded = getTemplateDisplayLabel(res.added, lang);
+      const enteredLangs = TEMPLATE_TRANSLATION_LANGS.filter((k) => res.added.labels?.[k]);
+      const trSummary = enteredLangs
+        .map((k) => `${k.toUpperCase()}: ${res.added.labels?.[k]}`)
+        .join(' · ');
+      setNewTplLabel('');
+      setNewTplDraft(null);
+      setTplFeedback({
+        type: 'success',
+        text:
+          enteredLangs.length > 1
+            ? L(
+                `Modèle « ${displayAdded} » ajouté (${trSummary}).`,
+                `Шаблон «${displayAdded}» добавлен в базу (${trSummary}).`,
+                `«${displayAdded}» շաբլոնը ավելացվեց (${trSummary})։`,
+                `შაბლონი «${displayAdded}» დაემატა (${trSummary}).`
+              )
+            : L(
+                `Modèle « ${displayAdded} » ajouté dans la base.`,
+                `Шаблон «${displayAdded}» добавлен в базу.`,
+                `«${displayAdded}» շաբլոնը ավելացվեց։`,
+                `შაბლონი «${displayAdded}» დაემატა.`
+              ),
+      });
+    } catch {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Erreur lors de l’enregistrement du modèle dans Firestore.',
+          'Ошибка сохранения шаблона в базу данных.',
+          'Սխալ՝ շաբլոնը պահպանելիս։',
+          'შეცდომა შაბლონის შენახვისას.'
+        ),
+      });
+    } finally {
+      setIsSavingTpl(false);
+    }
+  };
+
+  const handleStartEditTemplate = (tpl: ExpenseTemplateItem) => {
+    setEditingTplId(tpl.id);
+    setEditingTplCategory(tpl.category);
+    const hasAnyLabels = Boolean(
+      tpl.labels && TEMPLATE_TRANSLATION_LANGS.some((k) => Boolean(tpl.labels?.[k]?.trim()))
+    );
+    const fallbackTargetLang: ExpenseTemplateLang = tpl.sourceLang || lang;
+    setEditingTplLabels({
+      ru: tpl.labels?.ru || (!hasAnyLabels && fallbackTargetLang === 'ru' ? tpl.label : ''),
+      fr: tpl.labels?.fr || (!hasAnyLabels && fallbackTargetLang === 'fr' ? tpl.label : ''),
+      en: tpl.labels?.en || (!hasAnyLabels && fallbackTargetLang === 'en' ? tpl.label : ''),
+      hy: tpl.labels?.hy || (!hasAnyLabels && fallbackTargetLang === 'hy' ? tpl.label : ''),
+      ka: tpl.labels?.ka || (!hasAnyLabels && fallbackTargetLang === 'ka' ? tpl.label : ''),
+    });
+    setTplFeedback(null);
+  };
+
+  const handleSaveEditedTemplate = async (tpl: ExpenseTemplateItem) => {
+    if (isSavingTpl) return;
+    setIsSavingTpl(true);
+    try {
+      await updateExpenseTemplateInDb(userId, tpl, {
+        labels: editingTplLabels,
+        category: editingTplCategory,
+        activeLang: lang,
+      });
+      setEditingTplId(null);
+      setTplFeedback({
+        type: 'success',
+        text: L(
+          'Traductions et catégorie du modèle mises à jour.',
+          'Переводы и категория шаблона обновлены.',
+          'Շաբլոնի թարգմանությունները թարմացվել են։',
+          'შაბლონის თარგმანები განახლდა.'
+        ),
+      });
+    } catch {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Impossible de mettre à jour les traductions.',
+          'Не удалось обновить переводы шаблона.',
+          'Չհաջողվեց թարմացնել թարգմանությունները։',
+          'თარგმანების განახლება ვერ მოხერხდა.'
+        ),
+      });
+    } finally {
+      setIsSavingTpl(false);
+    }
+  };
+
+  const handleDeleteExpenseTemplate = async (tpl: ExpenseTemplateItem) => {
+    try {
+      await deleteExpenseTemplateFromDb(userId, tpl);
+      if (editingTplId === tpl.id) setEditingTplId(null);
+      setTplFeedback({
+        type: 'success',
+        text: L(
+          'Modèle supprimé.',
+          'Шаблон удалён.',
+          'Շաբլոնը ջնջված է։',
+          'შაბლონი წაშლილია.'
+        ),
+      });
+    } catch {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Erreur lors de la suppression.',
+          'Ошибка при удалении шаблона.',
+          'Սխալ՝ ջնջելիս։',
+          'წაშლის შეცდომა.'
+        ),
+      });
+    }
+  };
+
+  const handleBulkImportTemplates = async (rawSource?: string) => {
+    if (isSavingTpl) return;
+    const sourceText = rawSource ?? bulkTplText;
+    if (!sourceText.trim()) {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Collez une liste de modèles (1 par ligne) ou importez un fichier .txt / .csv.',
+          'Вставьте список шаблонов (по одному на строку) или загрузите файл .txt / .csv.',
+          'Տեղադրեք շաբլոնների ցանկը կամ վերբեռնեք .txt / .csv ֆայլ։',
+          'ჩასვით შაბლონების სია ან ატვირთეთ .txt / .csv ფაილი.'
+        ),
+      });
+      return;
+    }
+    const res = bulkAddExpenseTemplates(
+      expenseTemplatesList,
+      sourceText,
+      bulkTplDefaultCategory,
+      lang,
+      userId
+    );
+    if (res.addedCount === 0 && res.skippedDuplicates === 0 && res.limitTruncated === 0) {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Aucune ligne valide détectée.',
+          'Не найдено ни одной корректной строки.',
+          'Վավեր տողեր չեն հայտնաբերվել։',
+          'სწორი სტრიქონები ვერ მოიძებნა.'
+        ),
+      });
+      return;
+    }
+    setIsSavingTpl(true);
+    try {
+      if (res.addedCount > 0) {
+        await bulkSaveExpenseTemplatesToDb(userId, res.addedItems);
+        if (!rawSource) {
+          setBulkTplText('');
+        }
+      }
+      const limitSuffix =
+        res.limitTruncated > 0
+          ? L(
+              ` (${res.limitTruncated} ignoré(s) : limite ${MAX_EXPENSE_TEMPLATES}).`,
+              ` (превышен лимит ${MAX_EXPENSE_TEMPLATES}, не добавлено: ${res.limitTruncated}).`,
+              ` (սահմանաչափը գերազանցված է՝ ${res.limitTruncated})։`,
+              ` (ლიმიტის გადაჭარბება: ${res.limitTruncated}).`
+            )
+          : '';
+      setTplFeedback({
+        type: res.addedCount > 0 ? 'success' : 'error',
+        text:
+          L(
+            `Import terminé : ${res.addedCount} ajouté(s) et traduits (RU/FR/EN/HY/KA), ${res.skippedDuplicates} doublon(s) ignoré(s).`,
+            `Импорт завершён: добавлено и переведено на 5 языков ${res.addedCount}, пропущено дублей: ${res.skippedDuplicates}.`,
+            `Ներմուծումն ավարտվեց․ ավելացվել և թարգմանվել է ${res.addedCount}, կրկնվող՝ ${res.skippedDuplicates}։`,
+            `იმპორტი დასრულდა: დაემატა და ითარგმნა ${res.addedCount}, დუბლიკატი გამოტოვებულია: ${res.skippedDuplicates}.`
+          ) + limitSuffix,
+      });
+    } catch {
+      setTplFeedback({
+        type: 'error',
+        text: L(
+          'Erreur lors de l’enregistrement de la liste dans la base.',
+          'Ошибка сохранения списка шаблонов в базу данных.',
+          'Սխալ՝ ցանկը պահպանելիս։',
+          'შეცდომა სიის შენახვისას.'
+        ),
+      });
+    } finally {
+      setIsSavingTpl(false);
+    }
+  };
+
+  const handleBulkTemplatesFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setBulkTplText(text);
+      await handleBulkImportTemplates(text);
+    } finally {
+      if (bulkTplFileInputRef.current) bulkTplFileInputRef.current.value = '';
+    }
+  };
+
+  const handleResetDefaultTemplates = async () => {
+    await resetDefaultExpenseTemplatesInDb(userId);
+    setEditingTplId(null);
+    setTplFeedback({
+      type: 'success',
+      text: L(
+        'Les 10 modèles par défaut ont été restaurés.',
+        'Восстановлены 10 стандартных шаблонов.',
+        'Վերականգնված է 10 ստանդարտ շաբլոն։',
+        'აღდგენილია 10 სტანდაրտული შაბლონი.'
+      ),
+    });
   };
 
   const simPnl = calculateVehicleProfitBeforeTaxes({
@@ -3045,6 +3493,600 @@ export const Settings: React.FC<SettingsProps> = ({
               onClearSaved={handleRemoveSignature}
               isSaving={isSavingSignature}
             />
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================
+          TAB: MODÈLES DE FRAIS / ШАБЛОНЫ РАСХОДОВ
+      ============================================================ */}
+      {displayTab === 'templates' && (
+        <div data-testid="settings-panel-templates" className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-bold text-white">
+                {L(
+                  'Base de modèles de dépenses (sans prix prédéfinis)',
+                  'База шаблонов расходов (без готовых цен)',
+                  'Ծախսերի շաբլոնների բազա',
+                  'ხარჯების შაბლონების ბազա'
+                )}
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {L(
+                  'Gérez vos modèles rapides pour l’onglet Dépenses des véhicules : ajout unitaire, suppression ou import en masse.',
+                  'Управляйте базой шаблонов для вкладки «Расходы» в карточке авто: добавление, удаление и массовая загрузка списка.',
+                  'Կառավարեք մեքենայի «Ծախսեր» ներդիրի շաբլոնները․ ավելացում, ջնջում և զանգվածային ներմուծում։',
+                  'მართეთ ავტომობილის «ხარჯების» შაბლონები: დამატება, წაშლა და მასობრივი იმპորტი.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="templates-reset-defaults-btn"
+              onClick={() => void handleResetDefaultTemplates()}
+              className="h-8 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>
+                {L(
+                  'Réinitialiser (10 par défaut)',
+                  'Сбросить к стандартным (10)',
+                  'Վերականգնել ստանդարտը (10)',
+                  'სტანდარტულის აღდგენა (10)'
+                )}
+              </span>
+            </button>
+          </div>
+
+          {tplFeedback && (
+            <div
+              role="status"
+              data-testid="settings-templates-feedback"
+              className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center gap-2 ${
+                tplFeedback.type === 'error'
+                  ? 'bg-red-500/10 border-red-500/35 text-red-300'
+                  : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300'
+              }`}
+            >
+              {tplFeedback.type === 'error' ? (
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              )}
+              <span>{tplFeedback.text}</span>
+            </div>
+          )}
+
+          {/* 1. Add Single Template (with Pre-Save Translation Review) */}
+          <form
+            onSubmit={handleApproveNewTemplate}
+            {...FORM_NO_AUTOFILL_PROPS}
+            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                {L(
+                  'Ajouter un modèle',
+                  'Добавить шаблон',
+                  'Ավելացնել շաբլոն',
+                  'შაბლონის დამატება'
+                )}
+              </h4>
+              <span data-testid="settings-templates-count" className="text-[11px] text-slate-400 tabular-nums">
+                {expenseTemplatesList.length} / {MAX_EXPENSE_TEMPLATES}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-end">
+              <div className="lg:col-span-5">
+                <label htmlFor="settings-template-label-input" className={labelClass}>
+                  {L(
+                    'Libellé du modèle (dans n’importe quelle langue)',
+                    'Название шаблона (на любом языке)',
+                    'Շաբլոնի անվանումը (ցանկացած լեզվով)',
+                    'შაბლონის დასახელება (ნებისმიერ ენაზე)'
+                  )}
+                </label>
+                <input
+                  id="settings-template-label-input"
+                  data-testid="settings-template-label-input"
+                  type="text"
+                  {...getNoAutofillProps('settings-template-label-input', 'standard')}
+                  value={newTplLabel}
+                  onChange={(e) => {
+                    setNewTplLabel(e.target.value);
+                    if (newTplDraft) setNewTplDraft(null);
+                    if (tplFeedback) setTplFeedback(null);
+                  }}
+                  placeholder={L(
+                    'ex. Vidange boîte auto, Pneu, Pare-brise...',
+                    'напр. Покрышка, Полировка фар, Замена свечей...',
+                    'օր.՝ Անվադող, Լուսարձակների փայլեցում...',
+                    'მაგ. საბურავი, ფარების პოლირება...'
+                  )}
+                  maxLength={140}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="lg:col-span-3">
+                <label htmlFor="settings-template-category-select" className={labelClass}>
+                  {L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეგორია')}
+                </label>
+                <ThemedSelect
+                  id="settings-template-category-select"
+                  testId="settings-template-category-select"
+                  ariaLabel={L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეგორია')}
+                  value={newTplCategory}
+                  onChange={(val) => {
+                    setNewTplCategory(val);
+                    if (newTplDraft) {
+                      setNewTplDraft((prev) => (prev ? { ...prev, category: val } : null));
+                    }
+                  }}
+                  options={templateCategoryOptions}
+                  triggerClassName={inputClass}
+                />
+              </div>
+
+              <div className="lg:col-span-4 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="settings-template-preview-btn"
+                  disabled={
+                    isSavingTpl ||
+                    expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES
+                  }
+                  onClick={handlePreviewNewTemplate}
+                  className={`flex-1 h-9 px-3 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
+                    newTplDraft
+                      ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40'
+                      : 'bg-sky-600 hover:bg-sky-500 text-white'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {L(
+                      'Vérifier',
+                      'Проверить',
+                      'Ստուգել',
+                      'შემოწმება'
+                    )}
+                  </span>
+                </button>
+
+                <button
+                  type="submit"
+                  data-testid="settings-template-add-btn"
+                  disabled={
+                    !(newTplDraft
+                      ? TEMPLATE_TRANSLATION_LANGS.some((k) => Boolean(newTplDraft.labels[k]?.trim()))
+                      : Boolean(newTplLabel.trim())) ||
+                    isSavingTpl ||
+                    expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES
+                  }
+                  className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {L(
+                      'Ajouter',
+                      'Добавить',
+                      'Ավելացնել',
+                      'დამატება'
+                    )}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {newTplDraft && (
+              <div
+                data-testid="settings-template-preview-panel"
+                className="p-3.5 rounded-xl bg-slate-950/90 border border-sky-500/35 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Globe className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="text-xs font-bold text-white">
+                      {L(
+                        'Libellés par langue et catégorie',
+                        'Языковые поля и категория шаблона',
+                        'Լեզուների դաշտերը և կատեգորիան',
+                        'ენების ველები და კატეգորია'
+                      )}
+                    </span>
+                  </div>
+
+                  <div className="w-full sm:w-52">
+                    <ThemedSelect
+                      testId="settings-template-draft-category-select"
+                      ariaLabel={L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეგორია')}
+                      value={newTplDraft.category}
+                      onChange={(val) => {
+                        setNewTplCategory(val);
+                        setNewTplDraft((prev) => (prev ? { ...prev, category: val } : null));
+                      }}
+                      options={templateCategoryOptions}
+                      triggerClassName="h-8 px-2.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {TEMPLATE_TRANSLATION_LANGS.map((langKey) => (
+                    <div key={langKey}>
+                      <label
+                        htmlFor={`tpl-draft-${langKey}`}
+                        className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-400 mb-1"
+                      >
+                        <span>{langKey.toUpperCase()}</span>
+                        {newTplDraft.labels[langKey]?.trim() && newTplDraft.sourceLang === langKey && (
+                          <span className="text-[9px] font-semibold text-sky-400">
+                            {L('Saisi', 'Заполнено', 'Լրացված', 'შევსებული')}
+                          </span>
+                        )}
+                      </label>
+                      <input
+                        id={`tpl-draft-${langKey}`}
+                        data-testid={`settings-template-draft-input-${langKey}`}
+                        type="text"
+                        maxLength={140}
+                        value={newTplDraft.labels[langKey]}
+                        placeholder={L('Saisir...', 'Ввести вручную...', 'Մուտքագրել...', 'შეყვანა...')}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setNewTplDraft((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  labels: {
+                                    ...prev.labels,
+                                    [langKey]: val,
+                                  },
+                                }
+                              : null
+                          );
+                        }}
+                        className="w-full h-8 px-2.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                  <span className="text-[11px] text-slate-400">
+                    {L(
+                      'Renseignez les langues souhaitées manuellement — sans prix prédéfini.',
+                      'Впишите нужные языки вручную — шаблон сохранится без готовой цены.',
+                      'Լրացրեք ցանկալի լեզուները ձեռքով (առանց գնի)։',
+                      'შეიყვანეთ სასურველი ენები ხელით (ფასის გარეშե).'
+                    )}
+                  </span>
+                  <div className="flex items-center gap-2 ml-auto">
+                    <button
+                      type="button"
+                      data-testid="settings-template-preview-cancel-btn"
+                      onClick={handleCancelNewTemplatePreview}
+                      className="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>
+                        {L('Annuler / Masquer', 'Отмена / Скрыть', 'Չեղարկել / Թաքցնել', 'გაუქმება / დამალვა')}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="settings-template-approve-btn"
+                      disabled={
+                        isSavingTpl ||
+                        !TEMPLATE_TRANSLATION_LANGS.some((k) => Boolean(newTplDraft.labels[k]?.trim()))
+                      }
+                      onClick={() => void handleApproveNewTemplate()}
+                      className="h-8 px-4 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>
+                        {L(
+                          'Ajouter',
+                          'Добавить',
+                          'Ավելացնել',
+                          'დამატება'
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </form>
+
+          {/* 2. Bulk Upload / Import Templates */}
+          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">
+                  {L(
+                    'Import en masse (.txt / .csv ou copier-coller)',
+                    'Массовая загрузка списка шаблонов',
+                    'Զանգվածային ներմուծում',
+                    'მასობრივი იმპորტი'
+                  )}
+                </h4>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {L(
+                    '1 ligne = 1 modèle (format libre ou « Libellé ; catégorie », ex. « Carburant ; fuel »). Traduction automatique multilingue sans prix.',
+                    '1 строка = 1 шаблон (название или «Название ; категория», напр. «Покрышка ; parts_labor»). Автоперевод на языки меню, без цен.',
+                    '1 տող = 1 շաբլոն («Անվանում ; կատեգորիա»)։',
+                    '1 სტრიქონი = 1 შაბლონი («დასახელება ; კატეგორია»).'
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <input
+                  ref={bulkTplFileInputRef}
+                  data-testid="templates-bulk-file-input"
+                  type="file"
+                  accept=".txt,.csv,text/plain,text/csv"
+                  onChange={handleBulkTemplatesFileUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  data-testid="templates-bulk-upload-btn"
+                  disabled={isSavingTpl || expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES}
+                  onClick={() => bulkTplFileInputRef.current?.click()}
+                  className="h-8 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <Upload className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{L('Importer fichier .txt / .csv', 'Загрузить файл (.txt / .csv)', 'Վերբեռնել ֆայլ', 'ფაილის ატვიրთვა')}</span>
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              data-testid="templates-bulk-textarea"
+              rows={5}
+              value={bulkTplText}
+              onChange={(e) => setBulkTplText(e.target.value)}
+              placeholder={L(
+                'Filtre à huile ; parts_labor\nHuile moteur ; fluids\nPneus ; other',
+                'Filtre à huile ; parts_labor\nHuile moteur ; fluids\nPneus ; other\nРазвал-схождение',
+                'Սեղմակի փոխարինում ; parts_labor\nՎառելիք ; fuel',
+                'გადაბმულობის შეცვლა ; parts_labor\nსაწვავი ; fuel'
+              )}
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 font-mono"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-[220px]">
+                <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                  {L('Catégorie par défaut :', 'Категория по умолчанию:', 'Կատեգորիա՝', 'კატეგორია:')}
+                </span>
+                <ThemedSelect
+                  testId="templates-bulk-category-select"
+                  ariaLabel={L('Catégorie par défaut', 'Категория по умолчанию', 'Կատեգորիա', 'კატեგორია')}
+                  value={bulkTplDefaultCategory}
+                  onChange={(val) => setBulkTplDefaultCategory(val)}
+                  options={templateCategoryOptions}
+                  triggerClassName="h-8 px-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                />
+              </div>
+
+              <button
+                type="button"
+                data-testid="templates-bulk-import-btn"
+                disabled={isSavingTpl || !bulkTplText.trim() || expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES}
+                onClick={() => void handleBulkImportTemplates()}
+                className="h-9 px-4 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                <span>{L('Importer la liste', 'Загрузить список в базу', 'Ներմուծել ցանկը', 'სიის იმპորტი')}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Templates Database List */}
+          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                {L(
+                  `Liste des modèles enregistrés (${expenseTemplatesList.length})`,
+                  `Список шаблонов в базе (${expenseTemplatesList.length})`,
+                  `Պահպանված շաբլոններ (${expenseTemplatesList.length})`,
+                  `შენახული შაბლონები (${expenseTemplatesList.length})`
+                )}
+              </h4>
+              <div className="relative w-full sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="settings-templates-search-input"
+                  value={tplFilterQuery}
+                  onChange={(e) => setTplFilterQuery(e.target.value)}
+                  placeholder={L(
+                    'Rechercher (FR, RU, translittération)...',
+                    'Поиск (рус/лат: pokr, Покрышка, Pneu)...',
+                    'Փնտրել...',
+                    'ძებნა...'
+                  )}
+                  className="w-full h-8 pl-8 pr-8 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                />
+                {tplFilterQuery && (
+                  <button
+                    type="button"
+                    aria-label={L('Effacer', 'Очистить', 'Մաքրել', 'გასუფთავება')}
+                    onClick={() => setTplFilterQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredSettingsTemplates.length > 0 ? (
+              <div
+                data-testid="settings-templates-list"
+                className="rounded-xl border border-slate-800 bg-slate-950/70 max-h-[28rem] overflow-y-auto divide-y divide-slate-800/80"
+              >
+                {filteredSettingsTemplates.map((tpl) => {
+                  const displayTitle = getTemplateDisplayLabel(tpl, lang);
+                  const isEditing = editingTplId === tpl.id;
+                  const translationPreview = TEMPLATE_TRANSLATION_LANGS.filter(
+                    (k) => k !== lang && tpl.labels?.[k]
+                  )
+                    .map((k) => `${k.toUpperCase()}: ${tpl.labels?.[k]}`)
+                    .join(' · ');
+
+                  return (
+                    <div
+                      key={tpl.id}
+                      data-testid={`settings-template-row-${tpl.id}`}
+                      className="px-3.5 py-2.5 text-xs hover:bg-slate-900/60 transition space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2.5">
+                            <span className="font-semibold text-white truncate">
+                              {displayTitle}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] text-slate-300 shrink-0">
+                              {resolveTemplateCategoryLabel(tpl.category)}
+                            </span>
+                          </div>
+                          {translationPreview && (
+                            <p className="text-[11px] text-slate-400 truncate">
+                              {translationPreview}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            data-testid={`settings-template-edit-${tpl.id}`}
+                            aria-label={`${L('Modifier traductions', 'Редактировать переводы', 'Խմբագրել թարգմանությունները', 'თარგმანების რედაქტირება')} ${displayTitle}`}
+                            onClick={() =>
+                              isEditing ? setEditingTplId(null) : handleStartEditTemplate(tpl)
+                            }
+                            title={L(
+                              'Modifier les traductions',
+                              'Редактировать переводы',
+                              'Խմբագրել թարգմանությունները',
+                              'თარგმანების რედაქტირება'
+                            )}
+                            className={`w-7 h-7 rounded-lg border inline-flex items-center justify-center transition cursor-pointer ${
+                              isEditing
+                                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                                : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                            }`}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`settings-template-delete-${tpl.id}`}
+                            aria-label={`${L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')} ${displayTitle}`}
+                            onClick={() => void handleDeleteExpenseTemplate(tpl)}
+                            title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
+                            className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 inline-flex items-center justify-center transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {isEditing && (
+                        <div
+                          data-testid={`settings-template-editor-${tpl.id}`}
+                          className="p-3 rounded-xl bg-slate-900 border border-slate-700/80 space-y-2.5"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 inline-flex items-center gap-1.5">
+                              <Globe className="w-3.5 h-3.5" />
+                              {L(
+                                'Traductions et catégorie',
+                                'Переводы шаблона и категория',
+                                'Շաբլոնի թարգմանություններ',
+                                'შაბლონის თარგმანები'
+                              )}
+                            </span>
+                            <div className="w-48">
+                              <ThemedSelect
+                                testId={`settings-template-edit-cat-${tpl.id}`}
+                                ariaLabel={L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეგორია')}
+                                value={editingTplCategory}
+                                onChange={(val) => setEditingTplCategory(val)}
+                                options={templateCategoryOptions}
+                                triggerClassName="h-8 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                            {TEMPLATE_TRANSLATION_LANGS.map((langKey) => (
+                              <div key={langKey}>
+                                <label
+                                  htmlFor={`tpl-edit-${tpl.id}-${langKey}`}
+                                  className="block text-[10px] font-bold uppercase text-slate-400 mb-1"
+                                >
+                                  {langKey.toUpperCase()}
+                                </label>
+                                <input
+                                  id={`tpl-edit-${tpl.id}-${langKey}`}
+                                  data-testid={`settings-template-edit-input-${tpl.id}-${langKey}`}
+                                  type="text"
+                                  maxLength={140}
+                                  value={editingTplLabels[langKey]}
+                                  onChange={(e) =>
+                                    setEditingTplLabels((prev) => ({
+                                      ...prev,
+                                      [langKey]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full h-8 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                                />
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setEditingTplId(null)}
+                              className="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer"
+                            >
+                              {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`settings-template-save-${tpl.id}`}
+                              disabled={isSavingTpl}
+                              onClick={() => void handleSaveEditedTemplate(tpl)}
+                              className="h-8 px-3.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer disabled:opacity-50"
+                            >
+                              {L('Enregistrer', 'Сохранить переводы', 'Պահպանել', 'შენახვა')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 text-center py-4">
+                {L(
+                  'Aucun modèle dans la base.',
+                  'По этому запросу шаблоны не найдены.',
+                  'Շաբլոնների ցանկը դատարկ է։',
+                  'შაბლონების სია ცარიელია.'
+                )}
+              </p>
+            )}
           </div>
         </div>
       )}

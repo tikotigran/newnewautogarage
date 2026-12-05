@@ -61,6 +61,7 @@ import {
   getDefaultVoDeskStatuses,
   normalizeVoDeskStatuses,
 } from '../utils/voStatusUtils';
+import { normalizeExpenseTemplates } from '../utils/expenseTemplatesUtils';
 
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -234,6 +235,7 @@ function hydrateGarageSettings(raw: Partial<GarageSettings>, targetId: string): 
       : [],
     taxAuditHistory: Array.isArray(mergedBase.taxAuditHistory) ? mergedBase.taxAuditHistory : [],
     hideSensitivePrices: Boolean(mergedBase.hideSensitivePrices),
+    expenseTemplates: normalizeExpenseTemplates(mergedBase.expenseTemplates),
   };
 
   return syncSellerProfileArraysToSettings(
@@ -439,6 +441,7 @@ export async function saveGarageSettings(
         ? settings.taxAuditHistory.slice(0, 100)
         : [],
       hideSensitivePrices: Boolean(settings.hideSensitivePrices),
+      expenseTemplates: normalizeExpenseTemplates(settings.expenseTemplates),
     },
     businessProfiles,
     personalProfiles
@@ -571,6 +574,7 @@ export function clearLocalGarageCache(): void {
       'autogarage_backup_snapshots_store',
       'autogarage_billing_docs_store',
       'autogarage_billing_catalog_store',
+      'autogarage_expense_templates_store',
     ];
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
@@ -582,6 +586,7 @@ export function clearLocalGarageCache(): void {
     window.dispatchEvent(new Event('autogarage_store_updated'));
     window.dispatchEvent(new Event('autogarage_settings_updated'));
     window.dispatchEvent(new Event('autogarage_billing_updated'));
+    window.dispatchEvent(new Event('autogarage_expense_templates_updated'));
   } catch (err) {
     console.warn('clearLocalGarageCache warning:', err);
   }
@@ -1948,22 +1953,26 @@ export async function seedDemoGarageData(
 
   if (v1Id) {
     await addRepairTask(v1Id, userId, {
-      title: 'Vidange moteur 0W20 & Filtres (Huile, Air, Habitacle)',
+      title: 'Vérifier niveau huile & liquides + filtre habitacle',
       status: 'in_progress',
-      partsCost: 95,
-      laborCost: 65,
+      partsCost: 0,
+      laborCost: 0,
       date: '2026-10-17',
-      categoryPreset: 'oil_change',
-      notes: 'Filtre habitacle charbon actif à remplacer',
+      notes: 'Filtre habitacle charbon actif à contrôler',
     });
     await addRepairTask(v1Id, userId, {
-      title: 'Disques & Plaquettes avant Brembo',
+      title: 'Contrôler usure disques & plaquettes avant',
       status: 'todo',
-      partsCost: 140,
-      laborCost: 70,
+      partsCost: 0,
+      laborCost: 0,
       date: '2026-10-19',
-      categoryPreset: 'brake_pads',
-      notes: 'Plaquettes usées à 80%',
+      notes: 'Vérifier épaisseur avant mise en vente',
+    });
+    await addGeneralExpense(v1Id, userId, {
+      category: 'parts_labor',
+      description: 'Vidange moteur 0W20 & filtres + disques/plaquettes',
+      amount: 370,
+      date: '2026-10-18',
     });
     await addGeneralExpense(v1Id, userId, {
       category: 'transport',
@@ -2016,21 +2025,31 @@ export async function seedDemoGarageData(
 
   if (v2Id) {
     await addRepairTask(v2Id, userId, {
-      title: 'Kit Distribution complète & Pompe à eau + Courroie accessoires',
+      title: 'Vérifier kit distribution & courroie accessoires',
       status: 'in_progress',
-      partsCost: 240,
-      laborCost: 260,
+      partsCost: 0,
+      laborCost: 0,
       date: '2026-10-01',
-      categoryPreset: 'timing_belt',
-      notes: 'Pièces d’origine Gates commandées',
+      notes: 'Pièces Gates reçues',
     });
     await addRepairTask(v2Id, userId, {
-      title: 'Diagnostic valise OBD & Réinitialisation voyant vidange',
+      title: 'Effacer voyant vidange après révision',
       status: 'done',
       partsCost: 0,
-      laborCost: 40,
+      laborCost: 0,
       date: '2026-10-03',
-      categoryPreset: 'diagnostics',
+    });
+    await addGeneralExpense(v2Id, userId, {
+      category: 'parts_labor',
+      description: 'Kit Distribution complète & pompe à eau',
+      amount: 500,
+      date: '2026-10-01',
+    });
+    await addGeneralExpense(v2Id, userId, {
+      category: 'parts_labor',
+      description: 'Diagnostic valise OBD',
+      amount: 40,
+      date: '2026-10-03',
     });
     await addGeneralExpense(v2Id, userId, {
       category: 'detailing',
@@ -2077,10 +2096,23 @@ export async function seedDemoGarageData(
 
   if (v3Id) {
     await addRepairTask(v3Id, userId, {
-      title: 'Entretien boîte de vitesses DSG7 vidange et filtres',
+      title: 'Contrôler double des clés & carnet d’entretien',
       status: 'done',
-      partsCost: 190,
-      laborCost: 120,
+      partsCost: 0,
+      laborCost: 0,
+      date: '2026-08-18',
+    });
+    await addRepairTask(v3Id, userId, {
+      title: 'Préparer dossier administratif SIV',
+      status: 'todo',
+      partsCost: 0,
+      laborCost: 0,
+      date: '2026-08-20',
+    });
+    await addGeneralExpense(v3Id, userId, {
+      category: 'parts_labor',
+      description: 'Entretien boîte de vitesses DSG7 vidange et filtres',
+      amount: 310,
       date: '2026-08-18',
     });
     await addGeneralExpense(v3Id, userId, {
@@ -2097,7 +2129,7 @@ export async function seedDemoGarageData(
     });
     await addGeneralExpense(v3Id, userId, {
       category: 'fuel',
-      description: 'Plein Gazole essais routiers & convoyage',
+      description: 'Carburant — convoyage & essais routiers',
       amount: 65,
       date: '2026-10-28',
     });
@@ -2142,8 +2174,8 @@ export async function seedDemoGarageData(
       saleChannel: 'leboncoin',
     },
     documents: [],
-    repairCostTotal: 580,
-    generalExpensesTotal: 340,
+    repairCostTotal: 0,
+    generalExpensesTotal: 920,
     totalExpenses: 920,
     totalInvested: 19420,
     netProfit: 3080,
@@ -2155,20 +2187,30 @@ export async function seedDemoGarageData(
 
   if (v4Id) {
     await addRepairTask(v4Id, userId, {
-      title: 'Pneumatiques Michelin Pilot Sport 4 x2 train avant',
+      title: 'Contrôle pneumatiques & pression avant livraison',
       status: 'done',
-      partsCost: 260,
-      laborCost: 50,
+      partsCost: 0,
+      laborCost: 0,
       date: '2026-07-14',
-      categoryPreset: 'tires',
     });
     await addRepairTask(v4Id, userId, {
-      title: 'Vidange LongLife 5W30 + Filtres complets',
+      title: 'Préparer factures et certificat de non-gage',
       status: 'done',
-      partsCost: 150,
-      laborCost: 120,
+      partsCost: 0,
+      laborCost: 0,
       date: '2026-07-18',
-      categoryPreset: 'oil_change',
+    });
+    await addGeneralExpense(v4Id, userId, {
+      category: 'parts_labor',
+      description: 'Pneumatiques Michelin Pilot Sport 4 x2 train avant',
+      amount: 310,
+      date: '2026-07-14',
+    });
+    await addGeneralExpense(v4Id, userId, {
+      category: 'parts_labor',
+      description: 'Vidange LongLife 5W30 + Filtres complets',
+      amount: 270,
+      date: '2026-07-18',
     });
     await addGeneralExpense(v4Id, userId, {
       category: 'detailing',

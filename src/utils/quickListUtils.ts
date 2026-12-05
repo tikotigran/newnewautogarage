@@ -318,6 +318,7 @@ export function mergeVehicleCostRows(
     const parts = Number(rep.partsCost) || 0;
     const labor = Number(rep.laborCost) || 0;
     const cost = parts > 0 || labor > 0 ? parts + labor : Number(rep.totalCost) || 0;
+    if (cost <= 0) continue;
     rows.push({
       id: rep.id,
       source: 'repair',
