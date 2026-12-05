@@ -16,15 +16,19 @@ import {
   Edit,
   Crown,
   Plus,
+  ShieldAlert,
 } from 'lucide-react';
 import {
+  ActiveTeamSession,
   AppUserProfileType,
   FeatureFlagsConfig,
   GeneralExpense,
   RepairTask,
+  TeamPermissions,
   Vehicle,
   VehicleStatus,
 } from '../types/garage';
+import { canSessionSeeOwnerFinances, getEffectiveTeamPermissions, isEmployeeSession } from '../utils/teamAccess';
 import { DEFAULT_FEATURE_FLAGS } from '../utils/adminUtils';
 import { VehicleCard } from './VehicleCard';
 import { useI18n } from '../i18n/I18nContext';
@@ -95,6 +99,11 @@ interface VehicleListProps {
   profileType?: AppUserProfileType;
   inventoryScope?: InventoryScope;
   activeGarageId?: string | null;
+  activeTeamSession?: ActiveTeamSession | null;
+  teamPermissions?: TeamPermissions;
+  canViewOwnerFinances?: boolean;
+  loadError?: 'permission_denied' | 'error' | null;
+  ownerUid?: string | null;
 }
 
 const VIEW_MODE_STORAGE_KEY = 'autogarage_inventory_view';
@@ -122,8 +131,20 @@ export const VehicleList: React.FC<VehicleListProps> = ({
   profileType = 'micro_entrepreneur',
   inventoryScope = 'active',
   activeGarageId = null,
+  activeTeamSession = null,
+  teamPermissions,
+  canViewOwnerFinances,
+  loadError = null,
+  ownerUid = null,
 }) => {
   const isSoldView = inventoryScope === 'sold';
+  const isEmployee = isEmployeeSession(activeTeamSession);
+  const perms = teamPermissions ?? getEffectiveTeamPermissions(activeTeamSession);
+  const canSeeOwnerFinances =
+    canViewOwnerFinances !== undefined
+      ? canViewOwnerFinances
+      : canSessionSeeOwnerFinances(activeTeamSession);
+
   const { t, lang } = useI18n();
   const { voStatuses, visibleVoStatuses } = useVoDeskStatuses(activeGarageId);
   const resolvedGarageId = activeGarageId || undefined;
@@ -138,7 +159,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
     return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
   }, [resolvedGarageId]);
 
-  const hideSensitivePrices = Boolean(garageSettings.hideSensitivePrices);
+  const hideSensitivePrices = canSeeOwnerFinances
+    ? Boolean(garageSettings.hideSensitivePrices)
+    : false;
 
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const [quickExpenseVehicleId, setQuickExpenseVehicleId] = useState<string | null>(null);
@@ -234,7 +257,11 @@ export const VehicleList: React.FC<VehicleListProps> = ({
     if (tableSort) {
       return sortInventoryVehiclesByColumn(filtered, tableSort, financialsById);
     }
-    return sortInventoryVehicles(filtered, sortBy, financialsById);
+    const safeSortBy: InventorySortField =
+      !canSeeOwnerFinances && (sortBy === 'invested' || sortBy === 'price')
+        ? 'date'
+        : sortBy;
+    return sortInventoryVehicles(filtered, safeSortBy, financialsById);
   }, [
     transactionFilteredVehicles,
     isSoldView,
@@ -243,6 +270,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
     sortBy,
     tableSort,
     financialsById,
+    canSeeOwnerFinances,
   ]);
 
   const summaryTotals = useMemo(() => {
@@ -268,23 +296,32 @@ export const VehicleList: React.FC<VehicleListProps> = ({
     [transactionFilteredVehicles, voStatuses]
   );
 
-  const renderStatusSelect = (v: Vehicle, testIdPrefix: string) => (
-    <ThemedSelect<VehicleStatus>
-      testId={`${testIdPrefix}-status-select-${v.id}`}
-      ariaLabel={t('thStatus')}
-      stopPropagation
-      value={v.status}
-      onChange={(newStatus) => {
-        if (newStatus === 'sold' && v.status !== 'sold') {
-          onOpenSellModal(v);
-        } else {
-          onQuickStatusChange(v.id, newStatus);
-        }
-      }}
-      options={buildVehicleStatusDropdownOptions(voStatuses, v.status, lang, (k) => t(k))}
-      triggerClassName="text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] rounded-lg px-1.5 py-1 border border-[var(--border)] gap-1"
-    />
-  );
+  const renderStatusSelect = (v: Vehicle, testIdPrefix: string) => {
+    if (!perms.canEditAndSellVehicles) {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)]">
+          {buildVehicleStatusDropdownOptions(voStatuses, v.status, lang, (k) => t(k)).find((o) => o.value === v.status)?.label || v.status}
+        </span>
+      );
+    }
+    return (
+      <ThemedSelect<VehicleStatus>
+        testId={`${testIdPrefix}-status-select-${v.id}`}
+        ariaLabel={t('thStatus')}
+        stopPropagation
+        value={v.status}
+        onChange={(newStatus) => {
+          if (newStatus === 'sold' && v.status !== 'sold') {
+            onOpenSellModal(v);
+          } else {
+            onQuickStatusChange(v.id, newStatus);
+          }
+        }}
+        options={buildVehicleStatusDropdownOptions(voStatuses, v.status, lang, (k) => t(k))}
+        triggerClassName="text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] rounded-lg px-1.5 py-1 border border-[var(--border)] gap-1"
+      />
+    );
+  };
 
   const yesLabel = L('Oui', 'Да', 'Այո', 'დიახ');
   const noLabel = L('Non', 'Нет', 'Ոչ', 'არა');
@@ -297,6 +334,19 @@ export const VehicleList: React.FC<VehicleListProps> = ({
   ) => {
     const flags = resolveVehicleQuickFlags(v);
     const active = flags[field];
+    if (!perms.canEditAndSellVehicles) {
+      return (
+        <span
+          className={`inline-flex items-center text-[11px] rounded-lg px-2 py-0.5 border whitespace-nowrap ${
+            active
+              ? 'font-bold bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+              : 'font-semibold bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
+          }`}
+        >
+          {active ? yesLabel : noLabel}
+        </span>
+      );
+    }
     return (
       <ThemedSelect<'yes' | 'no'>
         testId={`${testIdPrefix}-${v.id}`}
@@ -362,7 +412,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               )}
             </span>
           </span>
-        ) : (
+        ) : perms.canAddVehicles ? (
           <button
             type="button"
             data-testid="page-header-new-vehicle"
@@ -372,11 +422,11 @@ export const VehicleList: React.FC<VehicleListProps> = ({
             <PlusCircle className="w-4 h-4 shrink-0" />
             <span>{t('newVehicle')}</span>
           </button>
-        )}
+        ) : null}
       </div>
 
-      {/* Starter Plan Vehicle Quota Notice */}
-      {!isSoldView && isAtVehicleLimit && (
+      {/* Starter Plan Vehicle Quota Notice (Owner only) */}
+      {!isSoldView && !isEmployee && isAtVehicleLimit && (
         <div
           data-testid="vehicle-quota-banner"
           className="bg-[var(--card)] border border-[var(--primary)]/50 rounded-[var(--ag-card-radius)] p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -510,8 +560,12 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 }}
                 options={[
                   { value: 'date', label: t('sortRecent') },
-                  { value: 'invested', label: t('sortInvested') },
-                  { value: 'price', label: t('sortPrice') },
+                  ...(canSeeOwnerFinances
+                    ? [
+                        { value: 'invested', label: t('sortInvested') },
+                        { value: 'price', label: t('sortPrice') },
+                      ]
+                    : [{ value: 'targetPrice', label: t('targetSalePrice') }]),
                   { value: 'mileage', label: t('sortMileage') },
                 ]}
                 triggerClassName="h-9 text-xs font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-button-radius)] px-3 py-1.5 max-w-[180px] md:max-w-[165px] xl:max-w-none"
@@ -620,8 +674,10 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 voStatuses={voStatuses}
                 financials={financialsById.get(vehicle.id)}
                 hideSensitivePrices={hideSensitivePrices}
+                hideOwnerFinances={!canSeeOwnerFinances}
+                canEditAndSell={perms.canEditAndSellVehicles}
                 onSelect={onSelectVehicle}
-                onEdit={onEditVehicle}
+                onEdit={perms.canEditAndSellVehicles ? onEditVehicle : undefined}
                 onQuickStatusChange={onQuickStatusChange}
                 onOpenSellModal={onOpenSellModal}
               />
@@ -629,7 +685,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
           </div>
         ) : (
           <>
-            {/* Desktop & Tablet 8-Column Active Inventory Table */}
+            {/* Desktop & Tablet Active Inventory Table */}
             <div className="hidden md:block bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-sm overflow-hidden">
               <div className="overflow-x-auto" data-testid="inventory-table-scroll-wrapper">
                 <table
@@ -671,27 +727,39 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                             align: 'center',
                             pad: 'px-1.5',
                           },
-                          {
-                            column: 'purchasePrice',
-                            label: L('Achat (€)', 'Покупка (€)', 'Գնում (€)', 'შესყიდვა (€)'),
-                            title: t('thPurchasePriceEur'),
-                            align: 'right',
-                            pad: 'px-1.5',
-                          },
-                          {
-                            column: 'expenses',
-                            label: L('Frais (€)', 'Расходы (€)', 'Ծախսեր (€)', 'ხარჯები (€)'),
-                            title: t('thExpensesEur'),
-                            align: 'right',
-                            pad: 'px-1.5',
-                          },
-                          {
-                            column: 'totalInvested',
-                            label: L('Total (€)', 'Вложено (€)', 'Ներդրված (€)', 'სულ (€)'),
-                            title: t('thTotalInvestedEur'),
-                            align: 'right',
-                            pad: 'px-2.5',
-                          },
+                          ...(canSeeOwnerFinances
+                            ? [
+                                {
+                                  column: 'purchasePrice' as InventoryTableSortColumn,
+                                  label: L('Achat (€)', 'Покупка (€)', 'Գնում (€)', 'შესყიდვა (€)'),
+                                  title: t('thPurchasePriceEur'),
+                                  align: 'right' as const,
+                                  pad: 'px-1.5',
+                                },
+                                {
+                                  column: 'expenses' as InventoryTableSortColumn,
+                                  label: L('Frais (€)', 'Расходы (€)', 'Ծախսեր (€)', 'ხარჯები (€)'),
+                                  title: t('thExpensesEur'),
+                                  align: 'right' as const,
+                                  pad: 'px-1.5',
+                                },
+                                {
+                                  column: 'totalInvested' as InventoryTableSortColumn,
+                                  label: L('Total (€)', 'Вложено (€)', 'Ներդրված (€)', 'სულ (€)'),
+                                  title: t('thTotalInvestedEur'),
+                                  align: 'right' as const,
+                                  pad: 'px-2.5',
+                                },
+                              ]
+                            : [
+                                {
+                                  column: 'targetSalePrice' as InventoryTableSortColumn,
+                                  label: L('Prix cible (€)', 'Целевая цена (€)', 'Թիրախային գին (€)', 'სამიზნე ფასი (€)'),
+                                  title: t('targetSalePrice'),
+                                  align: 'right' as const,
+                                  pad: 'px-2',
+                                },
+                              ]),
                         ] as Array<{
                           column: InventoryTableSortColumn;
                           label: string;
@@ -751,6 +819,11 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                           </th>
                         );
                       })}
+                      {!canSeeOwnerFinances && onAddQuickExpense && (
+                        <th className="py-2.5 px-2.5 text-right font-bold whitespace-nowrap">
+                          {L('Mes frais', 'Мои расходы', 'Իմ ծախսերը', 'ჩემი ხარჯები')}
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
@@ -799,7 +872,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                   >
                                     {txBadge.label}
                                   </span>
-                                  {onEditVehicle && (
+                                  {onEditVehicle && perms.canEditAndSellVehicles && (
                                     <button
                                       type="button"
                                       data-testid={`inventory-edit-btn-${v.id}`}
@@ -849,99 +922,131 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                             {renderQuickBoolSelect(v, 'docsCompleted', 'list-docs-select')}
                           </td>
 
-                          {/* 6. Purchase Price (€) */}
-                          <td className="py-2.5 px-1.5 text-right font-mono font-semibold text-[var(--foreground)] whitespace-nowrap tabular-nums">
-                            <SensitiveAmount hidden={hideSensitivePrices}>
-                              {formatEuro(fin.purchasePrice)}
-                            </SensitiveAmount>
-                          </td>
-
-                          {/* 7. Expenses (€) + Quick Add (+) */}
-                          <td
-                            className="py-2.5 px-1.5 text-right font-mono text-[var(--secondary-foreground)] whitespace-nowrap tabular-nums"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="inline-flex items-center justify-end gap-1">
-                              <span data-testid={`list-row-expenses-${v.id}`}>
+                          {/* 6–8. Financial Columns (Owner / Permitted only) */}
+                          {canSeeOwnerFinances ? (
+                            <>
+                              <td className="py-2.5 px-1.5 text-right font-mono font-semibold text-[var(--foreground)] whitespace-nowrap tabular-nums">
                                 <SensitiveAmount hidden={hideSensitivePrices}>
-                                  {formatEuro(fin.totalExpenses)}
+                                  {formatEuro(fin.purchasePrice)}
                                 </SensitiveAmount>
-                              </span>
-                              {onAddQuickExpense && (
-                                <button
-                                  type="button"
-                                  data-testid={`list-quick-expense-btn-${v.id}`}
-                                  aria-label={L(
-                                    'Ajouter une dépense rapide',
-                                    'Быстро добавить расход',
-                                    'Ավելացնել արագ ծախս',
-                                    'ხარჯის სწრაფად დამატება'
-                                  )}
-                                  title={L(
-                                    'Ajouter une dépense',
-                                    'Добавить расход',
-                                    'Ավելացնել ծախս',
-                                    'ხარჯის დამატება'
-                                  )}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setQuickExpenseVehicleId(v.id);
-                                  }}
-                                  className="w-6 h-6 rounded-md bg-[var(--surface-muted)] hover:bg-[var(--primary)] text-[var(--foreground)] hover:text-[var(--primary-foreground)] border border-[var(--border)] inline-flex items-center justify-center transition cursor-pointer shrink-0"
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
+                              </td>
 
-                          {/* 8. Total Invested (€) */}
-                          <td
-                            data-testid={`list-row-invested-${v.id}`}
-                            className="py-2.5 px-2.5 text-right font-mono font-extrabold text-[var(--primary)] whitespace-nowrap tabular-nums"
-                          >
-                            <SensitiveAmount hidden={hideSensitivePrices}>
-                              {formatEuro(fin.totalInvested)}
-                            </SensitiveAmount>
-                          </td>
+                              <td
+                                className="py-2.5 px-1.5 text-right font-mono text-[var(--secondary-foreground)] whitespace-nowrap tabular-nums"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center justify-end gap-1">
+                                  <span data-testid={`list-row-expenses-${v.id}`}>
+                                    <SensitiveAmount hidden={hideSensitivePrices}>
+                                      {formatEuro(fin.totalExpenses)}
+                                    </SensitiveAmount>
+                                  </span>
+                                  {onAddQuickExpense && (
+                                    <button
+                                      type="button"
+                                      data-testid={`list-quick-expense-btn-${v.id}`}
+                                      aria-label={L(
+                                        'Ajouter une dépense rapide',
+                                        'Быстро добавить расход',
+                                        'Ավելացնել արագ ծախս',
+                                        'ხარჯის სწრაფად დამატება'
+                                      )}
+                                      title={L(
+                                        'Ajouter une dépense',
+                                        'Добавить расход',
+                                        'Ավելացնել ծախս',
+                                        'ხარჯის დამატება'
+                                      )}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setQuickExpenseVehicleId(v.id);
+                                      }}
+                                      className="w-6 h-6 rounded-md bg-[var(--surface-muted)] hover:bg-[var(--primary)] text-[var(--foreground)] hover:text-[var(--primary-foreground)] border border-[var(--border)] inline-flex items-center justify-center transition cursor-pointer shrink-0"
+                                    >
+                                      <Plus className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+
+                              <td
+                                data-testid={`list-row-invested-${v.id}`}
+                                className="py-2.5 px-2.5 text-right font-mono font-extrabold text-[var(--primary)] whitespace-nowrap tabular-nums"
+                              >
+                                <SensitiveAmount hidden={hideSensitivePrices}>
+                                  {formatEuro(fin.totalInvested)}
+                                </SensitiveAmount>
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td
+                                data-testid={`list-row-target-price-${v.id}`}
+                                className="py-2.5 px-2 text-right font-mono font-bold text-[var(--primary)] whitespace-nowrap tabular-nums"
+                              >
+                                {Number(v.targetSalePrice) > 0 ? formatEuro(v.targetSalePrice) : '—'}
+                              </td>
+                              {onAddQuickExpense && (
+                                <td
+                                  className="py-2.5 px-2.5 text-right whitespace-nowrap"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    data-testid={`list-quick-expense-btn-${v.id}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setQuickExpenseVehicleId(v.id);
+                                    }}
+                                    className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--primary)] text-[var(--foreground)] hover:text-[var(--primary-foreground)] border border-[var(--border)] text-[11px] font-semibold transition cursor-pointer"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>{L('Frais', 'Расход', 'Ծախս', 'ხარჯი')}</span>
+                                  </button>
+                                </td>
+                              )}
+                            </>
+                          )}
                         </tr>
                       );
                     })}
                   </tbody>
-                  <tfoot>
-                    <tr
-                      data-testid="inventory-table-totals"
-                      className="bg-[var(--ag-table-header-bg)] border-t-2 border-[var(--border)] font-bold text-xs"
-                    >
-                      <td colSpan={5} className="py-3 px-2.5 text-[var(--foreground)]">
-                        {t('thTotalSummary', { count: summaryTotals.vehicleCount })}
-                      </td>
-                      <td
-                        data-testid="list-total-purchase"
-                        className="py-3 px-1.5 text-right font-mono text-[var(--foreground)] whitespace-nowrap tabular-nums"
+                  {canSeeOwnerFinances && (
+                    <tfoot>
+                      <tr
+                        data-testid="inventory-table-totals"
+                        className="bg-[var(--ag-table-header-bg)] border-t-2 border-[var(--border)] font-bold text-xs"
                       >
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(summaryTotals.totalPurchasePrice)}
-                        </SensitiveAmount>
-                      </td>
-                      <td
-                        data-testid="list-total-expenses"
-                        className="py-3 px-1.5 text-right font-mono text-[var(--secondary-foreground)] whitespace-nowrap tabular-nums"
-                      >
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(summaryTotals.totalExpenses)}
-                        </SensitiveAmount>
-                      </td>
-                      <td
-                        data-testid="list-total-invested"
-                        className="py-3 px-2.5 text-right font-mono font-black text-[var(--primary)] whitespace-nowrap tabular-nums"
-                      >
-                        <SensitiveAmount hidden={hideSensitivePrices}>
-                          {formatEuro(summaryTotals.totalInvested)}
-                        </SensitiveAmount>
-                      </td>
-                    </tr>
-                  </tfoot>
+                        <td colSpan={5} className="py-3 px-2.5 text-[var(--foreground)]">
+                          {t('thTotalSummary', { count: summaryTotals.vehicleCount })}
+                        </td>
+                        <td
+                          data-testid="list-total-purchase"
+                          className="py-3 px-1.5 text-right font-mono text-[var(--foreground)] whitespace-nowrap tabular-nums"
+                        >
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(summaryTotals.totalPurchasePrice)}
+                          </SensitiveAmount>
+                        </td>
+                        <td
+                          data-testid="list-total-expenses"
+                          className="py-3 px-1.5 text-right font-mono text-[var(--secondary-foreground)] whitespace-nowrap tabular-nums"
+                        >
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(summaryTotals.totalExpenses)}
+                          </SensitiveAmount>
+                        </td>
+                        <td
+                          data-testid="list-total-invested"
+                          className="py-3 px-2.5 text-right font-mono font-black text-[var(--primary)] whitespace-nowrap tabular-nums"
+                        >
+                          <SensitiveAmount hidden={hideSensitivePrices}>
+                            {formatEuro(summaryTotals.totalInvested)}
+                          </SensitiveAmount>
+                        </td>
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
               </div>
             </div>
@@ -990,7 +1095,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                           <span>{formatMileageKm(v.mileage, lang)}</span>
                         </div>
                       </div>
-                      {onEditVehicle && (
+                      {onEditVehicle && perms.canEditAndSellVehicles && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1005,50 +1110,85 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 bg-[var(--surface-muted)] rounded-xl p-2 border border-[var(--border)] text-[11px] tabular-nums">
-                      <div>
-                        <span className="text-[10px] text-[var(--muted-foreground)] block truncate">
-                          {t('cardPurchase')}
-                        </span>
-                        <span className="font-mono font-bold text-[var(--foreground)]">
-                          <SensitiveAmount hidden={hideSensitivePrices}>
-                            {formatEuro(fin.purchasePrice)}
-                          </SensitiveAmount>
-                        </span>
-                      </div>
-                      <div onClick={(e) => e.stopPropagation()}>
-                        <span className="text-[10px] text-[var(--muted-foreground)] block truncate">
-                          {t('cardExpenses')}
-                        </span>
-                        <div className="inline-flex items-center gap-1">
-                          <span className="font-mono font-semibold text-[var(--secondary-foreground)]">
+                    {canSeeOwnerFinances ? (
+                      <div className="grid grid-cols-3 gap-2 bg-[var(--surface-muted)] rounded-xl p-2 border border-[var(--border)] text-[11px] tabular-nums">
+                        <div>
+                          <span className="text-[10px] text-[var(--muted-foreground)] block truncate">
+                            {t('cardPurchase')}
+                          </span>
+                          <span className="font-mono font-bold text-[var(--foreground)]">
                             <SensitiveAmount hidden={hideSensitivePrices}>
-                              {formatEuro(fin.totalExpenses)}
+                              {formatEuro(fin.purchasePrice)}
                             </SensitiveAmount>
                           </span>
+                        </div>
+                        <div onClick={(e) => e.stopPropagation()}>
+                          <span className="text-[10px] text-[var(--muted-foreground)] block truncate">
+                            {t('cardExpenses')}
+                          </span>
+                          <div className="inline-flex items-center gap-1">
+                            <span className="font-mono font-semibold text-[var(--secondary-foreground)]">
+                              <SensitiveAmount hidden={hideSensitivePrices}>
+                                {formatEuro(fin.totalExpenses)}
+                              </SensitiveAmount>
+                            </span>
+                            {onAddQuickExpense && (
+                              <button
+                                type="button"
+                                onClick={() => setQuickExpenseVehicleId(v.id)}
+                                aria-label={L('Ajouter une dépense', 'Добавить расход', 'Ավելացնել ծախս', 'ხარჯის დამატება')}
+                                className="w-5 h-5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--primary)] inline-flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-[var(--primary)] font-semibold block truncate">
+                            {t('cardTotalInvested')}
+                          </span>
+                          <span className="font-mono font-extrabold text-[var(--primary)]">
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(fin.totalInvested)}
+                            </SensitiveAmount>
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      (Number(v.targetSalePrice) > 0 || onAddQuickExpense) && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--border)]/60"
+                        >
+                          {Number(v.targetSalePrice) > 0 ? (
+                            <div
+                              data-testid={`mobile-row-target-price-${v.id}`}
+                              className="text-xs font-mono tabular-nums"
+                            >
+                              <span className="text-[10px] text-[var(--muted-foreground)] mr-1.5">
+                                {t('targetSalePrice')}:
+                              </span>
+                              <span className="font-extrabold text-[var(--primary)]">
+                                {formatEuro(v.targetSalePrice)}
+                              </span>
+                            </div>
+                          ) : (
+                            <span />
+                          )}
                           {onAddQuickExpense && (
                             <button
                               type="button"
                               onClick={() => setQuickExpenseVehicleId(v.id)}
-                              aria-label={L('Ajouter une dépense', 'Добавить расход', 'Ավելացնել ծախս', 'ხარჯის დამატება')}
-                              className="w-5 h-5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--primary)] inline-flex items-center justify-center cursor-pointer"
+                              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-semibold text-[var(--primary)] cursor-pointer shrink-0"
                             >
                               <Plus className="w-3 h-3" />
+                              <span>{L('Mes frais', 'Добавить расход', 'Իմ ծախսերը', 'ხარჯის დამატება')}</span>
                             </button>
                           )}
                         </div>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-[var(--primary)] font-semibold block truncate">
-                          {t('cardTotalInvested')}
-                        </span>
-                        <span className="font-mono font-extrabold text-[var(--primary)]">
-                          <SensitiveAmount hidden={hideSensitivePrices}>
-                            {formatEuro(fin.totalInvested)}
-                          </SensitiveAmount>
-                        </span>
-                      </div>
-                    </div>
+                      )
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1075,46 +1215,80 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               })}
 
               {/* Mobile Totals Summary Bar */}
-              <div className="bg-[var(--ag-table-header-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3 space-y-2">
-                <div className="text-xs font-bold text-[var(--foreground)]">
-                  {t('thTotalSummary', { count: summaryTotals.vehicleCount })}
+              {canSeeOwnerFinances && (
+                <div className="bg-[var(--ag-table-header-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3 space-y-2">
+                  <div className="text-xs font-bold text-[var(--foreground)]">
+                    {t('thTotalSummary', { count: summaryTotals.vehicleCount })}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
+                    <div>
+                      <span className="text-[10px] text-[var(--muted-foreground)] block">
+                        {t('cardPurchase')}
+                      </span>
+                      <span className="font-mono font-bold text-[var(--foreground)]">
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(summaryTotals.totalPurchasePrice)}
+                        </SensitiveAmount>
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-[var(--muted-foreground)] block">
+                        {t('cardExpenses')}
+                      </span>
+                      <span className="font-mono font-semibold text-[var(--secondary-foreground)]">
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(summaryTotals.totalExpenses)}
+                        </SensitiveAmount>
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-[10px] text-[var(--primary)] font-semibold block">
+                        {t('cardTotalInvested')}
+                      </span>
+                      <span className="font-mono font-extrabold text-[var(--primary)]">
+                        <SensitiveAmount hidden={hideSensitivePrices}>
+                          {formatEuro(summaryTotals.totalInvested)}
+                        </SensitiveAmount>
+                      </span>
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px] tabular-nums">
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {t('cardPurchase')}
-                    </span>
-                    <span className="font-mono font-bold text-[var(--foreground)]">
-                      <SensitiveAmount hidden={hideSensitivePrices}>
-                        {formatEuro(summaryTotals.totalPurchasePrice)}
-                      </SensitiveAmount>
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {t('cardExpenses')}
-                    </span>
-                    <span className="font-mono font-semibold text-[var(--secondary-foreground)]">
-                      <SensitiveAmount hidden={hideSensitivePrices}>
-                        {formatEuro(summaryTotals.totalExpenses)}
-                      </SensitiveAmount>
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-[10px] text-[var(--primary)] font-semibold block">
-                      {t('cardTotalInvested')}
-                    </span>
-                    <span className="font-mono font-extrabold text-[var(--primary)]">
-                      <SensitiveAmount hidden={hideSensitivePrices}>
-                        {formatEuro(summaryTotals.totalInvested)}
-                      </SensitiveAmount>
-                    </span>
-                  </div>
-                </div>
-              </div>
+              )}
             </div>
           </>
         )
+      ) : loadError === 'permission_denied' ? (
+        /* Firestore Permission Diagnostic State */
+        <div
+          data-testid="inventory-permission-error-state"
+          role="alert"
+          className="bg-slate-900 border border-red-500/40 rounded-[var(--ag-card-radius)] p-6 text-center max-w-xl mx-auto space-y-3.5 shadow-lg"
+        >
+          <div className="w-16 h-16 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <h3 className="text-xl font-bold text-white">
+            {L(
+              'Accès refusé à la base du garage (permission-denied)',
+              'Нет прав доступа к базе автомобилей владельца (permission-denied)',
+              'Մուտքը սեփականատիրոջ ավտոպարկի բազա մերժվել է (permission-denied)',
+              'მფლობელის ავტოპარკის ბაზაზე წვდომა უარყოფილია (permission-denied)'
+            )}
+          </h3>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            {L(
+              "Firestore a refusé la lecture des véhicules du propriétaire. Vérifiez que votre accès employé dans team_access est actif et que les règles firestore.rules sont publiées.",
+              'Firestore вернул ошибку permission-denied при чтении базы автомобилей владельца. Проверьте активную запись в team_access и опубликованные правила безопасности firestore.rules.',
+              'Firestore-ը վերադարձրել է permission-denied սխալ՝ սեփականատիրոջ մեքենաները կարդալիս։ Ստուգեք team_access գրառումը և firestore.rules կանոնները։',
+              'Firestore-მა დააბრუნა permission-denied შეცდომა მფლობელის ავტომობილების ჩატვირთვისას. შეამოწმეთ team_access ჩანაწერი და firestore.rules წესები.'
+            )}
+          </p>
+          {ownerUid && (
+            <div className="text-[11px] font-mono text-slate-400 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 inline-block">
+              ownerUid: {ownerUid} · path: vehicles (userId == {ownerUid})
+            </div>
+          )}
+        </div>
       ) : (
         /* Empty State */
         <div
@@ -1151,16 +1325,18 @@ export const VehicleList: React.FC<VehicleListProps> = ({
 
           {!isSoldView && (
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleAddVehicleAction}
-                className="px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition flex items-center gap-2"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>{t('addVehicleBtn')}</span>
-              </button>
+              {perms.canAddVehicles && (
+                <button
+                  type="button"
+                  onClick={handleAddVehicleAction}
+                  className="px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition flex items-center gap-2"
+                >
+                  <PlusCircle className="w-4 h-4" />
+                  <span>{t('addVehicleBtn')}</span>
+                </button>
+              )}
 
-              {scopedVehicles.length === 0 && vehicles.length === 0 && (
+              {!isEmployee && scopedVehicles.length === 0 && vehicles.length === 0 && (
                 <button
                   type="button"
                   onClick={onSeedData}
@@ -1184,6 +1360,8 @@ export const VehicleList: React.FC<VehicleListProps> = ({
           repairs={repairs}
           totalExpenses={quickExpenseFinancials?.totalExpenses ?? 0}
           totalInvested={quickExpenseFinancials?.totalInvested ?? 0}
+          activeTeamSession={activeTeamSession}
+          canViewOwnerFinances={canSeeOwnerFinances}
           onClose={() => setQuickExpenseVehicleId(null)}
           onAddExpense={onAddQuickExpense}
           onDeleteExpense={onDeleteQuickExpense}

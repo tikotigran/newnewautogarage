@@ -552,7 +552,10 @@ export async function importGarageDatabase(
   }
 }
 
-export function clearLocalGarageCache(options?: { includeTeamData?: boolean }): void {
+export function clearLocalGarageCache(options?: {
+  includeTeamData?: boolean;
+  preserveTeamSession?: boolean;
+}): void {
   try {
     const keysToRemove = [
       LOCAL_STORAGE_KEY,
@@ -577,7 +580,7 @@ export function clearLocalGarageCache(options?: { includeTeamData?: boolean }): 
       'autogarage_warranties_store',
       'autogarage_reminders_store',
       'autogarage_expense_templates_store',
-      'autogarage_active_team_session_v1',
+      ...(options?.preserveTeamSession ? [] : ['autogarage_active_team_session_v1']),
     ];
     if (options?.includeTeamData) {
       keysToRemove.push('autogarage_team_directory_v1');
@@ -1073,7 +1076,19 @@ export function subscribeVehicles(
         onData(vehicles);
       },
       (error) => {
-        if (onError) onError(error);
+        if (onError) {
+          console.error(
+            'Firestore Error (subscribeVehicles):',
+            JSON.stringify({
+              error: error instanceof Error ? error.message : String(error),
+              path: collectionPath,
+              userId,
+              authUid: auth.currentUser?.uid || null,
+            })
+          );
+          onError(error);
+          return;
+        }
         handleFirestoreError(error, OperationType.GET, collectionPath);
       }
     );

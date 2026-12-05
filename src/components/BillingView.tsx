@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActiveTeamSession,
   BillingCatalogItem,
   BillingDocument,
   BillingDocumentStatus,
@@ -29,6 +30,9 @@ import {
   GarageSettings,
   Vehicle,
 } from '../types/garage';
+import { auth } from '../services/firebase';
+import { isEmployeeSession } from '../utils/teamAccess';
+import { emitTeamActionNotification, recordEmployeePendingOp } from '../services/teamService';
 import {
   computeBillingLedgerKpis,
   filterBillingDocuments,
@@ -68,6 +72,8 @@ interface BillingViewProps {
   userEmail?: string | null;
   activeGarageId: string | null;
   hideSensitivePrices?: boolean;
+  activeTeamSession?: ActiveTeamSession | null;
+  canViewOwnerFinances?: boolean;
   onAddClient: (input: CreateClientInput) => Promise<Client>;
   onSaveSettings: (nextSettings: GarageSettings) => Promise<void>;
   onToast?: (msg: string) => void;
@@ -109,12 +115,16 @@ export const BillingView: React.FC<BillingViewProps> = ({
   userEmail,
   activeGarageId,
   hideSensitivePrices = false,
+  activeTeamSession = null,
+  canViewOwnerFinances = true,
   onAddClient,
   onSaveSettings,
   onToast,
 }) => {
   const { lang } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
+  const isEmployee = isEmployeeSession(activeTeamSession);
+  const canSeeOwnerFinances = !isEmployee || Boolean(canViewOwnerFinances);
 
   const now = useMemo(() => new Date(), []);
   const [subView, setSubView] = useState<BillingSubView>('ledger');
@@ -141,6 +151,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
     message: string;
     htmlUrl: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!canSeeOwnerFinances && subView === 'stats') {
+      setSubView('ledger');
+    }
+  }, [canSeeOwnerFinances, subView]);
 
   useEffect(() => {
     return () => {
@@ -321,6 +337,26 @@ export const BillingView: React.FC<BillingViewProps> = ({
         rates.defaultDueDays,
         userEmail
       );
+      if (isEmployee && activeTeamSession) {
+        if (!auth.currentUser) {
+          recordEmployeePendingOp(activeTeamSession.ownerUid, {
+            kind: 'billing_upsert',
+            id: facture.id,
+            payload: facture,
+            timestamp: facture.updatedAt,
+          });
+        }
+        void emitTeamActionNotification({
+          session: activeTeamSession,
+          actionType: 'billing_created',
+          garageId: activeGarageId || facture.garageId,
+          billingDocId: facture.id,
+          docNumber: facture.docNumber,
+          amount: facture.totalTtc,
+          vehicleLabel: facture.vehicleLabel || [facture.vehicleMake, facture.vehicleModel].filter(Boolean).join(' ') || undefined,
+          details: facture.clientName,
+        });
+      }
       onToast?.(
         L(
           `Facture ${facture.docNumber} créée depuis ${doc.docNumber}`,
@@ -407,6 +443,28 @@ export const BillingView: React.FC<BillingViewProps> = ({
           onSaveLaborRates={handleSaveLaborRates}
           onSaved={(savedDoc) => {
             setEditingDoc(savedDoc);
+            if (isEmployee && activeTeamSession) {
+              if (!auth.currentUser) {
+                recordEmployeePendingOp(activeTeamSession.ownerUid, {
+                  kind: 'billing_upsert',
+                  id: savedDoc.id,
+                  payload: savedDoc,
+                  timestamp: savedDoc.updatedAt,
+                });
+              }
+              if (editorMode === 'create') {
+                void emitTeamActionNotification({
+                  session: activeTeamSession,
+                  actionType: 'billing_created',
+                  garageId: activeGarageId || savedDoc.garageId,
+                  billingDocId: savedDoc.id,
+                  docNumber: savedDoc.docNumber,
+                  amount: savedDoc.totalTtc,
+                  vehicleLabel: savedDoc.vehicleLabel || [savedDoc.vehicleMake, savedDoc.vehicleModel].filter(Boolean).join(' ') || undefined,
+                  details: savedDoc.clientName,
+                });
+              }
+            }
             onToast?.(
               L(
                 `${getBillingTypeShortLabel(savedDoc.type, lang)} ${savedDoc.docNumber} enregistré`,
@@ -418,6 +476,26 @@ export const BillingView: React.FC<BillingViewProps> = ({
             setSubView('ledger');
           }}
           onConverted={(facture) => {
+            if (isEmployee && activeTeamSession) {
+              if (!auth.currentUser) {
+                recordEmployeePendingOp(activeTeamSession.ownerUid, {
+                  kind: 'billing_upsert',
+                  id: facture.id,
+                  payload: facture,
+                  timestamp: facture.updatedAt,
+                });
+              }
+              void emitTeamActionNotification({
+                session: activeTeamSession,
+                actionType: 'billing_created',
+                garageId: activeGarageId || facture.garageId,
+                billingDocId: facture.id,
+                docNumber: facture.docNumber,
+                amount: facture.totalTtc,
+                vehicleLabel: facture.vehicleLabel || [facture.vehicleMake, facture.vehicleModel].filter(Boolean).join(' ') || undefined,
+                details: facture.clientName,
+              });
+            }
             setEditorMode('edit');
             setEditorType('facture');
             setEditingDoc(facture);
@@ -429,7 +507,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
         />
       )}
 
-      {subView === 'stats' && (
+      {subView === 'stats' && canSeeOwnerFinances && (
         <BillingStatsPage
           documents={documents}
           initialYear={selectedYear === 'all' ? now.getFullYear() : selectedYear}
@@ -530,15 +608,17 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 <span>ODR</span>
               </button>
 
-              <button
-                type="button"
-                data-testid="billing-open-stats-btn"
-                onClick={() => setSubView('stats')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer"
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-violet-500" />
-                <span>{L('Stats', 'Статистика', 'Վիճակագրություն', 'სტატისტიკა')}</span>
-              </button>
+              {canSeeOwnerFinances && (
+                <button
+                  type="button"
+                  data-testid="billing-open-stats-btn"
+                  onClick={() => setSubView('stats')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer"
+                >
+                  <BarChart3 className="w-3.5 h-3.5 text-violet-500" />
+                  <span>{L('Stats', 'Статистика', 'Վիճակագրություն', 'სტატისტიკა')}</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -619,8 +699,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
             </div>
           </div>
 
-          {/* 5 KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {/* KPI Cards (Hide garage revenue KPI when employee has no owner finance access) */}
+          <div className={`grid grid-cols-2 sm:grid-cols-3 ${canSeeOwnerFinances ? 'lg:grid-cols-5' : 'lg:grid-cols-4'} gap-3`}>
             <div className="rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] p-4">
               <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
                 {L('Documents', 'Документов', 'Փաստաթղթեր', 'დოკუმენტები')}
@@ -669,19 +749,21 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
             </div>
 
-            <div className="col-span-2 sm:col-span-1 rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] p-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
-                {L('CA Net TTC', 'Чистый CA TTC', 'Մաքուր CA TTC', 'წმინდა CA TTC')}
+            {canSeeOwnerFinances && (
+              <div className="col-span-2 sm:col-span-1 rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] p-4">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                  {L('CA Net TTC', 'Чистый CA TTC', 'Մաքուր CA TTC', 'წმინდა CA TTC')}
+                </div>
+                <div
+                  data-testid="billing-kpi-ca-net"
+                  className="text-2xl font-extrabold tabular-nums text-[var(--primary)] mt-1"
+                >
+                  <SensitiveAmount hidden={hideSensitivePrices}>
+                    <span>{formatEuro(kpis.caNetTtc)}</span>
+                  </SensitiveAmount>
+                </div>
               </div>
-              <div
-                data-testid="billing-kpi-ca-net"
-                className="text-2xl font-extrabold tabular-nums text-[var(--primary)] mt-1"
-              >
-                <SensitiveAmount hidden={hideSensitivePrices}>
-                  <span>{formatEuro(kpis.caNetTtc)}</span>
-                </SensitiveAmount>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* Search + Type & Status Filters */}

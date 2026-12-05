@@ -24,11 +24,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActiveTeamSession,
   GarageSettings,
   Vehicle,
   WarrantyRecord,
   WarrantySourceMode,
 } from '../types/garage';
+import { auth } from '../services/firebase';
+import { isEmployeeSession } from '../utils/teamAccess';
+import { emitTeamActionNotification, recordEmployeePendingOp } from '../services/teamService';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect, ThemedSelectOption } from './ThemedSelect';
@@ -61,6 +65,7 @@ interface WarrantyViewProps {
   garageSettings: GarageSettings;
   userId: string;
   activeGarageId?: string | null;
+  activeTeamSession?: ActiveTeamSession | null;
   prefillVehicle?: Vehicle | null;
   prefillNonce?: number;
   onConsumePrefill?: () => void;
@@ -73,6 +78,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
   garageSettings,
   userId,
   activeGarageId = null,
+  activeTeamSession = null,
   prefillVehicle = null,
   prefillNonce = 0,
   onConsumePrefill,
@@ -338,6 +344,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
       return;
     }
 
+    const wasNewWarranty = !draft.id;
     setIsSaving(true);
     try {
       const saved = await saveWarrantyRecord({
@@ -364,6 +371,28 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
         coveredComponents: draft.coveredComponents,
         conditionsText: draft.conditionsText,
       });
+      if (isEmployeeSession(activeTeamSession)) {
+        if (!auth.currentUser) {
+          recordEmployeePendingOp(activeTeamSession.ownerUid, {
+            kind: 'warranty_upsert',
+            id: saved.id,
+            payload: saved,
+            timestamp: saved.updatedAt,
+          });
+        }
+        if (wasNewWarranty) {
+          void emitTeamActionNotification({
+            session: activeTeamSession,
+            actionType: 'warranty_created',
+            garageId: saved.garageId,
+            warrantyId: saved.id,
+            docNumber: saved.docNumber,
+            vehicleId: saved.vehicleId,
+            vehicleLabel: [saved.vehicleMake, saved.vehicleModel, saved.vehiclePlate].filter(Boolean).join(' '),
+            details: saved.buyerName,
+          });
+        }
+      }
       setDraft(warrantyRecordToDraft(saved));
       onToast?.(
         L(

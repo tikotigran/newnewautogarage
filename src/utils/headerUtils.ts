@@ -2,12 +2,14 @@ import {
   BillingDocument,
   GarageDocument,
   ReminderRecord,
+  TeamActionNotification,
   Vehicle,
   WarrantyRecord,
 } from '../types/garage';
 import { Language, pickLocalized } from './i18nUtils';
 import { formatVehicleDisplayName } from './inventoryUtils';
 import { diffDaysBetweenIso, getTodayIsoDate } from './reminders';
+import { resolveTeamNotificationText } from './teamAccess';
 
 export type HeaderLanguageBadge = 'FR' | 'RU' | 'AM' | 'GE';
 
@@ -31,6 +33,7 @@ export function getHeaderLanguageOption(lang: Language): HeaderLanguageOption {
 }
 
 export type WorkspaceNotificationKind =
+  | 'team_employee_action'
   | 'reminder_due'
   | 'ct_expiring'
   | 'warranty_expiring'
@@ -41,6 +44,9 @@ export interface WorkspaceNotificationItem {
   kind: WorkspaceNotificationKind;
   title: string;
   description: string;
+  badgeLabel?: string;
+  teamNotificationId?: string;
+  isReadFromCloud?: boolean;
   vehicleId?: string;
   reminderDate?: string;
   warrantyId?: string;
@@ -98,6 +104,8 @@ export function buildWorkspaceNotifications(params: {
   warranties?: WarrantyRecord[];
   billingDocuments?: BillingDocument[];
   documents?: GarageDocument[];
+  teamNotifications?: TeamActionNotification[];
+  isEmployee?: boolean;
   lang: Language;
   todayIso?: string;
   maxItems?: number;
@@ -108,6 +116,8 @@ export function buildWorkspaceNotifications(params: {
     warranties = [],
     billingDocuments = [],
     documents = [],
+    teamNotifications = [],
+    isEmployee = false,
     lang,
     todayIso = getTodayIsoDate(),
     maxItems = 20,
@@ -125,6 +135,34 @@ export function buildWorkspaceNotifications(params: {
     seenIds.add(item.id);
     items.push(item);
   };
+
+  // 0. Employee Action Notifications (Visible ONLY to Owner, NEVER to Employee)
+  if (!isEmployee && teamNotifications.length > 0) {
+    const empBadge = pickLocalized(lang, {
+      fr: 'Employé',
+      ru: 'Сотрудник',
+      hy: 'Աշխատակից',
+      ka: 'თანამშრომელი',
+    });
+    for (const notif of teamNotifications) {
+      if (notif.actorRole !== 'employee') continue;
+      const { title, description } = resolveTeamNotificationText(notif, lang);
+      pushUnique({
+        id: `team-${notif.id}`,
+        kind: 'team_employee_action',
+        title,
+        description,
+        badgeLabel: empBadge,
+        teamNotificationId: notif.id,
+        isReadFromCloud: Boolean(notif.read),
+        vehicleId: notif.vehicleId,
+        warrantyId: notif.warrantyId,
+        billingDocId: notif.billingDocId,
+        timestampMs: toTimestampMs(notif.createdAt),
+        priority: notif.read ? 6 : 0,
+      });
+    }
+  }
 
   // 1. Calendar Reminders due today or overdue (incomplete only)
   for (const reminder of reminders) {
@@ -310,6 +348,9 @@ export function buildWorkspaceNotifications(params: {
 
   items.sort((a, b) => {
     if (a.priority !== b.priority) return a.priority - b.priority;
+    if (a.kind === 'team_employee_action' && b.kind === 'team_employee_action') {
+      return b.timestampMs - a.timestampMs;
+    }
     return a.timestampMs - b.timestampMs;
   });
 
@@ -322,7 +363,7 @@ export function countUnreadNotifications(
 ): number {
   let count = 0;
   for (const item of items) {
-    if (!readIds.has(item.id)) count += 1;
+    if (!item.isReadFromCloud && !readIds.has(item.id)) count += 1;
   }
   return count;
 }

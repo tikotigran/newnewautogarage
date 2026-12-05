@@ -26,7 +26,7 @@ export interface InventorySummaryTotals {
   totalInvested: number;
 }
 
-export type InventorySortField = 'date' | 'invested' | 'price' | 'mileage';
+export type InventorySortField = 'date' | 'invested' | 'price' | 'targetPrice' | 'mileage';
 
 export type InventoryTableSortColumn =
   | 'vehicle'
@@ -36,7 +36,8 @@ export type InventoryTableSortColumn =
   | 'docs'
   | 'purchasePrice'
   | 'expenses'
-  | 'totalInvested';
+  | 'totalInvested'
+  | 'targetSalePrice';
 
 export type SortDirection = 'asc' | 'desc';
 
@@ -209,6 +210,9 @@ export function sortInventoryVehicles(
     }
     if (sortBy === 'price') {
       return (Number(b.purchasePrice) || 0) - (Number(a.purchasePrice) || 0);
+    }
+    if (sortBy === 'targetPrice') {
+      return (Number(b.targetSalePrice) || 0) - (Number(a.targetSalePrice) || 0);
     }
     if (sortBy === 'mileage') {
       return (Number(b.mileage) || 0) - (Number(a.mileage) || 0);
@@ -436,6 +440,10 @@ export function sortInventoryVehiclesByColumn(
           financialsById?.get(b.id)?.totalInvested ??
           (Number(b.totalInvested) || Number(b.purchasePrice) || 0);
         cmp = tA - tB;
+        break;
+      }
+      case 'targetSalePrice': {
+        cmp = (Number(a.targetSalePrice) || 0) - (Number(b.targetSalePrice) || 0);
         break;
       }
     }

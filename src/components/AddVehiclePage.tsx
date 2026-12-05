@@ -62,6 +62,7 @@ interface AddVehiclePageProps {
   existingVehicles?: Vehicle[];
   defaultPurchaseStatus?: VehiclePurchaseStatus;
   suppliers: Supplier[];
+  canViewOwnerFinances?: boolean;
   onBack: () => void;
   onOpenExistingVehicle?: (vehicle: Vehicle) => void;
   onSubmit: (data: Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'>) => Promise<void>;
@@ -77,6 +78,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   existingVehicles = [],
   defaultPurchaseStatus = 'micro',
   suppliers,
+  canViewOwnerFinances = true,
   onBack,
   onOpenExistingVehicle,
   onSubmit,
@@ -509,7 +511,13 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       trim: consolidatedModel,
       year,
       registrationNumber,
-      purchasePrice,
+      purchasePrice: canViewOwnerFinances
+        ? purchasePrice
+        : isEditMode
+        ? initialVehicle?.purchasePrice ?? 0
+        : purchasePrice === ''
+        ? 0
+        : purchasePrice,
       vin,
       mileage,
       fuelType,
@@ -1524,32 +1532,34 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 </h2>
               </div>
 
-              {/* Row 1 (3 columns): Purchase Price (€) * / Planned Price (€) / Purchase Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label htmlFor="add-vehicle-purchase-price" className={labelClass}>
-                    {t('purchasePriceLabel')} (€) *
-                  </label>
-                  <input
-                    id="add-vehicle-purchase-price"
-                    data-testid="add-vehicle-purchase-price"
-                    type="number"
-                    required
-                    min={0}
-                    step="any"
-                    {...getNoAutofillProps('add-vehicle-purchase-price', 'standard')}
-                    value={purchasePrice}
-                    onChange={(e) => {
-                      setPurchasePrice(e.target.value === '' ? '' : Number(e.target.value));
-                      setFieldErrors((prev) => ({ ...prev, purchasePrice: undefined }));
-                    }}
-                    placeholder="12500"
-                    className={getInputClass(
-                      Boolean(fieldErrors.purchasePrice),
-                      'font-bold tabular-nums'
-                    )}
-                  />
-                </div>
+              {/* Row 1 (3 columns): Purchase Price (€) * (if finance visible) / Planned Price (€) / Purchase Date */}
+              <div className={`grid grid-cols-1 ${canViewOwnerFinances ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
+                {canViewOwnerFinances && (
+                  <div>
+                    <label htmlFor="add-vehicle-purchase-price" className={labelClass}>
+                      {t('purchasePriceLabel')} (€) *
+                    </label>
+                    <input
+                      id="add-vehicle-purchase-price"
+                      data-testid="add-vehicle-purchase-price"
+                      type="number"
+                      required
+                      min={0}
+                      step="any"
+                      {...getNoAutofillProps('add-vehicle-purchase-price', 'standard')}
+                      value={purchasePrice}
+                      onChange={(e) => {
+                        setPurchasePrice(e.target.value === '' ? '' : Number(e.target.value));
+                        setFieldErrors((prev) => ({ ...prev, purchasePrice: undefined }));
+                      }}
+                      placeholder="12500"
+                      className={getInputClass(
+                        Boolean(fieldErrors.purchasePrice),
+                        'font-bold tabular-nums'
+                      )}
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label htmlFor="add-vehicle-target-price" className={labelClass}>
@@ -1809,133 +1819,135 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
               )}
             </section>
 
-            {/* Card 4: Live Margin Estimate */}
-            <section
-              data-testid="add-vehicle-card-margin"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 shadow-sm space-y-4"
-            >
-              <div className="pb-3 border-b border-[var(--border)]">
-                <h2 className="text-sm font-bold text-[var(--foreground)]">
-                  {L(
-                    'Estimation de marge',
-                    'Оценка маржи',
-                    'Մարժայի գնահատական',
-                    'მარჟის შეფასება'
-                  )}
-                </h2>
-              </div>
-
-              <div className="space-y-3 text-xs">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[var(--muted-foreground)]">
+            {/* Card 4: Live Margin Estimate (hidden when Employee has no finance access) */}
+            {canViewOwnerFinances && (
+              <section
+                data-testid="add-vehicle-card-margin"
+                className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 shadow-sm space-y-4"
+              >
+                <div className="pb-3 border-b border-[var(--border)]">
+                  <h2 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
-                      'Prix d’achat',
-                      'Цена покупки',
-                      'Գնման գին',
-                      'შესყიდვის ფასი'
+                      'Estimation de marge',
+                      'Оценка маржи',
+                      'Մարժայի գնահատական',
+                      'მარჟის შეფასება'
                     )}
-                  </span>
-                  <span
-                    data-testid="margin-preview-purchase"
-                    className="font-mono font-semibold text-[var(--foreground)] tabular-nums"
-                  >
-                    {marginPreview.hasPurchasePrice
-                      ? formatEuro(marginPreview.purchasePrice)
-                      : '—'}
-                  </span>
+                  </h2>
                 </div>
 
-                {existingExpenses > 0 && (
+                <div className="space-y-3 text-xs">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-[var(--muted-foreground)]">
                       {L(
-                        'Frais & réparations',
-                        'Расходы и ремонт',
-                        'Ծախսեր և վերանորոգում',
-                        'ხარჯები და რემონტი'
+                        'Prix d’achat',
+                        'Цена покупки',
+                        'Գնման գին',
+                        'შესყიდვის ფასი'
                       )}
                     </span>
-                    <span className="font-mono font-semibold text-[var(--foreground)] tabular-nums">
-                      {formatEuro(existingExpenses)}
+                    <span
+                      data-testid="margin-preview-purchase"
+                      className="font-mono font-semibold text-[var(--foreground)] tabular-nums"
+                    >
+                      {marginPreview.hasPurchasePrice
+                        ? formatEuro(marginPreview.purchasePrice)
+                        : '—'}
                     </span>
                   </div>
-                )}
 
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[var(--muted-foreground)]">
-                    {L(
-                      'Prix prévu',
-                      'Планируемая цена',
-                      'Նախատեսվող գին',
-                      'დაგეგმილი ფასი'
-                    )}
-                  </span>
-                  <span
-                    data-testid="margin-preview-target"
-                    className="font-mono font-semibold text-[var(--foreground)] tabular-nums"
-                  >
-                    {marginPreview.hasTargetSalePrice
-                      ? formatEuro(marginPreview.targetSalePrice)
-                      : '—'}
-                  </span>
-                </div>
+                  {existingExpenses > 0 && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[var(--muted-foreground)]">
+                        {L(
+                          'Frais & réparations',
+                          'Расходы и ремонт',
+                          'Ծախսեր և վերանորոգում',
+                          'ხარჯები და რემონტი'
+                        )}
+                      </span>
+                      <span className="font-mono font-semibold text-[var(--foreground)] tabular-nums">
+                        {formatEuro(existingExpenses)}
+                      </span>
+                    </div>
+                  )}
 
-                <div className="pt-3 border-t border-[var(--border)] space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--secondary-foreground)]">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[var(--muted-foreground)]">
                       {L(
-                        'Marge brute estimée',
-                        'Ожидаемая валовая маржа',
-                        'Ակնկալվող համախառն մարժա',
-                        'მოსალოდნელი მთლიანი მარჟა'
+                        'Prix prévu',
+                        'Планируемая цена',
+                        'Նախատեսվող գին',
+                        'დაგეგმილი ფასი'
                       )}
                     </span>
-                    {marginPreview.isComplete && (
-                      <span
-                        data-testid="margin-preview-percent"
-                        className={`inline-flex items-center gap-1 font-mono text-xs font-bold tabular-nums ${
+                    <span
+                      data-testid="margin-preview-target"
+                      className="font-mono font-semibold text-[var(--foreground)] tabular-nums"
+                    >
+                      {marginPreview.hasTargetSalePrice
+                        ? formatEuro(marginPreview.targetSalePrice)
+                        : '—'}
+                    </span>
+                  </div>
+
+                  <div className="pt-3 border-t border-[var(--border)] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--secondary-foreground)]">
+                        {L(
+                          'Marge brute estimée',
+                          'Ожидаемая валовая маржа',
+                          'Ակնկալվող համախառն մարժա',
+                          'მოსალოდნელი მთლიანი მარჟა'
+                        )}
+                      </span>
+                      {marginPreview.isComplete && (
+                        <span
+                          data-testid="margin-preview-percent"
+                          className={`inline-flex items-center gap-1 font-mono text-xs font-bold tabular-nums ${
+                            marginPreview.grossMarginEuro >= 0
+                              ? 'text-emerald-400'
+                              : 'text-red-400'
+                          }`}
+                        >
+                          {marginPreview.grossMarginEuro >= 0 ? (
+                            <TrendingUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <TrendingDown className="w-3.5 h-3.5" />
+                          )}
+                          {formattedPercent}
+                        </span>
+                      )}
+                    </div>
+
+                    {marginPreview.isComplete ? (
+                      <div
+                        data-testid="margin-preview-euro"
+                        className={`text-xl font-black font-mono tabular-nums tracking-tight ${
                           marginPreview.grossMarginEuro >= 0
                             ? 'text-emerald-400'
                             : 'text-red-400'
                         }`}
                       >
-                        {marginPreview.grossMarginEuro >= 0 ? (
-                          <TrendingUp className="w-3.5 h-3.5" />
-                        ) : (
-                          <TrendingDown className="w-3.5 h-3.5" />
+                        {formattedMarginEuro}
+                      </div>
+                    ) : (
+                      <p
+                        data-testid="margin-preview-empty"
+                        className="text-xs text-[var(--muted-foreground)] leading-relaxed"
+                      >
+                        {L(
+                          'Renseignez le prix d’achat et le prix prévu pour calculer la marge en direct.',
+                          'Укажите цену покупки и планируемую цену для расчёта маржи.',
+                          'Նշեք գնման և նախատեսվող գները՝ մարժան հաշվարկելու համար։',
+                          'მიუთითეთ შესყიდვის და დაგეგმილი ფასები მარჟის დასათვლელად.'
                         )}
-                        {formattedPercent}
-                      </span>
+                      </p>
                     )}
                   </div>
-
-                  {marginPreview.isComplete ? (
-                    <div
-                      data-testid="margin-preview-euro"
-                      className={`text-xl font-black font-mono tabular-nums tracking-tight ${
-                        marginPreview.grossMarginEuro >= 0
-                          ? 'text-emerald-400'
-                          : 'text-red-400'
-                      }`}
-                    >
-                      {formattedMarginEuro}
-                    </div>
-                  ) : (
-                    <p
-                      data-testid="margin-preview-empty"
-                      className="text-xs text-[var(--muted-foreground)] leading-relaxed"
-                    >
-                      {L(
-                        'Renseignez le prix d’achat et le prix prévu pour calculer la marge en direct.',
-                        'Укажите цену покупки и планируемую цену для расчёта маржи.',
-                        'Նշեք գնման և նախատեսվող գները՝ մարժան հաշվարկելու համար։',
-                        'მიუთითეთ შესყიდვის და დაგეგმილი ფასები მარჟის დასათვლელად.'
-                      )}
-                    </p>
-                  )}
                 </div>
-              </div>
-            </section>
+              </section>
+            )}
           </div>
         </div>
 

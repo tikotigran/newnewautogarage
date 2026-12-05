@@ -26,7 +26,36 @@ import { QuickVehicleExpenseModal } from './components/QuickVehicleExpenseModal'
 import { HeaderNotifications } from './components/HeaderNotifications';
 import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
-import { AppUserProfileType, BillingCatalogItem, BillingDocument, Vehicle, VehicleStatus, BuyerInfo, UserProfile, SystemThemeConfig, GarageWorkspace, FeatureFlagsConfig, Supplier, Purchase, Client, GarageDocument, DocumentHistoryEvent, UserActivityLog, ChangeLogEntry, BackupSnapshotRecord, LegalStatus, TaxRegime, RepairTask, GeneralExpense, SubscriptionPlan, WarrantyRecord, ReminderRecord } from './types/garage';
+import {
+  ActiveTeamSession,
+  AppUserProfileType,
+  BillingCatalogItem,
+  BillingDocument,
+  Vehicle,
+  VehicleStatus,
+  BuyerInfo,
+  UserProfile,
+  SystemThemeConfig,
+  GarageWorkspace,
+  FeatureFlagsConfig,
+  Supplier,
+  Purchase,
+  Client,
+  GarageDocument,
+  DocumentHistoryEvent,
+  UserActivityLog,
+  ChangeLogEntry,
+  BackupSnapshotRecord,
+  LegalStatus,
+  TaxRegime,
+  RepairTask,
+  GeneralExpense,
+  SubscriptionPlan,
+  SubscriptionPlanId,
+  WarrantyRecord,
+  ReminderRecord,
+  TeamActionNotification,
+} from './types/garage';
 import {
   auth,
   onAuthStateChanged,
@@ -146,6 +175,29 @@ import {
   QuickCreateVehicleAction,
   resolveQuickCreateVehicleAction,
 } from './utils/quickCreateUtils';
+import {
+  clearActiveTeamSession,
+  emitTeamActionNotification,
+  getActiveTeamSession,
+  markTeamNotificationsRead,
+  persistTeamWorkspaceMirror,
+  recordEmployeePendingOp,
+  resolveEmployeeSessionFromFirebaseUser,
+  restoreTeamWorkspaceMirror,
+  saveActiveTeamSession,
+  subscribeEmployeeAccessForSession,
+  subscribeTeamNotifications,
+  syncActiveSessionWithDirectory,
+  syncPendingEmployeeChangesToCloud,
+} from './services/teamService';
+import {
+  canSessionSeeOwnerFinances,
+  formatAuthErrorMessage,
+  getEffectiveTeamPermissions,
+  isEmployeeSession,
+  isExpenseCreatedByEmployee,
+  isFirestorePermissionDeniedError,
+} from './utils/teamAccess';
 
 export type ActiveAppView =
   | 'desktop'
@@ -195,10 +247,20 @@ const readGuestDemoStorage = (): boolean => {
 
 export default function App() {
   const { lang, t } = useI18n();
+  const [activeTeamSession, setActiveTeamSession] = useState<ActiveTeamSession | null>(
+    () => getActiveTeamSession()
+  );
+  const [authExternalError, setAuthExternalError] = useState<string | null>(null);
+  const [teamNotifications, setTeamNotifications] = useState<TeamActionNotification[]>([]);
+  const isEmployee = isEmployeeSession(activeTeamSession);
+
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => isAdminUrl());
   const [user, setUser] = useState<User | null>(null);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(
-    () => !auth.currentUser && (isDemoUrl() || readGuestDemoStorage())
+    () =>
+      !auth.currentUser &&
+      !isEmployeeSession(getActiveTeamSession()) &&
+      (isDemoUrl() || readGuestDemoStorage())
   );
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
   const guestDemoAutoSeededRef = useRef(false);
@@ -221,12 +283,17 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [garages, setGarages] = useState<GarageWorkspace[]>([]);
   const [activeGarageId, setActiveGarageId] = useState<string | null>(() => {
+    const initialEmp = getActiveTeamSession();
+    if (isEmployeeSession(initialEmp)) {
+      return initialEmp.garageId || DEFAULT_GARAGE_ID;
+    }
     if (!auth.currentUser && (isDemoUrl() || readGuestDemoStorage())) {
       return getActiveGarageId() || DEFAULT_GARAGE_ID;
     }
     return null;
   });
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [vehiclesLoadError, setVehiclesLoadError] = useState<'permission_denied' | 'error' | null>(null);
   const [fleetRepairs, setFleetRepairs] = useState<RepairTask[]>([]);
   const [fleetExpenses, setFleetExpenses] = useState<GeneralExpense[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -349,31 +416,19 @@ export default function App() {
     return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
   }, []);
 
-  const isSuperAdmin = isSuperAdminUser({
-    email: user?.email,
-    emailVerified: user?.emailVerified,
-    profile: userProfile,
-  });
+  const isSuperAdmin =
+    !isEmployee &&
+    isSuperAdminUser({
+      email: user?.email,
+      emailVerified: user?.emailVerified,
+      profile: userProfile,
+    });
 
-  const activePlanId = userProfile?.planId || (isSuperAdmin ? 'enterprise' : 'starter');
-  const currentPlanObj = useMemo(
-    () =>
-      subscriptionPlans.find((p) => p.id === activePlanId) ||
-      subscriptionPlans[0],
-    [subscriptionPlans, activePlanId]
-  );
-  const upgradePlanObj = useMemo(() => {
-    const nextId = activePlanId === 'starter' ? 'pro' : 'enterprise';
-    return (
-      subscriptionPlans.find((p) => p.id === nextId) ||
-      subscriptionPlans[1] ||
-      subscriptionPlans[0]
-    );
-  }, [subscriptionPlans, activePlanId]);
-  const planCapabilities = useMemo(
-    () => getPlanCapabilities(activePlanId, subscriptionPlans),
-    [activePlanId, subscriptionPlans]
-  );
+  const activePlanId: SubscriptionPlanId =
+    isDemoMode || isEmployee
+      ? 'pro'
+      : userProfile?.planId || userProfile?.plan || userProfile?.subscriptionTier || 'starter';
+
   const effectiveFeatureFlags = useMemo(
     () =>
       resolveEffectiveFeatureFlagsForPlan(
@@ -385,9 +440,63 @@ export default function App() {
     [featureFlags, activePlanId, isSuperAdmin, subscriptionPlans]
   );
 
+  const planCapabilities = useMemo(
+    () => getPlanCapabilities(activePlanId, subscriptionPlans),
+    [activePlanId, subscriptionPlans]
+  );
+
+  const currentPlanObj = useMemo(
+    () => subscriptionPlans.find((p) => p.id === activePlanId) || subscriptionPlans[0],
+    [subscriptionPlans, activePlanId]
+  );
+
+  const upgradePlanObj = useMemo(() => {
+    const nextId: SubscriptionPlanId = activePlanId === 'starter' ? 'pro' : 'enterprise';
+    return (
+      subscriptionPlans.find((p) => p.id === nextId) ||
+      subscriptionPlans[subscriptionPlans.length - 1]
+    );
+  }, [subscriptionPlans, activePlanId]);
+
+  const teamPermissions = useMemo(
+    () => getEffectiveTeamPermissions(activeTeamSession),
+    [activeTeamSession]
+  );
+  const canViewOwnerFinances = useMemo(
+    () => canSessionSeeOwnerFinances(activeTeamSession),
+    [activeTeamSession]
+  );
+  const isAuthenticatedWorkspace = Boolean(user) || isEmployee;
+
+  const isViewAllowedForSession = useCallback(
+    (view: ActiveAppView): boolean => {
+      if (!isViewAllowedByFeatureFlags(view, effectiveFeatureFlags)) return false;
+      if (!isEmployee) return true;
+      if (view === 'settings' || view === 'admin') return false;
+      if (view === 'new_vehicle') return teamPermissions.canAddVehicles;
+      if (view === 'edit_vehicle') return teamPermissions.canEditAndSellVehicles;
+      if (
+        view === 'analytics' ||
+        view === 'suppliers' ||
+        view === 'police_book' ||
+        view === 'exports'
+      ) {
+        return canViewOwnerFinances;
+      }
+      if (view === 'billing' || view === 'warranty') {
+        return teamPermissions.canCreateDocsAndWarranty;
+      }
+      if (view === 'reminders') {
+        return teamPermissions.canUseChecklistAndReminders;
+      }
+      return true;
+    },
+    [effectiveFeatureFlags, isEmployee, teamPermissions, canViewOwnerFinances]
+  );
+
   // Sync /admin, ?view=admin, or /vehicles/new URL path
   const handleSetActiveView = (view: ActiveAppView) => {
-    const safeView = isViewAllowedByFeatureFlags(view, effectiveFeatureFlags) ? view : 'desktop';
+    const safeView = isViewAllowedForSession(view) ? view : 'desktop';
     if (safeView === 'settings' && activeView !== 'settings') {
       setPreviousViewBeforeSettings(
         activeView === 'edit_vehicle'
@@ -419,6 +528,7 @@ export default function App() {
   };
 
   const handleOpenUpgradePlan = () => {
+    if (isEmployee) return;
     setSelectedVehicle(null);
     setActiveSettingsTab('subscription');
     handleSetActiveView('settings');
@@ -478,30 +588,127 @@ export default function App() {
     };
   }, []);
 
-  // Enforce multiGarage & module feature flag guards globally across all users
+  // Enforce multiGarage, module feature flags, and employee role permissions globally
   useEffect(() => {
-    if (!authReady || (!user && !isDemoMode)) return;
-    if (!effectiveFeatureFlags.multiGarage) {
+    if (isEmployee && (activeView === 'settings' || activeView === 'admin')) {
+      setDocumentsAlignerMode(false);
+      setIsAdminMode(false);
+      setActiveView('desktop');
+      return;
+    }
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode)) return;
+    if (isEmployee && activeTeamSession?.garageId) {
+      const sessionGarageId = activeTeamSession.garageId;
+      const sessionGarageExists = garages.length === 0 || garages.some((g) => g.id === sessionGarageId);
+      const sessionGarageHasVehicles =
+        vehicles.length === 0 || filterVehiclesByGarage(vehicles, sessionGarageId).length > 0;
+      let targetGarageId = sessionGarageId;
+      if (garages.length > 0 && (!sessionGarageExists || !sessionGarageHasVehicles)) {
+        const fallbackGarageWithVehicles = garages.find(
+          (g) => filterVehiclesByGarage(vehicles, g.id).length > 0
+        );
+        targetGarageId = fallbackGarageWithVehicles?.id || resolveSinglePrimaryGarageId(garages, activeGarageId);
+      }
+      if (activeGarageId !== targetGarageId) {
+        setActiveGarageId(targetGarageId);
+        persistActiveGarageId(targetGarageId);
+      }
+    } else if (!effectiveFeatureFlags.multiGarage) {
       const primaryGarageId = resolveSinglePrimaryGarageId(garages, activeGarageId);
       if (activeGarageId !== primaryGarageId) {
         setActiveGarageId(primaryGarageId);
         persistActiveGarageId(primaryGarageId);
       }
     }
-    if (!isViewAllowedByFeatureFlags(activeView, effectiveFeatureFlags)) {
+    if (!isViewAllowedForSession(activeView)) {
       setDocumentsAlignerMode(false);
+      setIsAdminMode(false);
       setActiveView('desktop');
     }
     if (!effectiveFeatureFlags.documentsModule && documentsAlignerMode) {
       setDocumentsAlignerMode(false);
     }
-  }, [authReady, user, isDemoMode, effectiveFeatureFlags, garages, activeGarageId, activeView, documentsAlignerMode]);
+  }, [
+    authReady,
+    isAuthenticatedWorkspace,
+    isDemoMode,
+    isEmployee,
+    activeTeamSession?.garageId,
+    effectiveFeatureFlags,
+    garages,
+    vehicles,
+    activeGarageId,
+    activeView,
+    documentsAlignerMode,
+    isViewAllowedForSession,
+  ]);
 
-  // Initialize Auth & RBAC Profile
+  // Initialize Auth, Employee Session & RBAC Profile
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
       if (currentUser) {
+        try {
+          const empSession = await resolveEmployeeSessionFromFirebaseUser({
+            uid: currentUser.uid,
+            email: currentUser.email,
+          });
+          if (empSession) {
+            try {
+              const prevUid = localStorage.getItem('autogarage_last_uid');
+              if (prevUid !== empSession.ownerUid) {
+                clearLocalGarageCache({ preserveTeamSession: true });
+                restoreTeamWorkspaceMirror(empSession.ownerUid, empSession.garageId);
+                saveActiveTeamSession(empSession);
+                localStorage.setItem('autogarage_last_uid', empSession.ownerUid);
+              }
+              localStorage.removeItem(GUEST_DEMO_STORAGE_KEY);
+            } catch {
+              // ignore
+            }
+            setIsDemoMode(false);
+            setAuthExternalError(null);
+            setUser(currentUser);
+            setActiveTeamSession(empSession);
+            setActiveGarageId(empSession.garageId);
+            persistActiveGarageId(empSession.garageId);
+            setIsAdminMode(false);
+            setActiveView((prev) => (prev === 'settings' || prev === 'admin' ? 'desktop' : prev));
+            setUserProfile({
+              uid: currentUser.uid,
+              email: empSession.employeeEmail,
+              displayName: empSession.employeeName,
+              garageName: empSession.garageName || 'Garage',
+              role: 'user',
+              planId: 'pro',
+              vehicleLimit: 9999,
+              activeVehiclesCount: 0,
+              subscriptionStatus: 'active',
+              mrrAmount: 0,
+              createdAt: empSession.loggedInAt,
+              updatedAt: empSession.loggedInAt,
+            });
+            setAuthReady(true);
+            return;
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg === 'EMPLOYEE_ACCESS_BLOCKED' || isFirestorePermissionDeniedError(err)) {
+            clearActiveTeamSession();
+            setActiveTeamSession(null);
+            setUser(null);
+            setUserProfile(null);
+            setAuthExternalError(formatAuthErrorMessage(err, lang).message);
+            setAuthReady(true);
+            await signOut(auth).catch(() => {});
+            return;
+          }
+        }
+
+        // Standard Owner / SuperAdmin login
+        clearActiveTeamSession();
+        setActiveTeamSession(null);
+        setAuthExternalError(null);
+        setUser(currentUser);
         try {
           const prevUid = localStorage.getItem('autogarage_last_uid');
           if (prevUid !== currentUser.uid) {
@@ -516,23 +723,133 @@ export default function App() {
         if (typeof window !== 'undefined' && isDemoUrl()) {
           window.history.replaceState({}, '', '/');
         }
+        const profile = await ensureAndGetUserProfile(currentUser);
+        setUserProfile(profile);
+        setAuthReady(true);
+        void syncPendingEmployeeChangesToCloud(currentUser.uid);
+        return;
       }
-      const profile = await ensureAndGetUserProfile(currentUser);
-      setUserProfile(profile);
+
+      // Signed-out Firebase Auth: preserve local fallback Employee session if active
+      setUser(null);
+      const localCheck = syncActiveSessionWithDirectory();
+      if (localCheck.session) {
+        const s = localCheck.session;
+        setIsDemoMode(false);
+        setAuthExternalError(null);
+        setActiveTeamSession(s);
+        setActiveGarageId(s.garageId);
+        persistActiveGarageId(s.garageId);
+        setIsAdminMode(false);
+        setActiveView((prev) => (prev === 'settings' || prev === 'admin' ? 'desktop' : prev));
+        setUserProfile({
+          uid: s.memberId,
+          email: s.employeeEmail,
+          displayName: s.employeeName,
+          garageName: s.garageName || 'Garage',
+          role: 'user',
+          planId: 'pro',
+          vehicleLimit: 9999,
+          activeVehiclesCount: 0,
+          subscriptionStatus: 'active',
+          mrrAmount: 0,
+          createdAt: s.loggedInAt,
+          updatedAt: s.loggedInAt,
+        });
+        setAuthReady(true);
+        return;
+      }
+
+      setActiveTeamSession(null);
+      setUserProfile(null);
+      if (localCheck.revokedReason) {
+        setAuthExternalError(
+          pickLocalized(lang, {
+            fr: 'Accès employé bloqué ou supprimé par le propriétaire.',
+            ru: 'Доступ сотрудника заблокирован или удалён владельцем.',
+            hy: 'Աշխատակցի մուտքը արգելափակվել կամ ջնջվել է սեփականատիրոջ կողմից։',
+            ka: 'თანამშრომლის წვდომა დაბლოკილია ან წაშლილია მფლობელის მიერ.',
+          })
+        );
+      }
       setAuthReady(true);
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [lang]);
 
-  // Real-time sync of current user's subscription & profile document
+  // Real-time sync of current Owner's subscription & profile document (never for Employee)
   useEffect(() => {
-    if (!user?.uid) return;
+    if (!user?.uid || isEmployee) return;
     const unsubProfile = subscribeUserProfile(user.uid, (profile) => {
       if (profile) setUserProfile(profile);
     });
     return () => unsubProfile();
-  }, [user?.uid]);
+  }, [user?.uid, isEmployee]);
+
+  // Real-time permission sync & remote block enforcement for active Employee
+  useEffect(() => {
+    if (!isEmployee || !activeTeamSession) return;
+    return subscribeEmployeeAccessForSession(
+      activeTeamSession,
+      user?.uid || null,
+      (nextSession) => {
+        setActiveTeamSession(nextSession);
+      },
+      () => {
+        clearActiveTeamSession();
+        setActiveTeamSession(null);
+        setUserProfile(null);
+        setSelectedVehicle(null);
+        setActiveView('desktop');
+        setAuthExternalError(
+          pickLocalized(lang, {
+            fr: 'Votre accès employé a été bloqué ou supprimé par le propriétaire.',
+            ru: 'Ваш доступ сотрудника был заблокирован или удалён владельцем.',
+            hy: 'Ձեր աշխատակցի մուտքը արգելափակվել կամ ջնջվել է սեփականատիրոջ կողմից։',
+            ka: 'თქვენი თანამშრომლის წვდომა დაბლოკილია ან წაშლილია მფლობელის მიერ.',
+          })
+        );
+        if (auth.currentUser) {
+          void signOut(auth);
+        }
+      }
+    );
+  }, [isEmployee, activeTeamSession, user?.uid, lang]);
+
+  const handleTeamEmployeeLogin = (session: ActiveTeamSession) => {
+    try {
+      localStorage.setItem('autogarage_last_uid', session.ownerUid);
+      localStorage.removeItem(GUEST_DEMO_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    saveActiveTeamSession(session);
+    setAuthExternalError(null);
+    setIsDemoMode(false);
+    setActiveTeamSession(session);
+    setActiveGarageId(session.garageId);
+    persistActiveGarageId(session.garageId);
+    setUserProfile({
+      uid: auth.currentUser?.uid || session.memberId,
+      email: session.employeeEmail,
+      displayName: session.employeeName,
+      garageName: session.garageName || 'Garage',
+      role: 'user',
+      planId: 'pro',
+      vehicleLimit: 9999,
+      activeVehiclesCount: 0,
+      subscriptionStatus: 'active',
+      mrrAmount: 0,
+      createdAt: session.loggedInAt,
+      updatedAt: session.loggedInAt,
+    });
+    setSelectedVehicle(null);
+    setPendingSelectedVehicleId(null);
+    setActiveView('desktop');
+    setIsAdminMode(false);
+    setIsAuthModalOpen(false);
+  };
 
   const handleDevSuperAdminLogin = (profile: UserProfile) => {
     try {
@@ -544,6 +861,9 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    clearActiveTeamSession();
+    setActiveTeamSession(null);
+    setAuthExternalError(null);
     clearLocalGarageCache();
     persistActiveGarageId(null);
     setActiveGarageId(null);
@@ -551,6 +871,7 @@ export default function App() {
     setPendingSelectedVehicleId(null);
     setGarages([]);
     setVehicles([]);
+    setVehiclesLoadError(null);
     setFleetRepairs([]);
     setFleetExpenses([]);
     setSuppliers([]);
@@ -563,6 +884,7 @@ export default function App() {
     setActivityLogs([]);
     setChangeLogs([]);
     setBackupSnapshots([]);
+    setTeamNotifications([]);
     setUserProfile(null);
     setMobileSidebarOpen(false);
     setIsAuthModalOpen(false);
@@ -581,11 +903,25 @@ export default function App() {
     }
   };
 
-  const effectiveUserId = user?.uid || 'garage_pro_dealer';
+  const effectiveUserId =
+    isEmployee && activeTeamSession
+      ? activeTeamSession.ownerUid
+      : user?.uid || 'garage_pro_dealer';
+
+  // Subscribe to Employee Action Notifications (ONLY for Owner)
+  useEffect(() => {
+    if (!authReady || isEmployee || !user?.uid || isDemoMode) {
+      setTeamNotifications([]);
+      return;
+    }
+    return subscribeTeamNotifications(user.uid, (list) => {
+      setTeamNotifications(list);
+    });
+  }, [authReady, isEmployee, user?.uid, isDemoMode]);
 
   // Subscribe to garages (authenticated main garage workspace or active guest demo)
   useEffect(() => {
-    if (!authReady || (!user && !isDemoMode) || isAdminMode) {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode) {
       setGarages([]);
       return;
     }
@@ -593,7 +929,20 @@ export default function App() {
       setGarages(list);
     });
     return () => unsubscribe();
-  }, [authReady, user, isDemoMode, isAdminMode, effectiveUserId]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
+
+  // Sync owner's cloud garage settings when active workspace / garage changes
+  useEffect(() => {
+    if (!authReady || !isAuthenticatedWorkspace || !activeGarageId || isDemoMode || isAdminMode) {
+      return;
+    }
+    if (!effectiveUserId || effectiveUserId === 'garage_pro_dealer') return;
+    fetchGarageSettingsFromCloud(effectiveUserId, activeGarageId)
+      .then(() => {
+        setSettingsVersion((n) => n + 1);
+      })
+      .catch(() => {});
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId, activeGarageId]);
 
   // Sync activeGarageId with garageService for per-garage Cerfa & Settings isolation
   const handleSelectGarage = (garageId: string | null) => {
@@ -601,8 +950,8 @@ export default function App() {
     setSelectedVehicle(null);
     setPendingSelectedVehicleId(null);
     persistActiveGarageId(garageId);
-    if (garageId && user?.uid) {
-      fetchGarageSettingsFromCloud(user.uid, garageId).catch(() => {});
+    if (garageId && effectiveUserId && effectiveUserId !== 'garage_pro_dealer') {
+      fetchGarageSettingsFromCloud(effectiveUserId, garageId).catch(() => {});
     }
     if (garageId === null && activeView !== 'desktop' && activeView !== 'settings') {
       handleSetActiveView('desktop');
@@ -719,8 +1068,11 @@ export default function App() {
 
   const resolvedHeaderGarageId = activeGarageId || undefined;
   const hideSensitivePrices = useMemo(
-    () => Boolean(getGarageSettings(resolvedHeaderGarageId).hideSensitivePrices),
-    [resolvedHeaderGarageId, settingsVersion]
+    () =>
+      canViewOwnerFinances
+        ? Boolean(getGarageSettings(resolvedHeaderGarageId).hideSensitivePrices)
+        : false,
+    [canViewOwnerFinances, resolvedHeaderGarageId, settingsVersion]
   );
 
   const handleTogglePrivacyMode = async () => {
@@ -735,28 +1087,39 @@ export default function App() {
 
   // Subscribe to real-time vehicles (authenticated workspace or active guest demo)
   useEffect(() => {
-    if (!authReady || (!user && !isDemoMode) || isAdminMode) {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode) {
       setVehicles([]);
+      setVehiclesLoadError(null);
       setSelectedVehicle(null);
       return;
     }
 
-    const unsubscribe = subscribeVehicles(effectiveUserId, (data) => {
-      setVehicles(data);
+    setVehiclesLoadError(null);
+    const unsubscribe = subscribeVehicles(
+      effectiveUserId,
+      (data) => {
+        setVehiclesLoadError(null);
+        setVehicles(data);
 
-      // Keep selected vehicle in sync if updated
-      setSelectedVehicle((prev) => {
-        if (!prev) return null;
-        return data.find((v) => v.id === prev.id) || null;
-      });
-    });
+        // Keep selected vehicle in sync if updated
+        setSelectedVehicle((prev) => {
+          if (!prev) return null;
+          return data.find((v) => v.id === prev.id) || null;
+        });
+      },
+      (err) => {
+        setVehiclesLoadError(
+          isFirestorePermissionDeniedError(err) ? 'permission_denied' : 'error'
+        );
+      }
+    );
 
     return () => unsubscribe();
-  }, [authReady, user, isDemoMode, isAdminMode, effectiveUserId]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
 
   // Subscribe to all fleet repair tasks and general expenses for accurate Active Inventory financial totals
   useEffect(() => {
-    if (!authReady || (!user && !isDemoMode) || isAdminMode || vehicles.length === 0) {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode || vehicles.length === 0) {
       setFleetRepairs([]);
       setFleetExpenses([]);
       return;
@@ -769,11 +1132,11 @@ export default function App() {
       }
     );
     return () => unsub();
-  }, [authReady, user, isDemoMode, isAdminMode, vehicles]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, vehicles]);
 
   // Subscribe to real-time suppliers, purchases, documents & document history
   useEffect(() => {
-    if (!authReady || (!user && !isDemoMode) || isAdminMode) {
+    if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode) {
       setSuppliers([]);
       setPurchases([]);
       setClients([]);
@@ -814,13 +1177,72 @@ export default function App() {
       unsubChanges();
       unsubSnapshots();
     };
-  }, [authReady, user, isDemoMode, isAdminMode, effectiveUserId]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
 
-  // Strictly isolated vehicles for the active garage
+  // Persist Owner workspace mirror for same-browser employee fallback login
+  useEffect(() => {
+    if (!authReady || isEmployee || !user?.uid || isDemoMode || isAdminMode) return;
+    const timer = window.setTimeout(() => {
+      const settingsByGarageId: Record<string, ReturnType<typeof getGarageSettings>> = {
+        [DEFAULT_GARAGE_ID]: getGarageSettings(DEFAULT_GARAGE_ID),
+      };
+      if (activeGarageId) {
+        settingsByGarageId[activeGarageId] = getGarageSettings(activeGarageId);
+      }
+      for (const g of garages) {
+        settingsByGarageId[g.id] = getGarageSettings(g.id);
+      }
+      persistTeamWorkspaceMirror({
+        ownerUid: user.uid,
+        updatedAt: new Date().toISOString(),
+        activeGarageId,
+        vehicles,
+        repairs: fleetRepairs,
+        expenses: fleetExpenses,
+        garages,
+        suppliers,
+        purchases,
+        clients,
+        billingDocuments,
+        billingCatalog,
+        warranties,
+        reminders,
+        documents,
+        settingsByGarageId,
+      });
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [
+    authReady,
+    isEmployee,
+    user?.uid,
+    isDemoMode,
+    isAdminMode,
+    activeGarageId,
+    vehicles,
+    fleetRepairs,
+    fleetExpenses,
+    garages,
+    suppliers,
+    purchases,
+    clients,
+    billingDocuments,
+    billingCatalog,
+    warranties,
+    reminders,
+    documents,
+    settingsVersion,
+  ]);
+
+  // Strictly isolated vehicles for the active garage (with single-garage fallback for employee)
   const garageVehicles = useMemo(() => {
-    if (!activeGarageId) return [];
-    return filterVehiclesByGarage(vehicles, activeGarageId);
-  }, [vehicles, activeGarageId]);
+    if (!activeGarageId) return isEmployee ? vehicles : [];
+    const filtered = filterVehiclesByGarage(vehicles, activeGarageId);
+    if (isEmployee && filtered.length === 0 && vehicles.length > 0 && garages.length <= 1) {
+      return vehicles;
+    }
+    return filtered;
+  }, [vehicles, activeGarageId, isEmployee, garages.length]);
 
   const soldGarageVehiclesCount = useMemo(
     () => garageVehicles.filter((v) => v.status === 'sold').length,
@@ -1109,7 +1531,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (!authReady || user || !isDemoMode || guestDemoAutoSeededRef.current) return;
+    if (!authReady || isAuthenticatedWorkspace || !isDemoMode || guestDemoAutoSeededRef.current) return;
     guestDemoAutoSeededRef.current = true;
     if (!activeGarageId) {
       setActiveGarageId(DEFAULT_GARAGE_ID);
@@ -1136,10 +1558,11 @@ export default function App() {
         }
       })();
     }
-  }, [authReady, user, isDemoMode, activeGarageId, effectiveUserId]);
+  }, [authReady, isAuthenticatedWorkspace, isDemoMode, activeGarageId, effectiveUserId]);
 
   // Quick status change (prompts for confirmation when reverting from 'sold')
   const handleQuickStatusChange = async (vehicleId: string, newStatus: VehicleStatus) => {
+    if (!teamPermissions.canEditAndSellVehicles) return;
     const prev = vehicles.find((v) => v.id === vehicleId);
     if (!prev) {
       await updateVehicle(vehicleId, { status: newStatus });
@@ -1151,8 +1574,18 @@ export default function App() {
     }
     const revertPlan = buildSoldRevertUpdate(prev, newStatus);
     await updateVehicle(vehicleId, revertPlan.updates);
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'vehicle_upsert',
+        id: vehicleId,
+        payload: { ...prev, ...revertPlan.updates, updatedAt: new Date().toISOString() },
+        timestamp: new Date().toISOString(),
+      });
+    }
     if (prev.status !== newStatus) {
-      const actor = userProfile?.email || user?.email || null;
+      const actor = isEmployee
+        ? activeTeamSession?.employeeEmail || null
+        : userProfile?.email || user?.email || null;
       const label = `${prev.make} ${prev.model} (${prev.registrationNumber || prev.vin})`;
       const changes: Array<{ field: string; oldValue: string; newValue: string }> = [
         { field: 'status', oldValue: prev.status, newValue: newStatus },
@@ -1177,6 +1610,14 @@ export default function App() {
         entityLabel: label,
         changes,
       });
+      void emitTeamActionNotification({
+        session: activeTeamSession,
+        actionType: 'vehicle_status',
+        garageId: prev.garageId || activeGarageId || undefined,
+        vehicleId,
+        vehicleLabel: label,
+        statusLabel: newStatus,
+      });
     }
   };
 
@@ -1185,7 +1626,19 @@ export default function App() {
     field: 'ctPassed' | 'docsCompleted',
     value: boolean
   ) => {
+    if (!teamPermissions.canEditAndSellVehicles) return;
     await updateVehicle(vehicleId, { [field]: value });
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      const prev = vehicles.find((v) => v.id === vehicleId);
+      if (prev) {
+        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+          kind: 'vehicle_upsert',
+          id: vehicleId,
+          payload: { ...prev, [field]: value, updatedAt: new Date().toISOString() },
+          timestamp: new Date().toISOString(),
+        });
+      }
+    }
   };
 
   const handleAddQuickExpense = async (
@@ -1193,28 +1646,104 @@ export default function App() {
     payload: { category: string; description: string; amount: number; date: string }
   ) => {
     const target = vehicles.find((v) => v.id === vehicleId);
-    await addGeneralExpense(vehicleId, effectiveUserId, {
+    const createdByRole = isEmployee ? ('employee' as const) : ('owner' as const);
+    const createdByUserId = isEmployee
+      ? activeTeamSession?.memberId
+      : user?.uid || undefined;
+    const createdByName = isEmployee
+      ? activeTeamSession?.employeeName
+      : user?.displayName || userProfile?.displayName || undefined;
+    const createdByEmail = isEmployee
+      ? activeTeamSession?.employeeEmail
+      : userProfile?.email || user?.email || undefined;
+
+    const expenseId = await addGeneralExpense(vehicleId, effectiveUserId, {
       garageId: target?.garageId || activeGarageId || undefined,
       category: payload.category,
       description: payload.description,
       amount: payload.amount,
       date: payload.date,
+      createdByRole,
+      createdByUserId,
+      createdByName,
+      createdByEmail,
+    });
+
+    if (isEmployee && !auth.currentUser && activeTeamSession && expenseId) {
+      const now = new Date().toISOString();
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'expense_upsert',
+        id: expenseId,
+        vehicleId,
+        payload: {
+          id: expenseId,
+          vehicleId,
+          userId: effectiveUserId,
+          garageId: target?.garageId || activeGarageId || undefined,
+          category: payload.category,
+          description: payload.description,
+          amount: payload.amount,
+          date: payload.date,
+          createdByRole,
+          createdByUserId,
+          createdByName,
+          createdByEmail,
+          createdAt: now,
+          updatedAt: now,
+        },
+        timestamp: now,
+      });
+    }
+
+    const vehicleLabel = target
+      ? `${target.make} ${target.model} (${target.registrationNumber || target.vin})`
+      : undefined;
+    void emitTeamActionNotification({
+      session: activeTeamSession,
+      actionType: 'expense_added',
+      garageId: target?.garageId || activeGarageId || undefined,
+      vehicleId,
+      vehicleLabel,
+      amount: payload.amount,
+      details: `${payload.category} — ${payload.description}`.slice(0, 200),
     });
   };
 
   const handleDeleteQuickExpense = async (vehicleId: string, expenseId: string) => {
+    if (isEmployee && !canViewOwnerFinances) {
+      const exp = fleetExpenses.find((e) => e.id === expenseId);
+      if (!exp || !isExpenseCreatedByEmployee(exp, activeTeamSession)) return;
+    }
     await deleteGeneralExpense(vehicleId, expenseId);
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'expense_delete',
+        id: expenseId,
+        vehicleId,
+        timestamp: new Date().toISOString(),
+      });
+    }
   };
 
   const handleDeleteQuickRepair = async (vehicleId: string, repairId: string) => {
+    if (isEmployee && !canViewOwnerFinances) return;
     await deleteRepairTask(vehicleId, repairId);
   };
 
   // Confirm sale cancellation (clears buyer & sale fields in Firestore/localStorage + sale history)
   const handleConfirmCancelSale = async () => {
-    if (!cancelSaleTarget) return;
+    if (!cancelSaleTarget || !teamPermissions.canEditAndSellVehicles) return;
     const { vehicle: targetVehicle, targetStatus } = cancelSaleTarget;
     await cancelVehicleSale(targetVehicle.id, effectiveUserId, targetStatus);
+    const label = `${targetVehicle.make} ${targetVehicle.model} (${targetVehicle.registrationNumber || targetVehicle.vin})`;
+    void emitTeamActionNotification({
+      session: activeTeamSession,
+      actionType: 'vehicle_status',
+      garageId: targetVehicle.garageId || activeGarageId || undefined,
+      vehicleId: targetVehicle.id,
+      vehicleLabel: label,
+      statusLabel: targetStatus,
+    });
     setCancelSaleTarget(null);
     showGlobalToast(
       pickLocalized(lang, {
@@ -1228,6 +1757,7 @@ export default function App() {
 
   // Open sell modal
   const handleOpenSellModal = (vehicle: Vehicle) => {
+    if (!teamPermissions.canEditAndSellVehicles) return;
     setBuyerModalInitialStep(1);
     setPreselectedSaleClientId(null);
     setSellingVehicle(vehicle);
@@ -1316,7 +1846,7 @@ export default function App() {
         ? Math.round(((netProfit / realizedSalePrice) * 100 + Number.EPSILON) * 100) / 100
         : 0;
 
-    await updateVehicle(vehicleId, {
+    const saleUpdatePayload: Partial<Vehicle> = {
       ...(vehicleUpdates || {}),
       purchaseStatus: sellerProfile === 'particulier' ? 'particulier' : 'micro',
       sellerProfileId: resolvedSellerProfileId,
@@ -1325,9 +1855,22 @@ export default function App() {
       totalInvested: computedTotalInvested,
       netProfit,
       marginPercentage,
-    });
+    };
 
-    const actor = userProfile?.email || user?.email || null;
+    await updateVehicle(vehicleId, saleUpdatePayload);
+
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'vehicle_upsert',
+        id: vehicleId,
+        payload: { ...targetVehicle, ...saleUpdatePayload, updatedAt: new Date().toISOString() },
+        timestamp: new Date().toISOString(),
+      });
+    }
+
+    const actor = isEmployee
+      ? activeTeamSession?.employeeEmail || null
+      : userProfile?.email || user?.email || null;
     const label = `${targetVehicle.make} ${targetVehicle.model} (${vehicleUpdates?.registrationNumber || targetVehicle.registrationNumber || vehicleUpdates?.vin || targetVehicle.vin})`;
     void logUserActivity({
       userId: effectiveUserId,
@@ -1353,9 +1896,19 @@ export default function App() {
         { field: 'buyer', oldValue: targetVehicle.buyerInfo?.fullName || '—', newValue: buyerInfo.fullName },
       ],
     });
+    void emitTeamActionNotification({
+      session: activeTeamSession,
+      actionType: 'vehicle_sold',
+      garageId: targetVehicle.garageId || activeGarageId || undefined,
+      vehicleId,
+      vehicleLabel: label,
+      amount: realizedSalePrice,
+      details: `${buyerInfo.fullName} · ${realizedSalePrice} €`,
+    });
   };
 
   const handleStartEditVehicle = (vehicle: Vehicle, reopenDetail: boolean) => {
+    if (!teamPermissions.canEditAndSellVehicles) return;
     const returnView: 'desktop' | 'sold_vehicles' =
       activeView === 'sold_vehicles' || vehicle.status === 'sold' ? 'sold_vehicles' : 'desktop';
     setEditReturnTarget({ view: returnView, reopenDetail });
@@ -1373,16 +1926,41 @@ export default function App() {
 
   // Create or Update vehicle
   const handleSaveVehicle = async (data: Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const actor = userProfile?.email || user?.email || null;
+    const actor = isEmployee
+      ? activeTeamSession?.employeeEmail || null
+      : userProfile?.email || user?.email || null;
     if (editingVehicle) {
+      if (!teamPermissions.canEditAndSellVehicles) return;
       const preservedGarageId =
         data.garageId || editingVehicle.garageId || activeGarageId || undefined;
-      const revertPlan = buildSoldRevertUpdate(editingVehicle, data.status, {
-        ...data,
+      const safeData =
+        isEmployee && !canViewOwnerFinances
+          ? { ...data, purchasePrice: editingVehicle.purchasePrice }
+          : data;
+      const revertPlan = buildSoldRevertUpdate(editingVehicle, safeData.status, {
+        ...safeData,
         ...(preservedGarageId ? { garageId: preservedGarageId } : {}),
       });
       await updateVehicle(editingVehicle.id, revertPlan.updates);
-      const label = `${data.make} ${data.model} (${data.registrationNumber || data.vin})`;
+      if (isEmployee && !auth.currentUser && activeTeamSession) {
+        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+          kind: 'vehicle_upsert',
+          id: editingVehicle.id,
+          payload: { ...editingVehicle, ...revertPlan.updates, updatedAt: new Date().toISOString() },
+          timestamp: new Date().toISOString(),
+        });
+      }
+      const label = `${safeData.make} ${safeData.model} (${safeData.registrationNumber || safeData.vin})`;
+      if (editingVehicle.status !== safeData.status) {
+        void emitTeamActionNotification({
+          session: activeTeamSession,
+          actionType: 'vehicle_status',
+          garageId: editingVehicle.garageId || activeGarageId || undefined,
+          vehicleId: editingVehicle.id,
+          vehicleLabel: label,
+          statusLabel: safeData.status,
+        });
+      }
       const diffs = computeEntityFieldDiffs(
         editingVehicle as unknown as Record<string, unknown>,
         data as unknown as Record<string, unknown>,
@@ -1440,7 +2018,9 @@ export default function App() {
         })
       );
     } else {
+      if (!teamPermissions.canAddVehicles) return;
       if (
+        !isEmployee &&
         !planCapabilities.isUnlimitedVehicles &&
         vehicles.length >= planCapabilities.vehicleLimit
       ) {
@@ -1458,11 +2038,49 @@ export default function App() {
         return;
       }
       const targetGarage = data.garageId || activeGarageId || DEFAULT_GARAGE_ID;
-      const newId = await createVehicle({
+      const createdByRole = isEmployee ? ('employee' as const) : ('owner' as const);
+      const createdByUserId = isEmployee
+        ? activeTeamSession?.memberId
+        : user?.uid || undefined;
+      const createdByName = isEmployee
+        ? activeTeamSession?.employeeName
+        : user?.displayName || userProfile?.displayName || undefined;
+      const createdByEmail = isEmployee
+        ? activeTeamSession?.employeeEmail
+        : userProfile?.email || user?.email || undefined;
+
+      const vehiclePayload: Omit<Vehicle, 'id' | 'createdAt' | 'updatedAt'> = {
         ...data,
         garageId: targetGarage,
-      });
+        createdByRole,
+        createdByUserId,
+        createdByName,
+        createdByEmail,
+      };
+      const newId = await createVehicle(vehiclePayload);
       const label = `${data.make} ${data.model} (${data.registrationNumber || data.vin || 'Nouveau'})`;
+      if (newId && isEmployee && !auth.currentUser && activeTeamSession) {
+        const now = new Date().toISOString();
+        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+          kind: 'vehicle_upsert',
+          id: newId,
+          payload: {
+            ...(vehiclePayload as Vehicle),
+            id: newId,
+            repairCostTotal: 0,
+            generalExpensesTotal: 0,
+            totalExpenses: 0,
+            totalInvested: Number(data.purchasePrice) || 0,
+            netProfit: 0,
+            marginPercentage: 0,
+            photos: data.photos || [],
+            documents: data.documents || [],
+            createdAt: now,
+            updatedAt: now,
+          },
+          timestamp: now,
+        });
+      }
       if (newId) {
         void logUserActivity({
           userId: effectiveUserId,
@@ -1488,6 +2106,13 @@ export default function App() {
             { field: 'purchasePrice', oldValue: '—', newValue: `${data.purchasePrice} €` },
           ],
         });
+        void emitTeamActionNotification({
+          session: activeTeamSession,
+          actionType: 'vehicle_added',
+          garageId: targetGarage,
+          vehicleId: newId,
+          vehicleLabel: label,
+        });
       }
       if (newId) {
         const resolvedList = activeGarageId ? garageVehicles : vehicles;
@@ -1505,10 +2130,20 @@ export default function App() {
 
   // Delete vehicle
   const handleDeleteVehicle = async (vehicleId: string) => {
+    if (!teamPermissions.canDeleteVehicles) return;
     const prev = vehicles.find((v) => v.id === vehicleId);
     await deleteVehicle(vehicleId);
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'vehicle_delete',
+        id: vehicleId,
+        timestamp: new Date().toISOString(),
+      });
+    }
     if (prev) {
-      const actor = userProfile?.email || user?.email || null;
+      const actor = isEmployee
+        ? activeTeamSession?.employeeEmail || null
+        : userProfile?.email || user?.email || null;
       const label = `${prev.make} ${prev.model} (${prev.registrationNumber || prev.vin})`;
       void logUserActivity({
         userId: effectiveUserId,
@@ -1551,14 +2186,16 @@ export default function App() {
     );
   }
 
-  if (!user && !isDemoMode) {
+  if (!isAuthenticatedWorkspace && !isDemoMode) {
     return (
       <AuthModal
         variant="page"
         isOpen={true}
         initialMode={authInitialMode}
+        externalError={authExternalError}
         onClose={() => {}}
         onDevSuperAdminLogin={handleDevSuperAdminLogin}
+        onTeamEmployeeLogin={handleTeamEmployeeLogin}
         onEnterDemoMode={handleEnterGuestDemo}
       />
     );
@@ -1615,32 +2252,44 @@ export default function App() {
       setPendingSelectedVehicleId(null);
       setSelectedVehicle(null);
       handleSetActiveView('sold_vehicles');
-    } else if (target === 'analytics' && effectiveFeatureFlags.expenseAnalytics) {
+    } else if (
+      target === 'analytics' &&
+      effectiveFeatureFlags.expenseAnalytics &&
+      canViewOwnerFinances
+    ) {
       handleSetActiveView('analytics');
-    } else if (target === 'suppliers' && effectiveFeatureFlags.suppliersModule) {
+    } else if (
+      target === 'suppliers' &&
+      effectiveFeatureFlags.suppliersModule &&
+      canViewOwnerFinances
+    ) {
       handleSetActiveView('suppliers');
     } else if (target === 'clients') {
       setPendingSaleReturnContext(null);
       handleSetActiveView('clients');
-    } else if (target === 'billing') {
+    } else if (target === 'billing' && teamPermissions.canCreateDocsAndWarranty) {
       handleSetActiveView('billing');
-    } else if (target === 'warranty') {
+    } else if (target === 'warranty' && teamPermissions.canCreateDocsAndWarranty) {
       handleSetActiveView('warranty');
-    } else if (target === 'reminders') {
+    } else if (target === 'reminders' && teamPermissions.canUseChecklistAndReminders) {
       handleSetActiveView('reminders');
     } else if (target === 'documents' && effectiveFeatureFlags.documentsModule) {
       setDocumentsAlignerMode(false);
       handleSetActiveView('documents');
-    } else if (target === 'police_book') {
+    } else if (target === 'police_book' && canViewOwnerFinances) {
       handleSetActiveView('police_book');
-    } else if (target === 'exports' && effectiveFeatureFlags.exportsBackup) {
+    } else if (
+      target === 'exports' &&
+      effectiveFeatureFlags.exportsBackup &&
+      canViewOwnerFinances
+    ) {
       handleSetActiveView('exports');
-    } else if (target === 'settings') {
+    } else if (target === 'settings' && !isEmployee) {
       if (activeView !== 'settings') {
         setActiveSettingsTab('company');
       }
       handleSetActiveView('settings');
-    } else if (target === 'admin') {
+    } else if (target === 'admin' && !isEmployee) {
       handleSetActiveView('admin');
     }
   };
@@ -1648,7 +2297,9 @@ export default function App() {
   const handleQuickCreateAction = (action: QuickCreateAction) => {
     const nonce = Date.now();
     if (action === 'vehicles') {
+      if (!teamPermissions.canAddVehicles) return;
       if (
+        !isEmployee &&
         !planCapabilities.isUnlimitedVehicles &&
         vehicles.length >= planCapabilities.vehicleLimit
       ) {
@@ -1662,11 +2313,12 @@ export default function App() {
     }
 
     if (action === 'purchases') {
+      if (!canViewOwnerFinances) return;
       if (effectiveFeatureFlags.suppliersModule) {
         setSelectedVehicle(null);
         setSuppliersTabRequest({ tab: 'purchases', nonce });
         handleSetActiveView('suppliers');
-      } else {
+      } else if (teamPermissions.canAddVehicles) {
         setEditingVehicle(null);
         setSelectedVehicle(null);
         handleSetActiveView('new_vehicle');
@@ -1675,6 +2327,7 @@ export default function App() {
     }
 
     if (action === 'sales' || action === 'expenses') {
+      if (action === 'sales' && !teamPermissions.canEditAndSellVehicles) return;
       const resolution = resolveQuickCreateVehicleAction({
         action,
         activeView,
@@ -1709,6 +2362,7 @@ export default function App() {
     }
 
     if (action === 'facturx') {
+      if (!canViewOwnerFinances || !teamPermissions.canCreateDocsAndWarranty) return;
       if (effectiveFeatureFlags.exportsBackup) {
         setSelectedVehicle(null);
         setExportsTabRequest({ tab: 'facturx', nonce });
@@ -1717,7 +2371,7 @@ export default function App() {
         setSelectedVehicle(null);
         setDocumentsAlignerMode(false);
         handleSetActiveView('documents');
-      } else {
+      } else if (!isEmployee) {
         handleOpenUpgradePlan();
       }
       return;
@@ -1758,13 +2412,18 @@ export default function App() {
         theme={theme}
         onThemeChange={setTheme}
         user={user}
-        activeSessionEmail={userProfile?.email || null}
+        activeSessionEmail={
+          isEmployee ? activeTeamSession?.employeeEmail || null : userProfile?.email || null
+        }
         onOpenAuthModal={() => setIsAuthModalOpen(true)}
         onSignOut={handleSignOut}
         profileType={activeProfileType}
         planId={activePlanId}
         plans={subscriptionPlans}
         onOpenSubscription={handleOpenUpgradePlan}
+        activeTeamSession={activeTeamSession}
+        teamPermissions={teamPermissions}
+        canViewOwnerFinances={canViewOwnerFinances}
       />
 
       {/* Workspace Column */}
@@ -1787,7 +2446,9 @@ export default function App() {
                 <Menu className="w-4 h-4 text-[var(--primary)]" />
               </button>
               <span className="text-[18px] font-bold text-[#edf0f5] truncate">
-                {activeGarageRecord?.name || 'AutoGarage Manager'}
+                {activeGarageRecord?.name ||
+                  (isEmployee ? activeTeamSession?.garageName : null) ||
+                  'AutoGarage Manager'}
               </span>
             </div>
 
@@ -1795,14 +2456,29 @@ export default function App() {
               data-testid="header-utility-controls"
               className="flex items-center gap-2 shrink-0"
             >
-              <QuickCreateDropdown onSelectAction={handleQuickCreateAction} />
+              <QuickCreateDropdown
+                onSelectAction={handleQuickCreateAction}
+                teamPermissions={teamPermissions}
+                canViewOwnerFinances={canViewOwnerFinances}
+              />
 
               <HeaderNotifications
                 vehicles={activeGarageId ? garageVehicles : vehicles}
-                reminders={garageReminders}
-                warranties={garageWarranties}
-                billingDocuments={garageBillingDocuments}
+                reminders={teamPermissions.canUseChecklistAndReminders ? garageReminders : []}
+                warranties={teamPermissions.canCreateDocsAndWarranty ? garageWarranties : []}
+                billingDocuments={
+                  canViewOwnerFinances && teamPermissions.canCreateDocsAndWarranty
+                    ? garageBillingDocuments
+                    : []
+                }
                 documents={garageDocuments}
+                teamNotifications={isEmployee ? [] : teamNotifications}
+                isEmployee={isEmployee}
+                onMarkTeamNotificationsRead={(ids) =>
+                  !isEmployee && user?.uid
+                    ? markTeamNotificationsRead(user.uid, ids)
+                    : Promise.resolve()
+                }
                 onSelectVehicleId={(vehicleId) => {
                   const target =
                     (activeGarageId ? garageVehicles : vehicles).find(
@@ -1814,71 +2490,85 @@ export default function App() {
                     handleSetActiveView('desktop');
                   }
                 }}
-                onOpenReminders={(reminderDate) => {
-                  setPendingSelectedVehicleId(null);
-                  setSelectedVehicle(null);
-                  setReminderPrefill({ date: reminderDate || null, nonce: Date.now() });
-                  handleSetActiveView('reminders');
-                }}
-                onOpenWarranty={() => {
-                  setPendingSelectedVehicleId(null);
-                  setSelectedVehicle(null);
-                  handleSetActiveView('warranty');
-                }}
-                onOpenBilling={() => {
-                  setPendingSelectedVehicleId(null);
-                  setSelectedVehicle(null);
-                  handleSetActiveView('billing');
-                }}
+                onOpenReminders={
+                  teamPermissions.canUseChecklistAndReminders
+                    ? (reminderDate) => {
+                        setPendingSelectedVehicleId(null);
+                        setSelectedVehicle(null);
+                        setReminderPrefill({ date: reminderDate || null, nonce: Date.now() });
+                        handleSetActiveView('reminders');
+                      }
+                    : undefined
+                }
+                onOpenWarranty={
+                  teamPermissions.canCreateDocsAndWarranty
+                    ? () => {
+                        setPendingSelectedVehicleId(null);
+                        setSelectedVehicle(null);
+                        handleSetActiveView('warranty');
+                      }
+                    : undefined
+                }
+                onOpenBilling={
+                  teamPermissions.canCreateDocsAndWarranty
+                    ? () => {
+                        setPendingSelectedVehicleId(null);
+                        setSelectedVehicle(null);
+                        handleSetActiveView('billing');
+                      }
+                    : undefined
+                }
               />
 
               <HeaderLanguageDropdown />
 
-              <button
-                type="button"
-                data-testid="header-privacy-toggle-btn"
-                aria-pressed={hideSensitivePrices}
-                aria-label={pickLocalized(lang, {
-                  fr: hideSensitivePrices
-                    ? 'Mode présentation client activé (prix d’achat masqués)'
-                    : 'Masquer les prix d’achat',
-                  ru: hideSensitivePrices
-                    ? 'Режим показа клиенту включён (цены покупки скрыты)'
-                    : 'Скрыть закупочные цены',
-                  hy: hideSensitivePrices
-                    ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
-                    : 'Թաքցնել գնման գները',
-                  ka: hideSensitivePrices
-                    ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
-                    : 'შესყიდვის ფასების დამალვა',
-                })}
-                title={pickLocalized(lang, {
-                  fr: hideSensitivePrices
-                    ? 'Mode présentation client activé (prix d’achat masqués)'
-                    : 'Masquer les prix d’achat',
-                  ru: hideSensitivePrices
-                    ? 'Режим показа клиенту включён (цены покупки скрыты)'
-                    : 'Скрыть закупочные цены',
-                  hy: hideSensitivePrices
-                    ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
-                    : 'Թաքցնել գնման գները',
-                  ka: hideSensitivePrices
-                    ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
-                    : 'შესყიდვის ფასების დამალვა',
-                })}
-                onClick={() => void handleTogglePrivacyMode()}
-                className={`inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
-                  hideSensitivePrices
-                    ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/50 text-amber-400'
-                    : 'bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
-                }`}
-              >
-                {hideSensitivePrices ? (
-                  <EyeOff className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Eye className="w-4 h-4 text-[var(--primary)]" />
-                )}
-              </button>
+              {(!isEmployee || canViewOwnerFinances) && (
+                <button
+                  type="button"
+                  data-testid="header-privacy-toggle-btn"
+                  aria-pressed={hideSensitivePrices}
+                  aria-label={pickLocalized(lang, {
+                    fr: hideSensitivePrices
+                      ? 'Mode présentation client activé (prix d’achat masqués)'
+                      : 'Masquer les prix d’achat',
+                    ru: hideSensitivePrices
+                      ? 'Режим показа клиенту включён (цены покупки скрыты)'
+                      : 'Скрыть закупочные цены',
+                    hy: hideSensitivePrices
+                      ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
+                      : 'Թաքցնել գնման գները',
+                    ka: hideSensitivePrices
+                      ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
+                      : 'შესყიდვის ფასების დამალვა',
+                  })}
+                  title={pickLocalized(lang, {
+                    fr: hideSensitivePrices
+                      ? 'Mode présentation client activé (prix d’achat masqués)'
+                      : 'Masquer les prix d’achat',
+                    ru: hideSensitivePrices
+                      ? 'Режим показа клиенту включён (цены покупки скрыты)'
+                      : 'Скрыть закупочные цены',
+                    hy: hideSensitivePrices
+                      ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
+                      : 'Թաքցնել գնման գները',
+                    ka: hideSensitivePrices
+                      ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
+                      : 'შესყიდვის ფასების დამალვა',
+                  })}
+                  onClick={() => void handleTogglePrivacyMode()}
+                  className={`inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
+                    hideSensitivePrices
+                      ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/50 text-amber-400'
+                      : 'bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
+                  }`}
+                >
+                  {hideSensitivePrices ? (
+                    <EyeOff className="w-4 h-4 text-amber-400" />
+                  ) : (
+                    <Eye className="w-4 h-4 text-[var(--primary)]" />
+                  )}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1910,13 +2600,13 @@ export default function App() {
 
         {hasActiveDemoFleet({
           isDemoModeFlag: isDemoMode,
-          isAuthenticated: Boolean(user),
+          isAuthenticated: isAuthenticatedWorkspace,
           vehicles: activeGarageId ? garageVehicles : vehicles,
           suppliers: activeGarageId ? garageSuppliers : suppliers,
           documents: activeGarageId ? garageDocuments : documents,
         }) && (
           <DemoModeBanner
-            isAuthenticated={Boolean(user)}
+            isAuthenticated={isAuthenticatedWorkspace}
             onExitGuestDemo={() => handleExitGuestDemo('login')}
             onExitAuthenticatedDemo={handleClearAuthenticatedDemo}
           />
@@ -1924,7 +2614,7 @@ export default function App() {
 
         {/* Main App Container */}
         <main className="flex-1 max-w-6xl w-full mx-auto p-3.5 md:p-5">
-          {activeView === 'settings' && (
+          {activeView === 'settings' && !isEmployee && (
             <div className="lg:hidden flex items-center justify-end gap-2 mb-4">
               <button
                 type="button"
@@ -1947,7 +2637,8 @@ export default function App() {
 
           {hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
           activeView === 'analytics' &&
-          effectiveFeatureFlags.expenseAnalytics ? (
+          effectiveFeatureFlags.expenseAnalytics &&
+          canViewOwnerFinances ? (
             <AnalyticsView
               vehicles={activeGarageId ? garageVehicles : vehicles}
               purchases={garagePurchases}
@@ -1962,7 +2653,8 @@ export default function App() {
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'suppliers' &&
-            effectiveFeatureFlags.suppliersModule ? (
+            effectiveFeatureFlags.suppliersModule &&
+            canViewOwnerFinances ? (
             <SuppliersView
               vehicles={activeGarageId ? garageVehicles : vehicles}
               suppliers={garageSuppliers}
@@ -2018,7 +2710,8 @@ export default function App() {
               }}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
-            activeView === 'billing' ? (
+            activeView === 'billing' &&
+            teamPermissions.canCreateDocsAndWarranty ? (
             <BillingView
               documents={garageBillingDocuments}
               catalogItems={garageBillingCatalog}
@@ -2026,9 +2719,15 @@ export default function App() {
               clients={garageClients}
               garageSettings={getGarageSettings(resolvedHeaderGarageId)}
               userId={effectiveUserId}
-              userEmail={userProfile?.email || user?.email || null}
+              userEmail={
+                isEmployee
+                  ? activeTeamSession?.employeeEmail || null
+                  : userProfile?.email || user?.email || null
+              }
               activeGarageId={activeGarageId}
-              hideSensitivePrices={hideSensitivePrices}
+              hideSensitivePrices={hideSensitivePrices || !canViewOwnerFinances}
+              activeTeamSession={activeTeamSession}
+              canViewOwnerFinances={canViewOwnerFinances}
               onAddClient={async (input) =>
                 addClient({
                   ...input,
@@ -2037,31 +2736,36 @@ export default function App() {
                 })
               }
               onSaveSettings={async (nextSettings) => {
+                if (isEmployee) return;
                 await saveGarageSettings(nextSettings, effectiveUserId, resolvedHeaderGarageId);
                 setSettingsVersion((n) => n + 1);
               }}
               onToast={showGlobalToast}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
-            activeView === 'warranty' ? (
+            activeView === 'warranty' &&
+            teamPermissions.canCreateDocsAndWarranty ? (
             <WarrantyView
               warranties={garageWarranties}
               vehicles={activeGarageId ? garageVehicles : vehicles}
               garageSettings={getGarageSettings(resolvedHeaderGarageId)}
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
+              activeTeamSession={activeTeamSession}
               prefillVehicle={warrantyPrefill?.vehicle || null}
               prefillNonce={warrantyPrefill?.nonce || 0}
               onConsumePrefill={() => setWarrantyPrefill(null)}
               onToast={showGlobalToast}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
-            activeView === 'reminders' ? (
+            activeView === 'reminders' &&
+            teamPermissions.canUseChecklistAndReminders ? (
             <RemindersView
               reminders={garageReminders}
               vehicles={activeGarageId ? garageVehicles : vehicles}
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
+              activeTeamSession={activeTeamSession}
               prefillVehicle={reminderPrefill?.vehicle || null}
               prefillDate={reminderPrefill?.date || null}
               prefillNonce={reminderPrefill?.nonce || 0}
@@ -2126,7 +2830,8 @@ export default function App() {
               />
             )
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
-            activeView === 'police_book' ? (
+            activeView === 'police_book' &&
+            canViewOwnerFinances ? (
             <PoliceBookView
               vehicles={activeGarageId ? garageVehicles : vehicles}
               suppliers={garageSuppliers}
@@ -2155,7 +2860,8 @@ export default function App() {
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'exports' &&
-            effectiveFeatureFlags.exportsBackup ? (
+            effectiveFeatureFlags.exportsBackup &&
+            canViewOwnerFinances ? (
             <ExportsBackupView
               vehicles={activeGarageId ? garageVehicles : vehicles}
               suppliers={garageSuppliers}
@@ -2172,7 +2878,7 @@ export default function App() {
               onNavigateSettings={() => handleSetActiveView('settings')}
               requestedTab={exportsTabRequest}
             />
-          ) : activeView === 'settings' ? (
+          ) : activeView === 'settings' && !isEmployee ? (
             <Settings
               key={activeGarageId || DEFAULT_GARAGE_ID}
               variant="page"
@@ -2203,11 +2909,12 @@ export default function App() {
               }}
               userEmail={userProfile?.email || user?.email || null}
               userRole={isSuperAdmin ? 'superadmin' : (userProfile?.role || 'user')}
+              isEmployee={isEmployee}
               onSettingsSaved={() => {
                 setSettingsVersion((n) => n + 1);
               }}
             />
-          ) : effectiveFeatureFlags.multiGarage && !activeGarageId ? (
+          ) : effectiveFeatureFlags.multiGarage && !activeGarageId && !isEmployee ? (
             <GarageSelector
               garages={garages}
               allVehicles={vehicles}
@@ -2217,13 +2924,15 @@ export default function App() {
               onDeleteGarage={handleDeleteGarage}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
-            activeView === 'new_vehicle' ? (
+            activeView === 'new_vehicle' &&
+            teamPermissions.canAddVehicles ? (
             <AddVehiclePage
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
               existingVehicles={activeGarageId ? garageVehicles : vehicles}
               defaultPurchaseStatus="micro"
               suppliers={garageSuppliers}
+              canViewOwnerFinances={canViewOwnerFinances}
               onBack={() => handleSetActiveView('desktop')}
               onOpenExistingVehicle={(existing) => {
                 setEditingVehicle(null);
@@ -2236,7 +2945,8 @@ export default function App() {
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'edit_vehicle' &&
-            editingVehicle ? (
+            editingVehicle &&
+            teamPermissions.canEditAndSellVehicles ? (
             <AddVehiclePage
               key={editingVehicle.id}
               userId={effectiveUserId}
@@ -2244,6 +2954,7 @@ export default function App() {
               initialVehicle={editingVehicle}
               existingVehicles={activeGarageId ? garageVehicles : vehicles}
               suppliers={garageSuppliers}
+              canViewOwnerFinances={canViewOwnerFinances}
               onBack={handleCancelEditVehicle}
               onOpenExistingVehicle={(existing) => {
                 setEditingVehicle(null);
@@ -2267,12 +2978,14 @@ export default function App() {
                 setCancelSaleTarget({ vehicle: v, targetStatus })
               }
               onOpenWarranty={(v) => {
+                if (!teamPermissions.canCreateDocsAndWarranty) return;
                 setPendingSelectedVehicleId(null);
                 setSelectedVehicle(null);
                 setWarrantyPrefill({ vehicle: v, nonce: Date.now() });
                 handleSetActiveView('warranty');
               }}
               onOpenReminder={(v) => {
+                if (!teamPermissions.canUseChecklistAndReminders) return;
                 setPendingSelectedVehicleId(null);
                 setSelectedVehicle(null);
                 setReminderPrefill({ vehicle: v, nonce: Date.now() });
@@ -2280,7 +2993,11 @@ export default function App() {
               }}
               onDeleteVehicle={handleDeleteVehicle}
               userId={effectiveUserId}
-              userEmail={userProfile?.email || user?.email || null}
+              userEmail={
+                isEmployee
+                  ? activeTeamSession?.employeeEmail || null
+                  : userProfile?.email || user?.email || null
+              }
               activeGarageId={activeGarageId}
               documents={garageDocuments}
               documentHistory={garageDocumentHistory}
@@ -2290,6 +3007,11 @@ export default function App() {
               profileType={activeProfileType}
               onValidationToast={showGlobalToast}
               requestedTab={vehicleDetailTabRequest}
+              activeTeamSession={activeTeamSession}
+              teamPermissions={teamPermissions}
+              canViewOwnerFinances={canViewOwnerFinances}
+              loadError={vehiclesLoadError}
+              ownerUid={effectiveUserId}
             />
           ) : (
             <VehicleList
@@ -2306,7 +3028,9 @@ export default function App() {
               }}
               onEditVehicle={(v) => handleStartEditVehicle(v, false)}
               onNewVehicle={() => {
+                if (!teamPermissions.canAddVehicles) return;
                 if (
+                  !isEmployee &&
                   !planCapabilities.isUnlimitedVehicles &&
                   vehicles.length >= planCapabilities.vehicleLimit
                 ) {
@@ -2332,6 +3056,9 @@ export default function App() {
               currentPlanName={currentPlanObj?.name}
               upgradePlanName={upgradePlanObj?.name}
               onOpenUpgradePlan={handleOpenUpgradePlan}
+              activeTeamSession={activeTeamSession}
+              teamPermissions={teamPermissions}
+              canViewOwnerFinances={canViewOwnerFinances}
             />
           )}
         </main>
@@ -2354,7 +3081,9 @@ export default function App() {
         }}
         onClose={() => setQuickVehiclePickerAction(null)}
         onAddVehicle={() => {
+          if (!teamPermissions.canAddVehicles) return;
           if (
+            !isEmployee &&
             !planCapabilities.isUnlimitedVehicles &&
             vehicles.length >= planCapabilities.vehicleLimit
           ) {
@@ -2375,6 +3104,8 @@ export default function App() {
         repairs={fleetRepairs}
         totalExpenses={quickExpenseFinancials?.totalExpenses ?? 0}
         totalInvested={quickExpenseFinancials?.totalInvested ?? 0}
+        activeTeamSession={activeTeamSession}
+        canViewOwnerFinances={canViewOwnerFinances}
         onClose={() => setQuickExpenseVehicleId(null)}
         onAddExpense={handleAddQuickExpense}
         onDeleteExpense={handleDeleteQuickExpense}
@@ -2452,8 +3183,10 @@ export default function App() {
       {/* Auth Modal */}
       <AuthModal
         isOpen={isAuthModalOpen}
+        externalError={authExternalError}
         onClose={() => setIsAuthModalOpen(false)}
         onDevSuperAdminLogin={handleDevSuperAdminLogin}
+        onTeamEmployeeLogin={handleTeamEmployeeLogin}
       />
 
       {/* Global Confirmation & Validation Toast */}

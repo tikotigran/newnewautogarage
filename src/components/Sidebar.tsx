@@ -27,14 +27,17 @@ import {
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
+  ActiveTeamSession,
   AppUserProfileType,
   FeatureFlagsConfig,
   GarageWorkspace,
   SubscriptionPlan,
   SubscriptionPlanId,
+  TeamPermissions,
 } from '../types/garage';
 import { DEFAULT_FEATURE_FLAGS, getPlanBadgeLabel } from '../utils/adminUtils';
 import { hasOpenGarageWorkspace } from '../utils/garageUtils';
+import { DEFAULT_TEAM_PERMISSIONS, isEmployeeSession } from '../utils/teamAccess';
 import { useI18n } from '../i18n/I18nContext';
 import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -96,6 +99,9 @@ interface SidebarProps {
   planId?: SubscriptionPlanId;
   plans?: SubscriptionPlan[];
   onOpenSubscription?: () => void;
+  activeTeamSession?: ActiveTeamSession | null;
+  teamPermissions?: TeamPermissions;
+  canViewOwnerFinances?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -124,6 +130,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   planId = 'starter',
   plans,
   onOpenSubscription,
+  activeTeamSession = null,
+  teamPermissions,
+  canViewOwnerFinances,
 }) => {
   const { lang, t, getTextStyle } = useI18n();
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
@@ -207,17 +216,44 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [mobileProfileOpen]);
 
-  const profileBadgeLabel = pickLocalized(lang, {
-    fr: 'Gestion Parc Auto',
-    ru: 'Управление автопарком',
-    hy: 'Ավտոպարկի կառավարում',
-    ka: 'ავტოპარკის მართვა',
-  });
+  const isEmployee = isEmployeeSession(activeTeamSession);
+  const perms: TeamPermissions = isEmployee
+    ? teamPermissions || activeTeamSession?.permissions || DEFAULT_TEAM_PERMISSIONS
+    : {
+        canAddVehicles: true,
+        canEditAndSellVehicles: true,
+        canDeleteVehicles: true,
+        canCreateDocsAndWarranty: true,
+        canUseChecklistAndReminders: true,
+        canViewOwnerFinances: true,
+      };
+  const canSeeOwnerFinances =
+    canViewOwnerFinances !== undefined
+      ? canViewOwnerFinances
+      : !isEmployee || Boolean(perms.canViewOwnerFinances);
+
+  const profileBadgeLabel = isEmployee
+    ? pickLocalized(lang, {
+        fr: 'Accès Employé',
+        ru: 'Сотрудник',
+        hy: 'Աշխատակից',
+        ka: 'თანამშრომელი',
+      })
+    : pickLocalized(lang, {
+        fr: 'Gestion Parc Auto',
+        ru: 'Управление автопарком',
+        hy: 'Ավտոպարկի կառավարում',
+        ka: 'ავტოპარკის მართვა',
+      });
   const planBadgeLabel = getPlanBadgeLabel(planId, lang, plans);
 
-  const signedInEmail = user?.email || activeSessionEmail || null;
-  const displayName = user?.displayName || signedInEmail || t('signIn');
-  const avatarInitial = (user?.displayName || signedInEmail || 'U').charAt(0).toUpperCase();
+  const signedInEmail = isEmployee
+    ? activeTeamSession?.employeeEmail || user?.email || activeSessionEmail || null
+    : user?.email || activeSessionEmail || null;
+  const displayName = isEmployee
+    ? activeTeamSession?.employeeName || signedInEmail || t('signIn')
+    : user?.displayName || signedInEmail || t('signIn');
+  const avatarInitial = (displayName || 'U').charAt(0).toUpperCase();
 
   const activeGarage = activeGarageId
     ? garages.find((g) => g.id === activeGarageId) || null
@@ -246,14 +282,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: t('navAnalyticsPnl'),
       icon: <BarChart3 className="w-4 h-4 shrink-0" />,
       active: activeView === 'analytics',
-      visible: hasOpenedGarage && featureFlags.expenseAnalytics,
+      visible: hasOpenedGarage && featureFlags.expenseAnalytics && canSeeOwnerFinances,
     },
     {
       id: 'suppliers',
       label: t('navSuppliers'),
       icon: <Handshake className="w-4 h-4 shrink-0" />,
       active: activeView === 'suppliers',
-      visible: hasOpenedGarage && featureFlags.suppliersModule,
+      visible: hasOpenedGarage && featureFlags.suppliersModule && canSeeOwnerFinances,
     },
     {
       id: 'clients',
@@ -267,21 +303,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: t('navBilling'),
       icon: <Receipt className="w-4 h-4 shrink-0" />,
       active: activeView === 'billing',
-      visible: hasOpenedGarage,
+      visible: hasOpenedGarage && perms.canCreateDocsAndWarranty,
     },
     {
       id: 'warranty',
       label: t('navWarranty'),
       icon: <Award className="w-4 h-4 shrink-0" />,
       active: activeView === 'warranty',
-      visible: hasOpenedGarage,
+      visible: hasOpenedGarage && perms.canCreateDocsAndWarranty,
     },
     {
       id: 'reminders',
       label: t('navReminders'),
       icon: <BellRing className="w-4 h-4 shrink-0" />,
       active: activeView === 'reminders',
-      visible: hasOpenedGarage,
+      visible: hasOpenedGarage && perms.canUseChecklistAndReminders,
     },
     {
       id: 'documents',
@@ -295,21 +331,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: t('navPoliceBook'),
       icon: <BookOpenCheck className="w-4 h-4 shrink-0" />,
       active: activeView === 'police_book',
-      visible: hasOpenedGarage,
+      visible: hasOpenedGarage && canSeeOwnerFinances,
     },
     {
       id: 'exports',
       label: t('navExportsBackup'),
       icon: <DatabaseBackup className="w-4 h-4 shrink-0" />,
       active: activeView === 'exports',
-      visible: hasOpenedGarage && featureFlags.exportsBackup,
+      visible: hasOpenedGarage && featureFlags.exportsBackup && canSeeOwnerFinances,
     },
     {
       id: 'admin',
       label: t('navSuperAdmin'),
       icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
       active: activeView === 'admin',
-      visible: isSuperAdmin,
+      visible: isSuperAdmin && !isEmployee,
       accentAdmin: true,
     },
     {
@@ -324,6 +360,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const visibleNavItems = navItems.filter((item) => item.visible);
 
   const handleItemClick = (target: SidebarNavTarget, isMobileDrawer: boolean) => {
+    if (isEmployee && (target === 'settings' || target === 'admin')) {
+      onNavigate('inventory');
+      if (isMobileDrawer) {
+        onCloseMobile();
+      }
+      return;
+    }
     onNavigate(target);
     if (isMobileDrawer) {
       onCloseMobile();
@@ -474,33 +517,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }
         className={`${positionClass} rounded-xl border border-[var(--border)]/60 bg-[var(--card)] text-[var(--foreground)] shadow-xl p-2 w-60 z-50`}
       >
-        {/* Header: Clickable Subscription Plan Badge + Profile Type + Email */}
+        {/* Header: Clickable Subscription Plan Badge (Owner) or Employee Role Badge */}
         <div className="px-2 py-1.5 space-y-1">
           <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid={
-                isMobileDrawer ? 'sidebar-mobile-profile-badge' : 'sidebar-profile-badge'
-              }
-              onClick={handleOpenSubscriptionFromPopover}
-              title={pickLocalized(lang, {
-                fr: 'Gérer mon abonnement',
-                ru: 'Управление тарифом и подпиской',
-                hy: 'Կառավարել սակագինը',
-                ka: 'ტარიფის მართვა',
-              })}
-              className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 px-2 py-0.5 rounded-md whitespace-nowrap transition cursor-pointer"
-            >
-              <Crown className="w-3 h-3 shrink-0" />
-              <span>{planBadgeLabel}</span>
-            </button>
-            <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] truncate">
-              {profileBadgeLabel}
-            </span>
+            {isEmployee ? (
+              <span
+                data-testid={
+                  isMobileDrawer ? 'sidebar-mobile-employee-badge' : 'sidebar-employee-badge'
+                }
+                className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sky-400 bg-sky-500/15 border border-sky-500/25 px-2 py-0.5 rounded-md whitespace-nowrap"
+              >
+                <Users className="w-3 h-3 shrink-0" />
+                <span>{profileBadgeLabel}</span>
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-testid={
+                    isMobileDrawer ? 'sidebar-mobile-profile-badge' : 'sidebar-profile-badge'
+                  }
+                  onClick={handleOpenSubscriptionFromPopover}
+                  title={pickLocalized(lang, {
+                    fr: 'Gérer mon abonnement',
+                    ru: 'Управление тарифом и подпиской',
+                    hy: 'Կառավարել սակագինը',
+                    ka: 'ტარიფის მართვა',
+                  })}
+                  className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 px-2 py-0.5 rounded-md whitespace-nowrap transition cursor-pointer"
+                >
+                  <Crown className="w-3 h-3 shrink-0" />
+                  <span>{planBadgeLabel}</span>
+                </button>
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] truncate">
+                  {profileBadgeLabel}
+                </span>
+              </>
+            )}
           </div>
-          {user?.displayName && (
+          {(isEmployee ? activeTeamSession?.employeeName : user?.displayName) && (
             <p className="text-xs font-semibold text-[var(--foreground)] truncate">
-              {user.displayName}
+              {isEmployee ? activeTeamSession?.employeeName : user?.displayName}
             </p>
           )}
           <p
@@ -519,20 +576,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <div className="border-t border-[var(--border)] my-1.5" />
 
-        <button
-          type="button"
-          data-testid={
-            isMobileDrawer ? 'sidebar-mobile-profile-settings-btn' : 'sidebar-profile-settings-btn'
-          }
-          onClick={() => {
-            setProfileOpen(false);
-            handleItemClick('settings', isMobileDrawer);
-          }}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer mb-0.5"
-        >
-          <Settings className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
-          <span className="truncate">{t('navGarageSettings')}</span>
-        </button>
+        {!isEmployee && (
+          <button
+            type="button"
+            data-testid={
+              isMobileDrawer ? 'sidebar-mobile-profile-settings-btn' : 'sidebar-profile-settings-btn'
+            }
+            onClick={() => {
+              setProfileOpen(false);
+              handleItemClick('settings', isMobileDrawer);
+            }}
+            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer mb-0.5"
+          >
+            <Settings className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+            <span className="truncate">{t('navGarageSettings')}</span>
+          </button>
+        )}
 
         {/* Logout button */}
         <button
@@ -695,8 +754,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         )}
 
-        {/* Tenant / Garage Switcher (operational mode only) */}
-        {!isSettingsMode && featureFlags.multiGarage && garages.length > 0 && onSelectGarage && (
+        {/* Tenant / Garage Switcher (Owner operational mode only) */}
+        {!isSettingsMode && !isEmployee && featureFlags.multiGarage && garages.length > 0 && onSelectGarage && (
           <div className={`shrink-0 ${collapsed ? 'pt-2 pb-1 flex justify-center' : 'px-3 pt-2.5 pb-1'}`}>
             {collapsed ? (
               <button
@@ -1046,28 +1105,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           {collapsed ? (
             <>
-              <button
-                type="button"
-                data-testid={
-                  isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
-                }
-                onClick={() => {
-                  hideCollapsedTooltip();
-                  handleItemClick('settings', isMobileDrawer);
-                }}
-                onMouseEnter={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
-                onMouseLeave={hideCollapsedTooltip}
-                onFocus={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
-                onBlur={hideCollapsedTooltip}
-                aria-label={t('navGarageSettings')}
-                className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
-                  activeView === 'settings'
-                    ? 'bg-[var(--ag-nav-active-bg)] text-[var(--ag-nav-active-text)] shadow-sm'
-                    : `text-[var(--muted-foreground)] hover:text-[var(--ag-header-text)] ${iconHoverClass}`
-                }`}
-              >
-                <Settings className="w-4 h-4" />
-              </button>
+              {!isEmployee && (
+                <button
+                  type="button"
+                  data-testid={
+                    isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
+                  }
+                  onClick={() => {
+                    hideCollapsedTooltip();
+                    handleItemClick('settings', isMobileDrawer);
+                  }}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
+                  onBlur={hideCollapsedTooltip}
+                  aria-label={t('navGarageSettings')}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
+                    activeView === 'settings'
+                      ? 'bg-[var(--ag-nav-active-bg)] text-[var(--ag-nav-active-text)] shadow-sm'
+                      : `text-[var(--muted-foreground)] hover:text-[var(--ag-header-text)] ${iconHoverClass}`
+                  }`}
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
 
               {signedInEmail ? (
                 <div ref={profileContainerRef} className="relative flex justify-center">
@@ -1172,7 +1233,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       />
                     </span>
                     <span className="text-sm font-medium text-[var(--ag-header-text)] truncate min-w-0 flex-1">
-                      {user?.displayName || signedInEmail}
+                      {displayName}
                     </span>
                   </button>
 
@@ -1202,22 +1263,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                data-testid={
-                  isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
-                }
-                onClick={() => handleItemClick('settings', isMobileDrawer)}
-                aria-label={t('navGarageSettings')}
-                title={t('navGarageSettings')}
-                className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
-                  activeView === 'settings'
-                    ? 'bg-[var(--ag-nav-active-bg)] text-[var(--ag-nav-active-text)] shadow-sm'
-                    : `text-[var(--muted-foreground)] hover:text-[var(--ag-header-text)] ${iconHoverClass}`
-                }`}
-              >
-                <Settings className="w-4 h-4" />
-              </button>
+              {!isEmployee && (
+                <button
+                  type="button"
+                  data-testid={
+                    isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
+                  }
+                  onClick={() => handleItemClick('settings', isMobileDrawer)}
+                  aria-label={t('navGarageSettings')}
+                  title={t('navGarageSettings')}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
+                    activeView === 'settings'
+                      ? 'bg-[var(--ag-nav-active-bg)] text-[var(--ag-nav-active-text)] shadow-sm'
+                      : `text-[var(--muted-foreground)] hover:text-[var(--ag-header-text)] ${iconHoverClass}`
+                  }`}
+                >
+                  <Settings className="w-4 h-4" />
+                </button>
+              )}
             </>
           )}
         </div>

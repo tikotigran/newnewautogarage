@@ -292,17 +292,48 @@ export function getEffectiveTeamPermissions(
 }
 
 export function isExpenseCreatedByEmployee(
-  expense: Pick<GeneralExpense, 'createdByRole' | 'createdByUserId'>,
+  expense: Pick<GeneralExpense, 'createdByRole' | 'createdByUserId' | 'createdByEmail'>,
   session?: ActiveTeamSession | null
 ): boolean {
-  if (expense.createdByRole === 'employee') {
-    if (!session) return true;
-    if (expense.createdByUserId && session.memberId) {
-      return expense.createdByUserId === session.memberId;
-    }
-    return true;
+  if (expense.createdByRole !== 'employee') {
+    return false;
   }
-  return false;
+  if (!session) return true;
+  const matchesMemberId = Boolean(
+    expense.createdByUserId && session.memberId && expense.createdByUserId === session.memberId
+  );
+  const matchesEmail = Boolean(
+    expense.createdByEmail &&
+      session.employeeEmail &&
+      normalizeEmail(expense.createdByEmail) === normalizeEmail(session.employeeEmail)
+  );
+  if (expense.createdByUserId || expense.createdByEmail) {
+    return matchesMemberId || matchesEmail;
+  }
+  return true;
+}
+
+/**
+ * Determines whether the current session may view the real euro amount of a
+ * vehicle cost row in the Expenses tab / modal.
+ * - Owner or Employee with `canViewOwnerFinances === true`: sees all amounts.
+ * - Restricted Employee: sees the real amount ONLY for expenses created by
+ *   this employee (`createdByUserId` or `createdByEmail` match); all owner
+ *   expenses and repairs are hard-masked as `•••• €` without an eye button.
+ */
+export function canSessionViewExpenseRowAmount(input: {
+  source: 'expense' | 'repair';
+  expense?: Pick<GeneralExpense, 'createdByRole' | 'createdByUserId' | 'createdByEmail'> | null;
+  session?: ActiveTeamSession | null;
+  canViewOwnerFinances?: boolean;
+}): boolean {
+  const canSeeOwner =
+    input.canViewOwnerFinances !== undefined
+      ? input.canViewOwnerFinances
+      : canSessionSeeOwnerFinances(input.session);
+  if (canSeeOwner) return true;
+  if (input.source !== 'expense' || !input.expense) return false;
+  return isExpenseCreatedByEmployee(input.expense, input.session);
 }
 
 /**
@@ -465,3 +496,190 @@ export function resolveTeamNotificationText(
       };
   }
 }
+
+export function extractErrorCode(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'code' in err) {
+    return String((err as { code?: unknown }).code || '').toLowerCase();
+  }
+  return '';
+}
+
+export function isFirebaseCredentialErrorCode(code: string): boolean {
+  const c = String(code || '').toLowerCase();
+  return (
+    c.includes('invalid-credential') ||
+    c.includes('user-not-found') ||
+    c.includes('wrong-password') ||
+    c.includes('invalid-login-credentials')
+  );
+}
+
+export function isFirestorePermissionDeniedError(err: unknown): boolean {
+  const code = extractErrorCode(err);
+  const msg = err instanceof Error ? err.message : String(err || '');
+  const lower = msg.toLowerCase();
+  return (
+    code.includes('permission-denied') ||
+    lower.includes('permission-denied') ||
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('team_access_permission_denied')
+  );
+}
+
+export function formatAuthErrorMessage(
+  err: unknown,
+  lang: Language,
+  options?: { hostname?: string; popupBlockedText?: string }
+): { message: string; isUnauthorizedDomain: boolean } {
+  const code = extractErrorCode(err);
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const lower = rawMsg.toLowerCase();
+  const hostname = options?.hostname || 'run.app';
+
+  if (code.includes('unauthorized-domain') || lower.includes('unauthorized-domain')) {
+    return {
+      isUnauthorizedDomain: true,
+      message: pickLocalized(lang, {
+        fr: `Domaine non autorisé dans Firebase Auth (${hostname}).`,
+        ru: `Домен «${hostname}» не добавлен в список разрешённых доменов Firebase Auth.`,
+        hy: `«${hostname}» դոմենը ավելացված չէ Firebase Auth-ի թույլատրված դոմեններում։`,
+        ka: `დომენი «${hostname}» არ არის დამატებული Firebase Auth-ის ნებადაրთულ დომენებში.`,
+      }),
+    };
+  }
+
+  if (lower.includes('popup-blocked') || lower.includes('popup-closed')) {
+    return {
+      isUnauthorizedDomain: false,
+      message:
+        options?.popupBlockedText ||
+        pickLocalized(lang, {
+          fr: 'La fenêtre de connexion Google a été bloquée ou fermée.',
+          ru: 'Окно входа через Google было заблокировано или закрыто.',
+          hy: 'Google մուտքի պատուհանը արգելափակվել կամ փակվել է։',
+          ka: 'Google-ით შესვლის ფანჯარა დაიბლოკა ან დაიხურა.',
+        }),
+    };
+  }
+
+  if (rawMsg === 'EMPLOYEE_ACCESS_BLOCKED' || lower.includes('employee_access_blocked')) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: "L'accès de cet employé a été bloqué par le propriétaire.",
+        ru: 'Доступ сотрудника заблокирован владельцем гаража.',
+        hy: 'Աշխատակցի մուտքը արգելափակված է սեփականատիրոջ կողմից։',
+        ka: 'თანამშრომლის წვდომა დაბლოკილია მფლობელის მიერ.',
+      }),
+    };
+  }
+
+  if (rawMsg === 'EMPLOYEE_INVALID_PASSWORD') {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Mot de passe employé incorrect.',
+        ru: 'Неверный пароль сотрудника.',
+        hy: 'Աշխատակցի գաղտնաբառը սխալ է։',
+        ka: 'თანამშრომლის პაროლი არასწორია.',
+      }),
+    };
+  }
+
+  if (isFirestorePermissionDeniedError(err)) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Accès Firestore refusé (permission-denied) lors de la vérification du compte employé dans team_access.',
+        ru: 'Ошибка доступа Firestore (permission-denied) при проверке аккаунта сотрудника в team_access. Проверьте логин/пароль или правила доступа Firestore.',
+        hy: 'Firestore մուտքի սխալ (permission-denied)՝ team_access-ում աշխատակցի հաշիվը ստուգելիս։',
+        ka: 'Firestore წვდომის შეცდომა (permission-denied) team_access-ში თანამშრომლის შემოწმებისას.',
+      }),
+    };
+  }
+
+  if (isFirebaseCredentialErrorCode(code) || isFirebaseCredentialErrorCode(lower)) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'E-mail ou mot de passe incorrect.',
+        ru: 'Неверный email или пароль.',
+        hy: 'Սխալ էլ. փոստ կամ գաղտնաբառ։',
+        ka: 'არასწორი ელფოსტა ან პაროლი.',
+      }),
+    };
+  }
+
+  if (code.includes('invalid-email') || lower.includes('invalid-email')) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Adresse e-mail invalide.',
+        ru: 'Некорректный формат email.',
+        hy: 'Անվավեր էլ. փոստի հասցե։',
+        ka: 'არასწორი ელფოსტის ფორმატი.',
+      }),
+    };
+  }
+
+  if (code.includes('email-already-in-use') || lower.includes('email-already-in-use')) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Cette adresse e-mail est déjà utilisée.',
+        ru: 'Этот email уже зарегистрирован.',
+        hy: 'Այս էլ. փոստը արդեն գրանցված է։',
+        ka: 'ეს ელფოსტა უკვე რეგისტრირებულია.',
+      }),
+    };
+  }
+
+  if (code.includes('weak-password') || lower.includes('weak-password')) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Le mot de passe doit contenir au moins 6 caractères.',
+        ru: 'Пароль должен содержать минимум 6 символов.',
+        hy: 'Գաղտնաբառը պետք է պարունակի առնվազն 6 նիշ։',
+        ka: 'პაროლი უნდა შეიცავდეს მინიმუმ 6 სიმბოლოს.',
+      }),
+    };
+  }
+
+  if (code.includes('too-many-requests') || lower.includes('too-many-requests')) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Trop de tentatives. Veuillez réessayer dans quelques minutes.',
+        ru: 'Слишком много попыток входа. Повторите позже.',
+        hy: 'Չափազանց շատ փորձեր։ Փորձեք մի փոքր ուշ։',
+        ka: 'ძალიან ბევრი მცდელობაა. სცადეთ მოგვიანებით.',
+      }),
+    };
+  }
+
+  if (code.includes('network-request-failed') || lower.includes('network-request-failed')) {
+    return {
+      isUnauthorizedDomain: false,
+      message: pickLocalized(lang, {
+        fr: 'Erreur réseau. Vérifiez votre connexion Internet.',
+        ru: 'Ошибка сети. Проверьте подключение к интернету.',
+        hy: 'Ցանցային սխալ։ Ստուգեք ինտերնետ կապը։',
+        ka: 'ქსელის შეცდომა. შეამოწმეთ ინტერნეტ კავშირი.',
+      }),
+    };
+  }
+
+  return {
+    isUnauthorizedDomain: false,
+    message:
+      rawMsg.trim() ||
+      pickLocalized(lang, {
+        fr: "Erreur d'authentification.",
+        ru: 'Ошибка авторизации.',
+        hy: 'Նույնականացման սխալ։',
+        ka: 'ავტორიზაციის შეცდომა.',
+      }),
+  };
+}
+

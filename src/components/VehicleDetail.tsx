@@ -38,6 +38,7 @@ import {
   Award,
 } from 'lucide-react';
 import {
+  ActiveTeamSession,
   AppUserProfileType,
   Vehicle,
   VehiclePurchaseStatus,
@@ -53,7 +54,17 @@ import {
   DocumentHistoryEvent,
   Purchase,
   PurchasePaymentMethod,
+  TeamPermissions,
 } from '../types/garage';
+import { auth } from '../services/firebase';
+import {
+  DEFAULT_TEAM_PERMISSIONS,
+  canSessionViewExpenseRowAmount,
+  isEmployeeSession,
+  isExpenseCreatedByEmployee,
+  resolveExpenseAuthorLabel,
+} from '../utils/teamAccess';
+import { emitTeamActionNotification, recordEmployeePendingOp } from '../services/teamService';
 import {
   mergeVehicleCostRows,
   UnifiedVehicleCostRow,
@@ -159,6 +170,9 @@ interface VehicleDetailProps {
   featureFlags?: FeatureFlagsConfig;
   profileType?: AppUserProfileType;
   onValidationToast?: (message: string) => void;
+  activeTeamSession?: ActiveTeamSession | null;
+  teamPermissions?: TeamPermissions;
+  canViewOwnerFinances?: boolean;
   requestedTab?: {
     tab: 'overview' | 'repairs' | 'expenses' | 'documents';
     nonce: number;
@@ -184,9 +198,18 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   featureFlags = DEFAULT_FEATURE_FLAGS,
   profileType: propProfileType,
   onValidationToast,
+  activeTeamSession = null,
+  teamPermissions = DEFAULT_TEAM_PERMISSIONS,
+  canViewOwnerFinances = true,
   requestedTab,
 }) => {
   const { t, lang, getTextStyle } = useI18n();
+  const isEmployee = isEmployeeSession(activeTeamSession);
+  const canSeeOwnerFinances = !isEmployee || Boolean(canViewOwnerFinances);
+  const canEditAndSell = !isEmployee || Boolean(teamPermissions.canEditAndSellVehicles);
+  const canDelete = !isEmployee || Boolean(teamPermissions.canDeleteVehicles);
+  const canCreateDocsOrWarranty = !isEmployee || Boolean(teamPermissions.canCreateDocsAndWarranty);
+  const canUseChecklistOrReminders = !isEmployee || Boolean(teamPermissions.canUseChecklistAndReminders);
   const [activeTab, setActiveTab] = useState<'overview' | 'repairs' | 'expenses' | 'documents'>(
     () => requestedTab?.tab || 'overview'
   );
@@ -393,10 +416,10 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!featureFlags.repairChecklist && activeTab === 'repairs') {
+    if ((!featureFlags.repairChecklist || !canUseChecklistOrReminders) && activeTab === 'repairs') {
       setActiveTab('overview');
     }
-  }, [featureFlags.repairChecklist, activeTab]);
+  }, [featureFlags.repairChecklist, canUseChecklistOrReminders, activeTab]);
 
   // Real-time subscriptions for repairs and expenses
   useEffect(() => {
@@ -428,6 +451,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     void syncVehicleFinancials(vehicle, repairs, expenses);
   }, [repairsLoaded, expensesLoaded, repairs, expenses, vehicle]);
 
+  // All expense & repair rows are visible so staff see what work has been done;
+  // amounts added by Owner or other users are hard-masked as •••• € when !canSeeOwnerFinances.
+  const visibleExpenses = expenses;
+  const visibleRepairs = repairs;
+
   // Derived financials calculated in real-time on every state change
   const fin = calculateVehicleFinancials({
     purchasePrice: vehicle.purchasePrice,
@@ -449,7 +477,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
   }, [resolvedGarageId]);
 
-  const hideSensitivePrices = Boolean(garageSettings.hideSensitivePrices);
+  const hideSensitivePrices = canSeeOwnerFinances
+    ? Boolean(garageSettings.hideSensitivePrices)
+    : false;
 
   const activeProfileType: AppUserProfileType = resolveUserProfileType(garageSettings);
   const dealProfileType: AppUserProfileType = resolveDealSellerProfileType(
@@ -538,6 +568,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
   // Lifecycle status switcher
   const handleStatusChange = async (newStatus: VehicleStatus) => {
+    if (!canEditAndSell) return;
     if (newStatus === 'sold' && !isSold) {
       onOpenSellModal(vehicle);
     } else if (vehicle.status === 'sold' && newStatus !== 'sold') {
@@ -548,10 +579,32 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
       }
     } else {
       await updateVehicle(vehicle.id, { status: newStatus });
+      const nextStatusLabel = voStatuses.find((s) => s.id === newStatus)?.label || newStatus;
+      const vehLabel = `${vehicle.make} ${vehicle.model}${vehicle.registrationNumber ? ` (${vehicle.registrationNumber})` : ''}`;
+      if (isEmployee && activeTeamSession) {
+        if (!auth.currentUser) {
+          const nowIso = new Date().toISOString();
+          recordEmployeePendingOp(activeTeamSession.ownerUid, {
+            kind: 'vehicle_upsert',
+            id: vehicle.id,
+            payload: { ...vehicle, status: newStatus, updatedAt: nowIso },
+            timestamp: nowIso,
+          });
+        }
+        void emitTeamActionNotification({
+          session: activeTeamSession,
+          actionType: 'vehicle_status',
+          garageId: resolvedGarageId,
+          vehicleId: vehicle.id,
+          vehicleLabel: vehLabel,
+          statusLabel: nextStatusLabel,
+        });
+      }
     }
   };
 
   const handleCancelSaleClick = () => {
+    if (!canEditAndSell) return;
     if (onRequestCancelSale) {
       onRequestCancelSale(vehicle, 'for_sale');
     } else {
@@ -569,15 +622,38 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   // Add checklist task handler (pure checkbox item: no dates, no prices, no expense link)
   const handleCreateRepairTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taskTitle.trim()) return;
+    if (!canUseChecklistOrReminders || !taskTitle.trim()) return;
 
-    await addRepairTask(vehicle.id, userId, {
+    const repairId = await addRepairTask(vehicle.id, userId, {
       title: taskTitle.trim(),
       status: 'todo',
       partsCost: 0,
       laborCost: 0,
       notes: taskNotes.trim() || undefined,
     });
+
+    if (isEmployee && activeTeamSession && !auth.currentUser) {
+      const nowIso = new Date().toISOString();
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'repair_upsert',
+        id: repairId,
+        vehicleId: vehicle.id,
+        payload: {
+          id: repairId,
+          vehicleId: vehicle.id,
+          userId,
+          title: taskTitle.trim(),
+          status: 'todo',
+          partsCost: 0,
+          laborCost: 0,
+          totalCost: 0,
+          notes: taskNotes.trim() || undefined,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        timestamp: nowIso,
+      });
+    }
 
     // Reset checklist form
     setTaskTitle('');
@@ -606,13 +682,60 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
     setIsSavingExpense(true);
     try {
-      await addGeneralExpense(vehicle.id, userId, {
+      const numericAmount = Number(expenseAmount);
+      const createdByRole = isEmployee ? ('employee' as const) : ('owner' as const);
+      const createdByUserId = isEmployee ? activeTeamSession?.memberId : userId;
+      const createdByName = isEmployee ? activeTeamSession?.employeeName : undefined;
+      const createdByEmail = isEmployee ? activeTeamSession?.employeeEmail : (userEmail || undefined);
+
+      const createdId = await addGeneralExpense(vehicle.id, userId, {
         category: normalizedCategory,
         description: expenseDesc.trim(),
-        amount: Number(expenseAmount),
+        amount: numericAmount,
         date: expenseDate,
         receiptUrl: expenseReceipt.trim() || undefined,
+        createdByRole,
+        createdByUserId,
+        createdByName,
+        createdByEmail,
       });
+
+      if (isEmployee && activeTeamSession) {
+        const nowIso = new Date().toISOString();
+        if (!auth.currentUser) {
+          recordEmployeePendingOp(activeTeamSession.ownerUid, {
+            kind: 'expense_upsert',
+            id: createdId,
+            vehicleId: vehicle.id,
+            payload: {
+              id: createdId,
+              vehicleId: vehicle.id,
+              userId,
+              category: normalizedCategory,
+              description: expenseDesc.trim(),
+              amount: Math.max(0, numericAmount),
+              date: expenseDate,
+              receiptUrl: expenseReceipt.trim() || undefined,
+              createdByRole: 'employee',
+              createdByUserId: activeTeamSession.memberId,
+              createdByName: activeTeamSession.employeeName,
+              createdByEmail: activeTeamSession.employeeEmail,
+              createdAt: nowIso,
+              updatedAt: nowIso,
+            },
+            timestamp: nowIso,
+          });
+        }
+        void emitTeamActionNotification({
+          session: activeTeamSession,
+          actionType: 'expense_added',
+          garageId: resolvedGarageId,
+          vehicleId: vehicle.id,
+          vehicleLabel: `${vehicle.make} ${vehicle.model}${vehicle.registrationNumber ? ` (${vehicle.registrationNumber})` : ''}`,
+          amount: numericAmount,
+          details: expenseDesc.trim(),
+        });
+      }
 
       // Reset expense form
       setExpenseDesc('');
@@ -707,53 +830,65 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           className="flex flex-nowrap items-center gap-2 shrink-0"
         >
           {/* Dynamic Lifecycle Status Selector */}
-          <div className="flex items-center bg-[var(--background)] p-1 rounded-[var(--ag-button-radius)] border border-[var(--border)] shrink-0">
-            <span className="text-[11px] text-[var(--muted-foreground)] px-2 font-medium whitespace-nowrap">
-              {t('statusLabel')}
+          {canEditAndSell ? (
+            <div className="flex items-center bg-[var(--background)] p-1 rounded-[var(--ag-button-radius)] border border-[var(--border)] shrink-0">
+              <span className="text-[11px] text-[var(--muted-foreground)] px-2 font-medium whitespace-nowrap">
+                {t('statusLabel')}
+              </span>
+              <ThemedSelect<VehicleStatus>
+                testId="vehicle-detail-status-select"
+                ariaLabel={t('statusLabel')}
+                value={vehicle.status}
+                onChange={(val) => handleStatusChange(val)}
+                options={statusOptions}
+                triggerClassName="text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 border border-[var(--border)] whitespace-nowrap"
+              />
+            </div>
+          ) : (
+            <span className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] whitespace-nowrap shrink-0">
+              {statusBadge.label}
             </span>
-            <ThemedSelect<VehicleStatus>
-              testId="vehicle-detail-status-select"
-              ariaLabel={t('statusLabel')}
-              value={vehicle.status}
-              onChange={(val) => handleStatusChange(val)}
-              options={statusOptions}
-              triggerClassName="text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 border border-[var(--border)] whitespace-nowrap"
-            />
-          </div>
+          )}
 
           {!isSold ? (
-            <button
-              type="button"
-              data-testid="vehicle-record-sale-btn"
-              onClick={() => onOpenSellModal(vehicle)}
-              className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-              <span style={getTextStyle('recordSaleBtn')}>{t('recordSaleBtn')}</span>
-            </button>
+            canEditAndSell && (
+              <button
+                type="button"
+                data-testid="vehicle-record-sale-btn"
+                onClick={() => onOpenSellModal(vehicle)}
+                className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span style={getTextStyle('recordSaleBtn')}>{t('recordSaleBtn')}</span>
+              </button>
+            )
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => generateSalesInvoicePDF(vehicle, garageSettings)}
-                className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Download className="w-3.5 h-3.5 shrink-0" />
-                <span style={getTextStyle('invoicePdfBtn')}>{t('invoicePdfBtn')}</span>
-              </button>
-              <button
-                type="button"
-                data-testid="vehicle-cancel-sale-btn"
-                onClick={handleCancelSaleClick}
-                className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                <span>{cancelSaleBtnLabel}</span>
-              </button>
+              {(canCreateDocsOrWarranty || canSeeOwnerFinances) && (
+                <button
+                  type="button"
+                  onClick={() => generateSalesInvoicePDF(vehicle, garageSettings)}
+                  className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span style={getTextStyle('invoicePdfBtn')}>{t('invoicePdfBtn')}</span>
+                </button>
+              )}
+              {canEditAndSell && (
+                <button
+                  type="button"
+                  data-testid="vehicle-cancel-sale-btn"
+                  onClick={handleCancelSaleClick}
+                  className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>{cancelSaleBtnLabel}</span>
+                </button>
+              )}
             </>
           )}
 
-          {onOpenWarranty && (
+          {onOpenWarranty && canCreateDocsOrWarranty && (
             <button
               type="button"
               data-testid="vehicle-open-warranty-btn"
@@ -765,7 +900,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </button>
           )}
 
-          {onOpenReminder && (
+          {onOpenReminder && canUseChecklistOrReminders && (
             <button
               type="button"
               data-testid="vehicle-open-reminder-btn"
@@ -777,30 +912,34 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </button>
           )}
 
-          <button
-            onClick={() => onOpenEdit(vehicle)}
-            className="p-2 text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0"
-            title={t('editVehicleTitle')}
-          >
-            <Edit className="w-4 h-4" />
-          </button>
+          {canEditAndSell && (
+            <button
+              onClick={() => onOpenEdit(vehicle)}
+              className="p-2 text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0"
+              title={t('editVehicleTitle')}
+            >
+              <Edit className="w-4 h-4" />
+            </button>
+          )}
 
-          <button
-            onClick={() => {
-              if (confirm(t('confirmDelete', { make: vehicle.make, model: vehicle.model }))) {
-                onDeleteVehicle(vehicle.id);
-              }
-            }}
-            className="p-2 text-red-500 hover:text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-[var(--ag-button-radius)] transition border border-red-500/30 shrink-0"
-            title={t('deleteVehicleTitle')}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          {canDelete && (
+            <button
+              onClick={() => {
+                if (confirm(t('confirmDelete', { make: vehicle.make, model: vehicle.model }))) {
+                  onDeleteVehicle(vehicle.id);
+                }
+              }}
+              className="p-2 text-red-500 hover:text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-[var(--ag-button-radius)] transition border border-red-500/30 shrink-0"
+              title={t('deleteVehicleTitle')}
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Real-time Financial Margin & P&L Banner */}
-      {featureFlags.pnlCalculator && (
+      {/* Real-time Financial Margin & P&L Banner (Hidden when Owner financial privacy is enabled for employee) */}
+      {featureFlags.pnlCalculator && canSeeOwnerFinances && (
         <div
           data-testid="vehicle-financial-dashboard"
           className="bg-[var(--ag-detail-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm"
@@ -1259,7 +1398,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           <span>{t('tabOverview')}</span>
         </button>
 
-        {featureFlags.repairChecklist && (
+        {featureFlags.repairChecklist && canUseChecklistOrReminders && (
           <button
             type="button"
             data-testid="vehicle-tab-repairs"
@@ -1288,7 +1427,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           <Receipt className="w-4 h-4" />
           <span>
             {t('tabExpenses', {
-              count: mergeVehicleCostRows(vehicle.id, expenses, repairs).length,
+              count: mergeVehicleCostRows(vehicle.id, visibleExpenses, visibleRepairs).length,
             })}
           </span>
         </button>
@@ -1345,18 +1484,31 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           },
           { label: t('fuelTypeLabel'), value: vehicle.fuelType || '—' },
           { label: t('gearboxLabel'), value: vehicle.gearbox || '—' },
-          {
-            label: t('purchaseDate'),
-            value: vehicle.purchaseDate ? formatDate(vehicle.purchaseDate) : '—',
-            tabular: true,
-          },
-          {
-            label: t('purchasePriceLabel'),
-            value: formatEuro(vehicle.purchasePrice),
-            tabular: true,
-            emphasize: true,
-            sensitive: true,
-          },
+          ...(canSeeOwnerFinances
+            ? [
+                {
+                  label: t('purchaseDate'),
+                  value: vehicle.purchaseDate ? formatDate(vehicle.purchaseDate) : '—',
+                  tabular: true,
+                },
+                {
+                  label: t('purchasePriceLabel'),
+                  value: formatEuro(vehicle.purchasePrice),
+                  tabular: true,
+                  emphasize: true,
+                  sensitive: true,
+                },
+              ]
+            : Number(vehicle.targetSalePrice) > 0
+            ? [
+                {
+                  label: t('targetSalePrice'),
+                  value: formatEuro(vehicle.targetSalePrice),
+                  tabular: true,
+                  emphasize: true,
+                },
+              ]
+            : []),
         ];
 
         const hasCertReadonly = resolveInitialHasRegistrationCertificate(vehicle);
@@ -1523,32 +1675,34 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   <Gauge className="w-4 h-4 text-[var(--primary)] shrink-0" />
                   <span>{t('techSpecTitle')}</span>
                 </h3>
-                <button
-                  type="button"
-                  data-testid="vehicle-detail-edit-carte-grise"
-                  onClick={() => {
-                    setSpecError(null);
-                    setIsEditingSpecs((prev) => !prev);
-                  }}
-                  className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--primary)] border border-[var(--border)] transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Edit className="w-3.5 h-3.5" />
-                  <span>
-                    {isEditingSpecs
-                      ? pickLocalized(lang, {
-                          fr: 'Fermer l’édition',
-                          ru: 'Закрыть редактор',
-                          hy: 'Փակել խմբագրիչը',
-                          ka: 'რედაქტორის დახურვა',
-                        })
-                      : pickLocalized(lang, {
-                          fr: 'Compléter Carte Grise (Cerfa)',
-                          ru: 'Дополнить данные (Cerfa / ПТС)',
-                          hy: 'Լրացնել Carte Grise (Cerfa)',
-                          ka: 'Carte Grise-ის შევსება (Cerfa)',
-                        })}
-                  </span>
-                </button>
+                {canEditAndSell && (
+                  <button
+                    type="button"
+                    data-testid="vehicle-detail-edit-carte-grise"
+                    onClick={() => {
+                      setSpecError(null);
+                      setIsEditingSpecs((prev) => !prev);
+                    }}
+                    className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--primary)] border border-[var(--border)] transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Edit className="w-3.5 h-3.5" />
+                    <span>
+                      {isEditingSpecs
+                        ? pickLocalized(lang, {
+                            fr: 'Fermer l’édition',
+                            ru: 'Закрыть редактор',
+                            hy: 'Փակել խմբագրիչը',
+                            ka: 'რედაქტორის დახურვა',
+                          })
+                        : pickLocalized(lang, {
+                            fr: 'Compléter Carte Grise (Cerfa)',
+                            ru: 'Дополнить данные (Cerfa / ПТС)',
+                            hy: 'Լրացնել Carte Grise (Cerfa)',
+                            ka: 'Carte Grise-ის შევსება (Cerfa)',
+                          })}
+                    </span>
+                  </button>
+                )}
               </div>
 
               {isEditingSpecs ? (
@@ -2077,19 +2231,21 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   <p className="text-xs text-[var(--muted-foreground)]">
                     {t('inStockNotice', { status: statusBadge.label })}
                   </p>
-                  <button
-                    onClick={() => onOpenSellModal(vehicle)}
-                    className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition flex items-center justify-center gap-2"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{t('recordSaleAndDetails')}</span>
-                  </button>
+                  {canEditAndSell && (
+                    <button
+                      onClick={() => onOpenSellModal(vehicle)}
+                      className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>{t('recordSaleAndDetails')}</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
             {/* Unified Purchase Regime (Pro / Particulier — synced with ЧАСТ. badge & Livre de police) & Payment Method */}
-            {(() => {
+            {canSeeOwnerFinances && (() => {
               const currentPurchaseStatus: VehiclePurchaseStatus = resolveVehiclePurchaseStatus(
                 vehicle,
                 activeProfileType
@@ -2309,7 +2465,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </div>
 
             {/* Quick Checklist Progress (price-free) */}
-            {featureFlags.repairChecklist && (
+            {featureFlags.repairChecklist && canUseChecklistOrReminders && (
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
@@ -2396,7 +2552,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
       })()}
 
       {/* TAB 2: VEHICLE CHECKLIST MODULE (PURE TO-DO LIST, ZERO PRICE FIELDS) */}
-      {featureFlags.repairChecklist && activeTab === 'repairs' && (
+      {featureFlags.repairChecklist && canUseChecklistOrReminders && activeTab === 'repairs' && (
         <div data-testid="vehicle-checklist-panel" className="space-y-4">
           {/* Header & Add Checklist CTA */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)]">
@@ -2627,8 +2783,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
       {activeTab === 'expenses' && (() => {
         const unifiedExpenseRows: UnifiedVehicleCostRow[] = mergeVehicleCostRows(
           vehicle.id,
-          expenses,
-          repairs
+          visibleExpenses,
+          visibleRepairs
         );
         const allExpenseTemplates = accountExpenseTemplates;
         const templateFilterResult = filterAndLimitExpenseTemplates(
@@ -2771,7 +2927,14 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {t('generalExpensesTitle', { count: unifiedExpenseRows.length })}
                 </h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  {t('generalExpensesSubtitle')}
+                  {!canSeeOwnerFinances
+                    ? pickLocalized(lang, {
+                        fr: 'Toutes les interventions sont listées. Vos montants sont visibles ; les montants du propriétaire sont masqués (•••• €).',
+                        ru: 'Показаны все работы и расходы по авто. Ваши суммы видны полностью, суммы владельца скрыты (•••• €).',
+                        hy: 'Ցուցադրվում են մեքենայի բոլոր աշխատանքները։ Ձեր գումարները տեսանելի են, սեփականատիրոջ գումարները թաքցված են (•••• €)։',
+                        ka: 'ნაჩვენებია ავტომობილის ყველა ხარჯი. თქვენი თანხები ჩანს, მფლობელის თანხები დაფარულია (•••• €).',
+                      })
+                    : t('generalExpensesSubtitle')}
                 </p>
               </div>
 
@@ -2965,10 +3128,27 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     <tbody className="divide-y divide-[var(--border)] text-xs">
                       {unifiedExpenseRows.map((row) => {
                         const catLabel = resolveCategoryLabel(row);
-                        const receiptRef =
+                        const expenseRecord =
                           row.source === 'expense'
-                            ? expenses.find((e) => e.id === row.id)?.receiptUrl
+                            ? visibleExpenses.find((e) => e.id === row.id)
                             : undefined;
+                        const receiptRef = expenseRecord?.receiptUrl;
+                        const authorInfo =
+                          !isEmployee && expenseRecord
+                            ? resolveExpenseAuthorLabel(expenseRecord, lang)
+                            : null;
+                        const canViewAmount = canSessionViewExpenseRowAmount({
+                          source: row.source,
+                          expense: expenseRecord,
+                          session: activeTeamSession,
+                          canViewOwnerFinances: canSeeOwnerFinances,
+                        });
+                        const canDeleteRow =
+                          canSeeOwnerFinances ||
+                          Boolean(
+                            expenseRecord &&
+                              isExpenseCreatedByEmployee(expenseRecord, activeTeamSession)
+                          );
                         return (
                           <tr
                             key={`${row.source}:${row.id}`}
@@ -2981,7 +3161,21 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               </span>
                             </td>
                             <td className="py-3.5 px-4">
-                              <div className="font-semibold text-[var(--foreground)]">{row.title}</div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-[var(--foreground)]">{row.title}</span>
+                                {authorInfo && (
+                                  <span
+                                    data-testid={`expense-author-badge-${row.id}`}
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                      authorInfo.role === 'employee'
+                                        ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
+                                        : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
+                                    }`}
+                                  >
+                                    {authorInfo.label}
+                                  </span>
+                                )}
+                              </div>
                               {receiptRef && (
                                 <div className="text-[11px] text-[var(--muted-foreground)]">
                                   {pickLocalized(lang, { fr: 'Réf :', ru: 'Док.:', hy: 'Հղում՝', ka: 'რეფ.:' })} {receiptRef}
@@ -2990,51 +3184,78 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             </td>
                             <td className="py-3.5 px-4 text-[var(--secondary-foreground)] tabular-nums">{formatDate(row.date)}</td>
                             <td className="py-3.5 px-4 text-right font-mono font-bold text-sm text-[var(--foreground)] tabular-nums">
-                              <SensitiveAmount hidden={hideSensitivePrices}>
-                                {formatEuro(row.amount)}
-                              </SensitiveAmount>
+                              {canViewAmount ? (
+                                canSeeOwnerFinances ? (
+                                  <SensitiveAmount hidden={hideSensitivePrices}>
+                                    {formatEuro(row.amount)}
+                                  </SensitiveAmount>
+                                ) : (
+                                  <span data-testid={`expense-own-amount-${row.id}`}>
+                                    {formatEuro(row.amount)}
+                                  </span>
+                                )
+                              ) : (
+                                <span
+                                  data-testid={`expense-masked-amount-${row.id}`}
+                                  className="text-[var(--muted-foreground)] select-none"
+                                >
+                                  •••• €
+                                </span>
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-center">
-                              <button
-                                type="button"
-                                data-testid={`expense-delete-${row.id}`}
-                                onClick={() => {
-                                  if (row.source === 'expense') {
-                                    void deleteGeneralExpense(vehicle.id, row.id);
-                                  } else {
-                                    void updateRepairTask(vehicle.id, row.id, {
-                                      partsCost: 0,
-                                      laborCost: 0,
-                                    });
-                                  }
-                                }}
-                                className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
-                                title={t('deleteTooltip')}
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              {canDeleteRow && (
+                                <button
+                                  type="button"
+                                  data-testid={`expense-delete-${row.id}`}
+                                  onClick={() => {
+                                    if (row.source === 'expense') {
+                                      void deleteGeneralExpense(vehicle.id, row.id);
+                                      if (isEmployee && activeTeamSession && !auth.currentUser) {
+                                        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+                                          kind: 'expense_delete',
+                                          id: row.id,
+                                          vehicleId: vehicle.id,
+                                          timestamp: new Date().toISOString(),
+                                        });
+                                      }
+                                    } else {
+                                      void updateRepairTask(vehicle.id, row.id, {
+                                        partsCost: 0,
+                                        laborCost: 0,
+                                      });
+                                    }
+                                  }}
+                                  className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
+                                  title={t('deleteTooltip')}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </td>
                           </tr>
                         );
                       })}
                     </tbody>
-                    {/* Aggregation summary */}
-                    <tfoot>
-                      <tr className="bg-[var(--surface-muted)] font-bold border-t border-[var(--border)] text-xs">
-                        <td colSpan={3} className="py-3 px-4 text-[var(--secondary-foreground)]">
-                          {t('totalCumulativeExpenses', { count: unifiedExpenseRows.length })}
-                        </td>
-                        <td
-                          data-testid="unified-expenses-total"
-                          className="py-3 px-4 text-right font-mono text-base text-[var(--foreground)] tabular-nums"
-                        >
-                          <SensitiveAmount hidden={hideSensitivePrices}>
-                            {formatEuro(fin.totalExpenses)}
-                          </SensitiveAmount>
-                        </td>
-                        <td></td>
-                      </tr>
-                    </tfoot>
+                    {/* Aggregation summary (hidden for restricted employees) */}
+                    {canSeeOwnerFinances && (
+                      <tfoot>
+                        <tr className="bg-[var(--surface-muted)] font-bold border-t border-[var(--border)] text-xs">
+                          <td colSpan={3} className="py-3 px-4 text-[var(--secondary-foreground)]">
+                            {t('totalCumulativeExpenses', { count: unifiedExpenseRows.length })}
+                          </td>
+                          <td
+                            data-testid="unified-expenses-total"
+                            className="py-3 px-4 text-right font-mono text-base text-[var(--foreground)] tabular-nums"
+                          >
+                            <SensitiveAmount hidden={hideSensitivePrices}>
+                              {formatEuro(fin.totalExpenses)}
+                            </SensitiveAmount>
+                          </td>
+                          <td></td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </div>
@@ -3270,8 +3491,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </div>
               )}
 
-              {/* Doc 3: Fiche Bilan Financier P&L Détaillé */}
-              {featureFlags.pnlCalculator && (
+              {/* Doc 3: Fiche Bilan Financier P&L Détaillé (Hidden for restricted employees) */}
+              {featureFlags.pnlCalculator && canSeeOwnerFinances && (
                 <div className="bg-[var(--surface-muted)] border border-[var(--border)] hover:border-emerald-500/50 rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4 shadow-sm transition">
                   <div className="space-y-2">
                     <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-[var(--success)] flex items-center justify-center border border-emerald-500/20">
@@ -3302,7 +3523,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {t('registeredBuyerCoords')}
                 </h3>
                 <div className="flex items-center gap-3">
-                  {isSold && (
+                  {isSold && canEditAndSell && (
                     <button
                       type="button"
                       data-testid="vehicle-documents-cancel-sale-btn"
@@ -3313,13 +3534,15 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       <span>{cancelSaleBtnLabel}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => onOpenSellModal(vehicle)}
-                    className="text-xs font-bold text-[var(--primary)]"
-                  >
-                    {vehicle.buyerInfo ? t('editBuyerCoords') : t('fillBuyerCoords')}
-                  </button>
+                  {canEditAndSell && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenSellModal(vehicle)}
+                      className="text-xs font-bold text-[var(--primary)]"
+                    >
+                      {vehicle.buyerInfo ? t('editBuyerCoords') : t('fillBuyerCoords')}
+                    </button>
+                  )}
                 </div>
               </div>
 

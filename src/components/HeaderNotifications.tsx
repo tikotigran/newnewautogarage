@@ -6,6 +6,7 @@ import {
   BellRing,
   CheckCheck,
   Receipt,
+  UserCheck,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -13,6 +14,7 @@ import {
   BillingDocument,
   GarageDocument,
   ReminderRecord,
+  TeamActionNotification,
   Vehicle,
   WarrantyRecord,
 } from '../types/garage';
@@ -28,6 +30,9 @@ interface HeaderNotificationsProps {
   warranties?: WarrantyRecord[];
   billingDocuments?: BillingDocument[];
   documents?: GarageDocument[];
+  teamNotifications?: TeamActionNotification[];
+  isEmployee?: boolean;
+  onMarkTeamNotificationsRead?: (ids: string[]) => Promise<void> | void;
   onSelectVehicleId?: (vehicleId: string) => void;
   onOpenReminders?: (reminderDate?: string) => void;
   onOpenWarranty?: () => void;
@@ -42,6 +47,9 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   warranties = [],
   billingDocuments = [],
   documents = [],
+  teamNotifications = [],
+  isEmployee = false,
+  onMarkTeamNotificationsRead,
   onSelectVehicleId,
   onOpenReminders,
   onOpenWarranty,
@@ -94,9 +102,11 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         warranties,
         billingDocuments,
         documents,
+        teamNotifications: isEmployee ? [] : teamNotifications,
+        isEmployee,
         lang,
       }),
-    [vehicles, reminders, warranties, billingDocuments, documents, lang]
+    [vehicles, reminders, warranties, billingDocuments, documents, teamNotifications, isEmployee, lang]
   );
 
   const readSet = useMemo(() => new Set(readIds), [readIds]);
@@ -117,14 +127,38 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
 
   const handleMarkAllRead = () => {
     persistReadIds([...readIds, ...notifications.map((n) => n.id)]);
+    const teamIdsToMark = notifications
+      .filter((n) => n.teamNotificationId && !n.isReadFromCloud)
+      .map((n) => n.teamNotificationId!);
+    if (teamIdsToMark.length > 0) {
+      void onMarkTeamNotificationsRead?.(teamIdsToMark);
+    }
   };
 
   const handleItemClick = (item: WorkspaceNotificationItem) => {
     if (!readSet.has(item.id)) {
       persistReadIds([...readIds, item.id]);
     }
+    if (item.teamNotificationId && !item.isReadFromCloud) {
+      void onMarkTeamNotificationsRead?.([item.teamNotificationId]);
+    }
     setIsOpen(false);
 
+    if (item.kind === 'team_employee_action') {
+      if (item.billingDocId && onOpenBilling) {
+        onOpenBilling();
+        return;
+      }
+      if (item.warrantyId && onOpenWarranty) {
+        onOpenWarranty();
+        return;
+      }
+      if (item.vehicleId && onSelectVehicleId) {
+        onSelectVehicleId(item.vehicleId);
+        return;
+      }
+      return;
+    }
     if (item.kind === 'reminder_due') {
       onOpenReminders?.(item.reminderDate);
       return;
@@ -143,6 +177,13 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   };
 
   const renderKindIcon = (kind: WorkspaceNotificationItem['kind']) => {
+    if (kind === 'team_employee_action') {
+      return (
+        <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/25">
+          <UserCheck className="w-3.5 h-3.5" />
+        </span>
+      );
+    }
     if (kind === 'reminder_due') {
       return (
         <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
@@ -256,7 +297,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           ) : (
             <div className="max-h-80 overflow-y-auto divide-y divide-[var(--border)]/60 p-1.5">
               {notifications.map((item) => {
-                const isUnread = !readSet.has(item.id);
+                const isUnread = !item.isReadFromCloud && !readSet.has(item.id);
                 return (
                   <button
                     key={item.id}
@@ -272,9 +313,16 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
                     {renderKindIcon(item.kind)}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1.5">
-                        <p className="text-xs font-bold text-[var(--foreground)] truncate">
-                          {item.title}
-                        </p>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {item.badgeLabel && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                              {item.badgeLabel}
+                            </span>
+                          )}
+                          <p className="text-xs font-bold text-[var(--foreground)] truncate">
+                            {item.title}
+                          </p>
+                        </div>
                         {isUnread && (
                           <span
                             aria-hidden="true"

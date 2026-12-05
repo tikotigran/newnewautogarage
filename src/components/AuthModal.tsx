@@ -21,12 +21,24 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signOut as firebaseSignOut,
 } from '../services/firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { SUPERADMIN_BOOTSTRAP_EMAIL } from '../utils/adminUtils';
 import { getPendingProfileType, setPendingProfileType } from '../services/adminService';
 import { AppUserProfileType, ActiveTeamSession, UserProfile } from '../types/garage';
-import { authenticateTeamEmployee } from '../services/teamService';
+import {
+  authenticateTeamEmployee,
+  clearActiveTeamSession,
+  resolveEmployeeSessionFromFirebaseUser,
+  verifyLocalEmployeeCredentials,
+} from '../services/teamService';
+import {
+  extractErrorCode,
+  formatAuthErrorMessage,
+  isFirebaseCredentialErrorCode,
+  normalizeEmail,
+} from '../utils/teamAccess';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { BrandLogo } from './BrandLogo';
@@ -39,6 +51,7 @@ interface AuthModalProps {
   variant?: 'modal' | 'page';
   initialMode?: 'login' | 'register';
   onEnterDemoMode?: () => void;
+  externalError?: string | null;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -49,6 +62,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   variant = 'modal',
   initialMode = 'login',
   onEnterDemoMode,
+  externalError = null,
 }) => {
   const { lang, t } = useI18n();
 
@@ -69,6 +83,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setUnauthorizedHost(null);
   }, [initialMode]);
 
+  useEffect(() => {
+    if (externalError) {
+      setError(externalError);
+    }
+  }, [externalError]);
+
   if (!isOpen) return null;
 
   const isDevEnv =
@@ -87,31 +107,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const applyAuthError = (err: unknown) => {
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code?: unknown }).code || '')
-        : '';
-    const msg = err instanceof Error ? err.message : String(err);
-    if (
-      code.includes('unauthorized-domain') ||
-      msg.includes('unauthorized-domain')
-    ) {
+    const formatted = formatAuthErrorMessage(err, lang, {
+      hostname: currentHostname || 'run.app',
+      popupBlockedText: t('authPopupBlocked'),
+    });
+    if (formatted.isUnauthorizedDomain) {
       setUnauthorizedHost(currentHostname || 'run.app');
-      setError(
-        pickLocalized(lang, {
-          fr: `Domaine non autorisé dans Firebase Auth (${currentHostname}).`,
-          ru: `Домен «${currentHostname}» не добавлен в список разрешённых доменов Firebase Auth.`,
-          hy: `«${currentHostname}» դոմենը ավելացված չէ Firebase Auth-ի թույլատրված դոմեններում։`,
-          ka: `დომენი «${currentHostname}» არ არის დამატებული Firebase Auth-ის ნებადაրთულ დომენებში.`,
-        })
-      );
-    } else if (msg.includes('popup-blocked') || msg.includes('popup-closed')) {
-      setUnauthorizedHost(null);
-      setError(t('authPopupBlocked'));
     } else {
       setUnauthorizedHost(null);
-      setError(msg);
     }
+    setError(formatted.message);
   };
 
   const handleCopyHostname = async () => {
@@ -142,11 +147,19 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const blockedEmployeeMessage = pickLocalized(lang, {
+    fr: "L'accès de cet employé a été bloqué par le propriétaire.",
+    ru: 'Доступ сотрудника заблокирован владельцем гаража.',
+    hy: 'Աշխատակցի մուտքը արգելափակված է սեփականատիրոջ կողմից։',
+    ka: 'თანამშრომლის წვდომა დაბლოკილია მფლობელის მიერ.',
+  });
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setUnauthorizedHost(null);
-    if (!email.trim() || !password.trim()) {
+    const cleanEmail = normalizeEmail(email);
+    if (!cleanEmail || !password.trim()) {
       setError(t('authMissingFields'));
       return;
     }
@@ -154,40 +167,102 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setIsLoading(true);
     try {
       if (mode === 'login') {
-        const employeeAuth = await authenticateTeamEmployee(email.trim(), password);
-        if (employeeAuth.status === 'blocked') {
-          setError(
-            pickLocalized(lang, {
-              fr: "L'accès de cet employé a été bloqué par le propriétaire.",
-              ru: 'Доступ сотрудника заблокирован владельцем гаража.',
-              hy: 'Աշխատակցի մուտքը արգելափակված է սեփականատիրոջ կողմից։',
-              ka: 'თანამშრომლის წვდომა დაბლოკილია მფლობელის მიერ.',
-            })
-          );
-          return;
-        }
-        if (employeeAuth.status === 'invalid_password') {
-          setError(
-            pickLocalized(lang, {
-              fr: 'Mot de passe incorrect.',
-              ru: 'Неверный пароль сотрудника.',
-              hy: 'Սխալ գաղտնաբառ։',
-              ka: 'არასწორი პაროლი.',
-            })
-          );
-          return;
-        }
+        const invalidEmployeePasswordMessage = pickLocalized(lang, {
+          fr: 'Mot de passe employé incorrect.',
+          ru: 'Неверный пароль сотрудника.',
+          hy: 'Աշխատակցի գաղտնաբառը սխալ է։',
+          ka: 'თანამშრომლის პაროლი არასწორია.',
+        });
+
+        // 1. ALWAYS check employee access (local directory / team_access / team_members by normalized email) FIRST
+        const employeeAuth = await authenticateTeamEmployee(cleanEmail, password);
         if (employeeAuth.status === 'ok') {
+          if (!auth.currentUser || normalizeEmail(auth.currentUser.email) !== cleanEmail) {
+            await signInWithEmailAndPassword(auth, cleanEmail, password).catch(() => {});
+          }
           onTeamEmployeeLogin?.(employeeAuth.session);
           onClose();
           return;
         }
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        if (employeeAuth.status === 'blocked') {
+          setError(blockedEmployeeMessage);
+          return;
+        }
+        if (employeeAuth.status === 'invalid_password') {
+          setError(invalidEmployeePasswordMessage);
+          return;
+        }
+
+        // 2. Authenticate via Firebase Auth (needed to read team_access when signed out, or for Owner/SuperAdmin)
+        try {
+          const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+
+          // 3. After Firebase Auth succeeds, STILL check team_access by normalized email FIRST
+          // so any matching active employee is forced into employee mode even if they also exist in Firebase Auth.
+          try {
+            const localStatus = await verifyLocalEmployeeCredentials(cleanEmail, password);
+            if (localStatus === 'blocked') {
+              await firebaseSignOut(auth).catch(() => {});
+              clearActiveTeamSession();
+              setError(blockedEmployeeMessage);
+              return;
+            }
+            if (localStatus === 'invalid_password') {
+              await firebaseSignOut(auth).catch(() => {});
+              clearActiveTeamSession();
+              setError(invalidEmployeePasswordMessage);
+              return;
+            }
+
+            const remoteEmployeeSession = await resolveEmployeeSessionFromFirebaseUser({
+              uid: cred.user.uid,
+              email: cred.user.email || cleanEmail,
+            });
+            if (remoteEmployeeSession) {
+              onTeamEmployeeLogin?.(remoteEmployeeSession);
+              onClose();
+              return;
+            }
+          } catch (empErr: unknown) {
+            await firebaseSignOut(auth).catch(() => {});
+            clearActiveTeamSession();
+            applyAuthError(empErr);
+            return;
+          }
+
+          onClose();
+          return;
+        } catch (authErr: unknown) {
+          if (employeeAuth.status === 'permission_denied') {
+            const authCode = extractErrorCode(authErr);
+            if (isFirebaseCredentialErrorCode(authCode)) {
+              setError(
+                pickLocalized(lang, {
+                  fr: 'E-mail ou mot de passe incorrect. Vérification team_access refusée par Firestore (permission-denied).',
+                  ru: 'Неверный email или пароль. Проверка аккаунта сотрудника в team_access отклонена Firestore (permission-denied).',
+                  hy: 'Սխալ էլ. փոստ կամ գաղտնաբառ։ team_access ստուգումը մերժվել է Firestore-ի կողմից (permission-denied)։',
+                  ka: 'არასწორი ელფოსტა ან პაროლი. team_access შემოწმება უარყოფილია Firestore-ის მიერ (permission-denied).',
+                })
+              );
+            } else {
+              applyAuthError({ code: 'permission-denied', message: employeeAuth.errorMessage });
+            }
+            return;
+          }
+          if (employeeAuth.status === 'error') {
+            applyAuthError(new Error(employeeAuth.errorMessage));
+            return;
+          }
+
+          // Neither Owner Firebase Auth nor Employee team_access matched
+          applyAuthError(authErr);
+          return;
+        }
       } else {
         setPendingProfileType(selectedProfileType);
-        await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        onClose();
       }
-      onClose();
     } catch (err: unknown) {
       applyAuthError(err);
     } finally {

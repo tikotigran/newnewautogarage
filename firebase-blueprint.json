@@ -61,6 +61,10 @@
         "totalInvested": { "type": "number", "description": "Purchase price + total expenses" },
         "netProfit": { "type": "number", "description": "Final or projected sale price minus total invested" },
         "marginPercentage": { "type": "number", "description": "Margin percentage relative to sale price or invested capital" },
+        "createdByRole": { "type": "string", "enum": ["owner", "employee"], "description": "Role of creator (owner or employee)" },
+        "createdByUserId": { "type": "string", "maxLength": 128, "description": "Creator UID or team member ID" },
+        "createdByName": { "type": "string", "maxLength": 120, "description": "Creator display name" },
+        "createdByEmail": { "type": "string", "maxLength": 160, "description": "Creator email" },
         "createdAt": { "type": "string", "description": "Creation timestamp" },
         "updatedAt": { "type": "string", "description": "Last updated timestamp" }
       },
@@ -109,6 +113,10 @@
         "amount": { "type": "number", "description": "Expense amount in Euros" },
         "date": { "type": "string", "description": "Date incurred (YYYY-MM-DD)" },
         "receiptUrl": { "type": "string", "description": "Optional attached receipt link or file name" },
+        "createdByRole": { "type": "string", "enum": ["owner", "employee"], "description": "Role of expense creator (owner or employee)" },
+        "createdByUserId": { "type": "string", "maxLength": 128, "description": "Creator UID or team member ID" },
+        "createdByName": { "type": "string", "maxLength": 120, "description": "Creator display name" },
+        "createdByEmail": { "type": "string", "maxLength": 160, "description": "Creator email" },
         "createdAt": { "type": "string", "description": "Creation timestamp" },
         "updatedAt": { "type": "string", "description": "Last updated timestamp" }
       },
@@ -768,6 +776,74 @@
         "mileageLimitKm",
         "coveredComponents"
       ]
+    },
+    "TeamAccess": {
+      "title": "TeamAccess",
+      "description": "Authoritative Firebase-UID-keyed employee access lookup document for Firestore rules and cross-device login.",
+      "type": "object",
+      "properties": {
+        "employeeFirebaseUid": { "type": "string", "maxLength": 128, "description": "Firebase Auth UID of the employee" },
+        "memberId": { "type": "string", "maxLength": 128, "description": "Team member record ID" },
+        "ownerUid": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID" },
+        "ownerEmail": { "type": "string", "maxLength": 160, "description": "Owner email" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Assigned garage workspace ID" },
+        "garageName": { "type": "string", "maxLength": 120, "description": "Assigned garage display name" },
+        "employeeEmail": { "type": "string", "maxLength": 160, "description": "Employee login email" },
+        "displayName": { "type": "string", "maxLength": 120, "description": "Employee display name" },
+        "blocked": { "type": "boolean", "description": "Whether the employee account is blocked" },
+        "permissions": { "type": "object", "description": "Flexible permission switches (canAddVehicles, canEditAndSellVehicles, canDeleteVehicles, canCreateDocsAndWarranty, canUseChecklistAndReminders, canViewOwnerFinances)" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": ["employeeFirebaseUid", "memberId", "ownerUid", "garageId", "employeeEmail", "displayName", "blocked", "permissions"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Owner-managed employee account record with hashed credential fallback and flexible permissions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "description": "Team member ID" },
+        "ownerUid": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID" },
+        "ownerEmail": { "type": "string", "maxLength": 160, "description": "Owner email" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Assigned garage workspace ID" },
+        "garageName": { "type": "string", "maxLength": 120, "description": "Assigned garage display name" },
+        "role": { "type": "string", "enum": ["employee"], "description": "Team member role" },
+        "displayName": { "type": "string", "maxLength": 120, "description": "Employee display name" },
+        "email": { "type": "string", "maxLength": 160, "description": "Employee login email" },
+        "passwordHash": { "type": "string", "maxLength": 200, "description": "PBKDF2-SHA256 password hash (includes embedded salt)" },
+        "employeeFirebaseUid": { "type": "string", "maxLength": 128, "description": "Provisioned Firebase Auth UID" },
+        "blocked": { "type": "boolean", "description": "Whether the employee account is blocked" },
+        "permissions": { "type": "object", "description": "Flexible permission switches" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": ["id", "ownerUid", "garageId", "role", "displayName", "email", "passwordHash", "blocked", "permissions"]
+    },
+    "TeamActionNotification": {
+      "title": "TeamActionNotification",
+      "description": "Activity notification delivered to the garage owner when an employee performs key actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "description": "Notification ID" },
+        "ownerUid": { "type": "string", "maxLength": 128, "description": "Target garage owner UID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Garage ID" },
+        "actorRole": { "type": "string", "enum": ["employee"], "description": "Must be employee" },
+        "actorMemberId": { "type": "string", "maxLength": 128, "description": "Employee member ID" },
+        "actorName": { "type": "string", "maxLength": 120, "description": "Employee display name" },
+        "actorEmail": { "type": "string", "maxLength": 160, "description": "Employee email" },
+        "actionType": { "type": "string", "enum": ["vehicle_added", "vehicle_sold", "vehicle_status", "expense_added", "billing_created", "warranty_created"], "description": "Type of employee action" },
+        "vehicleId": { "type": "string", "maxLength": 128, "description": "Optional vehicle ID" },
+        "vehicleLabel": { "type": "string", "maxLength": 160, "description": "Optional vehicle make/model/plate label" },
+        "billingDocId": { "type": "string", "maxLength": 128, "description": "Optional billing document ID" },
+        "warrantyId": { "type": "string", "maxLength": 128, "description": "Optional warranty ID" },
+        "docNumber": { "type": "string", "maxLength": 60, "description": "Optional document/warranty number" },
+        "amount": { "type": "number", "description": "Optional monetary amount" },
+        "statusLabel": { "type": "string", "maxLength": 80, "description": "Optional vehicle status label" },
+        "details": { "type": "string", "maxLength": 300, "description": "Optional summary note" },
+        "read": { "type": "boolean", "description": "Read flag for the owner" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" }
+      },
+      "required": ["id", "ownerUid", "garageId", "actorRole", "actorMemberId", "actorName", "actorEmail", "actionType", "read", "createdAt"]
     }
   },
   "firestore": {
@@ -874,6 +950,18 @@
     "/warranties/{warrantyId}": {
       "schema": { "$ref": "#/entities/Warranty" },
       "description": "Vehicle warranty certificates owned by authenticated garage users."
+    },
+    "/team_access/{employeeUid}": {
+      "schema": { "$ref": "#/entities/TeamAccess" },
+      "description": "Firebase-UID-keyed active employee authorization and permission switches."
+    },
+    "/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Owner-managed employee account records for two-account garage access."
+    },
+    "/team_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/TeamActionNotification" },
+      "description": "Owner bell notifications generated exclusively by employee actions."
     }
   }
 }

@@ -28,6 +28,8 @@ interface VehicleCardProps {
   voStatuses?: VoDeskStatusItem[];
   financials?: VehicleInventoryFinancials;
   hideSensitivePrices?: boolean;
+  hideOwnerFinances?: boolean;
+  canEditAndSell?: boolean;
   onSelect: (vehicle: Vehicle) => void;
   onEdit?: (vehicle: Vehicle) => void;
   onQuickStatusChange: (vehicleId: string, newStatus: VehicleStatus) => void;
@@ -39,6 +41,8 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
   voStatuses: propVoStatuses,
   financials,
   hideSensitivePrices = false,
+  hideOwnerFinances = false,
+  canEditAndSell = true,
   onSelect,
   onEdit,
   onQuickStatusChange,
@@ -137,57 +141,78 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
           </div>
         </div>
 
-        {/* Investment Breakdown: Purchase Price, Expenses & Total Invested */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[var(--muted-foreground)]">{t('cardPurchase')}</span>
-            <span className="text-[var(--foreground)] font-semibold tabular-nums">
-              <SensitiveAmount hidden={hideSensitivePrices} testId={`card-purchase-${vehicle.id}`}>
-                {formatEuro(fin.purchasePrice)}
-              </SensitiveAmount>
-            </span>
-          </div>
+        {/* Investment Breakdown: Purchase Price, Expenses & Total Invested (hidden when Employee has no finance access) */}
+        {!hideOwnerFinances ? (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-[var(--muted-foreground)]">{t('cardPurchase')}</span>
+              <span className="text-[var(--foreground)] font-semibold tabular-nums">
+                <SensitiveAmount hidden={hideSensitivePrices} testId={`card-purchase-${vehicle.id}`}>
+                  {formatEuro(fin.purchasePrice)}
+                </SensitiveAmount>
+              </span>
+            </div>
 
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-[var(--muted-foreground)]">{t('cardExpenses')}</span>
-            <span className="text-[var(--secondary-foreground)] font-semibold tabular-nums">
-              <SensitiveAmount hidden={hideSensitivePrices} testId={`card-expenses-${vehicle.id}`}>
-                {formatEuro(fin.totalExpenses)}
-              </SensitiveAmount>
-            </span>
-          </div>
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-[var(--muted-foreground)]">{t('cardExpenses')}</span>
+              <span className="text-[var(--secondary-foreground)] font-semibold tabular-nums">
+                <SensitiveAmount hidden={hideSensitivePrices} testId={`card-expenses-${vehicle.id}`}>
+                  {formatEuro(fin.totalExpenses)}
+                </SensitiveAmount>
+              </span>
+            </div>
 
-          <div className="pt-1.5 mt-1 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs">
-            <span className="text-[var(--foreground)] font-bold">{t('cardTotalInvested')}</span>
+            <div className="pt-1.5 mt-1 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs">
+              <span className="text-[var(--foreground)] font-bold">{t('cardTotalInvested')}</span>
+              <span className="text-[var(--primary)] font-extrabold tabular-nums">
+                <SensitiveAmount hidden={hideSensitivePrices} testId={`card-invested-${vehicle.id}`}>
+                  {formatEuro(fin.totalInvested)}
+                </SensitiveAmount>
+              </span>
+            </div>
+          </div>
+        ) : Number(vehicle.targetSalePrice) > 0 ? (
+          <div
+            data-testid={`card-target-sale-price-${vehicle.id}`}
+            className="pt-1.5 mt-0.5 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs"
+          >
+            <span className="text-[var(--muted-foreground)] font-medium">
+              {t('targetSalePrice')}
+            </span>
             <span className="text-[var(--primary)] font-extrabold tabular-nums">
-              <SensitiveAmount hidden={hideSensitivePrices} testId={`card-invested-${vehicle.id}`}>
-                {formatEuro(fin.totalInvested)}
-              </SensitiveAmount>
+              {formatEuro(vehicle.targetSalePrice)}
             </span>
           </div>
-        </div>
+        ) : null}
 
         {/* Bottom Action Footer */}
         <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
           {/* Quick status selector */}
-          <ThemedSelect<VehicleStatus>
-            testId={`card-status-select-${vehicle.id}`}
-            ariaLabel={t('statusLabel')}
-            stopPropagation
-            value={vehicle.status}
-            onChange={(newStatus) => {
-              if (newStatus === 'sold' && vehicle.status !== 'sold') {
-                onOpenSellModal(vehicle);
-              } else {
-                onQuickStatusChange(vehicle.id, newStatus);
-              }
-            }}
-            options={statusOptions}
-            triggerClassName="text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2 py-1 border border-[var(--border)] max-w-[132px]"
-          />
+          {canEditAndSell ? (
+            <ThemedSelect<VehicleStatus>
+              testId={`card-status-select-${vehicle.id}`}
+              ariaLabel={t('statusLabel')}
+              stopPropagation
+              value={vehicle.status}
+              onChange={(newStatus) => {
+                if (newStatus === 'sold' && vehicle.status !== 'sold') {
+                  onOpenSellModal(vehicle);
+                } else {
+                  onQuickStatusChange(vehicle.id, newStatus);
+                }
+              }}
+              options={statusOptions}
+              triggerClassName="text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2 py-1 border border-[var(--border)] max-w-[132px]"
+            />
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]">
+              <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}></span>
+              {statusBadge.label}
+            </span>
+          )}
 
           <div className="flex items-center gap-1.5">
-            {onEdit && (
+            {onEdit && canEditAndSell && (
               <button
                 type="button"
                 onClick={(e) => {

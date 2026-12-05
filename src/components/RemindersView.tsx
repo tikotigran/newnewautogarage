@@ -16,7 +16,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { ReminderRecord, Vehicle } from '../types/garage';
+import { ActiveTeamSession, ReminderRecord, Vehicle } from '../types/garage';
+import { auth } from '../services/firebase';
+import { isEmployeeSession } from '../utils/teamAccess';
+import { recordEmployeePendingOp } from '../services/teamService';
 import { useI18n } from '../i18n/I18nContext';
 import { getIntlLocale, pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect, ThemedSelectOption } from './ThemedSelect';
@@ -46,6 +49,7 @@ interface RemindersViewProps {
   vehicles: Vehicle[];
   userId: string;
   activeGarageId?: string | null;
+  activeTeamSession?: ActiveTeamSession | null;
   prefillVehicle?: Vehicle | null;
   prefillDate?: string | null;
   prefillNonce?: number;
@@ -62,6 +66,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
   vehicles,
   userId,
   activeGarageId = null,
+  activeTeamSession = null,
   prefillVehicle = null,
   prefillDate = null,
   prefillNonce = 0,
@@ -361,6 +366,15 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
         createdAt: editingReminder?.createdAt,
       });
 
+      if (isEmployeeSession(activeTeamSession) && !auth.currentUser) {
+        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+          kind: 'reminder_upsert',
+          id: saved.id,
+          payload: saved,
+          timestamp: saved.updatedAt,
+        });
+      }
+
       const savedParts = parseIsoDateParts(saved.date);
       if (savedParts) {
         setViewYear(savedParts.year);
@@ -396,6 +410,15 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
     setTogglingId(reminder.id);
     try {
       await toggleReminderCompleted(reminder, !reminder.completed);
+      if (isEmployeeSession(activeTeamSession) && !auth.currentUser) {
+        const nowIso = new Date().toISOString();
+        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+          kind: 'reminder_upsert',
+          id: reminder.id,
+          payload: { ...reminder, completed: !reminder.completed, updatedAt: nowIso },
+          timestamp: nowIso,
+        });
+      }
     } finally {
       setTogglingId(null);
     }
@@ -405,6 +428,13 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
     setDeletingId(id);
     try {
       await deleteReminderRecord(id);
+      if (isEmployeeSession(activeTeamSession) && !auth.currentUser) {
+        recordEmployeePendingOp(activeTeamSession.ownerUid, {
+          kind: 'reminder_delete',
+          id,
+          timestamp: new Date().toISOString(),
+        });
+      }
       if (editingReminder?.id === id) {
         handleCloseForm();
       }

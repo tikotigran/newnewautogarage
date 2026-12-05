@@ -28,16 +28,112 @@ service cloud.firestore {
       return isSignedIn() && (
         ((request.auth.token.email == 'blackproduction999@gmail.com' ||
           request.auth.token.email == 'victoria.leroy456@gmail.com' ||
-          request.auth.token.email == 'tikjan1983@gmail.com') &&
+          request.auth.token.email == 'tikjan1983@gmail.com' ||
+          request.auth.token.email == 'tikofrance1983@gmail.com') &&
          request.auth.token.email_verified == true) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'superadmin')
       );
     }
 
+    function teamAccessPath() {
+      return /databases/$(database)/documents/team_access/$(request.auth.uid);
+    }
+
+    function isActiveEmployeeDoc() {
+      return isSignedIn() &&
+        exists(teamAccessPath()) &&
+        (!('blocked' in get(teamAccessPath()).data) || get(teamAccessPath()).data.blocked == false) &&
+        (!('status' in get(teamAccessPath()).data) || get(teamAccessPath()).data.status == 'active');
+    }
+
+    function employeeAccessData() {
+      return get(teamAccessPath()).data;
+    }
+
+    function employeeOwnerUid() {
+      return 'ownerUid' in employeeAccessData()
+        ? employeeAccessData().ownerUid
+        : employeeAccessData().ownerUserId;
+    }
+
+    function employeePermissions() {
+      return employeeAccessData().permissions;
+    }
+
+    function isActiveEmployeeOf(ownerUid) {
+      return ownerUid is string && isActiveEmployeeDoc() && employeeOwnerUid() == ownerUid;
+    }
+
+    function ownerOrActiveEmployee(ownerUid) {
+      return isSignedIn() && ownerUid is string && (
+        ownerUid == request.auth.uid ||
+        isActiveEmployeeOf(ownerUid)
+      );
+    }
+
+    function isValidTeamPermissionsMap(perms) {
+      return perms is map &&
+        (!('canAddVehicles' in perms) || perms.canAddVehicles is bool) &&
+        (!('canEditAndSellVehicles' in perms) || perms.canEditAndSellVehicles is bool) &&
+        (!('canDeleteVehicles' in perms) || perms.canDeleteVehicles is bool) &&
+        (!('canCreateDocsAndWarranty' in perms) || perms.canCreateDocsAndWarranty is bool) &&
+        (!('canUseChecklistAndReminders' in perms) || perms.canUseChecklistAndReminders is bool) &&
+        (!('canViewOwnerFinances' in perms) || perms.canViewOwnerFinances is bool);
+    }
+
+    function isValidTeamAccess(data) {
+      return data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() > 0 && data.employeeFirebaseUid.size() <= 128 &&
+        data.memberId is string && data.memberId.size() > 0 && data.memberId.size() <= 128 &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId == data.ownerUid)) &&
+        data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
+        data.employeeEmail is string && data.employeeEmail.size() > 0 && data.employeeEmail.size() <= 160 &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        data.blocked is bool &&
+        (!('status' in data) || data.status in ['active', 'blocked']) &&
+        isValidTeamPermissionsMap(data.permissions);
+    }
+
+    function isValidTeamMember(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId == data.ownerUid)) &&
+        data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
+        data.role == 'employee' &&
+        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        data.passwordHash is string && data.passwordHash.size() > 0 && data.passwordHash.size() <= 200 &&
+        data.blocked is bool &&
+        (!('status' in data) || data.status in ['active', 'blocked']) &&
+        isValidTeamPermissionsMap(data.permissions) &&
+        (!('employeeFirebaseUid' in data) || (data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() <= 128));
+    }
+
+    function isValidTeamNotification(data) {
+      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
+        data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
+        data.actorRole == 'employee' &&
+        data.actorMemberId is string && data.actorMemberId.size() > 0 && data.actorMemberId.size() <= 128 &&
+        data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 120 &&
+        data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
+        data.actionType in ['vehicle_added', 'vehicle_sold', 'vehicle_status', 'expense_added', 'billing_created', 'warranty_created'] &&
+        data.read is bool &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
+        (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
+        (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
+        (!('billingDocId' in data) || (data.billingDocId is string && data.billingDocId.size() <= 128)) &&
+        (!('warrantyId' in data) || (data.warrantyId is string && data.warrantyId.size() <= 128)) &&
+        (!('docNumber' in data) || (data.docNumber is string && data.docNumber.size() <= 60)) &&
+        (!('amount' in data) || (data.amount is number && data.amount >= 0)) &&
+        (!('statusLabel' in data) || (data.statusLabel is string && data.statusLabel.size() <= 80)) &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 300));
+    }
+
     function isValidVehicle(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.make is string && data.make.size() > 0 && data.make.size() <= 80 &&
              data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
              data.year is number && data.year >= 1900 && data.year <= 2100 &&
@@ -51,12 +147,16 @@ service cloud.firestore {
              (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
              (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 30)) &&
              (!('totalExpenses' in data) || (data.totalExpenses is number && data.totalExpenses >= 0)) &&
-             (!('totalInvested' in data) || (data.totalInvested is number && data.totalInvested >= 0));
+             (!('totalInvested' in data) || (data.totalInvested is number && data.totalInvested >= 0)) &&
+             (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
+             (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
+             (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120)) &&
+             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160));
     }
 
     function isValidRepairTask(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.vehicleId is string &&
              data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
              data.status in ['todo', 'in_progress', 'done'] &&
@@ -66,7 +166,7 @@ service cloud.firestore {
 
     function isValidGeneralExpense(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.vehicleId is string &&
              data.category is string &&
              data.category.size() >= 1 &&
@@ -74,7 +174,11 @@ service cloud.firestore {
              data.category.matches('^[a-zA-Z0-9_\\-]+$') &&
              data.description is string && data.description.size() > 0 && data.description.size() <= 200 &&
              data.amount is number && data.amount >= 0 &&
-             data.date is string;
+             data.date is string &&
+             (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
+             (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
+             (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120)) &&
+             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160));
     }
 
     function isValidUserProfile(data, userId) {
@@ -188,7 +292,7 @@ service cloud.firestore {
 
     function isValidSupplier(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
              data.type in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
              (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
@@ -221,7 +325,7 @@ service cloud.firestore {
 
     function isValidClient(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.type in ['individual', 'company'] &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 140 &&
              (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
@@ -257,7 +361,7 @@ service cloud.firestore {
 
     function isValidPurchase(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.supplierId is string && data.supplierId.size() > 0 && data.supplierId.size() <= 128 &&
              data.supplierName is string && data.supplierName.size() > 0 && data.supplierName.size() <= 120 &&
              data.supplierType in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
@@ -277,7 +381,7 @@ service cloud.firestore {
 
     function isValidGarageDocument(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
              data.category in [
                'carte_grise',
@@ -308,7 +412,7 @@ service cloud.firestore {
 
     function isValidDocumentHistoryEvent(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.documentId is string && data.documentId.size() > 0 && data.documentId.size() <= 128 &&
              data.documentTitle is string && data.documentTitle.size() > 0 && data.documentTitle.size() <= 160 &&
              data.category in [
@@ -335,7 +439,7 @@ service cloud.firestore {
 
     function isValidUserActivityLog(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
              data.action in [
                'export_csv',
@@ -369,7 +473,7 @@ service cloud.firestore {
 
     function isValidChangeLogEntry(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
              data.operation in ['create', 'update', 'delete', 'restore'] &&
              data.entityType in ['vehicle', 'repair', 'expense', 'supplier', 'client', 'purchase', 'document', 'billing_document', 'billing_catalog', 'settings', 'backup'] &&
@@ -394,7 +498,7 @@ service cloud.firestore {
 
     function isValidBillingDocument(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.type in ['devis', 'facture', 'odr'] &&
              data.status in ['draft', 'sent', 'accepted', 'refused', 'converted', 'signed', 'issued', 'pending', 'paid'] &&
              data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 30 &&
@@ -444,7 +548,7 @@ service cloud.firestore {
 
     function isValidBillingCatalogItem(data) {
       return data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.type in ['piece', 'labor', 'forfait'] &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
              data.salePriceHt is number && data.salePriceHt >= 0 &&
@@ -459,7 +563,7 @@ service cloud.firestore {
       return data.keys().hasAll(['userId', 'label', 'category']) &&
              data.keys().hasOnly(['id', 'userId', 'label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'createdAt', 'updatedAt']) &&
              data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.label is string && data.label.size() > 0 && data.label.size() <= 140 &&
              data.category is string &&
              data.category.size() >= 1 &&
@@ -522,7 +626,7 @@ service cloud.firestore {
                'updatedAt'
              ]) &&
              data.userId is string &&
-             data.userId == request.auth.uid &&
+             ownerOrActiveEmployee(data.userId) &&
              data.sourceMode in ['from_vehicle', 'manual'] &&
              data.docNumber is string && data.docNumber.size() >= 1 && data.docNumber.size() <= 40 &&
              data.docNumber.matches('^[0-9]+$') &&
@@ -597,8 +701,8 @@ service cloud.firestore {
 
     // Garage Workspaces collection
     match /garages/{garageId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(garageId) && isValidGarageWorkspace(incoming());
       allow update: if isSignedIn() && isValidId(garageId) &&
                     (existing().userId == request.auth.uid || isSuperAdmin()) &&
@@ -653,8 +757,11 @@ service cloud.firestore {
 
     // Scoped Garage Settings collection ({userId}_{garageId})
     match /settings/{settingsId} {
-      allow get: if isSignedIn() && isValidId(settingsId) &&
-        (settingsId.matches('^' + request.auth.uid + '_.*') || isSuperAdmin());
+      allow get: if isSignedIn() && isValidId(settingsId) && (
+        settingsId.matches('^' + request.auth.uid + '_.*') ||
+        (isActiveEmployeeDoc() && settingsId.matches('^' + employeeOwnerUid() + '_.*')) ||
+        isSuperAdmin()
+      );
       allow create, update: if isSignedIn() && isValidId(settingsId) &&
         (settingsId.matches('^' + request.auth.uid + '_.*') || isSuperAdmin()) &&
         isValidGarageSettings(incoming());
@@ -664,61 +771,94 @@ service cloud.firestore {
 
     // Vehicles collection
     match /vehicles/{vehicleId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(vehicleId) && isValidVehicle(incoming());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(vehicleId) && isValidVehicle(incoming()) && (
+        incoming().userId == request.auth.uid ||
+        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canAddVehicles == true) ||
+        isSuperAdmin()
+      );
       allow update: if isSignedIn() && isValidId(vehicleId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
-                    isValidVehicle(incoming());
-      allow delete: if isSignedIn() && isValidId(vehicleId) && (existing().userId == request.auth.uid || isSuperAdmin());
+                    isValidVehicle(incoming()) && (
+                      existing().userId == request.auth.uid ||
+                      (isActiveEmployeeOf(existing().userId) && (
+                        employeePermissions().canEditAndSellVehicles == true ||
+                        incoming().diff(existing()).affectedKeys().hasOnly([
+                          'repairCostTotal',
+                          'generalExpensesTotal',
+                          'totalExpenses',
+                          'totalInvested',
+                          'netProfit',
+                          'marginPercentage',
+                          'updatedAt'
+                        ])
+                      )) ||
+                      isSuperAdmin()
+                    );
+      allow delete: if isSignedIn() && isValidId(vehicleId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveEmployeeOf(existing().userId) && employeePermissions().canDeleteVehicles == true) ||
+        isSuperAdmin()
+      );
 
       // Subcollection for vehicle repairs & tasks
       match /repairs/{repairId} {
         allow get, list: if isSignedIn() && (
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid ||
+          ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
           isSuperAdmin()
         );
         allow create: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) &&
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-          isValidRepairTask(incoming());
+          isValidRepairTask(incoming()) && (
+            get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid ||
+            (isActiveEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
+             employeePermissions().canUseChecklistAndReminders == true)
+          );
         allow update: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) &&
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-          existing().userId == request.auth.uid &&
-          incoming().userId == request.auth.uid &&
-          isValidRepairTask(incoming());
-        allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) &&
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-          existing().userId == request.auth.uid;
+          incoming().userId == existing().userId &&
+          isValidRepairTask(incoming()) && (
+            (get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
+             existing().userId == request.auth.uid) ||
+            (isActiveEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
+             isActiveEmployeeOf(existing().userId) &&
+             employeePermissions().canUseChecklistAndReminders == true)
+          );
+        allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) && (
+          (get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
+           existing().userId == request.auth.uid) ||
+          (isActiveEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
+           isActiveEmployeeOf(existing().userId) &&
+           employeePermissions().canUseChecklistAndReminders == true)
+        );
       }
 
       // Subcollection for vehicle general expenses
       match /expenses/{expenseId} {
         allow get, list: if isSignedIn() && (
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid ||
+          ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
           isSuperAdmin()
         );
         allow create: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) &&
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
+          ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
           isValidGeneralExpense(incoming());
         allow update: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) &&
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-          existing().userId == request.auth.uid &&
-          incoming().userId == request.auth.uid &&
+          ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
+          ownerOrActiveEmployee(existing().userId) &&
+          incoming().userId == existing().userId &&
           isValidGeneralExpense(incoming());
         allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) &&
-          get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-          existing().userId == request.auth.uid;
+          ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
+          ownerOrActiveEmployee(existing().userId);
       }
     }
 
     // Suppliers collection
     match /suppliers/{supplierId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(supplierId) && isValidSupplier(incoming());
       allow update: if isSignedIn() && isValidId(supplierId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
                     isValidSupplier(incoming());
       allow delete: if isSignedIn() && isValidId(supplierId) && (existing().userId == request.auth.uid || isSuperAdmin());
@@ -726,23 +866,23 @@ service cloud.firestore {
 
     // Clients (buyers) collection
     match /clients/{clientId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(clientId) && isValidClient(incoming());
       allow update: if isSignedIn() && isValidId(clientId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
                     isValidClient(incoming());
-      allow delete: if isSignedIn() && isValidId(clientId) && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow delete: if isSignedIn() && isValidId(clientId) && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
     }
 
     // Purchases collection
     match /purchases/{purchaseId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(purchaseId) && isValidPurchase(incoming());
       allow update: if isSignedIn() && isValidId(purchaseId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
                     isValidPurchase(incoming());
       allow delete: if isSignedIn() && isValidId(purchaseId) && (existing().userId == request.auth.uid || isSuperAdmin());
@@ -750,41 +890,41 @@ service cloud.firestore {
 
     // Garage Documents vault collection
     match /garage_documents/{documentId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(documentId) && isValidGarageDocument(incoming());
       allow update: if isSignedIn() && isValidId(documentId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
                     isValidGarageDocument(incoming());
-      allow delete: if isSignedIn() && isValidId(documentId) && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow delete: if isSignedIn() && isValidId(documentId) && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
     }
 
     // Document History audit log collection
     match /document_history/{eventId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(eventId) && isValidDocumentHistoryEvent(incoming());
       allow delete: if isSignedIn() && isValidId(eventId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
 
     // User Activity Logs collection
     match /user_activity_logs/{logId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(logId) && isValidUserActivityLog(incoming());
       allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
 
     // Structured Entity Change Logs collection
     match /change_logs/{logId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(logId) && isValidChangeLogEntry(incoming());
       allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isSuperAdmin());
     }
 
-    // Named Garage Backup Snapshots collection
+    // Named Garage Backup Snapshots collection (Owner only)
     match /backup_snapshots/{snapshotId} {
       allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
       allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
@@ -794,23 +934,34 @@ service cloud.firestore {
 
     // Devis, Factures & Ordres de réparation collection
     match /billing_documents/{documentId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming()) && (
+        incoming().userId == request.auth.uid ||
+        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
       allow update: if isSignedIn() && isValidId(documentId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
-                    isValidBillingDocument(incoming());
-      allow delete: if isSignedIn() && isValidId(documentId) && (existing().userId == request.auth.uid || isSuperAdmin());
+                    isValidBillingDocument(incoming()) && (
+                      existing().userId == request.auth.uid ||
+                      (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+                      isSuperAdmin()
+                    );
+      allow delete: if isSignedIn() && isValidId(documentId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
     }
 
     // Billing Catalog (Parts, Labor presets, Packages) collection
     match /billing_catalog/{itemId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(itemId) && isValidBillingCatalogItem(incoming());
       allow update: if isSignedIn() && isValidId(itemId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
                     isValidBillingCatalogItem(incoming());
       allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isSuperAdmin());
@@ -818,11 +969,11 @@ service cloud.firestore {
 
     // Account-wide Multilingual Expense Templates collection
     match /expense_templates/{templateId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
       allow create: if isSignedIn() && isValidId(templateId) && isValidExpenseTemplate(incoming());
       allow update: if isSignedIn() && isValidId(templateId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
+                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
                     isValidExpenseTemplate(incoming()) &&
                     incoming().diff(existing()).affectedKeys().hasOnly(['label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'updatedAt']);
@@ -831,13 +982,20 @@ service cloud.firestore {
 
     // Vehicle Warranties collection
     match /warranties/{warrantyId} {
-      allow get: if isSignedIn() && isValidId(warrantyId) && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(warrantyId) && isValidWarranty(incoming());
+      allow get: if isSignedIn() && isValidId(warrantyId) && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
+      allow create: if isSignedIn() && isValidId(warrantyId) && isValidWarranty(incoming()) && (
+        incoming().userId == request.auth.uid ||
+        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
       allow update: if isSignedIn() && isValidId(warrantyId) &&
-                    (existing().userId == request.auth.uid || isSuperAdmin()) &&
                     incoming().userId == existing().userId &&
-                    isValidWarranty(incoming()) &&
+                    isValidWarranty(incoming()) && (
+                      existing().userId == request.auth.uid ||
+                      (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+                      isSuperAdmin()
+                    ) &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'garageId',
                       'sourceMode',
@@ -860,7 +1018,129 @@ service cloud.firestore {
                       'conditionsText',
                       'updatedAt'
                     ]);
-      allow delete: if isSignedIn() && isValidId(warrantyId) && (existing().userId == request.auth.uid || isSuperAdmin());
+      allow delete: if isSignedIn() && isValidId(warrantyId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
+    }
+
+    function isRecordOwner(data) {
+      return ('ownerUid' in data && data.ownerUid == request.auth.uid) ||
+             ('ownerUserId' in data && data.ownerUserId == request.auth.uid);
+    }
+
+    function matchesTeamMemberForSelfLink(employeeUid, data) {
+      return request.auth.uid == employeeUid &&
+        request.auth.token.email != null &&
+        ('memberId' in data) &&
+        isValidId(data.memberId) &&
+        exists(/databases/$(database)/documents/team_members/$(data.memberId)) &&
+        get(/databases/$(database)/documents/team_members/$(data.memberId)).data.email == request.auth.token.email.lower() &&
+        get(/databases/$(database)/documents/team_members/$(data.memberId)).data.blocked == false &&
+        data.employeeFirebaseUid == request.auth.uid &&
+        data.employeeEmail == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.email &&
+        data.ownerUid == (
+          'ownerUid' in get(/databases/$(database)/documents/team_members/$(data.memberId)).data
+            ? get(/databases/$(database)/documents/team_members/$(data.memberId)).data.ownerUid
+            : get(/databases/$(database)/documents/team_members/$(data.memberId)).data.ownerUserId
+        ) &&
+        data.garageId == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.garageId &&
+        data.blocked == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.blocked &&
+        data.permissions == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.permissions &&
+        (!('employeeFirebaseUid' in get(/databases/$(database)/documents/team_members/$(data.memberId)).data) ||
+         get(/databases/$(database)/documents/team_members/$(data.memberId)).data.employeeFirebaseUid == request.auth.uid);
+    }
+
+    // Firebase-UID-keyed Employee Access Lookup (2-account access system)
+    match /team_access/{employeeUid} {
+      allow get: if isSignedIn() && isValidId(employeeUid) && (
+        request.auth.uid == employeeUid ||
+        isRecordOwner(existing()) ||
+        (request.auth.token.email != null &&
+         'employeeEmail' in existing() &&
+         existing().employeeEmail == request.auth.token.email.lower()) ||
+        isSuperAdmin()
+      );
+      allow list: if isSignedIn() && (
+        isRecordOwner(resource.data) ||
+        ('employeeFirebaseUid' in resource.data && resource.data.employeeFirebaseUid == request.auth.uid) ||
+        (request.auth.token.email != null &&
+         'employeeEmail' in resource.data &&
+         resource.data.employeeEmail == request.auth.token.email.lower()) ||
+        isSuperAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(employeeUid) && isValidTeamAccess(incoming()) && (
+        incoming().ownerUid == request.auth.uid ||
+        matchesTeamMemberForSelfLink(employeeUid, incoming()) ||
+        isSuperAdmin()
+      );
+      allow update: if isSignedIn() && isValidId(employeeUid) && isValidTeamAccess(incoming()) && (
+        (isRecordOwner(existing()) && incoming().ownerUid == (
+          'ownerUid' in existing() ? existing().ownerUid : existing().ownerUserId
+        )) ||
+        matchesTeamMemberForSelfLink(employeeUid, incoming()) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(employeeUid) && (
+        isRecordOwner(existing()) || isSuperAdmin()
+      );
+    }
+
+    // Owner-managed Employee Account Records
+    match /team_members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && (
+        isRecordOwner(existing()) ||
+        ('employeeFirebaseUid' in existing() && existing().employeeFirebaseUid == request.auth.uid) ||
+        (request.auth.token.email != null &&
+         'email' in existing() &&
+         existing().email == request.auth.token.email.lower()) ||
+        isSuperAdmin()
+      );
+      allow list: if isSignedIn() && (
+        isRecordOwner(resource.data) ||
+        ('employeeFirebaseUid' in resource.data && resource.data.employeeFirebaseUid == request.auth.uid) ||
+        (request.auth.token.email != null &&
+         'email' in resource.data &&
+         resource.data.email == request.auth.token.email.lower()) ||
+        isSuperAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && (
+        incoming().ownerUid == request.auth.uid || isSuperAdmin()
+      );
+      allow update: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && (
+        (isRecordOwner(existing()) && incoming().ownerUid == (
+          'ownerUid' in existing() ? existing().ownerUid : existing().ownerUserId
+        )) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(memberId) && (
+        isRecordOwner(existing()) || isSuperAdmin()
+      );
+    }
+
+    // Owner Notifications triggered exclusively by Employee Actions
+    match /team_notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().ownerUid == request.auth.uid || isSuperAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid || isSuperAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidTeamNotification(incoming()) && (
+        incoming().ownerUid == request.auth.uid ||
+        isActiveEmployeeOf(incoming().ownerUid) ||
+        isSuperAdmin()
+      );
+      allow update: if isSignedIn() && isValidId(notificationId) && (
+        (existing().ownerUid == request.auth.uid &&
+         incoming().ownerUid == existing().ownerUid &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['read'])) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+        existing().ownerUid == request.auth.uid || isSuperAdmin()
+      );
     }
   }
 }

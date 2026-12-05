@@ -1346,67 +1346,65 @@ export const Settings: React.FC<SettingsProps> = ({
     id: PrimarySettingsTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    {
-      id: 'company',
-      label: L('Entreprise', 'Компания', 'Ընկերություն', 'კომպանիა'),
-      icon: Building2,
-    },
-    {
-      id: 'branding',
-      label: L(
-        'Couleurs, Marque & Statuts VO',
-        'Цвета, бренд и статусы VO',
-        'Գույներ, բրենդ և VO կարգավիճակներ',
-        'ფერები, ბრենდი და VO სტატუსები'
-      ),
-      icon: Palette,
-    },
-    {
-      id: 'templates',
-      label: L(
-        'Modèles de frais',
-        'Шаблоны расходов',
-        'Ծախսերի շաբլոններ',
-        'ხარჯების შაბლონები'
-      ),
-      icon: ListFilter,
-    },
-    {
-      id: 'accounting',
-      label: L(
-        'Comptabilité & Export',
-        'Учёт и экспорт',
-        'Հաշվապահություն և արտահանում',
-        'ბუღალტერია და ექსპორტი'
-      ),
-      icon: Receipt,
-    },
-    {
-      id: 'taxes_backup',
-      label: L(
-        'Taxes & Sauvegarde',
-        'Налоги и бэкап',
-        'Հարկեր և պահուստավորում',
-        'გადასახადები და ასლი'
-      ),
-      icon: Coins,
-    },
-    ...(!isEmployee
-      ? [
-          {
-            id: 'team' as PrimarySettingsTab,
-            label: L(
-              'Команда / Доступ · Équipe',
-              'Команда / Доступ',
-              'Թիմ / Մուտք',
-              'გუნდი / წვდომა'
-            ),
-            icon: Users,
-          },
-        ]
-      : []),
-  ];
+  }[] = isEmployee
+    ? []
+    : [
+        {
+          id: 'company',
+          label: L('Entreprise', 'Компания', 'Ընկերություն', 'კომպանիა'),
+          icon: Building2,
+        },
+        {
+          id: 'branding',
+          label: L(
+            'Couleurs, Marque & Statuts VO',
+            'Цвета, бренд и статусы VO',
+            'Գույներ, բրենդ և VO կարգավիճակներ',
+            'ფერები, ბრենდი და VO სტატუსები'
+          ),
+          icon: Palette,
+        },
+        {
+          id: 'templates',
+          label: L(
+            'Modèles de frais',
+            'Шаблоны расходов',
+            'Ծախսերի շաբլոններ',
+            'ხარჯების შაბლონები'
+          ),
+          icon: ListFilter,
+        },
+        {
+          id: 'accounting',
+          label: L(
+            'Comptabilité & Export',
+            'Учёт и экспорт',
+            'Հաշվապահություն և արտահանում',
+            'ბუღალტერია და ექსპორტი'
+          ),
+          icon: Receipt,
+        },
+        {
+          id: 'taxes_backup',
+          label: L(
+            'Taxes & Sauvegarde',
+            'Налоги и бэкап',
+            'Հարկեր և պահուստավորում',
+            'გადასახადები და ასლი'
+          ),
+          icon: Coins,
+        },
+        {
+          id: 'team' as PrimarySettingsTab,
+          label: L(
+            'Команда / Доступ · Équipe',
+            'Команда / Доступ',
+            'Թիմ / Մուտք',
+            'გუნდი / წვდომა'
+          ),
+          icon: Users,
+        },
+      ];
 
   const inputClass =
     'w-full h-9 px-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition';
@@ -4854,7 +4852,7 @@ export const Settings: React.FC<SettingsProps> = ({
       {/* ============================================================
           SUBSCRIPTION TAB (reachable from Upgrade Plan / profile badge)
       ============================================================ */}
-      {displayTab === 'subscription' && (
+      {displayTab === 'subscription' && !isEmployee && (
         <SubscriptionPlanTab
           userId={resolvedUserId}
           userProfile={userProfile}

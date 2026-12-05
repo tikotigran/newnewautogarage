@@ -2,14 +2,27 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_TEAM_PERMISSIONS,
   canSessionSeeOwnerFinances,
+  canSessionViewExpenseRowAmount,
   filterExpensesForSession,
+  formatAuthErrorMessage,
+  getEffectiveTeamPermissions,
   hashTeamPassword,
+  isExpenseCreatedByEmployee,
+  isFirebaseCredentialErrorCode,
+  isFirestorePermissionDeniedError,
   isValidEmployeeEmail,
   isValidEmployeePassword,
+  normalizeEmail,
   normalizeTeamPermissions,
+  resolveExpenseAuthorLabel,
   resolveTeamNotificationText,
   verifyTeamPassword,
 } from './teamAccess';
+import { sortInventoryVehicles, sortInventoryVehiclesByColumn } from './inventoryUtils';
+import {
+  buildWorkspaceNotifications,
+  countUnreadNotifications,
+} from './headerUtils';
 import { ActiveTeamSession, GeneralExpense, RepairTask, TeamActionNotification } from '../types/garage';
 
 async function run() {
@@ -128,6 +141,87 @@ async function run() {
   assert.equal(financeAllowedFiltered.visibleExpenses.length, 3);
   assert.equal(financeAllowedFiltered.visibleRepairs.length, 1);
 
+  // 4b. Row-level expense amount visibility (all rows shown, owner/other masked as •••• €, own shown)
+  const expEmpByEmailOnly: GeneralExpense = {
+    id: 'exp_emp_email',
+    vehicleId: 'v1',
+    userId: 'owner_1',
+    category: 'wash',
+    description: 'Car wash',
+    amount: 25,
+    date: '2026-12-04',
+    createdByRole: 'employee',
+    createdByUserId: 'different_uid',
+    createdByEmail: '  EMP@Garage.FR ',
+    createdAt: '2026-12-04T00:00:00Z',
+    updatedAt: '2026-12-04T00:00:00Z',
+  };
+  assert.equal(isExpenseCreatedByEmployee(expEmpByEmailOnly, employeeRestricted), true);
+  assert.equal(
+    canSessionViewExpenseRowAmount({
+      source: 'expense',
+      expense: expenses[0],
+      session: employeeRestricted,
+    }),
+    false,
+    'Owner expense amount must be masked for restricted employee'
+  );
+  assert.equal(
+    canSessionViewExpenseRowAmount({
+      source: 'expense',
+      expense: expenses[1],
+      session: employeeRestricted,
+    }),
+    true,
+    'Employee own expense (matching memberId) must be visible'
+  );
+  assert.equal(
+    canSessionViewExpenseRowAmount({
+      source: 'expense',
+      expense: expEmpByEmailOnly,
+      session: employeeRestricted,
+    }),
+    true,
+    'Employee own expense (matching normalized email) must be visible'
+  );
+  assert.equal(
+    canSessionViewExpenseRowAmount({
+      source: 'expense',
+      expense: expenses[2],
+      session: employeeRestricted,
+    }),
+    false,
+    'Other employee expense amount must be masked'
+  );
+  assert.equal(
+    canSessionViewExpenseRowAmount({
+      source: 'repair',
+      expense: null,
+      session: employeeRestricted,
+    }),
+    false,
+    'Repair task cost must be masked for restricted employee'
+  );
+  assert.equal(
+    canSessionViewExpenseRowAmount({
+      source: 'expense',
+      expense: expenses[0],
+      session: employeeWithFinance,
+    }),
+    true
+  );
+
+  // 4c. Target sale price sorting for restricted employee inventory view
+  const vLow = { id: 'v_low', targetSalePrice: 5500, createdAt: '2026-12-01' } as never;
+  const vHigh = { id: 'v_high', targetSalePrice: 12900, createdAt: '2026-12-02' } as never;
+  const sortedTarget = sortInventoryVehicles([vLow, vHigh], 'targetPrice');
+  assert.equal(sortedTarget[0], vHigh);
+  const sortedColAsc = sortInventoryVehiclesByColumn([vHigh, vLow], {
+    column: 'targetSalePrice',
+    direction: 'asc',
+  });
+  assert.equal(sortedColAsc[0], vLow);
+
   // 5. Notification text resolution
   const notif: TeamActionNotification = {
     id: 'tn_1',
@@ -148,6 +242,74 @@ async function run() {
   assert.ok(ruNotif.title.includes('Alex'));
   assert.ok(ruNotif.title.includes('75 €'));
   assert.ok(ruNotif.description.includes('Peugeot 308'));
+
+  // 6. Expense author labels & effective permissions
+  const ownerAuthor = resolveExpenseAuthorLabel(expenses[0], 'ru');
+  assert.equal(ownerAuthor.role, 'owner');
+  assert.equal(ownerAuthor.label, 'Владелец');
+
+  const empAuthor = resolveExpenseAuthorLabel(expenses[1], 'ru');
+  assert.equal(empAuthor.role, 'employee');
+  assert.ok(empAuthor.label.includes('Alex'));
+
+  const ownerEffective = getEffectiveTeamPermissions(null);
+  assert.equal(ownerEffective.canDeleteVehicles, true);
+  assert.equal(ownerEffective.canViewOwnerFinances, true);
+
+  const empEffective = getEffectiveTeamPermissions(employeeRestricted);
+  assert.equal(empEffective.canDeleteVehicles, false);
+  assert.equal(empEffective.canViewOwnerFinances, false);
+
+  // 7. Workspace notifications: Owner sees employee actions, Employee NEVER sees them
+  const ownerNotifs = buildWorkspaceNotifications({
+    vehicles: [],
+    teamNotifications: [notif],
+    isEmployee: false,
+    lang: 'ru',
+  });
+  assert.equal(ownerNotifs.length, 1);
+  assert.equal(ownerNotifs[0].kind, 'team_employee_action');
+  assert.equal(ownerNotifs[0].badgeLabel, 'Сотрудник');
+  assert.equal(countUnreadNotifications(ownerNotifs, new Set()), 1);
+
+  const readOwnerNotifs = buildWorkspaceNotifications({
+    vehicles: [],
+    teamNotifications: [{ ...notif, read: true }],
+    isEmployee: false,
+    lang: 'ru',
+  });
+  assert.equal(countUnreadNotifications(readOwnerNotifs, new Set()), 0);
+
+  const employeeNotifs = buildWorkspaceNotifications({
+    vehicles: [],
+    teamNotifications: [notif],
+    isEmployee: true,
+    lang: 'ru',
+  });
+  assert.equal(employeeNotifs.length, 0);
+
+  // 8. Email normalization, Firebase credential fallback codes & Firestore permission-denied formatting
+  assert.equal(normalizeEmail('  Employee.Test@Garage.FR  '), 'employee.test@garage.fr');
+  assert.equal(isFirebaseCredentialErrorCode('auth/invalid-credential'), true);
+  assert.equal(isFirebaseCredentialErrorCode('auth/user-not-found'), true);
+  assert.equal(isFirebaseCredentialErrorCode('auth/wrong-password'), true);
+  assert.equal(isFirebaseCredentialErrorCode('auth/network-request-failed'), false);
+
+  assert.equal(isFirestorePermissionDeniedError({ code: 'permission-denied' }), true);
+  assert.equal(
+    isFirestorePermissionDeniedError(new Error('7 PERMISSION_DENIED: Missing or insufficient permissions.')),
+    true
+  );
+
+  const permMsg = formatAuthErrorMessage({ code: 'permission-denied', message: 'Denied' }, 'ru');
+  assert.ok(permMsg.message.includes('permission-denied'));
+  assert.ok(permMsg.message.includes('team_access'));
+
+  const credMsg = formatAuthErrorMessage({ code: 'auth/invalid-credential' }, 'ru');
+  assert.ok(credMsg.message.includes('Неверный email или пароль'));
+
+  const blockedMsg = formatAuthErrorMessage(new Error('EMPLOYEE_ACCESS_BLOCKED'), 'ru');
+  assert.ok(blockedMsg.message.includes('заблокирован'));
 
   console.log('teamAccess tests passed!');
 }

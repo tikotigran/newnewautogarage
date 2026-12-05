@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Car, Loader2, Plus, Receipt, Trash2, Wrench, X } from 'lucide-react';
-import { GeneralExpense, RepairTask, Vehicle } from '../types/garage';
+import { ActiveTeamSession, GeneralExpense, RepairTask, Vehicle } from '../types/garage';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { formatEuro } from '../utils/finance';
@@ -14,6 +14,13 @@ import {
   validateQuickExpenseInput,
 } from '../utils/quickListUtils';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
+import {
+  canSessionSeeOwnerFinances,
+  canSessionViewExpenseRowAmount,
+  isEmployeeSession,
+  isExpenseCreatedByEmployee,
+  resolveExpenseAuthorLabel,
+} from '../utils/teamAccess';
 
 interface QuickVehicleExpenseModalProps {
   isOpen: boolean;
@@ -22,6 +29,8 @@ interface QuickVehicleExpenseModalProps {
   repairs: RepairTask[];
   totalExpenses: number;
   totalInvested: number;
+  activeTeamSession?: ActiveTeamSession | null;
+  canViewOwnerFinances?: boolean;
   onClose: () => void;
   onAddExpense: (
     vehicleId: string,
@@ -38,6 +47,8 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
   repairs,
   totalExpenses,
   totalInvested,
+  activeTeamSession = null,
+  canViewOwnerFinances,
   onClose,
   onAddExpense,
   onDeleteExpense,
@@ -75,6 +86,17 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  const isEmployee = isEmployeeSession(activeTeamSession);
+  const canSeeOwnerFinances =
+    canViewOwnerFinances !== undefined
+      ? canViewOwnerFinances
+      : canSessionSeeOwnerFinances(activeTeamSession);
+
+  const expenseById = useMemo(
+    () => new Map(expenses.map((e) => [e.id, e])),
+    [expenses]
+  );
 
   const costRows = useMemo(() => {
     if (!vehicle) return [];
@@ -193,22 +215,36 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[var(--muted-foreground)] font-mono tabular-nums mt-0.5">
-                {L('Dépenses :', 'Расходы:', 'Ծախսեր՝', 'ხარჯები:')}{' '}
-                <span
-                  data-testid="quick-expense-modal-total"
-                  className="font-bold text-[var(--foreground)]"
+              {canSeeOwnerFinances ? (
+                <p className="text-[11px] text-[var(--muted-foreground)] font-mono tabular-nums mt-0.5">
+                  {L('Dépenses :', 'Расходы:', 'Ծախսեր՝', 'ხარჯები:')}{' '}
+                  <span
+                    data-testid="quick-expense-modal-total"
+                    className="font-bold text-[var(--foreground)]"
+                  >
+                    {formatEuro(totalExpenses)}
+                  </span>{' '}
+                  · {L('Total investi :', 'Вложено:', 'Ընդամենը՝', 'სულ:')}{' '}
+                  <span
+                    data-testid="quick-expense-modal-invested"
+                    className="font-bold text-[var(--primary)]"
+                  >
+                    {formatEuro(totalInvested)}
+                  </span>
+                </p>
+              ) : (
+                <p
+                  data-testid="quick-expense-employee-privacy-hint"
+                  className="text-[11px] text-sky-400 font-medium mt-0.5"
                 >
-                  {formatEuro(totalExpenses)}
-                </span>{' '}
-                · {L('Total investi :', 'Вложено:', 'Ընդամենը՝', 'სულ:')}{' '}
-                <span
-                  data-testid="quick-expense-modal-invested"
-                  className="font-bold text-[var(--primary)]"
-                >
-                  {formatEuro(totalInvested)}
-                </span>
-              </p>
+                  {L(
+                    'Travaux visibles · Montants propriétaire masqués (•••• €)',
+                    'Работы видны · Суммы владельца скрыты (•••• €)',
+                    'Աշխատանքները տեսանելի են · Սեփականատիրոջ գումարները թաքցված են (•••• €)',
+                    'სამუშაოები ჩანს · მფლობელის თანხები დამალულია (•••• €)'
+                  )}
+                </p>
+              )}
             </div>
           </div>
 
@@ -381,7 +417,23 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
             ) : (
               <div className="divide-y divide-[var(--border)]/70 border border-[var(--border)] rounded-xl overflow-hidden bg-[var(--background)]/40 max-h-56 overflow-y-auto">
                 {costRows.map((row) => {
-                  const canDelete = row.source === 'expense' || Boolean(onDeleteRepair);
+                  const sourceExpense = row.source === 'expense' ? expenseById.get(row.id) : undefined;
+                  const canViewAmount = canSessionViewExpenseRowAmount({
+                    source: row.source,
+                    expense: sourceExpense,
+                    session: activeTeamSession,
+                    canViewOwnerFinances: canSeeOwnerFinances,
+                  });
+                  const canDelete =
+                    canSeeOwnerFinances
+                      ? row.source === 'expense' || Boolean(onDeleteRepair)
+                      : row.source === 'expense' &&
+                        Boolean(sourceExpense) &&
+                        isExpenseCreatedByEmployee(sourceExpense!, activeTeamSession);
+                  const authorInfo =
+                    !isEmployee && sourceExpense
+                      ? resolveExpenseAuthorLabel(sourceExpense, lang)
+                      : null;
                   return (
                     <div
                       key={`${row.source}-${row.id}`}
@@ -403,9 +455,22 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                           )}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-[var(--foreground)] truncate">
-                            {row.title}
-                          </p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="font-semibold text-[var(--foreground)] truncate">
+                              {row.title}
+                            </p>
+                            {authorInfo && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 border ${
+                                  authorInfo.role === 'employee'
+                                    ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                    : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
+                                }`}
+                              >
+                                {authorInfo.label}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-[var(--muted-foreground)] truncate">
                             {getCategoryDisplay(row)}
                             {row.date ? ` · ${row.date}` : ''}
@@ -414,9 +479,18 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono font-bold text-[var(--foreground)] tabular-nums">
-                          {formatEuro(row.amount)}
-                        </span>
+                        {canViewAmount ? (
+                          <span className="font-mono font-bold text-[var(--foreground)] tabular-nums">
+                            {formatEuro(row.amount)}
+                          </span>
+                        ) : (
+                          <span
+                            data-testid={`quick-expense-masked-amount-${row.id}`}
+                            className="font-mono font-bold text-[var(--muted-foreground)] select-none tabular-nums"
+                          >
+                            •••• €
+                          </span>
+                        )}
                         {canDelete && (
                           <button
                             type="button"

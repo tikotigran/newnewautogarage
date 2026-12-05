@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
+import { TeamPermissions } from '../types/garage';
 
 export type QuickCreateAction =
   | 'vehicles'
@@ -23,10 +24,14 @@ export type QuickCreateAction =
 
 interface QuickCreateDropdownProps {
   onSelectAction: (action: QuickCreateAction) => void;
+  teamPermissions?: TeamPermissions;
+  canViewOwnerFinances?: boolean;
 }
 
 export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
   onSelectAction,
+  teamPermissions,
+  canViewOwnerFinances = true,
 }) => {
   const { lang } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
@@ -62,30 +67,35 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
     label: string;
     icon: React.ReactNode;
     accentClass: string;
+    visible: boolean;
   }[] = [
     {
       id: 'vehicles',
       label: L('+ Véhicules', '+ Автомобили', '+ Ավտոմեքենաներ', '+ ავტომობილები'),
       icon: <Car className="w-4 h-4" />,
       accentClass: 'text-amber-400 bg-amber-500/10',
+      visible: teamPermissions ? teamPermissions.canAddVehicles : true,
     },
     {
       id: 'purchases',
       label: L('+ Achats', '+ Покупки', '+ Գնումներ', '+ შესყიդვები'),
       icon: <ShoppingBag className="w-4 h-4" />,
       accentClass: 'text-blue-400 bg-blue-500/10',
+      visible: canViewOwnerFinances,
     },
     {
       id: 'sales',
       label: L('+ Ventes', '+ Продажи', '+ Վաճառքներ', '+ გაყიდვები'),
       icon: <TrendingUp className="w-4 h-4" />,
       accentClass: 'text-purple-400 bg-purple-500/10',
+      visible: teamPermissions ? teamPermissions.canEditAndSellVehicles : true,
     },
     {
       id: 'expenses',
       label: L('+ Dépenses', '+ Расходы', '+ Ծախսեր', '+ ხარჯები'),
       icon: <Receipt className="w-4 h-4" />,
       accentClass: 'text-rose-400 bg-rose-500/10',
+      visible: true,
     },
     {
       id: 'facturx',
@@ -97,14 +107,21 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
       ),
       icon: <FileCode2 className="w-4 h-4" />,
       accentClass: 'text-emerald-400 bg-emerald-500/10',
+      visible:
+        canViewOwnerFinances &&
+        (teamPermissions ? teamPermissions.canCreateDocsAndWarranty : true),
     },
     {
       id: 'clients',
       label: L('+ Nouveau client', '+ Новый клиент', '+ Նոր հաճախորդ', '+ ახალი კლიენტი'),
       icon: <UserPlus className="w-4 h-4" />,
       accentClass: 'text-sky-400 bg-sky-500/10',
+      visible: true,
     },
   ];
+  const visibleItems = items.filter((item) => item.visible);
+
+  if (visibleItems.length === 0) return null;
 
   const triggerLabel = L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება');
 
@@ -133,7 +150,7 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
           data-testid="global-quick-create-menu"
           className="absolute right-0 mt-2 w-56 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
         >
-          {items.map((item) => (
+          {visibleItems.map((item) => (
             <button
               key={item.id}
               type="button"

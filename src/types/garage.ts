@@ -330,10 +330,6 @@ export interface Vehicle {
   createdByName?: string;
   createdByEmail?: string;
   isDemo?: boolean;
-  createdByRole?: 'owner' | 'employee';
-  createdByUserId?: string;
-  createdByName?: string;
-  createdByEmail?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -1263,5 +1259,6 @@ export interface TeamActionNotification {
   amount?: number;
   statusLabel?: string;
   details?: string;
+  read?: boolean;
   createdAt: string;
 }
