@@ -220,20 +220,20 @@ select option:checked {
   border-color: var(--preview-border) !important;
 }
 
-/* Isolate printable white A4 sheet (#billing-print-sheet) from dark/light app theme overrides */
-#billing-print-sheet .bg-slate-900 {
+/* Isolate printable white A4 sheet (.ag-billing-print-sheet) from dark/light app theme overrides */
+.ag-billing-print-sheet .bg-slate-900 {
   background-color: #0f172a !important;
 }
 
-#billing-print-sheet .text-white {
+.ag-billing-print-sheet .text-white {
   color: #ffffff !important;
 }
 
-#billing-print-sheet .text-slate-400 {
+.ag-billing-print-sheet .text-slate-400 {
   color: #94a3b8 !important;
 }
 
-#billing-print-sheet .text-slate-500 {
+.ag-billing-print-sheet .text-slate-500 {
   color: #64748b !important;
 }
 
@@ -243,23 +243,28 @@ select option:checked {
     margin: 10mm;
   }
 
-  body:has(#billing-print-sheet) {
+  body:has([data-billing-print-portal="true"]) {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body:has([data-billing-print-portal="true"]) > *:not([data-billing-print-portal="true"]) {
+    display: none !important;
+  }
+
+  [data-billing-print-portal="true"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
   }
 
-  body:has(#billing-print-sheet) * {
-    visibility: hidden !important;
-  }
-
-  body:has(#billing-print-sheet) #billing-print-sheet,
-  body:has(#billing-print-sheet) #billing-print-sheet * {
-    visibility: visible !important;
-  }
-
-  body:has(#billing-print-sheet) #billing-print-sheet {
-    position: fixed !important;
-    inset: 0 auto auto 0 !important;
+  [data-billing-print-portal="true"] .ag-billing-print-sheet {
     width: 100% !important;
     max-width: none !important;
     margin: 0 !important;

@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
   BarChart3,
@@ -45,6 +46,7 @@ import {
 } from '../services/billingService';
 import { CreateClientInput } from '../services/garageService';
 import { buildBillingDocumentPdfBlob } from '../utils/billingPdf';
+import { buildBillingPrintHtml } from '../utils/billingPrintHtml';
 import { formatEuro } from '../utils/finance';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
 import { useI18n } from '../i18n/I18nContext';
@@ -134,6 +136,19 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   // Document HTML/Print/PDF Preview Modal (no blocked blob iframe)
   const [previewDoc, setPreviewDoc] = useState<BillingDocument | null>(null);
+  const [printFallbackNotice, setPrintFallbackNotice] = useState<{
+    kind: 'opened' | 'blocked';
+    message: string;
+    htmlUrl: string;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (printFallbackNotice?.htmlUrl) {
+        URL.revokeObjectURL(printFallbackNotice.htmlUrl);
+      }
+    };
+  }, [printFallbackNotice]);
 
   const monthNames = useMemo(() => getMonthNames(lang), [lang]);
   const rates = useMemo(() => resolveBillingLaborRates(garageSettings), [garageSettings]);
@@ -178,10 +193,12 @@ export const BillingView: React.FC<BillingViewProps> = ({
   };
 
   const handlePreviewPdf = (doc: BillingDocument) => {
+    setPrintFallbackNotice(null);
     setPreviewDoc(doc);
   };
 
   const handleClosePdfPreview = () => {
+    setPrintFallbackNotice(null);
     setPreviewDoc(null);
   };
 
@@ -200,7 +217,75 @@ export const BillingView: React.FC<BillingViewProps> = ({
   };
 
   const handlePrintPreview = () => {
-    window.print();
+    if (!previewDoc) return;
+    setPrintFallbackNotice(null);
+
+    let beforePrintTriggered = false;
+    const onBeforePrint = () => {
+      beforePrintTriggered = true;
+    };
+    window.addEventListener('beforeprint', onBeforePrint, { once: true });
+
+    let insideIframe = false;
+    try {
+      insideIframe = window.self !== window.top;
+    } catch {
+      insideIframe = true;
+    }
+
+    const t0 = Date.now();
+    try {
+      window.print();
+    } catch {
+      beforePrintTriggered = false;
+    }
+    window.removeEventListener('beforeprint', onBeforePrint);
+    const elapsedMs = Date.now() - t0;
+
+    // Inside sandboxed iframes (e.g. AI Studio preview), window.print() can be silently blocked
+    // without firing beforeprint or blocking the thread. Fall back to a clean standalone _blank tab.
+    if (!beforePrintTriggered || (insideIframe && elapsedMs < 35)) {
+      const printableHtml = buildBillingPrintHtml(previewDoc, garageSettings, { autoPrint: true });
+      const htmlBlob = new Blob([printableHtml], { type: 'text/html;charset=utf-8' });
+      const htmlUrl = URL.createObjectURL(htmlBlob);
+
+      let openedTab = false;
+      try {
+        const printWin = window.open('', '_blank');
+        if (printWin && !printWin.closed) {
+          printWin.document.open();
+          printWin.document.write(printableHtml);
+          printWin.document.close();
+          openedTab = true;
+        }
+      } catch {
+        openedTab = false;
+      }
+
+      if (openedTab) {
+        setPrintFallbackNotice({
+          kind: 'opened',
+          htmlUrl,
+          message: L(
+            'L’impression directe depuis l’aperçu est bloquée par le cadre du navigateur : la fiche prête à imprimer a été ouverte dans un nouvel onglet.',
+            'Прямая печать из окна предпросмотра заблокирована браузером / iframe: бланк открыт в новой вкладке с автопечатью.',
+            'Ուղղակի տպումը արգելափակվել է դիտարկիչի կողմից․ բլանկը բացվել է նոր ներդիրում։',
+            'პირდაპირი ბეჭდვა დაბლოკა ბრაუզერმა / iframe-მა: ბლანკი გაიხსნა ახალ ჩანართში ავტობეჭდვით.'
+          ),
+        });
+      } else {
+        setPrintFallbackNotice({
+          kind: 'blocked',
+          htmlUrl,
+          message: L(
+            'Le navigateur a bloqué l’impression directe et l’ouverture automatique de l’onglet. Cliquez sur « Ouvrir la fiche » ou utilisez « Télécharger ».',
+            'Браузер заблокировал прямую печать и всплывающее окно. Нажмите «Открыть бланк» или скачайте PDF кнопкой «Télécharger».',
+            'Դիտարկիչը արգելափակել է տպումը և նոր ներդիրը։ Սեղմեք «Բացել բլանկը» կամ «Ներբեռնել»։',
+            'ბრაუզერმა დაბლოკა ბეჭდვა და ახალი ფანჯარა. დააჭირეთ «ბლანკის გახსნას» ან «ჩამოტვირთვას».'
+          ),
+        });
+      }
+    }
   };
 
   const handleStepPeriod = (delta: -1 | 1) => {
@@ -916,12 +1001,67 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
             </div>
 
+            {printFallbackNotice && (
+              <div
+                role="status"
+                data-testid="billing-print-fallback-notice"
+                className={`px-4 py-2.5 border-b text-xs font-medium text-[var(--foreground)] flex flex-wrap items-center justify-between gap-2 ${
+                  printFallbackNotice.kind === 'blocked'
+                    ? 'border-amber-500/40 bg-amber-500/15'
+                    : 'border-sky-500/40 bg-sky-500/15'
+                }`}
+              >
+                <span className="flex-1 min-w-[220px]">{printFallbackNotice.message}</span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={printFallbackNotice.htmlUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="billing-print-open-tab-link"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-bold hover:opacity-90 transition"
+                  >
+                    <Printer className="w-3 h-3" />
+                    <span>{L('Ouvrir la fiche', 'Открыть бланк', 'Բացել բլանկը', 'ბლანკის გახსნა')}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPrintFallbackNotice(null)}
+                    aria-label={L('Fermer', 'Закрыть', 'Փակել', 'დახურვა')}
+                    className="p-1 rounded hover:bg-white/10 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="p-3 sm:p-6 overflow-y-auto bg-[var(--background)]/90 flex-1 min-h-0">
-              <BillingPrintSheet billingDoc={previewDoc} garageSettings={garageSettings} />
+              <BillingPrintSheet
+                billingDoc={previewDoc}
+                garageSettings={garageSettings}
+                variant="preview"
+              />
             </div>
           </div>
         </div>
       )}
+
+      {previewDoc &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid="billing-print-portal"
+            data-billing-print-portal="true"
+            className="hidden print:block bg-white text-slate-900"
+          >
+            <BillingPrintSheet
+              billingDoc={previewDoc}
+              garageSettings={garageSettings}
+              variant="print"
+            />
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

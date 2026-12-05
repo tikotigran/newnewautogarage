@@ -6,9 +6,10 @@ import {
   resolveVehicleQuickFlags,
   validateQuickExpenseInput,
 } from './quickListUtils';
-import type { GeneralExpense, RepairTask } from '../types/garage';
+import { DEFAULT_DYNAMIC_EXPENSE_CATEGORIES } from './adminUtils';
+import { TASK_PRESETS, type GeneralExpense, type RepairTask } from '../types/garage';
 
-test('QUICK_EXPENSE_PRESETS includes CT, tires, parts/repair, and oil/filters with valid category IDs', () => {
+test('QUICK_EXPENSE_PRESETS includes CT, tires, parts/repair, and oil/filters with valid category IDs and no preset prices', () => {
   const ids = QUICK_EXPENSE_PRESETS.map((p) => p.id);
   assert.ok(ids.includes('ct'));
   assert.ok(ids.includes('tires'));
@@ -18,6 +19,17 @@ test('QUICK_EXPENSE_PRESETS includes CT, tires, parts/repair, and oil/filters wi
     assert.match(preset.category, /^[a-zA-Z0-9_\-]+$/);
     assert.ok(preset.chipLabel.ru.trim().length > 0);
     assert.ok(preset.chipLabel.fr.trim().length > 0);
+    assert.equal(preset.defaultAmount, undefined);
+  }
+});
+
+test('TASK_PRESETS and DEFAULT_DYNAMIC_EXPENSE_CATEGORIES do not prefill fixed prices', () => {
+  for (const preset of TASK_PRESETS) {
+    assert.equal(preset.estimatedParts, undefined);
+    assert.equal(preset.estimatedLabor, undefined);
+  }
+  for (const cat of DEFAULT_DYNAMIC_EXPENSE_CATEGORIES) {
+    assert.equal(cat.defaultAmount ?? 0, 0);
   }
 });
 

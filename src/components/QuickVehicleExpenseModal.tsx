@@ -50,7 +50,6 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
   const [category, setCategory] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
-  const [isAmountManual, setIsAmountManual] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -61,7 +60,6 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
     setCategory('');
     setDescription('');
     setAmount('');
-    setIsAmountManual(false);
     setErrorMsg(null);
     setIsSubmitting(false);
     setDeletingId(null);
@@ -119,10 +117,6 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
     setActivePresetId(preset.id);
     setCategory(preset.category);
     setDescription(preset.description[lang] || preset.description.fr);
-    if (preset.defaultAmount && (!isAmountManual || !amount.trim())) {
-      setAmount(String(preset.defaultAmount));
-      setIsAmountManual(false);
-    }
     setErrorMsg(null);
   };
 
@@ -150,7 +144,6 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
       setCategory('');
       setDescription('');
       setAmount('');
-      setIsAmountManual(false);
     } finally {
       setIsSubmitting(false);
     }
@@ -296,7 +289,6 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                   onChange={(e) => {
                     const nextVal = e.target.value;
                     setAmount(nextVal);
-                    setIsAmountManual(nextVal.trim().length > 0);
                     if (errorMsg) setErrorMsg(null);
                   }}
                   placeholder="0"

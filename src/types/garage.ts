@@ -360,8 +360,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'ზეთისა და ფილტრების შეცვლა (ზეთის, ჰაერის, სალონის)',
     labelEn: 'Oil & Filter Service',
     defaultCategory: 'Moteur',
-    estimatedParts: 85,
-    estimatedLabor: 60,
   },
   {
     id: 'timing_belt',
@@ -371,8 +369,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'ძრავის ღვედის (ГРМ) კომპლექტი და წყლის ტუმბო (პომპა)',
     labelEn: 'Timing Belt & Water Pump',
     defaultCategory: 'Moteur',
-    estimatedParts: 220,
-    estimatedLabor: 250,
   },
   {
     id: 'clutch',
@@ -382,8 +378,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'გადაბმულობის კომპლექტის და საკისრის შეცვლა',
     labelEn: 'Clutch Replacement',
     defaultCategory: 'Transmission',
-    estimatedParts: 280,
-    estimatedLabor: 320,
   },
   {
     id: 'brake_pads',
@@ -393,8 +387,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'სამუხრუჭე დისკები და ხუნდები (წინა / უკანა)',
     labelEn: 'Brake Discs & Pads',
     defaultCategory: 'Freinage',
-    estimatedParts: 140,
-    estimatedLabor: 80,
   },
   {
     id: 'diagnostics',
@@ -404,8 +396,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'კომპიუტერული OBD დიაგნოსტიკა და შეცდომების წაშლა',
     labelEn: 'OBD Diagnostics Scan',
     defaultCategory: 'Électronique',
-    estimatedParts: 0,
-    estimatedLabor: 50,
   },
   {
     id: 'controle_technique_prep',
@@ -415,8 +405,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'ტექდათვალიერებისთვის მომზადება და ფარების რეგულირება',
     labelEn: 'Pre-MOT Inspection',
     defaultCategory: 'Contrôle',
-    estimatedParts: 30,
-    estimatedLabor: 60,
   },
   {
     id: 'detailing',
@@ -426,8 +414,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'სალონის ქიმწმენდა, პოლირება და დეტეილინგი',
     labelEn: 'Detailing & Polish',
     defaultCategory: 'Esthétique',
-    estimatedParts: 45,
-    estimatedLabor: 120,
   },
   {
     id: 'tires',
@@ -437,8 +423,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: 'საბურავების შეცვლა და თვლების გაწონასწორება/развал',
     labelEn: 'Tires & Alignment',
     defaultCategory: 'Châssis',
-    estimatedParts: 180,
-    estimatedLabor: 70,
   },
   {
     id: 'battery',
@@ -448,8 +432,6 @@ export const TASK_PRESETS: TaskPreset[] = [
     labelKa: '12V აკუმულატორის შეცვლა და გენერატორის შემოწმება',
     labelEn: 'Battery Replacement',
     defaultCategory: 'Électrique',
-    estimatedParts: 110,
-    estimatedLabor: 30,
   },
 ];
 

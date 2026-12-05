@@ -26,7 +26,6 @@ export const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
       hy: 'Տեխզննում (CT)',
       ka: 'ტექდათვალიერება (CT)',
     },
-    defaultAmount: 85,
   },
   {
     id: 'tires',
@@ -43,7 +42,6 @@ export const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
       hy: 'Անվադողեր և մոնտաժ',
       ka: 'საბურავები და მონტაჟი',
     },
-    defaultAmount: 220,
   },
   {
     id: 'parts_repair',
@@ -60,7 +58,6 @@ export const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
       hy: 'Պահեստամասեր և վերանորոգում',
       ka: 'სათადარიგო ნაწილები და შეკეთება',
     },
-    defaultAmount: 150,
   },
   {
     id: 'oil_filters',
@@ -77,7 +74,6 @@ export const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
       hy: 'Շարժիչի յուղ և ֆիլտրեր',
       ka: 'ძრავის ზეთი და ფილტრები',
     },
-    defaultAmount: 95,
   },
   {
     id: 'detailing',
@@ -94,7 +90,6 @@ export const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
       hy: 'Լվացում և սրահի մաքրում',
       ka: 'ავტოსამრეცხაო და დეტეილინგი',
     },
-    defaultAmount: 70,
   },
   {
     id: 'transport',
@@ -111,7 +106,6 @@ export const QUICK_EXPENSE_PRESETS: QuickExpensePreset[] = [
       hy: 'Ավտոմեքենայի տեղափոխում',
       ka: 'ტრანსპორტირება / ევაკუატორი',
     },
-    defaultAmount: 180,
   },
 ];
 

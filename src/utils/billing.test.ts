@@ -14,6 +14,7 @@ import {
   generateNextBillingNumber,
   parseBillingDecimal,
 } from './billing';
+import { buildBillingPrintHtml } from './billingPrintHtml';
 import { BillingCatalogItem, BillingDocument } from '../types/garage';
 
 test('unit HT <-> TTC conversions round accurately', () => {
@@ -356,3 +357,57 @@ test('filterCatalogItems filters by type and search term', () => {
   assert.equal(filterCatalogItems(items, { typeFilter: 'forfait' }).length, 1);
   assert.equal(filterCatalogItems(items, { searchQuery: 'liquide' }).length, 1);
 });
+
+test('buildBillingPrintHtml renders clean 9-column A4 HTML, escapes unsafe text, and includes auto-print', () => {
+  const doc: BillingDocument = {
+    id: 'f_print_1',
+    userId: 'u1',
+    docNumber: '20260015',
+    type: 'facture',
+    status: 'issued',
+    issueDate: '2026-12-04',
+    clientType: 'individual',
+    clientName: 'Jean <script>alert(1)</script> Dupont',
+    vehicleMake: 'Citroën',
+    vehicleModel: 'C4',
+    vehiclePlate: 'FS-624-VV',
+    vehicleMileage: 209000,
+    vehicleVin: 'VF7LC9HZC74176209',
+    lines: [
+      computeBillingLineAmounts({
+        id: 'l1',
+        type: 'labor',
+        ref: 'MO-T3',
+        designation: 'Intervention mécanique (T3)',
+        qty: 1.5,
+        unitPriceHt: 85,
+        vatRate: 20,
+        discountPercent: 0,
+      }),
+    ],
+    partsHt: 0,
+    laborHt: 127.5,
+    forfaitsHt: 0,
+    sivTotal: 0,
+    totalHt: 127.5,
+    totalTva: 25.5,
+    totalTtc: 153,
+    createdAt: '2026-12-04T10:00:00Z',
+    updatedAt: '2026-12-04T10:00:00Z',
+  };
+
+  const html = buildBillingPrintHtml(doc);
+  assert.ok(html.includes('FACTURE'));
+  assert.ok(html.includes('N° 20260015'));
+  assert.ok(html.includes('Jean &lt;script&gt;alert(1)&lt;/script&gt; Dupont'));
+  assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('209 000'));
+  assert.ok(html.includes('<th class="num">PU TTC</th>'));
+  assert.ok(html.includes('<th class="num">REM%</th>'));
+  assert.ok(!html.includes('TEMPS'));
+  assert.ok(html.includes('1,50'));
+  assert.ok(html.includes('102,00'));
+  assert.ok(html.includes('window.print()'));
+  assert.ok(html.includes('@media print'));
+});
+

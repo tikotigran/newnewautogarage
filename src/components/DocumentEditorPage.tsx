@@ -182,7 +182,6 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
   initialDoc,
   existingDocs,
   catalogItems,
-  vehicles,
   clients,
   garageSettings,
   userId,
@@ -245,8 +244,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
         : '')
   );
 
-  // Vehicle state
-  const [vehicleId, setVehicleId] = useState<string>(initialDoc?.vehicleId || '');
+  // Vehicle state (direct document fields without stock VO binding)
   const [vehicleMake, setVehicleMake] = useState<string>(initialDoc?.vehicleMake || '');
   const [vehicleModel, setVehicleModel] = useState<string>(initialDoc?.vehicleModel || '');
   const [vehiclePlate, setVehiclePlate] = useState<string>(initialDoc?.vehiclePlate || '');
@@ -256,14 +254,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       ? String(initialDoc.vehicleMileage)
       : ''
   );
-  const [showVehiclePanel, setShowVehiclePanel] = useState<boolean>(
-    Boolean(
-      initialDoc?.vehicleId ||
-        initialDoc?.vehicleMake ||
-        initialDoc?.vehicleModel ||
-        initialDoc?.vehiclePlate
-    )
-  );
+  const [showVehiclePanel, setShowVehiclePanel] = useState<boolean>(true);
 
   // Client state
   const [clientId, setClientId] = useState<string>(initialDoc?.clientId || '');
@@ -406,23 +397,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
   );
 
   // Handlers
-  const handleSelectStockVehicle = (selectedId: string) => {
-    setVehicleId(selectedId);
-    if (!selectedId) {
-      return;
-    }
-    const v = vehicles.find((item) => item.id === selectedId);
-    if (!v) return;
-    setVehicleMake(v.make || '');
-    setVehicleModel(v.model || '');
-    setVehiclePlate(v.registrationNumber || '');
-    setVehicleVin(v.vin || '');
-    setVehicleMileage(v.mileage ? String(v.mileage) : '');
-    setShowVehiclePanel(true);
-  };
-
   const handleClearVehicle = () => {
-    setVehicleId('');
     setVehicleMake('');
     setVehicleModel('');
     setVehiclePlate('');
@@ -635,7 +610,6 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       status,
       issueDate,
       dueDate: dueDate || undefined,
-      vehicleId: vehicleId || undefined,
       vehicleLabel: vehicleLabel || undefined,
       vehicleMake: vehicleMake.trim() || undefined,
       vehicleModel: vehicleModel.trim() || undefined,
@@ -746,7 +720,6 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
           status: finalStatus,
           issueDate,
           dueDate: dueDate || undefined,
-          vehicleId: vehicleId || undefined,
           vehicleLabel: vehicleLabel || undefined,
           vehicleMake: vehicleMake.trim() || undefined,
           vehicleModel: vehicleModel.trim() || undefined,
@@ -982,13 +955,14 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                {(vehicleId || vehicleMake || vehicleModel || vehiclePlate) && (
+                {(vehicleMake || vehicleModel || vehiclePlate || vehicleMileage || vehicleVin) && (
                   <button
                     type="button"
+                    data-testid="billing-clear-vehicle-btn"
                     onClick={handleClearVehicle}
                     className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-rose-500 transition cursor-pointer"
                   >
-                    {L('Dissocier', 'Отвязать', 'Անջատել', 'მოხსნა')}
+                    {L('Effacer', 'Очистить', 'Մաքրել', 'გასუფთავება')}
                   </button>
                 )}
                 <button
@@ -1000,7 +974,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                   <span>
                     {showVehiclePanel
                       ? L('Masquer', 'Свернуть', 'Թաքցնել', 'დამალვა')
-                      : L('Cliquez pour ajouter un véhicule', 'Выбрать или указать авто', 'Ավելացնել ավտո', 'ავტოს დამატება')}
+                      : L('Afficher', 'Развернуть', 'Ցույց տալ', 'ჩვენება')}
                   </span>
                   {showVehiclePanel ? (
                     <ChevronUp className="w-3.5 h-3.5" />
@@ -1013,37 +987,19 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
 
             {showVehiclePanel && (
               <div className="p-4 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="md:col-span-2">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
-                      {L(
-                        'Sélectionner depuis le stock VO (optionnel)',
-                        'Выбрать из склада автомобилей (необязательно)',
-                        'Ընտրել առկա պահեստից',
-                        'აირჩიეთ მარაგიდან (არასავალდებულო)'
-                      )}
+                      {L('Immatriculation', 'Госномер (Immat)', 'Համարանիշ', 'სანომრე ნიშანი')}
                     </label>
-                    <ThemedSelect
-                      testId="billing-vehicle-stock-select"
-                      ariaLabel={L('Véhicule du stock', 'Авто из склада', 'Ավտո պահեստից', 'ავტო მარაგიდან')}
-                      value={vehicleId}
-                      onChange={handleSelectStockVehicle}
-                      options={[
-                        {
-                          value: '',
-                          label: L(
-                            '— Saisie manuelle / Aucun véhicule lié —',
-                            '— Ручной ввод / Без привязки —',
-                            '— Ձեռքով մուտքագրում —',
-                            '— ხელით შეყვანა —'
-                          ),
-                        },
-                        ...vehicles.map((v) => ({
-                          value: v.id,
-                          label: `${v.make} ${v.model} ${v.registrationNumber ? `· ${v.registrationNumber}` : ''} ${v.vin ? `(${v.vin.slice(-6)})` : ''}`,
-                        })),
-                      ]}
-                      triggerClassName="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-semibold text-[var(--foreground)]"
+                    <input
+                      type="text"
+                      data-testid="billing-vehicle-plate-input"
+                      value={vehiclePlate}
+                      onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
+                      placeholder="FS-624-VV"
+                      {...getNoAutofillProps('billing_vehicle_plate')}
+                      className="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-mono uppercase text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
                     />
                   </div>
 
@@ -1076,49 +1032,42 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                       className="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
                     />
                   </div>
+                </div>
 
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
-                      {L('Immatriculation', 'Госномер (Immat)', 'Համարանիշ', 'სანომრე ნიშანი')}
+                      {L('Kilométrage', 'Пробег (км)', 'Վազք', 'გარბენი')}
                     </label>
                     <input
-                      type="text"
-                      data-testid="billing-vehicle-plate-input"
-                      value={vehiclePlate}
-                      onChange={(e) => setVehiclePlate(e.target.value.toUpperCase())}
-                      placeholder="FS-624-VV"
-                      {...getNoAutofillProps('billing_vehicle_plate')}
-                      className="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-mono uppercase text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                      type="number"
+                      min="0"
+                      data-testid="billing-vehicle-mileage-input"
+                      value={vehicleMileage}
+                      onChange={(e) => setVehicleMileage(e.target.value)}
+                      placeholder="85000"
+                      className="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs tabular-nums text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
-                        VIN
-                      </label>
-                      <input
-                        type="text"
-                        value={vehicleVin}
-                        onChange={(e) => setVehicleVin(e.target.value.toUpperCase())}
-                        placeholder="VF7..."
-                        {...getNoAutofillProps('billing_vehicle_vin')}
-                        className="w-full h-9 px-2.5 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-mono uppercase text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
-                        {L('Kilométrage', 'Пробег (км)', 'Վազք', 'გარბენი')}
-                      </label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={vehicleMileage}
-                        onChange={(e) => setVehicleMileage(e.target.value)}
-                        placeholder="85000"
-                        className="w-full h-9 px-2.5 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs tabular-nums text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
+                      {L(
+                        'VIN (optionnel)',
+                        'VIN (необязательно)',
+                        'VIN (ոչ պարտադիր)',
+                        'VIN (არასავალდებულო)'
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="billing-vehicle-vin-input"
+                      value={vehicleVin}
+                      onChange={(e) => setVehicleVin(e.target.value.toUpperCase())}
+                      placeholder="VF7..."
+                      {...getNoAutofillProps('billing_vehicle_vin')}
+                      className="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-mono uppercase text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                    />
                   </div>
                 </div>
               </div>

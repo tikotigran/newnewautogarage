@@ -7,6 +7,7 @@ import { computeUnitTtcFromHt } from '../utils/billing';
 interface BillingPrintSheetProps {
   billingDoc: BillingDocument;
   garageSettings?: GarageSettings;
+  variant?: 'preview' | 'print';
 }
 
 function formatFrDate(dateStr?: string): string {
@@ -40,6 +41,7 @@ function getLineTypeDisplay(type: BillingDocument['lines'][number]['type']): {
 export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
   billingDoc,
   garageSettings = DEFAULT_GARAGE_SETTINGS,
+  variant = 'preview',
 }) => {
   const pro = garageSettings.businessProfiles?.[0] || garageSettings.proProfile;
   const sellerName = (pro?.name || garageSettings.name || 'AutoGarage Manager').trim();
@@ -85,9 +87,9 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
 
   return (
     <div
-      id="billing-print-sheet"
-      data-testid="billing-print-sheet"
-      className="bg-white text-slate-900 w-full max-w-[820px] mx-auto rounded-lg shadow-lg border border-slate-200 p-6 sm:p-10 font-sans text-[12px] leading-relaxed"
+      id={variant === 'preview' ? 'billing-print-sheet' : 'billing-print-portal-sheet'}
+      data-testid={variant === 'preview' ? 'billing-print-sheet' : 'billing-print-portal-sheet'}
+      className="ag-billing-print-sheet bg-white text-slate-900 w-full max-w-[820px] mx-auto rounded-lg shadow-lg border border-slate-200 p-6 sm:p-10 font-sans text-[12px] leading-relaxed"
     >
       {/* Top Header: Garage Logo & Info Left | Document Type, Number & Date Right */}
       <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pb-6 border-b border-slate-200">

@@ -644,7 +644,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     setShowAddTask(false);
   };
 
-  // Preset selection helper
+  // Preset selection helper (fills title/key only; prices stay manual)
   const handleSelectPreset = (preset: (typeof TASK_PRESETS)[0]) => {
     setTaskTitle(
       pickLocalized(lang, {
@@ -654,8 +654,6 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
         ka: preset.labelKa,
       })
     );
-    setTaskPartsCost(preset.estimatedParts || 0);
-    setTaskLaborCost(preset.estimatedLabor || 0);
     setTaskPresetKey(preset.id);
   };
 
@@ -2766,10 +2764,6 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     onChange={(nextId) => {
                       setExpenseCategory(nextId);
                       setExpenseError(null);
-                      const found = dynamicCategories.find((c) => c.id === nextId);
-                      if (found?.defaultAmount && found.defaultAmount > 0 && expenseAmount === '') {
-                        setExpenseAmount(found.defaultAmount);
-                      }
                     }}
                     options={dynamicCategories.map((cat) => ({
                       value: cat.id,
@@ -2795,7 +2789,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     {...getNoAutofillProps('vehicle-expense-amount', 'standard')}
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder={pickLocalized(lang, { fr: 'ex. 120', ru: 'напр. 120', hy: 'օր.՝ 120', ka: 'მაგ. 120' })}
+                    placeholder="0"
                     className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500 font-bold"
                   />
                 </div>

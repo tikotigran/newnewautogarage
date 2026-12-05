@@ -1127,12 +1127,12 @@ export function resolveNewExpenseCategoryId(params: {
 }
 
 export const DEFAULT_DYNAMIC_EXPENSE_CATEGORIES: DynamicExpenseCategory[] = [
-  { id: 'transport', labelFr: 'Transport / Rapatriement', labelRu: 'Доставка / Эвакуатор', labelHy: 'Տեղափոխում / Էվակուատոր', labelKa: 'ტრანსპორტირება / ევაკუატორი', icon: 'Truck', defaultAmount: 180, order: 1 },
-  { id: 'fuel', labelFr: 'Carburant', labelRu: 'Топливо', labelHy: 'Վառելիք', labelKa: 'საწვავი', icon: 'Fuel', defaultAmount: 65, order: 2 },
-  { id: 'controle_technique', labelFr: 'Contrôle Technique', labelRu: 'Техосмотр (Contrôle Technique)', labelHy: 'Տեխզննում (Contrôle Technique)', labelKa: 'ტექდათვალიერება (Contrôle Technique)', icon: 'FileCheck', defaultAmount: 85, order: 3 },
-  { id: 'detailing', labelFr: 'Lavage / Detailing', labelRu: 'Мойка / Детейлинг', labelHy: 'Լվացում / Դեթեյլինգ', labelKa: 'რეცხვა / დეტეილინგი', icon: 'Sparkles', defaultAmount: 120, order: 4 },
-  { id: 'admin', labelFr: 'Frais Administratifs / Carte Grise', labelRu: 'Оформление и Carte Grise', labelHy: 'Պետտուրքեր և Carte Grise', labelKa: 'ადმინისტრაციული ხარჯები და Carte Grise', icon: 'FileText', defaultAmount: 35, order: 5 },
-  { id: 'insurance', labelFr: 'Assurance garage / Flotte transit', labelRu: 'Страховка автопарка / Транзит', labelHy: 'Ավտոպարկի ապահովագրություն / Տրանզիտ', labelKa: 'ავტოპარკის დაზღვევა / ტრანზიტი', icon: 'ShieldCheck', defaultAmount: 50, order: 6 },
+  { id: 'transport', labelFr: 'Transport / Rapatriement', labelRu: 'Доставка / Эвакуатор', labelHy: 'Տեղափոխում / Էվակուատոր', labelKa: 'ტრანსპორტირება / ევაკუატორი', icon: 'Truck', defaultAmount: 0, order: 1 },
+  { id: 'fuel', labelFr: 'Carburant', labelRu: 'Топливо', labelHy: 'Վառելիք', labelKa: 'საწვავი', icon: 'Fuel', defaultAmount: 0, order: 2 },
+  { id: 'controle_technique', labelFr: 'Contrôle Technique', labelRu: 'Техосмотр (Contrôle Technique)', labelHy: 'Տեխզննում (Contrôle Technique)', labelKa: 'ტექდათვალიერება (Contrôle Technique)', icon: 'FileCheck', defaultAmount: 0, order: 3 },
+  { id: 'detailing', labelFr: 'Lavage / Detailing', labelRu: 'Мойка / Детейлинг', labelHy: 'Լվացում / Դեթեյլինգ', labelKa: 'რეცხვა / დეტეილინგი', icon: 'Sparkles', defaultAmount: 0, order: 4 },
+  { id: 'admin', labelFr: 'Frais Administratifs / Carte Grise', labelRu: 'Оформление и Carte Grise', labelHy: 'Պետտուրքեր և Carte Grise', labelKa: 'ადმინისტრაციული ხარჯები და Carte Grise', icon: 'FileText', defaultAmount: 0, order: 5 },
+  { id: 'insurance', labelFr: 'Assurance garage / Flotte transit', labelRu: 'Страховка автопарка / Транзит', labelHy: 'Ավտոպարկի ապահովագրություն / Տրանզիտ', labelKa: 'ავტოპარკის დაზღვევა / ტრანზიტი', icon: 'ShieldCheck', defaultAmount: 0, order: 6 },
   { id: 'other', labelFr: 'Autre dépense', labelRu: 'Прочие расходы', labelHy: 'Այլ ծախսեր', labelKa: 'სხვა ხარჯები', icon: 'Coins', defaultAmount: 0, order: 7 },
 ];
 
