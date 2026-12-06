@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import {
   DEFAULT_TEAM_PERMISSIONS,
+  buildSafeTeamMemberDocId,
+  buildTeamAccessDocumentPayload,
+  buildTeamMemberSubcollectionPayload,
   canSessionSeeOwnerFinances,
   canSessionViewExpenseRowAmount,
   filterExpensesForSession,
@@ -10,12 +13,14 @@ import {
   isExpenseCreatedByEmployee,
   isFirebaseCredentialErrorCode,
   isFirestorePermissionDeniedError,
+  isTeamAccessRecordActive,
   isValidEmployeeEmail,
   isValidEmployeePassword,
   normalizeEmail,
   normalizeTeamPermissions,
   resolveExpenseAuthorLabel,
   resolveTeamNotificationText,
+  resolveTeamRecordOwnerUid,
   verifyTeamPassword,
 } from './teamAccess';
 import { sortInventoryVehicles, sortInventoryVehiclesByColumn } from './inventoryUtils';
@@ -310,6 +315,66 @@ async function run() {
 
   const blockedMsg = formatAuthErrorMessage(new Error('EMPLOYEE_ACCESS_BLOCKED'), 'ru');
   assert.ok(blockedMsg.message.includes('заблокирован'));
+
+  // 9. Email-keyed team_access payload & owner subcollection team_members payload
+  assert.equal(buildSafeTeamMemberDocId('Emp.One@Garage.FR', 'uid_abc_123'), 'uid_abc_123');
+  assert.equal(buildSafeTeamMemberDocId('Emp.One@Garage.FR'), 'emp_emp_one_garage_fr');
+
+  const { docId, payload } = buildTeamAccessDocumentPayload({
+    email: '  Worker.Team@Garage.FR ',
+    employeeUid: 'emp_uid_99',
+    memberId: 'emp_uid_99',
+    ownerUserId: 'owner_uid_1',
+    garageId: 'default',
+    name: '  Marc  ',
+    blocked: false,
+    permissions: { canAddVehicles: true, canViewOwnerFinances: false },
+    updatedAt: '2026-12-06T00:00:00Z',
+  });
+  assert.equal(docId, 'worker.team@garage.fr');
+  assert.equal(payload.email, 'worker.team@garage.fr');
+  assert.equal(payload.employeeUid, 'emp_uid_99');
+  assert.equal(payload.ownerUserId, 'owner_uid_1');
+  assert.equal(payload.name, 'Marc');
+  assert.equal(payload.status, 'active');
+  assert.equal(payload.blocked, false);
+  assert.equal(isTeamAccessRecordActive(payload), true);
+  assert.equal(resolveTeamRecordOwnerUid(payload), 'owner_uid_1');
+
+  const blockedPayload = buildTeamAccessDocumentPayload({
+    email: 'worker@garage.fr',
+    employeeUid: '',
+    memberId: 'emp_worker_garage_fr',
+    ownerUserId: 'owner_uid_1',
+    garageId: 'default',
+    name: 'Worker',
+    blocked: true,
+    updatedAt: '2026-12-06T00:00:00Z',
+  });
+  assert.equal(blockedPayload.payload.status, 'blocked');
+  assert.equal(isTeamAccessRecordActive(blockedPayload.payload), false);
+  assert.equal(isTeamAccessRecordActive({ status: 'blocked', blocked: false }), false);
+  assert.equal(isTeamAccessRecordActive({ status: 'active', blocked: false }), true);
+
+  const subPayload = buildTeamMemberSubcollectionPayload({
+    id: 'emp_uid_99',
+    ownerUid: 'owner_uid_1',
+    garageId: 'default',
+    email: 'Worker@Garage.FR',
+    displayName: 'Marc',
+    role: 'employee',
+    passwordHash: hashA,
+    employeeFirebaseUid: 'emp_uid_99',
+    blocked: false,
+    permissions: DEFAULT_TEAM_PERMISSIONS,
+    createdAt: '2026-12-06T00:00:00Z',
+    updatedAt: '2026-12-06T00:00:00Z',
+  });
+  assert.equal(subPayload.ownerUserId, 'owner_uid_1');
+  assert.equal(subPayload.ownerUid, 'owner_uid_1');
+  assert.equal(subPayload.email, 'worker@garage.fr');
+  assert.equal(subPayload.status, 'active');
+  assert.equal(subPayload.employeeUid, 'emp_uid_99');
 
   console.log('teamAccess tests passed!');
 }

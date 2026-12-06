@@ -779,45 +779,57 @@
     },
     "TeamAccess": {
       "title": "TeamAccess",
-      "description": "Authoritative Firebase-UID-keyed employee access lookup document for Firestore rules and cross-device login.",
+      "description": "Authoritative email-keyed employee access lookup document for Firestore rules and instant session restoration.",
       "type": "object",
       "properties": {
-        "employeeFirebaseUid": { "type": "string", "maxLength": 128, "description": "Firebase Auth UID of the employee" },
-        "memberId": { "type": "string", "maxLength": 128, "description": "Team member record ID" },
-        "ownerUid": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID" },
+        "email": { "type": "string", "maxLength": 160, "description": "Normalized employee login email (matches doc ID)" },
+        "employeeEmail": { "type": "string", "maxLength": 160, "description": "Normalized employee login email alias" },
+        "employeeUid": { "type": "string", "maxLength": 128, "description": "Firebase Auth UID of the employee" },
+        "employeeFirebaseUid": { "type": "string", "maxLength": 128, "description": "Firebase Auth UID alias of the employee" },
+        "memberId": { "type": "string", "maxLength": 128, "description": "Team member subcollection document ID" },
+        "ownerUserId": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID" },
+        "ownerUid": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID alias" },
         "ownerEmail": { "type": "string", "maxLength": 160, "description": "Owner email" },
+        "ownerDisplayName": { "type": "string", "maxLength": 120, "description": "Owner display name" },
         "garageId": { "type": "string", "maxLength": 128, "description": "Assigned garage workspace ID" },
         "garageName": { "type": "string", "maxLength": 120, "description": "Assigned garage display name" },
-        "employeeEmail": { "type": "string", "maxLength": 160, "description": "Employee login email" },
-        "displayName": { "type": "string", "maxLength": 120, "description": "Employee display name" },
+        "name": { "type": "string", "maxLength": 120, "description": "Employee display name" },
+        "displayName": { "type": "string", "maxLength": 120, "description": "Employee display name alias" },
+        "status": { "type": "string", "enum": ["active", "blocked"], "description": "Employee access status" },
         "blocked": { "type": "boolean", "description": "Whether the employee account is blocked" },
         "permissions": { "type": "object", "description": "Flexible permission switches (canAddVehicles, canEditAndSellVehicles, canDeleteVehicles, canCreateDocsAndWarranty, canUseChecklistAndReminders, canViewOwnerFinances)" },
         "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
-      "required": ["employeeFirebaseUid", "memberId", "ownerUid", "garageId", "employeeEmail", "displayName", "blocked", "permissions"]
+      "required": ["email", "ownerUserId", "name", "status", "permissions", "updatedAt"]
     },
     "TeamMember": {
       "title": "TeamMember",
-      "description": "Owner-managed employee account record with hashed credential fallback and flexible permissions.",
+      "description": "Owner-managed employee account record stored under users/{ownerUserId}/team_members/{memberId}.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "maxLength": 128, "description": "Team member ID" },
-        "ownerUid": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID" },
+        "id": { "type": "string", "maxLength": 128, "description": "Team member ID (employeeUid or safe emp_ slug)" },
+        "ownerUserId": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID" },
+        "ownerUid": { "type": "string", "maxLength": 128, "description": "Owner Firebase Auth UID alias" },
         "ownerEmail": { "type": "string", "maxLength": 160, "description": "Owner email" },
+        "ownerDisplayName": { "type": "string", "maxLength": 120, "description": "Owner display name" },
         "garageId": { "type": "string", "maxLength": 128, "description": "Assigned garage workspace ID" },
         "garageName": { "type": "string", "maxLength": 120, "description": "Assigned garage display name" },
         "role": { "type": "string", "enum": ["employee"], "description": "Team member role" },
-        "displayName": { "type": "string", "maxLength": 120, "description": "Employee display name" },
-        "email": { "type": "string", "maxLength": 160, "description": "Employee login email" },
+        "name": { "type": "string", "maxLength": 120, "description": "Employee display name" },
+        "displayName": { "type": "string", "maxLength": 120, "description": "Employee display name alias" },
+        "email": { "type": "string", "maxLength": 160, "description": "Normalized employee login email" },
         "passwordHash": { "type": "string", "maxLength": 200, "description": "PBKDF2-SHA256 password hash (includes embedded salt)" },
-        "employeeFirebaseUid": { "type": "string", "maxLength": 128, "description": "Provisioned Firebase Auth UID" },
+        "employeeUid": { "type": "string", "maxLength": 128, "description": "Provisioned Firebase Auth UID" },
+        "employeeFirebaseUid": { "type": "string", "maxLength": 128, "description": "Provisioned Firebase Auth UID alias" },
+        "status": { "type": "string", "enum": ["active", "blocked"], "description": "Employee access status" },
         "blocked": { "type": "boolean", "description": "Whether the employee account is blocked" },
         "permissions": { "type": "object", "description": "Flexible permission switches" },
+        "lastLoginAt": { "type": "string", "maxLength": 50, "description": "ISO timestamp of last login" },
         "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
-      "required": ["id", "ownerUid", "garageId", "role", "displayName", "email", "passwordHash", "blocked", "permissions"]
+      "required": ["id", "ownerUserId", "ownerUid", "garageId", "role", "name", "email", "status", "blocked", "permissions"]
     },
     "TeamActionNotification": {
       "title": "TeamActionNotification",
@@ -862,6 +874,10 @@
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profiles storing RBAC role and subscription plan limits."
+    },
+    "/users/{userId}/team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Sub-collection of owner-managed employee sub-accounts attached to the owner garage."
     },
     "/system_config/{configId}": {
       "schema": { "$ref": "#/entities/SystemConfig" },
@@ -951,13 +967,13 @@
       "schema": { "$ref": "#/entities/Warranty" },
       "description": "Vehicle warranty certificates owned by authenticated garage users."
     },
-    "/team_access/{employeeUid}": {
+    "/team_access/{email}": {
       "schema": { "$ref": "#/entities/TeamAccess" },
-      "description": "Firebase-UID-keyed active employee authorization and permission switches."
+      "description": "Email-keyed employee authorization, owner binding, and permission switches."
     },
     "/team_members/{memberId}": {
       "schema": { "$ref": "#/entities/TeamMember" },
-      "description": "Owner-managed employee account records for two-account garage access."
+      "description": "Legacy root collection for owner-managed employee account records."
     },
     "/team_notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/TeamActionNotification" },

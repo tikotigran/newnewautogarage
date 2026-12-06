@@ -29,6 +29,7 @@ import {
 } from '../services/teamService';
 import {
   DEFAULT_TEAM_PERMISSIONS,
+  isFirestorePermissionDeniedError,
   normalizeTeamPermissions,
 } from '../utils/teamAccess';
 import { useI18n } from '../i18n/I18nContext';
@@ -65,20 +66,13 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
   const [editingPassword, setEditingPassword] = useState(false);
   const [newPasswordInput, setNewPasswordInput] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-
-  useEffect(() => {
-    if (!ownerUid) return;
-    return subscribeTeamMembers(ownerUid, (list) => {
-      setMembers(list);
-    });
-  }, [ownerUid]);
-
-  const activeEmployee = members[0] || null;
 
   const mapServiceError = (err: unknown): string => {
     const code = err instanceof Error ? err.message : String(err);
@@ -106,40 +100,49 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
         'თანამშრომლის ელფოსტა უნდა განსხვავდებოდეს მფლობელის ელფოსტისგან.'
       );
     }
-    if (code.includes('EMPLOYEE_ALREADY_EXISTS')) {
-      return L(
-        'Un compte employé est déjà actif sur cet abonnement (1 employé max).',
-        'На одну подписку уже создан аккаунт сотрудника (максимум 1).',
-        'Այս բաժանորդագրության համար արդեն ստեղծված է աշխատակցի հաշիվ։',
-        'ამ გამოწერაზე უკვე შექმნილია თანამშრომლის ანგარიში.'
-      );
-    }
     if (code.includes('EMPLOYEE_EMAIL_IN_USE')) {
       return L(
-        'Cet e-mail est déjà utilisé.',
-        'Этот email уже используется другим аккаунтом.',
-        'Այս էլ. փոստը արդեն օգտագործվում է։',
-        'ეს ელფოსტა უკვე გამოიყენება.'
+        'Cet e-mail est déjà utilisé par un autre garage.',
+        'Этот email уже привязан к другому гаражу.',
+        'Այս էլ. փոստը արդեն կցված է մեկ այլ ավտոսրահի։',
+        'ეს ელფოსტა უკვე მიბმულია სხვა გარაჟზე.'
       );
     }
-    if (
-      code.toLowerCase().includes('permission-denied') ||
-      code.toLowerCase().includes('missing or insufficient permissions')
-    ) {
+    if (isFirestorePermissionDeniedError(err)) {
       return L(
-        'Permissions Firestore insuffisantes pour enregistrer le compte employé.',
-        'Недостаточно прав Firestore (permission-denied) для сохранения аккаунта сотрудника.',
-        'Firestore-ի թույլտվությունները բավարար չեն աշխատակցի հաշիվը պահպանելու համար։',
-        'Firestore-ის უფლებები არასაკმარისია თანამშრომლის ანგარიშის შესანახად.'
+        'Permissions Firestore insuffisantes (permission-denied) pour lire ou enregistrer le compte employé.',
+        'Недостаточно прав Firestore (permission-denied) для чтения или сохранения аккаунта сотрудника.',
+        'Firestore-ի թույլտվությունները բավարար չեն (permission-denied) աշխատակցի հաշիվը կարդալու կամ պահպանելու համար։',
+        'Firestore-ის უფლებები არასაკმარისია (permission-denied) თანამშრომლის ანგარიშის წასაკითხად ან შესანახად.'
       );
     }
     return L(
-      'Impossible de mettre à jour le compte employé.',
-      'Не удалось выполнить операцию для аккаунта сотрудника.',
-      'Չհաջողվեց կատարել գործողությունը։',
-      'ოპერაცია ვერ შესრულდა.'
+      'Impossible de lire ou mettre à jour le compte employé dans Firestore.',
+      'Не удалось прочитать или сохранить аккаунт сотрудника в базе данных.',
+      'Չհաջողվեց կարդալ կամ պահպանել աշխատակցի հաշիվը։',
+      'თანამშრომლის ანგარიშის წაკითხვა ან შენახვა ვერ მოხერխდა.'
     );
   };
+
+  useEffect(() => {
+    if (!ownerUid) return;
+    return subscribeTeamMembers(
+      ownerUid,
+      (list) => {
+        setLoadError(null);
+        setMembers(list);
+      },
+      (err) => {
+        setLoadError(mapServiceError(err));
+      }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownerUid, lang]);
+
+  const activeEmployee =
+    (selectedMemberId ? members.find((m) => m.id === selectedMemberId) : null) || members[0] || null;
+
+  const displayedFeedback = feedback || (loadError ? { type: 'error' as const, text: loadError } : null);
 
   const handleCreateEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,7 +256,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
     setFeedback(null);
     setIsSubmitting(true);
     try {
-      await deleteTeamEmployee(ownerUid, activeEmployee.id);
+      await deleteTeamEmployee(ownerUid, activeEmployee.id, activeEmployee.email);
+      setSelectedMemberId(null);
       setConfirmDelete(false);
       setEditingPassword(false);
       setFeedback({
@@ -426,21 +430,40 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
         </div>
       </div>
 
-      {feedback && (
+      {displayedFeedback && (
         <div
           data-testid="team-feedback-banner"
           className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-            feedback.type === 'success'
+            displayedFeedback.type === 'success'
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
               : 'bg-red-500/10 border-red-500/30 text-red-300'
           }`}
         >
-          {feedback.type === 'success' ? (
+          {displayedFeedback.type === 'success' ? (
             <CheckCircle2 className="w-4 h-4 shrink-0" />
           ) : (
             <AlertCircle className="w-4 h-4 shrink-0" />
           )}
-          <span>{feedback.text}</span>
+          <span>{displayedFeedback.text}</span>
+        </div>
+      )}
+
+      {members.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {members.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setSelectedMemberId(m.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                activeEmployee?.id === m.id
+                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              {m.displayName} ({m.email})
+            </button>
+          ))}
         </div>
       )}
 

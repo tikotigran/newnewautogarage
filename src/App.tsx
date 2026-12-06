@@ -663,9 +663,9 @@ export default function App() {
               if (prevUid !== empSession.ownerUid) {
                 clearLocalGarageCache({ preserveTeamSession: true });
                 restoreTeamWorkspaceMirror(empSession.ownerUid, empSession.garageId);
-                saveActiveTeamSession(empSession);
                 localStorage.setItem('autogarage_last_uid', empSession.ownerUid);
               }
+              saveActiveTeamSession(empSession);
               localStorage.removeItem(GUEST_DEMO_STORAGE_KEY);
             } catch {
               // ignore

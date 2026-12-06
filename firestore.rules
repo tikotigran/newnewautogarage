@@ -36,12 +36,34 @@ service cloud.firestore {
       );
     }
 
+    function hasAuthEmail() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string &&
+             id.size() >= 3 &&
+             id.size() <= 160 &&
+             id.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+    }
+
+    function isValidTeamAccessDocId(id) {
+      return isValidEmailDocId(id) || isValidId(id);
+    }
+
     function teamAccessPath() {
-      return /databases/$(database)/documents/team_access/$(request.auth.uid);
+      return /databases/$(database)/documents/team_access/$(authEmailLower());
     }
 
     function isActiveEmployeeDoc() {
-      return isSignedIn() &&
+      return hasAuthEmail() &&
         exists(teamAccessPath()) &&
         (!('blocked' in get(teamAccessPath()).data) || get(teamAccessPath()).data.blocked == false) &&
         (!('status' in get(teamAccessPath()).data) || get(teamAccessPath()).data.status == 'active');
@@ -52,9 +74,9 @@ service cloud.firestore {
     }
 
     function employeeOwnerUid() {
-      return 'ownerUid' in employeeAccessData()
-        ? employeeAccessData().ownerUid
-        : employeeAccessData().ownerUserId;
+      return 'ownerUserId' in employeeAccessData()
+        ? employeeAccessData().ownerUserId
+        : employeeAccessData().ownerUid;
     }
 
     function employeePermissions() {
@@ -72,6 +94,10 @@ service cloud.firestore {
       );
     }
 
+    function existingOwnerUid(data) {
+      return 'ownerUserId' in data ? data.ownerUserId : data.ownerUid;
+    }
+
     function isValidTeamPermissionsMap(perms) {
       return perms is map &&
         (!('canAddVehicles' in perms) || perms.canAddVehicles is bool) &&
@@ -82,17 +108,93 @@ service cloud.firestore {
         (!('canViewOwnerFinances' in perms) || perms.canViewOwnerFinances is bool);
     }
 
-    function isValidTeamAccess(data) {
-      return data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() > 0 && data.employeeFirebaseUid.size() <= 128 &&
-        data.memberId is string && data.memberId.size() > 0 && data.memberId.size() <= 128 &&
-        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
-        (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId == data.ownerUid)) &&
-        data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-        data.employeeEmail is string && data.employeeEmail.size() > 0 && data.employeeEmail.size() <= 160 &&
-        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
-        data.blocked is bool &&
-        (!('status' in data) || data.status in ['active', 'blocked']) &&
-        isValidTeamPermissionsMap(data.permissions);
+    function isValidTeamAccess(data, docId) {
+      return data.keys().hasOnly([
+               'email',
+               'employeeEmail',
+               'employeeUid',
+               'employeeFirebaseUid',
+               'memberId',
+               'ownerUserId',
+               'ownerUid',
+               'ownerEmail',
+               'ownerDisplayName',
+               'garageId',
+               'garageName',
+               'name',
+               'displayName',
+               'status',
+               'blocked',
+               'permissions',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidTeamPermissionsMap(data.permissions) &&
+             (('ownerUserId' in data && data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128) ||
+              ('ownerUid' in data && data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128)) &&
+             (!('ownerUserId' in data) || !('ownerUid' in data) || data.ownerUserId == data.ownerUid) &&
+             (('email' in data && data.email is string && data.email.size() > 0 && data.email.size() <= 160) ||
+              ('employeeEmail' in data && data.employeeEmail is string && data.employeeEmail.size() > 0 && data.employeeEmail.size() <= 160)) &&
+             (!isValidEmailDocId(docId) || ('email' in data && data.email == docId) || ('employeeEmail' in data && data.employeeEmail == docId)) &&
+             (('name' in data && data.name is string && data.name.size() > 0 && data.name.size() <= 120) ||
+              ('displayName' in data && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120)) &&
+             data.status in ['active', 'blocked'] &&
+             (!('blocked' in data) || data.blocked is bool) &&
+             (!('employeeUid' in data) || (data.employeeUid is string && data.employeeUid.size() <= 128)) &&
+             (!('employeeFirebaseUid' in data) || (data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() <= 128)) &&
+             (!('memberId' in data) || (data.memberId is string && data.memberId.size() > 0 && data.memberId.size() <= 128)) &&
+             (!('garageId' in data) || (data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128)) &&
+             (!('garageName' in data) || (data.garageName is string && data.garageName.size() <= 120)) &&
+             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
+             (!('ownerDisplayName' in data) || (data.ownerDisplayName is string && data.ownerDisplayName.size() <= 120)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    function isValidSubTeamMember(data, userId, memberId) {
+      return data.keys().hasOnly([
+               'id',
+               'ownerUserId',
+               'ownerUid',
+               'ownerEmail',
+               'ownerDisplayName',
+               'garageId',
+               'garageName',
+               'email',
+               'name',
+               'displayName',
+               'role',
+               'passwordHash',
+               'employeeUid',
+               'employeeFirebaseUid',
+               'blocked',
+               'status',
+               'permissions',
+               'lastLoginAt',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidId(memberId) &&
+             data.id is string && data.id == memberId &&
+             data.ownerUserId is string && data.ownerUserId == userId &&
+             data.ownerUid is string && data.ownerUid == userId &&
+             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
+             data.role == 'employee' &&
+             data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120)) &&
+             (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 200)) &&
+             (!('employeeUid' in data) || (data.employeeUid is string && data.employeeUid.size() <= 128)) &&
+             (!('employeeFirebaseUid' in data) || (data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() <= 128)) &&
+             data.blocked is bool &&
+             data.status in ['active', 'blocked'] &&
+             isValidTeamPermissionsMap(data.permissions) &&
+             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
+             (!('ownerDisplayName' in data) || (data.ownerDisplayName is string && data.ownerDisplayName.size() <= 120)) &&
+             (!('garageName' in data) || (data.garageName is string && data.garageName.size() <= 120)) &&
+             (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 50)) &&
+             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
     }
 
     function isValidTeamMember(data) {
@@ -689,6 +791,33 @@ service cloud.firestore {
                        ]))
                     );
       allow delete: if isSuperAdmin();
+
+      // Owner-managed Employee Sub-accounts (users/{ownerUserId}/team_members/{memberId})
+      match /team_members/{memberId} {
+        allow get: if isSignedIn() && isValidId(memberId) && (
+          request.auth.uid == userId ||
+          isActiveEmployeeOf(userId) ||
+          isSuperAdmin()
+        );
+        allow list: if isSignedIn() && (
+          request.auth.uid == userId ||
+          isSuperAdmin()
+        );
+        allow create: if isSignedIn() && isValidId(memberId) &&
+                      isValidSubTeamMember(incoming(), userId, memberId) && (
+                        request.auth.uid == userId ||
+                        isSuperAdmin()
+                      );
+        allow update: if isSignedIn() && isValidId(memberId) &&
+                      isValidSubTeamMember(incoming(), userId, memberId) && (
+                        request.auth.uid == userId ||
+                        isSuperAdmin()
+                      );
+        allow delete: if isSignedIn() && isValidId(memberId) && (
+          request.auth.uid == userId ||
+          isSuperAdmin()
+        );
+      }
     }
 
     // Global System Config (Theme, Layout, Cerfa, Expenses, Features, Texts)
@@ -1030,61 +1159,53 @@ service cloud.firestore {
              ('ownerUserId' in data && data.ownerUserId == request.auth.uid);
     }
 
-    function matchesTeamMemberForSelfLink(employeeUid, data) {
-      return request.auth.uid == employeeUid &&
-        request.auth.token.email != null &&
-        ('memberId' in data) &&
-        isValidId(data.memberId) &&
-        exists(/databases/$(database)/documents/team_members/$(data.memberId)) &&
-        get(/databases/$(database)/documents/team_members/$(data.memberId)).data.email == request.auth.token.email.lower() &&
-        get(/databases/$(database)/documents/team_members/$(data.memberId)).data.blocked == false &&
-        data.employeeFirebaseUid == request.auth.uid &&
-        data.employeeEmail == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.email &&
-        data.ownerUid == (
-          'ownerUid' in get(/databases/$(database)/documents/team_members/$(data.memberId)).data
-            ? get(/databases/$(database)/documents/team_members/$(data.memberId)).data.ownerUid
-            : get(/databases/$(database)/documents/team_members/$(data.memberId)).data.ownerUserId
-        ) &&
-        data.garageId == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.garageId &&
-        data.blocked == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.blocked &&
-        data.permissions == get(/databases/$(database)/documents/team_members/$(data.memberId)).data.permissions &&
-        (!('employeeFirebaseUid' in get(/databases/$(database)/documents/team_members/$(data.memberId)).data) ||
-         get(/databases/$(database)/documents/team_members/$(data.memberId)).data.employeeFirebaseUid == request.auth.uid);
+    function canEmployeeSelfLinkEmailAccess(docEmail) {
+      return hasAuthEmail() &&
+        authEmailLower() == docEmail &&
+        resource != null &&
+        (!('blocked' in existing()) || existing().blocked == false) &&
+        (!('status' in existing()) || existing().status == 'active') &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['employeeUid', 'employeeFirebaseUid', 'updatedAt']) &&
+        (!('employeeUid' in incoming()) || incoming().employeeUid == request.auth.uid) &&
+        (!('employeeFirebaseUid' in incoming()) || incoming().employeeFirebaseUid == request.auth.uid);
     }
 
-    // Firebase-UID-keyed Employee Access Lookup (2-account access system)
-    match /team_access/{employeeUid} {
-      allow get: if isSignedIn() && isValidId(employeeUid) && (
-        request.auth.uid == employeeUid ||
+    // Email-keyed Employee Access Lookup (team_access/{normalizedEmail})
+    match /team_access/{email} {
+      allow get: if isSignedIn() && isValidTeamAccessDocId(email) && (
+        (hasAuthEmail() && authEmailLower() == email) ||
+        request.auth.uid == email ||
         isSuperAdmin() ||
         (resource != null && (
           isRecordOwner(existing()) ||
-          (request.auth.token.email != null &&
-           'employeeEmail' in existing() &&
-           existing().employeeEmail == request.auth.token.email.lower())
+          ('employeeUid' in existing() && existing().employeeUid == request.auth.uid) ||
+          ('employeeFirebaseUid' in existing() && existing().employeeFirebaseUid == request.auth.uid) ||
+          (hasAuthEmail() && (
+            ('email' in existing() && existing().email == authEmailLower()) ||
+            ('employeeEmail' in existing() && existing().employeeEmail == authEmailLower())
+          ))
         ))
       );
       allow list: if isSignedIn() && (
         isRecordOwner(resource.data) ||
+        ('employeeUid' in resource.data && resource.data.employeeUid == request.auth.uid) ||
         ('employeeFirebaseUid' in resource.data && resource.data.employeeFirebaseUid == request.auth.uid) ||
-        (request.auth.token.email != null &&
-         'employeeEmail' in resource.data &&
-         resource.data.employeeEmail == request.auth.token.email.lower()) ||
-        isSuperAdmin()
-      );
-      allow create: if isSignedIn() && isValidId(employeeUid) && isValidTeamAccess(incoming()) && (
-        incoming().ownerUid == request.auth.uid ||
-        matchesTeamMemberForSelfLink(employeeUid, incoming()) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(employeeUid) && isValidTeamAccess(incoming()) && (
-        (isRecordOwner(existing()) && incoming().ownerUid == (
-          'ownerUid' in existing() ? existing().ownerUid : existing().ownerUserId
+        (hasAuthEmail() && (
+          ('email' in resource.data && resource.data.email == authEmailLower()) ||
+          ('employeeEmail' in resource.data && resource.data.employeeEmail == authEmailLower())
         )) ||
-        matchesTeamMemberForSelfLink(employeeUid, incoming()) ||
         isSuperAdmin()
       );
-      allow delete: if isSignedIn() && isValidId(employeeUid) && (
+      allow create: if isSignedIn() && isValidTeamAccessDocId(email) && isValidTeamAccess(incoming(), email) && (
+        isRecordOwner(incoming()) ||
+        isSuperAdmin()
+      );
+      allow update: if isSignedIn() && isValidTeamAccessDocId(email) && isValidTeamAccess(incoming(), email) && (
+        (isRecordOwner(existing()) && existingOwnerUid(incoming()) == existingOwnerUid(existing())) ||
+        canEmployeeSelfLinkEmailAccess(email) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidTeamAccessDocId(email) && (
         isSuperAdmin() || (resource != null && isRecordOwner(existing()))
       );
     }

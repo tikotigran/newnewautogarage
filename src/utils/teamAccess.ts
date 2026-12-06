@@ -56,6 +56,148 @@ export function isValidEmployeePassword(password: string): boolean {
   return typeof password === 'string' && password.trim().length >= 6;
 }
 
+export function resolveTeamRecordOwnerUid(
+  data?: { ownerUserId?: string; ownerUid?: string } | null
+): string {
+  return String(data?.ownerUserId || data?.ownerUid || '').trim();
+}
+
+export function isTeamAccessRecordActive(
+  data?: { blocked?: boolean; status?: string } | null
+): boolean {
+  if (!data) return false;
+  if (data.blocked === true) return false;
+  if (typeof data.status === 'string' && data.status.trim().length > 0) {
+    return data.status.trim().toLowerCase() === 'active';
+  }
+  return true;
+}
+
+export function buildSafeTeamMemberDocId(email: string, employeeUid?: string | null): string {
+  const cleanUid = String(employeeUid || '').trim();
+  if (cleanUid && /^[a-zA-Z0-9_-]{1,128}$/.test(cleanUid)) {
+    return cleanUid;
+  }
+  const cleanEmail = normalizeEmail(email);
+  const sanitized = cleanEmail.replace(/[^a-zA-Z0-9_-]/g, '_').replace(/_+/g, '_').slice(0, 110);
+  return sanitized ? `emp_${sanitized}` : `emp_${Date.now()}`;
+}
+
+export interface TeamAccessDocumentPayload {
+  email: string;
+  employeeEmail: string;
+  employeeUid: string;
+  employeeFirebaseUid?: string;
+  memberId: string;
+  ownerUserId: string;
+  ownerUid: string;
+  ownerEmail?: string;
+  ownerDisplayName?: string;
+  garageId: string;
+  garageName?: string;
+  name: string;
+  displayName: string;
+  status: 'active' | 'blocked';
+  blocked: boolean;
+  permissions: TeamPermissions;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function buildTeamAccessDocumentPayload(input: {
+  email: string;
+  employeeUid?: string | null;
+  memberId: string;
+  ownerUserId: string;
+  ownerEmail?: string;
+  ownerDisplayName?: string;
+  garageId: string;
+  garageName?: string;
+  name: string;
+  blocked?: boolean;
+  permissions?: Partial<TeamPermissions> | null;
+  createdAt?: string;
+  updatedAt: string;
+}): { docId: string; payload: TeamAccessDocumentPayload } {
+  const cleanEmail = normalizeEmail(input.email).slice(0, 160);
+  const cleanUid = String(input.employeeUid || '').trim().slice(0, 128);
+  const cleanOwnerUid = String(input.ownerUserId || '').trim().slice(0, 128);
+  const cleanName = (
+    String(input.name || '').trim() ||
+    cleanEmail.split('@')[0] ||
+    'Employé'
+  ).slice(0, 120);
+  const blocked = Boolean(input.blocked);
+  const payload: TeamAccessDocumentPayload = {
+    email: cleanEmail,
+    employeeEmail: cleanEmail,
+    employeeUid: cleanUid,
+    ...(cleanUid ? { employeeFirebaseUid: cleanUid } : {}),
+    memberId: String(input.memberId || buildSafeTeamMemberDocId(cleanEmail, cleanUid)).trim().slice(0, 128),
+    ownerUserId: cleanOwnerUid,
+    ownerUid: cleanOwnerUid,
+    ...(input.ownerEmail?.trim() ? { ownerEmail: normalizeEmail(input.ownerEmail).slice(0, 160) } : {}),
+    ...(input.ownerDisplayName?.trim() ? { ownerDisplayName: input.ownerDisplayName.trim().slice(0, 120) } : {}),
+    garageId: String(input.garageId || 'default').trim().slice(0, 128),
+    ...(input.garageName?.trim() ? { garageName: input.garageName.trim().slice(0, 120) } : {}),
+    name: cleanName,
+    displayName: cleanName,
+    status: blocked ? 'blocked' : 'active',
+    blocked,
+    permissions: normalizeTeamPermissions(input.permissions),
+    createdAt: input.createdAt || input.updatedAt,
+    updatedAt: input.updatedAt,
+  };
+  return { docId: cleanEmail, payload };
+}
+
+export function buildTeamMemberSubcollectionPayload(
+  member: TeamMemberRecord & { ownerUserId?: string; status?: 'active' | 'blocked'; name?: string; employeeUid?: string }
+): TeamMemberRecord & {
+  ownerUserId: string;
+  status: 'active' | 'blocked';
+  name: string;
+  employeeUid: string;
+} {
+  const cleanEmail = normalizeEmail(member.email).slice(0, 160);
+  const cleanOwnerUid = resolveRecordOwnerUidSafe(member).slice(0, 128);
+  const cleanName = (
+    String(member.name || member.displayName || '').trim() ||
+    cleanEmail.split('@')[0] ||
+    'Employé'
+  ).slice(0, 120);
+  const cleanUid = String(member.employeeUid || member.employeeFirebaseUid || '').trim().slice(0, 128);
+  const docId = String(member.id || buildSafeTeamMemberDocId(cleanEmail, cleanUid)).trim().slice(0, 128);
+  const blocked = Boolean(member.blocked) || member.status === 'blocked';
+
+  return {
+    id: docId,
+    ownerUserId: cleanOwnerUid,
+    ownerUid: cleanOwnerUid,
+    ...(member.ownerEmail?.trim() ? { ownerEmail: normalizeEmail(member.ownerEmail).slice(0, 160) } : {}),
+    ...(member.ownerDisplayName?.trim() ? { ownerDisplayName: member.ownerDisplayName.trim().slice(0, 120) } : {}),
+    garageId: String(member.garageId || 'default').trim().slice(0, 128),
+    ...(member.garageName?.trim() ? { garageName: member.garageName.trim().slice(0, 120) } : {}),
+    email: cleanEmail,
+    name: cleanName,
+    displayName: cleanName,
+    role: 'employee',
+    passwordHash: String(member.passwordHash || '').slice(0, 200),
+    employeeUid: cleanUid,
+    ...(cleanUid ? { employeeFirebaseUid: cleanUid } : {}),
+    blocked,
+    status: blocked ? 'blocked' : 'active',
+    permissions: normalizeTeamPermissions(member.permissions),
+    ...(member.lastLoginAt ? { lastLoginAt: member.lastLoginAt.slice(0, 50) } : {}),
+    createdAt: member.createdAt,
+    updatedAt: member.updatedAt,
+  };
+}
+
+function resolveRecordOwnerUidSafe(data?: { ownerUid?: string; ownerUserId?: string } | null): string {
+  return String(data?.ownerUserId || data?.ownerUid || '').trim();
+}
+
 // --- Salted PBKDF2-SHA256 Password Hashing (No plaintext passwords stored) ---
 
 const PBKDF2_ITERATIONS = 100000;
