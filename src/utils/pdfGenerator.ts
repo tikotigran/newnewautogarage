@@ -442,7 +442,7 @@ export function generateSalesInvoicePDF(
   doc.setFontSize(8);
   doc.setTextColor(30, 41, 59);
   doc.text(
-    isParticulierSeller ? 'Vente privée (Hors TVA)' : vatBreakdown.regimeShortLabel,
+    isParticulierSeller ? 'Particulier (Hors TVA)' : vatBreakdown.regimeShortLabel,
     105,
     163,
     { maxWidth: 50 }
@@ -507,7 +507,7 @@ export function generateSalesInvoicePDF(
   doc.setFont('helvetica', 'normal');
   doc.setTextColor(100, 116, 139);
   const mentionFiscal = isParticulierSeller
-    ? 'Vente privée réalisée par un particulier non assujetti à la TVA (Art. 256 A du CGI).'
+    ? 'Cession réalisée par un particulier non assujetti à la TVA (Art. 256 A du CGI).'
     : resolvedVatRegime === 'tva_marge' && dealSettings.tvaMention?.trim()
     ? dealSettings.tvaMention
     : vatBreakdown.legalMention;
@@ -1315,7 +1315,7 @@ export function generateVehicleFinancialReportPDF(
   doc.setTextColor(71, 85, 105);
   if (isParticulierReport) {
     doc.text(
-      `Profil Particulier — Vente privée sans fiscalité professionnelle (0 € de cotisations / TVA) | Résultat net : ${formatEuro(saleReport.netProfitAfterTax)}`,
+      `Profil Particulier — Sans fiscalité professionnelle (0 € de cotisations / TVA) | Résultat net : ${formatEuro(saleReport.netProfitAfterTax)}`,
       20,
       111,
       { maxWidth: 172 }

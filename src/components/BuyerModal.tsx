@@ -814,25 +814,25 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       .toUpperCase() || sellerDisplayName.toUpperCase();
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[var(--ag-modal-bg)] border border-slate-800 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--background)]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold text-white">{t('closeSaleTitle')}</h2>
+                <h2 className="text-lg font-bold text-[var(--foreground)]">{t('closeSaleTitle')}</h2>
                 <span
                   data-testid="sale-wizard-step-badge"
-                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30 tabular-nums"
+                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/15 text-purple-500 border border-purple-500/30 tabular-nums"
                 >
-                  {L(`Étape ${step}/3`, `Шаг ${step} из 3`, `Քայլ ${step}/3`, `ნაბიջი ${step}/3`)}
+                  {L(`Étape ${step}/3`, `Шаг ${step} из 3`, `Քայլ ${step}/3`, `ნაბიჯი ${step}/3`)}
                 </span>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[var(--muted-foreground)]">
                 {vehicle.make} {vehicle.model} • {registrationNumber || vehicle.vin || '—'}
               </p>
             </div>
@@ -841,7 +841,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={t('cancelBtn')}
-            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition"
+            className="p-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-xl hover:bg-[var(--surface-muted)] transition"
           >
             <X className="w-5 h-5" />
           </button>
@@ -850,7 +850,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         {/* Stepper Bar */}
         <div
           data-testid="sale-wizard-stepper"
-          className="px-5 py-2.5 bg-slate-950/40 border-b border-slate-800/80 grid grid-cols-3 gap-2"
+          className="px-5 py-2.5 bg-[var(--background)] border-b border-[var(--border)] grid grid-cols-3 gap-2"
         >
           {stepsMeta.map((s) => {
             const isActive = step === s.id;
@@ -875,19 +875,19 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 }}
                 className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition ${
                   isActive
-                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+                    ? 'bg-amber-500/15 border-amber-500/50 text-[var(--primary)]'
                     : isCompleted
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                    : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-slate-200'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--success)]'
+                    : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                 }`}
               >
                 <span
                   className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${
                     isActive
-                      ? 'bg-amber-500 text-slate-950'
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                       : isCompleted
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'bg-slate-800 text-slate-400'
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
                   }`}
                 >
                   {s.id}
@@ -904,9 +904,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
             <div
               role="alert"
               data-testid="buyer-modal-validation-error"
-              className="p-3 bg-red-950/40 border border-red-500/40 rounded-xl text-xs text-red-300 flex items-center gap-2"
+              className="p-3 bg-red-500/10 border border-red-500/40 rounded-xl text-xs text-red-500 flex items-center gap-2"
             >
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
               <span>{error}</span>
             </div>
           )}
@@ -914,12 +914,12 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
           {/* STEP 1: VEHICLE TECHNICAL DATA (Cerfa 15776*02 LE VÉHICULE) */}
           {step === 1 && (
             <div data-testid="sale-wizard-step-1" className="space-y-3.5">
-              <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+              <div className="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center shrink-0">
                   <Car className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
                     {L(
                       'Étape 1 : Le Véhicule (Cerfa 15776*02)',
                       'Шаг 1: Данные автомобиля (Cerfa 15776*02)',
@@ -927,7 +927,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       'ნაბიჯი 1: ავტომობილი (Cerfa 15776*02)'
                     )}
                   </h3>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-[var(--muted-foreground)]">
                     {make || vehicle.make} {vehicle.model} ({vehicle.year})
                   </p>
                 </div>
@@ -935,7 +935,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 <div>
-                  <label htmlFor="sale-step1-registration" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-registration" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L('Immatriculation (A)', 'Госномер (A)', 'Պետհամարանիշ (A)', 'სახელმწიფო ნომერი (A)')}
                   </label>
                   <input
@@ -946,12 +946,12 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     value={registrationNumber}
                     onChange={(e) => setRegistrationNumber(e.target.value.toUpperCase())}
                     placeholder="AB-123-CD"
-                    className="w-full h-[38px] px-3 bg-slate-950 border border-slate-800 rounded-xl text-sm font-mono uppercase text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm font-mono uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="sale-step1-mileage" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-mileage" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L('Kilométrage (km)', 'Пробег (км)', 'Վազք (կմ)', 'გარბენი (კმ)')}
                   </label>
                   <input
@@ -966,16 +966,16 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       setFieldErrors((prev) => ({ ...prev, mileage: undefined }));
                     }}
                     placeholder="84500"
-                    className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                    className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                       fieldErrors.mileage
                         ? 'border-red-500 focus:border-red-500'
-                        : 'border-slate-800 focus:border-amber-500'
+                        : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="sale-step1-first-reg-date" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-first-reg-date" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L(
                       '1re immatriculation (B) *',
                       '1-я регистрация (B) *',
@@ -994,17 +994,17 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       setFirstRegistrationDate(e.target.value);
                       setFieldErrors((prev) => ({ ...prev, firstRegistrationDate: undefined }));
                     }}
-                    className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-xs text-white focus:outline-none ${
+                    className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-xs text-[var(--foreground)] focus:outline-none ${
                       fieldErrors.firstRegistrationDate
                         ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                        : 'border-slate-800 focus:border-amber-500'
+                        : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="sale-step1-vin" className="block text-xs font-semibold text-slate-300 mb-1">
+                <label htmlFor="sale-step1-vin" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                   VIN (E)
                 </label>
                 <input
@@ -1019,17 +1019,17 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     setFieldErrors((prev) => ({ ...prev, vin: undefined }));
                   }}
                   placeholder="VF3UPHNK0MT129841"
-                  className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm font-mono uppercase text-white placeholder-slate-600 focus:outline-none ${
+                  className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                     fieldErrors.vin
                       ? 'border-red-500 focus:border-red-500'
-                      : 'border-slate-800 focus:border-amber-500'
+                      : 'border-[var(--border)] focus:border-[var(--primary)]'
                   }`}
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div>
-                  <label htmlFor="sale-step1-make" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-make" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L('(D.1) Marque *', '(D.1) Марка *', '(D.1) Մակնիշ *', '(D.1) მარკა *')}
                   </label>
                   <input
@@ -1044,16 +1044,16 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       setFieldErrors((prev) => ({ ...prev, make: undefined }));
                     }}
                     placeholder="PEUGEOT"
-                    className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                    className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                       fieldErrors.make
                         ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                        : 'border-slate-800 focus:border-amber-500'
+                        : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="sale-step1-d2" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-d2" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L(
                       '(D.2) Type, variante, version',
                       '(D.2) Тип, вариант, версия',
@@ -1069,14 +1069,14 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     value={typeVariantVersion}
                     onChange={(e) => setTypeVariantVersion(e.target.value)}
                     placeholder="M10PGTVP000H451"
-                    className="w-full h-[38px] px-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div>
-                  <label htmlFor="sale-step1-j1" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-j1" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L(
                       '(J.1) Genre national',
                       '(J.1) Категория ТС',
@@ -1137,12 +1137,12 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         ),
                       },
                     ]}
-                    triggerClassName="w-full h-[38px] px-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                    triggerClassName="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="sale-step1-d3" className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label htmlFor="sale-step1-d3" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L(
                       '(D.3) Dénomination commerciale *',
                       '(D.3) Коммерческое наименование *',
@@ -1162,19 +1162,19 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       setFieldErrors((prev) => ({ ...prev, commercialDesignation: undefined }));
                     }}
                     placeholder="208 GT LINE"
-                    className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm uppercase text-white placeholder-slate-600 focus:outline-none ${
+                    className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                       fieldErrors.commercialDesignation
                         ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                        : 'border-slate-800 focus:border-amber-500'
+                        : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
                 </div>
               </div>
 
               {/* Présence du certificat d'immatriculation */}
-              <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+              <div className="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-300">
+                  <span className="text-xs font-semibold text-[var(--secondary-foreground)]">
                     {L(
                       "Présence du certificat d'immatriculation *",
                       'Наличие свидетельства о регистрации (Carte Grise) *',
@@ -1206,8 +1206,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       }}
                       className={`px-3 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         hasRegistrationCertificate
-                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                          ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                          : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
                       {L('Oui', 'Да', 'Այո', 'დიახ')}
@@ -1226,8 +1226,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       }}
                       className={`px-3 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         !hasRegistrationCertificate
-                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                          : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                          ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                          : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
                       {L('Non', 'Нет', 'Ոչ', 'არა')}
@@ -1238,7 +1238,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 {hasRegistrationCertificate ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                     <div>
-                      <label htmlFor="sale-step1-formula-number" className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label htmlFor="sale-step1-formula-number" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                         {L(
                           'N° de formule (Carte Grise) *',
                           'N° de formule (Номер формулы) *',
@@ -1257,15 +1257,15 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           setFieldErrors((prev) => ({ ...prev, formulaOrCertificateDate: undefined }));
                         }}
                         placeholder="2021AB12345"
-                        className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm font-mono uppercase text-white placeholder-slate-600 focus:outline-none ${
+                        className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                           fieldErrors.formulaOrCertificateDate
                             ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                            : 'border-slate-800 focus:border-amber-500'
+                            : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
                     </div>
                     <div>
-                      <label htmlFor="sale-step1-cert-date" className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label htmlFor="sale-step1-cert-date" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                         {L(
                           'ou (I) Date du certificat (ancien format)',
                           'или (I) Дата выдачи СТС (старый формат)',
@@ -1283,17 +1283,17 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           setCertificateDate(e.target.value);
                           setFieldErrors((prev) => ({ ...prev, formulaOrCertificateDate: undefined }));
                         }}
-                        className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-xs text-white focus:outline-none ${
+                        className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-xs text-[var(--foreground)] focus:outline-none ${
                           fieldErrors.formulaOrCertificateDate
                             ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                            : 'border-slate-800 focus:border-amber-500'
+                            : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
                     </div>
                   </div>
                 ) : (
                   <div>
-                    <label htmlFor="sale-step1-absence-reason" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="sale-step1-absence-reason" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L(
                         "Motif d'absence du certificat *",
                         'Причина отсутствия СТС *',
@@ -1317,10 +1317,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         'օր.՝ Կորուստ, գողություն...',
                         'მაგ. დაკარგვა, ქურდობა...'
                       )}
-                      className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.absenceReason
                           ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                          : 'border-slate-800 focus:border-amber-500'
+                          : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
                   </div>
@@ -1335,10 +1335,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               {/* Seller Profile Regime Selector */}
               <div
                 data-testid="buyer-modal-seller-regime"
-                className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2"
+                className="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--secondary-foreground)]">
                     {L(
                       'Statut du vendeur pour cette transaction',
                       'Статус продавца для этой сделки',
@@ -1346,14 +1346,14 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       'გამყიდველის სტატუსი ამ გარიგებისთვის'
                     )}
                   </span>
-                  <span className="text-[10px] text-slate-400">
+                  <span className="text-[10px] text-[var(--muted-foreground)]">
                     {(() => {
                       if (isParticulierSeller) {
                         return L(
-                          'Vente privée (0 € taxes)',
-                          'Частная продажа (0 € налогов)',
-                          'Մասնավոր վաճառք (0 € հարկ)',
-                          'კერძო გაყიდვა (0 € გადასახადი)'
+                          'Particulier (0 € taxes)',
+                          'Частное лицо (0 € налогов)',
+                          'Անհատ (0 € հարկ)',
+                          'ფიზიკური პირი (0 € გადასახადი)'
                         );
                       }
                       const proLbl = getLegalStatusShortLabel(
@@ -1406,13 +1406,13 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
                           sellerProfileType === 'micro_entrepreneur'
-                            ? 'bg-amber-500/15 border-amber-500/50 text-amber-200 shadow-sm'
-                            : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                            ? 'bg-amber-500/15 border-amber-500/50 text-[var(--foreground)] shadow-sm'
+                            : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         <Building2
                           className={`w-4 h-4 shrink-0 ${
-                            sellerProfileType === 'micro_entrepreneur' ? 'text-amber-400' : 'text-slate-500'
+                            sellerProfileType === 'micro_entrepreneur' ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'
                           }`}
                         />
                         <div className="min-w-0">
@@ -1433,19 +1433,19 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
                           sellerProfileType === 'particulier'
-                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 shadow-sm'
-                            : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                            ? 'bg-emerald-500/15 border-emerald-500/50 text-[var(--foreground)] shadow-sm'
+                            : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         <User
                           className={`w-4 h-4 shrink-0 ${
-                            sellerProfileType === 'particulier' ? 'text-emerald-400' : 'text-slate-500'
+                            sellerProfileType === 'particulier' ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'
                           }`}
                         />
                         <div className="min-w-0">
                           <div className="text-xs font-bold leading-tight">Particulier</div>
                           <div className="text-[10px] opacity-75 truncate">
-                            {L('0 € taxes · Vente privée', '0 € налогов · Физлицо', '0 € հարկ · Անհատ', '0 € გადასახადი · კერძო')}
+                            {L('0 € taxes · Sans TVA', '0 € налогов · Частное лицо', '0 € հարկ · Անհատ', '0 € გადასახადი · ფიზიკური პირი')}
                           </div>
                         </div>
                       </button>
@@ -1454,9 +1454,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 })()}
 
                 {!isVatExemptSeller && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--border)]">
                     <div>
-                      <label className="text-[10px] font-bold text-slate-400 block mb-1">
+                      <label className="text-[10px] font-bold text-[var(--muted-foreground)] block mb-1">
                         {L('Régime TVA de la vente', 'Режим НДС (TVA) сделки', 'ԱԱՀ ռեժիմ', 'დღგ რეჟიმი')}
                       </label>
                       <ThemedSelect<VatRegime>
@@ -1473,11 +1473,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           { value: 'franchise_base', label: 'Franchise en base (0%)' },
                           { value: 'custom', label: L('TVA personnalisée', 'Другая ставка', 'Այլ', 'სხვა') },
                         ]}
-                        triggerClassName="w-full h-8 px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white"
+                        triggerClassName="w-full h-8 px-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)]"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-slate-400 block mb-1">
+                      <label className="text-[10px] font-bold text-[var(--muted-foreground)] block mb-1">
                         {L('Taux TVA (%)', 'Ставка TVA (%)', 'TVA (%)', 'TVA (%)')}
                       </label>
                       <input
@@ -1488,13 +1488,13 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         disabled={dealVatRegime === 'franchise_base'}
                         value={dealVatRegime === 'franchise_base' ? 0 : dealVatRate}
                         onChange={(e) => setDealVatRate(Math.max(0, Number(e.target.value) || 0))}
-                        className="w-full h-8 px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white font-bold tabular-nums disabled:opacity-45"
+                        className="w-full h-8 px-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] font-bold tabular-nums disabled:opacity-45"
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-slate-800">
+                <div className="pt-2 border-t border-[var(--border)]">
                   <SellerProfileSelector
                     compact
                     purchaseStatus={isParticulierSeller ? 'particulier' : 'micro'}
@@ -1512,10 +1512,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               {/* Garage / Seller Credentials Recap from Settings (Cerfa 15776*02 — no phone/email) */}
               <div
                 data-testid="sale-step2-seller-recap"
-                className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5 text-xs"
+                className="p-3.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold uppercase tracking-wider text-amber-400 text-[11px]">
+                  <span className="font-bold uppercase tracking-wider text-[var(--primary)] text-[11px]">
                     {L(
                       'COORDONNÉES DU VENDEUR (Cerfa 15776*02)',
                       'ДАННЫЕ ПРОДАВЦА (Cerfa 15776*02)',
@@ -1523,7 +1523,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       'გამყიდველის მონაცემები (Cerfa 15776*02)'
                     )}
                   </span>
-                  <span className="text-[10px] font-semibold text-slate-400">
+                  <span className="text-[10px] font-semibold text-[var(--muted-foreground)]">
                     {isParticulierSeller
                       ? L('Personne physique', 'Физическое лицо', 'Ֆիզիկական անձ', 'ფიზიკური პირი')
                       : L('Personne morale', 'Юридическое лицо / ИП', 'Իրավաբանական անձ', 'იურიდიული პირი')}
@@ -1531,81 +1531,81 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {isParticulierSeller ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-slate-300">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[var(--secondary-foreground)]">
                     <div>
-                      <span className="text-[10px] text-slate-500 block">
+                      <span className="text-[10px] text-[var(--muted-foreground)] block">
                         {L('Sexe', 'Пол (Sexe)', 'Սեռ (Sexe)', 'სქესი (Sexe)')}
                       </span>
-                      <span data-testid="sale-step2-seller-sex" className="font-bold text-white">
+                      <span data-testid="sale-step2-seller-sex" className="font-bold text-[var(--foreground)]">
                         {resolvedSellerInfo.profile.sex || '—'}
                       </span>
                     </div>
                     <div className="sm:col-span-2">
-                      <span className="text-[10px] text-slate-500 block">
+                      <span className="text-[10px] text-[var(--muted-foreground)] block">
                         {L('NOM, PRÉNOM', 'ФАМИЛИЯ, ИМЯ (NOM, PRÉNOM)', 'ԱԶԳԱՆՈՒՆ, ԱՆՈՒՆ', 'გვარი, სახელი')}
                       </span>
-                      <span data-testid="sale-step2-seller-name" className="font-semibold text-white">
+                      <span data-testid="sale-step2-seller-name" className="font-semibold text-[var(--foreground)]">
                         {sellerFullNameFormatted}
                       </span>
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-slate-300">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[var(--secondary-foreground)]">
                     <div>
-                      <span className="text-[10px] text-slate-500 block">
+                      <span className="text-[10px] text-[var(--muted-foreground)] block">
                         {L('RAISON SOCIALE', 'НАЗВАНИЕ КОМПАНИИ (RAISON SOCIALE)', 'ԿԱԶՄԱԿԵՐՊՈՒԹՅԱՆ ԱՆՎԱՆՈՒՄ', 'კომპანიის დასახელება')}
                       </span>
-                      <span data-testid="sale-step2-seller-name" className="font-semibold text-white">
+                      <span data-testid="sale-step2-seller-name" className="font-semibold text-[var(--foreground)]">
                         {sellerDisplayName}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-slate-500 block">N° SIRET</span>
-                      <span data-testid="sale-step2-seller-siret" className="font-mono text-white">
+                      <span className="text-[10px] text-[var(--muted-foreground)] block">N° SIRET</span>
+                      <span data-testid="sale-step2-seller-siret" className="font-mono text-[var(--foreground)]">
                         {resolvedSellerInfo.profile.siret || L('Non renseigné', 'Не указан', 'Նշված չէ', 'არ არის მითითებული')}
                       </span>
                     </div>
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-slate-300">
+                <div className="pt-2 border-t border-[var(--border)] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[var(--secondary-foreground)]">
                   <div>
-                    <span className="text-[10px] text-slate-500 block">
+                    <span className="text-[10px] text-[var(--muted-foreground)] block">
                       {L('N° de la voie', 'Номер дома (N°)', 'Տան համար', 'ქუჩის №')}
                     </span>
-                    <span className="text-white font-medium">{sellerSplitAddress.streetNumber || '—'}</span>
+                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetNumber || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">
+                    <span className="text-[10px] text-[var(--muted-foreground)] block">
                       {L('Extension (bis, ter, .)', 'Корпус (bis, ter, .)', 'Կցորդ (bis, ter, .)', 'დამატ. (bis, ter, .)')}
                     </span>
-                    <span className="text-white font-medium">{sellerSplitAddress.streetExtension || '—'}</span>
+                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetExtension || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">
+                    <span className="text-[10px] text-[var(--muted-foreground)] block">
                       {L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
                     </span>
-                    <span className="text-white font-medium">{sellerSplitAddress.streetType || '—'}</span>
+                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetType || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">
+                    <span className="text-[10px] text-[var(--muted-foreground)] block">
                       {L('Nom de la voie', 'Улица', 'Փողոց', 'ქუჩა')}
                     </span>
-                    <span className="text-white font-medium">{sellerSplitAddress.streetName || '—'}</span>
+                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetName || '—'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">
+                    <span className="text-[10px] text-[var(--muted-foreground)] block">
                       {L('Code postal', 'Почтовый индекс', 'Փոստային ինդեքս', 'საფოსტო ინდექსი')}
                     </span>
-                    <span className="font-mono text-white font-medium">
+                    <span className="font-mono text-[var(--foreground)] font-medium">
                       {resolvedSellerInfo.profile.postalCode || '—'}
                     </span>
                   </div>
                   <div className="sm:col-span-3">
-                    <span className="text-[10px] text-slate-500 block">
+                    <span className="text-[10px] text-[var(--muted-foreground)] block">
                       {L('Commune', 'Город (Commune)', 'Քաղաք (Commune)', 'ქალაქი (Commune)')}
                     </span>
-                    <span className="text-white font-medium">{resolvedSellerInfo.profile.city || '—'}</span>
+                    <span className="text-[var(--foreground)] font-medium">{resolvedSellerInfo.profile.city || '—'}</span>
                   </div>
                 </div>
               </div>
@@ -1613,11 +1613,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               {/* Sale Date & Sale Time */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {t('saleDateLabel')}
                   </label>
                   <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                     <input
                       type="date"
                       required
@@ -1628,28 +1628,28 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setSaleDate(e.target.value);
                         setFieldErrors((prev) => ({ ...prev, saleDate: undefined }));
                       }}
-                      className={`w-full pl-9 pr-3 py-2 bg-slate-950 border rounded-xl text-xs text-white focus:outline-none ${
+                      className={`w-full pl-9 pr-3 py-2 bg-[var(--background)] border rounded-xl text-xs text-[var(--foreground)] focus:outline-none ${
                         fieldErrors.saleDate
                           ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                          : 'border-slate-800 focus:border-amber-500'
+                          : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                     {t('saleTimeLabel')}
                   </label>
                   <div className="relative">
-                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                    <Clock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                     <input
                       type="time"
                       required
                       {...getNoAutofillProps('buyer-sale-time', 'sensitive')}
                       value={saleTime}
                       onChange={(e) => setSaleTime(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                      className="w-full pl-9 pr-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
                 </div>
@@ -1662,7 +1662,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
             <div data-testid="sale-wizard-step-3" className="space-y-3.5">
               {/* Sale Price */}
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                   {t('finalSalePriceLabel')}
                 </label>
                 <div className="relative">
@@ -1678,13 +1678,13 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       setSalePrice(e.target.value === '' ? '' : Number(e.target.value));
                       setFieldErrors((prev) => ({ ...prev, salePrice: undefined }));
                     }}
-                    className={`w-full pl-3 pr-8 py-2 bg-slate-950 border rounded-xl text-sm font-bold text-emerald-400 focus:outline-none ${
+                    className={`w-full pl-3 pr-8 py-2 bg-[var(--background)] border rounded-xl text-sm font-bold text-[var(--success)] focus:outline-none ${
                       fieldErrors.salePrice
                         ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                        : 'border-slate-800 focus:border-amber-500'
+                        : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500 font-bold">
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[var(--muted-foreground)] font-bold">
                     €
                   </span>
                 </div>
@@ -1693,17 +1693,17 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               {/* Real-time P&L & French Tax / VAT Outcome Preview Box */}
               <div
                 data-testid="buyer-modal-tax-preview"
-                className="p-3.5 rounded-2xl bg-gradient-to-r from-slate-950 to-slate-900 border border-slate-800 space-y-2.5 text-xs"
+                className="p-3.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 text-xs"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <span className="text-slate-400 block">{t('totalCapitalInvestedLabel')} :</span>
-                    <span className="text-slate-200 font-bold text-sm tabular-nums">
+                    <span className="text-[var(--muted-foreground)] block">{t('totalCapitalInvestedLabel')} :</span>
+                    <span className="text-[var(--foreground)] font-bold text-sm tabular-nums">
                       {formatEuro(computedTotalInvested)}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-slate-400 block">
+                    <span className="text-[var(--muted-foreground)] block">
                       {isParticulierSeller
                         ? L(
                             'Résultat financier',
@@ -1722,8 +1722,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       data-testid="buyer-modal-gross-margin"
                       className={`text-base font-extrabold tabular-nums ${
                         (isParticulierSeller ? projectedNetProfit : projectedGrossMargin) >= 0
-                          ? 'text-emerald-400'
-                          : 'text-red-400'
+                          ? 'text-[var(--success)]'
+                          : 'text-red-500'
                       }`}
                     >
                       {(isParticulierSeller ? projectedNetProfit : projectedGrossMargin) >= 0 ? '+' : ''}
@@ -1738,10 +1738,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {!isParticulierSeller && (
-                  <div data-testid="buyer-modal-tax-breakdown" className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                  <div data-testid="buyer-modal-tax-breakdown" className="pt-2 border-t border-[var(--border)] space-y-1.5">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] tabular-nums">
-                      <div className="bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
-                        <span className="text-slate-400 block">
+                      <div className="bg-[var(--card)] px-2.5 py-1.5 rounded-lg border border-[var(--border)]">
+                        <span className="text-[var(--muted-foreground)] block">
                           {L(
                             'URSSAF / VL (sur CA)',
                             'Взносы URSSAF / VL (на оборот)',
@@ -1749,15 +1749,15 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                             'URSSAF / VL (ბრუნვიდან)'
                           )}
                         </span>
-                        <span data-testid="buyer-modal-urssaf-vl" className="text-amber-300 font-bold">
+                        <span data-testid="buyer-modal-urssaf-vl" className="text-[var(--primary)] font-bold">
                           {formatEuro(liveSnapshot.urssafAmount)} URSSAF
                           {liveSnapshot.versementLiberatoireEnabled
                             ? ` + ${formatEuro(liveSnapshot.versementLiberatoireAmount)} VL`
                             : ` (${L('IR sép.', 'IR отд.', 'IR առանձ.', 'IR ცალკე')} ${formatEuro(liveSnapshot.microBicEstimatedTax)})`}
                         </span>
                       </div>
-                      <div className="bg-slate-950/60 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
-                        <span className="text-slate-400 block">
+                      <div className="bg-[var(--card)] px-2.5 py-1.5 rounded-lg border border-[var(--border)]">
+                        <span className="text-[var(--muted-foreground)] block">
                           {L(
                             'Net estimé après cotisations',
                             'Оценочный чистый результат',
@@ -1767,7 +1767,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         </span>
                         <span
                           data-testid="buyer-modal-net-profit"
-                          className={`font-extrabold ${liveSnapshot.netProfitAfterTax >= 0 ? 'text-emerald-400' : 'text-red-400'}`}
+                          className={`font-extrabold ${liveSnapshot.netProfitAfterTax >= 0 ? 'text-[var(--success)]' : 'text-red-500'}`}
                         >
                           {liveSnapshot.netProfitAfterTax >= 0 ? '+' : ''}
                           {formatEuro(liveSnapshot.netProfitAfterTax)}
@@ -1777,7 +1777,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         </span>
                       </div>
                     </div>
-                    <p className="text-[10px] text-amber-300/80 flex items-center gap-1">
+                    <p className="text-[10px] text-[var(--primary)] flex items-center gap-1">
                       <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-bold uppercase tracking-wider text-[9px]">
                         {t('taxEstimateBadge')}
                       </span>
@@ -1788,9 +1788,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               </div>
 
               {/* Section: Nouveau Propriétaire (Clean blank form for fresh sales) */}
-              <div className="pt-2 border-t border-slate-800">
+              <div className="pt-2 border-t border-[var(--border)]">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                  <label className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
+                  <label className="text-xs font-bold text-[var(--primary)] uppercase tracking-wider block">
                     {L(
                       'Section Cerfa 15776 : Nouveau Propriétaire (Acquéreur)',
                       'Раздел Cerfa 15776: Покупатель (Acquéreur)',
@@ -1804,8 +1804,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       onClick={() => setIsCompany(false)}
                       className={`px-2.5 py-1 rounded-lg border whitespace-nowrap transition ${
                         !isCompany
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold'
-                          : 'bg-slate-950 border-slate-800 text-slate-400'
+                          ? 'bg-amber-500/20 border-amber-500/40 text-[var(--primary)] font-bold'
+                          : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'
                       }`}
                     >
                       {t('individualBuyer')}
@@ -1815,8 +1815,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       onClick={() => setIsCompany(true)}
                       className={`px-2.5 py-1 rounded-lg border whitespace-nowrap transition ${
                         isCompany
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold'
-                          : 'bg-slate-950 border-slate-800 text-slate-400'
+                          ? 'bg-amber-500/20 border-amber-500/40 text-[var(--primary)] font-bold'
+                          : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'
                       }`}
                     >
                       {t('companyBuyer')}
@@ -1825,11 +1825,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {/* Existing Client Picker + Quick Create Client Redirect */}
-                <div className="mb-3 p-3 rounded-xl bg-slate-950/75 border border-slate-800 space-y-2">
+                <div className="mb-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="buyer-client-select"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-400 uppercase tracking-wider"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-500 uppercase tracking-wider"
                     >
                       <Users className="w-3.5 h-3.5 shrink-0" />
                       <span>
@@ -1846,7 +1846,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         type="button"
                         data-testid="buyer-new-client-btn"
                         onClick={() => onRequestNewClient(vehicle)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-[11px] font-bold text-sky-300 transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-[11px] font-bold text-sky-500 transition cursor-pointer"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>
@@ -1893,14 +1893,14 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         })`,
                       })),
                     ]}
-                    triggerClassName="w-full h-[38px] px-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                    triggerClassName="w-full h-[38px] px-3 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
                 {/* Buyer Name, Sex (if Particulier), & SIRET / Birth */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 items-end">
                   <div>
-                    <label htmlFor="buyer-full-name" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-full-name" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {isCompany
                         ? L(
                             'Raison sociale *',
@@ -1916,7 +1916,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           )}
                     </label>
                     <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                       <input
                         id="buyer-full-name"
                         type="text"
@@ -1938,10 +1938,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                               )
                             : t('buyerFullNamePlaceholder')
                         }
-                        className={`w-full h-[38px] pl-9 pr-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                        className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                           fieldErrors.fullName
                             ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                            : 'border-slate-800 focus:border-amber-500'
+                            : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
                     </div>
@@ -1949,11 +1949,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
 
                   {isCompany ? (
                     <div>
-                      <label htmlFor="buyer-siret" className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label htmlFor="buyer-siret" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                         {t('buyerSiretLabel')}
                       </label>
                       <div className="relative">
-                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                        <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                         <input
                           id="buyer-siret"
                           data-testid="buyer-siret"
@@ -1967,14 +1967,14 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                             'օր.՝ 912 345 678 00019',
                             'მაგ. 912 345 678 00019'
                           )}
-                          className="w-full h-[38px] pl-9 pr-3 bg-slate-950 border border-slate-800 rounded-xl text-sm font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                          className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                     </div>
                   ) : (
                     <div className="grid grid-cols-12 gap-2 items-end">
                       <div className="col-span-3">
-                        <span className="block text-xs font-semibold text-slate-300 mb-1">
+                        <span className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                           {L('Sexe', 'Пол', 'Սեռ', 'სქესი')}
                         </span>
                         <div className="grid grid-cols-2 gap-1" role="group" aria-label={L('Sexe', 'Пол', 'Սեռ', 'სქესი')}>
@@ -1987,8 +1987,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                               onClick={() => setBuyerSex((prev) => (prev === sx ? '' : sx))}
                               className={`h-[38px] rounded-xl text-xs font-bold border transition cursor-pointer ${
                                 buyerSex === sx
-                                  ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                                  : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                                  ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                                  : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                               }`}
                             >
                               {sx}
@@ -1997,7 +1997,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         </div>
                       </div>
                       <div className="col-span-5">
-                        <label htmlFor="buyer-birth-date" className="block text-xs font-semibold text-slate-300 mb-1">
+                        <label htmlFor="buyer-birth-date" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                           {L('Né(e) le', 'Дата рожд.', 'Ծննդ. ամսաթիվ', 'დაბად. თარიღი')}
                         </label>
                         <input
@@ -2007,11 +2007,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           {...getNoAutofillProps('buyer-birth-date', 'sensitive')}
                           value={birthDate}
                           onChange={(e) => setBirthDate(e.target.value)}
-                          className="w-full h-[38px] px-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                          className="w-full h-[38px] px-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                       <div className="col-span-4">
-                        <label htmlFor="buyer-birth-place" className="block text-xs font-semibold text-slate-300 mb-1">
+                        <label htmlFor="buyer-birth-place" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                           {L('À (Lieu)', 'Место рожд.', 'Ծննդավայր', 'დაბ. ადგილი')}
                         </label>
                         <input
@@ -2022,7 +2022,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           value={birthPlace}
                           onChange={(e) => setBirthPlace(e.target.value)}
                           placeholder={L('ex. Lyon', 'напр. Lyon', 'օր.՝ Lyon', 'მაგ. Lyon')}
-                          className="w-full h-[38px] px-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                          className="w-full h-[38px] px-2.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                     </div>
@@ -2032,7 +2032,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 {/* Split Address fields matching Cerfa 15776*02 */}
                 <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 mb-3 items-end">
                   <div className="sm:col-span-2">
-                    <label htmlFor="buyer-street-number" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-street-number" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('N° de voie *', 'Номер дома *', 'Տան № *', 'ქუჩის № *')}
                     </label>
                     <input
@@ -2047,15 +2047,15 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setFieldErrors((prev) => ({ ...prev, streetNumber: undefined }));
                       }}
                       placeholder="14"
-                      className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.streetNumber
                           ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                          : 'border-slate-800 focus:border-amber-500'
+                          : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <label htmlFor="buyer-street-extension" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-street-extension" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Extension (bis, ter, .)', 'Корпус (bis, ter, .)', 'Կցորդ (bis, ter, .)', 'დამატ. (bis, ter, .)')}
                     </label>
                     <input
@@ -2066,11 +2066,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       value={streetExtension}
                       onChange={(e) => setStreetExtension(e.target.value)}
                       placeholder="bis"
-                      className="w-full h-[38px] px-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                      className="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <label htmlFor="buyer-street-type" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-street-type" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
                     </label>
                     <ThemedSelect
@@ -2083,15 +2083,15 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         { value: '', label: L('— Choisir —', '— Выбрать —', '— Ընտրել —', '— არჩევა —') },
                         ...STREET_TYPES.map((st) => ({ value: st, label: st })),
                       ]}
-                      triggerClassName="w-full h-[38px] px-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                      triggerClassName="w-full h-[38px] px-2.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
                   <div className="col-span-2 sm:col-span-4">
-                    <label htmlFor="buyer-street-name" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-street-name" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Nom de la voie *', 'Улица *', 'Փողոցի անվանում *', 'ქუჩის დასახელება *')}
                     </label>
                     <div className="relative">
-                      <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                      <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                       <input
                         id="buyer-street-name"
                         data-testid="buyer-street-name"
@@ -2109,10 +2109,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           'օր.՝ Աբովյան',
                           'მაგ. რუსთაველის'
                         )}
-                        className={`w-full h-[38px] pl-9 pr-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                        className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                           fieldErrors.streetName
                             ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                            : 'border-slate-800 focus:border-amber-500'
+                            : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
                     </div>
@@ -2121,7 +2121,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                   <div>
-                    <label htmlFor="buyer-postal-code" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-postal-code" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Code postal *', 'Почтовый индекс *', 'Փոստային ինդեքս *', 'საფოსტო ინდექსი *')}
                     </label>
                     <input
@@ -2136,15 +2136,15 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setFieldErrors((prev) => ({ ...prev, postalCode: undefined }));
                       }}
                       placeholder="69003"
-                      className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm font-mono text-white placeholder-slate-600 focus:outline-none ${
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.postalCode
                           ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                          : 'border-slate-800 focus:border-amber-500'
+                          : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
                   </div>
                   <div>
-                    <label htmlFor="buyer-city" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-city" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Commune *', 'Город (Commune) *', 'Քաղաք (Commune) *', 'ქალაქი (Commune) *')}
                     </label>
                     <input
@@ -2159,10 +2159,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setFieldErrors((prev) => ({ ...prev, city: undefined }));
                       }}
                       placeholder={L('ex. Lyon', 'напр. Лион', 'օր.՝ Երևան', 'მაგ. თბილისი')}
-                      className={`w-full h-[38px] px-3 bg-slate-950 border rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none ${
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.city
                           ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
-                          : 'border-slate-800 focus:border-amber-500'
+                          : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
                   </div>
@@ -2171,11 +2171,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 {/* Buyer Contact (Phone & Email) */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                   <div>
-                    <label htmlFor="buyer-phone" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-phone" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Téléphone (optionnel)', 'Телефон (необязательно)', 'Հեռախոս', 'ტელეფონი')}
                     </label>
                     <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)]" />
                       <input
                         id="buyer-phone"
                         data-testid="buyer-phone"
@@ -2184,16 +2184,16 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         value={buyerPhone}
                         onChange={(e) => setBuyerPhone(e.target.value)}
                         placeholder="+33 6 12 34 56 78"
-                        className="w-full h-[38px] pl-9 pr-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   </div>
                   <div>
-                    <label htmlFor="buyer-email" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-email" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Email (optionnel)', 'Email (необязательно)', 'Էլ. փոստ', 'Email')}
                     </label>
                     <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" />
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)]" />
                       <input
                         id="buyer-email"
                         data-testid="buyer-email"
@@ -2202,7 +2202,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         value={buyerEmail}
                         onChange={(e) => setBuyerEmail(e.target.value)}
                         placeholder="client@example.fr"
-                        className="w-full h-[38px] pl-9 pr-3 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   </div>
@@ -2211,7 +2211,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 {/* Optional Sales Channel & Payment Method (Livre de police Sortie) */}
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="buyer-sale-channel" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-sale-channel" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Canal de vente (optionnel)', 'Канал продажи (необязательно)', 'Վաճառքի աղբյուր (ոչ պարտադիր)', 'გაყიდვის არხი (არასავალდებულო)')}
                     </label>
                     <select
@@ -2220,7 +2220,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       {...SELECT_NO_AUTOFILL_PROPS}
                       value={saleChannel}
                       onChange={(e) => setSaleChannel(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                      className="w-full px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     >
                       <option value="">{L('Autre / Non précisé', 'Другое / Не указан', 'Այլ / Նշված չէ', 'სხვა / არ არის მითითებული')}</option>
                       <option value="leboncoin">Leboncoin</option>
@@ -2231,7 +2231,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </div>
 
                   <div>
-                    <label htmlFor="buyer-payment-method" className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label htmlFor="buyer-payment-method" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Mode de règlement (Livre de police)', 'Способ оплаты (Livre de police)', 'Վճարման եղանակ (Livre de police)', 'გადახდის მეთოდი (Livre de police)')}
                     </label>
                     <select
@@ -2240,7 +2240,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       {...SELECT_NO_AUTOFILL_PROPS}
                       value={salePaymentMethod}
                       onChange={(e) => setSalePaymentMethod(e.target.value as PurchasePaymentMethod | '')}
-                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500"
+                      className="w-full px-3 py-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     >
                       <option value="">{L('— Non précisé —', '— Не указан —', '— Նշված չէ —', '— არ არის მითითებული —')}</option>
                       {PAYMENT_METHODS.map((pm) => (
@@ -2253,8 +2253,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {/* Optional Buyer Identity Document for Livre de police */}
-                <div className="mt-3 p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2.5">
-                  <span className="block text-[11px] font-bold text-slate-300">
+                <div className="mt-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
+                  <span className="block text-[11px] font-bold text-[var(--secondary-foreground)]">
                     {L(
                       "Pièce d'identité de l'acquéreur (optionnel — Livre de police)",
                       'Удостоверение личности покупателя (опционально — для Livre de police)',
@@ -2264,7 +2264,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <div>
-                      <label htmlFor="buyer-id-doc-type" className="block text-[11px] text-slate-400 mb-1">
+                      <label htmlFor="buyer-id-doc-type" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
                         {L('Nature du document', 'Тип документа', 'Փաստաթղթի տեսակ', 'დოკუმენტის ტიპი')}
                       </label>
                       <select
@@ -2273,7 +2273,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         {...SELECT_NO_AUTOFILL_PROPS}
                         value={buyerIdDocType}
                         onChange={(e) => setBuyerIdDocType(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                       >
                         <option value="">{L('— Non renseigné —', '— Не указан —', '— Նշված չէ —', '— არ არის მითითებული —')}</option>
                         {(['cni', 'passport', 'driving_license', 'residence_permit', 'other'] as SupplierIdentityDocType[]).map((dt) => (
@@ -2284,7 +2284,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="buyer-id-doc-number" className="block text-[11px] text-slate-400 mb-1">
+                      <label htmlFor="buyer-id-doc-number" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
                         {L('Numéro de pièce', 'Номер документа', 'Փաստաթղթի համար', 'დოკუმენტის ნომერი')}
                       </label>
                       <input
@@ -2295,11 +2295,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         value={buyerIdDocNumber}
                         onChange={(e) => setBuyerIdDocNumber(e.target.value)}
                         placeholder="ex. 200469..."
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                     <div>
-                      <label htmlFor="buyer-id-doc-date" className="block text-[11px] text-slate-400 mb-1">
+                      <label htmlFor="buyer-id-doc-date" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
                         {L('Date de délivrance', 'Дата выдачи', 'Տրման ամսաթիվ', 'გაცემის თარიღი')}
                       </label>
                       <input
@@ -2309,11 +2309,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         {...getNoAutofillProps('buyer-id-doc-date', 'sensitive')}
                         value={buyerIdDocIssueDate}
                         onChange={(e) => setBuyerIdDocIssueDate(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                     <div>
-                      <label htmlFor="buyer-id-doc-issuer" className="block text-[11px] text-slate-400 mb-1">
+                      <label htmlFor="buyer-id-doc-issuer" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
                         {L('Autorité de délivrance', 'Кем выдан', 'Ում կողմից է տրված', 'გამცემი ორგანო')}
                       </label>
                       <input
@@ -2324,7 +2324,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         value={buyerIdDocIssuer}
                         onChange={(e) => setBuyerIdDocIssuer(e.target.value)}
                         placeholder={L('ex. Préfecture du Rhône', 'напр. Préfecture...', 'օր.՝ Préfecture...', 'მაგ. Préfecture...')}
-                        className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   </div>
@@ -2334,7 +2334,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 {!selectedClientId && onAddClient && (
                   <label
                     htmlFor="buyer-save-to-clients"
-                    className="mt-3 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs text-slate-200 cursor-pointer select-none"
+                    className="mt-3 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs text-[var(--foreground)] cursor-pointer select-none"
                   >
                     <input
                       id="buyer-save-to-clients"
@@ -2357,11 +2357,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               </div>
 
               {/* Document Auto-Generation & Fiscal Immutability Notice */}
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 to-indigo-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-start gap-2.5">
-                <Sparkles className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" />
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 to-indigo-500/10 border border-amber-500/25 text-xs flex items-start gap-2.5">
+                <Sparkles className="w-5 h-5 shrink-0 text-[var(--primary)] mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-bold text-amber-200">{t('autoGenNoticeTitle')}</p>
-                  <p className="text-slate-300 text-[11px]">
+                  <p className="font-bold text-[var(--primary)]">{t('autoGenNoticeTitle')}</p>
+                  <p className="text-[var(--secondary-foreground)] text-[11px]">
                     {L(
                       'Dès validation, les 2 boutons « Télécharger / Imprimer la Facture » et « Télécharger / Imprimer le Cerfa 15776 » seront instantanément disponibles dans le dossier du véhicule.',
                       'После подтверждения в карточке авто сразу станут доступны кнопки «Скачать / распечатать счёт (Facture)» и «Скачать / распечатать Cerfa 15776».',
@@ -2370,7 +2370,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     )}
                   </p>
                   {!isParticulierSeller && (
-                    <p className="text-slate-400 text-[10px]">
+                    <p className="text-[var(--muted-foreground)] text-[10px]">
                       {pickLocalized(lang, {
                         fr: FRENCH_TAX_DEFAULTS.DISCLAIMER_FR,
                         ru: FRENCH_TAX_DEFAULTS.DISCLAIMER_RU,
@@ -2385,14 +2385,14 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
           )}
 
           {/* Footer Actions */}
-          <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
+          <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
             <div>
               {step > 1 ? (
                 <button
                   type="button"
                   data-testid="sale-wizard-prev-btn"
                   onClick={handlePrevStep}
-                  className="px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white bg-slate-900 border border-slate-800 rounded-xl transition inline-flex items-center gap-1.5"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--card)] border border-[var(--border)] rounded-xl transition inline-flex items-center gap-1.5"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>{L('Précédent', 'Назад', 'Հետ', 'უკან')}</span>
@@ -2401,7 +2401,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold text-slate-400 hover:text-white rounded-xl transition"
+                  className="px-4 py-2 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-xl transition"
                 >
                   {t('cancelBtn')}
                 </button>
@@ -2413,7 +2413,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white rounded-xl transition"
+                  className="px-3 py-2 text-xs font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-xl transition"
                 >
                   {t('cancelBtn')}
                 </button>
@@ -2425,7 +2425,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   type="button"
                   data-testid="sale-wizard-next-btn"
                   onClick={handleNextStep}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20 transition inline-flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-lg shadow-amber-500/20 transition inline-flex items-center gap-1.5"
                 >
                   <span>{L('Suivant', 'Далее', 'Առաջ', 'შემდეგი')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />

@@ -26,6 +26,8 @@ import { QuickVehicleExpenseModal } from './components/QuickVehicleExpenseModal'
 import { HeaderNotifications } from './components/HeaderNotifications';
 import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
+import { LandingPage } from './components/landing/LandingPage';
+import { isLandingUrl } from './utils/landingUtils';
 import {
   ActiveTeamSession,
   AppUserProfileType,
@@ -269,6 +271,7 @@ export default function App() {
   const isEmployee = isEmployeeSession(activeTeamSession);
 
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => isAdminUrl());
+  const [isLandingMode, setIsLandingMode] = useState<boolean>(() => isLandingUrl());
   const [user, setUser] = useState<User | null>(null);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(
     () =>
@@ -562,6 +565,12 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      if (isLandingUrl()) {
+        setIsLandingMode(true);
+        setIsAdminMode(false);
+        return;
+      }
+      setIsLandingMode(false);
       const admin = isAdminUrl();
       if (admin) {
         setIsAdminMode(true);
@@ -922,8 +931,9 @@ export default function App() {
     guestDemoAutoSeededRef.current = false;
     setActiveView('desktop');
     setIsAdminMode(false);
+    setIsLandingMode(false);
     setUser(null);
-    if (typeof window !== 'undefined' && (isAdminUrl() || isDemoUrl())) {
+    if (typeof window !== 'undefined' && (isAdminUrl() || isDemoUrl() || isLandingUrl())) {
       window.history.replaceState({}, '', '/');
     }
     if (auth.currentUser) {
@@ -2324,6 +2334,37 @@ export default function App() {
     );
   }
 
+  const handleEnterFromLanding = () => {
+    setIsLandingMode(false);
+    if (typeof window !== 'undefined' && isLandingUrl()) {
+      window.history.pushState({}, '', '/');
+    }
+    if (!isAuthenticatedWorkspace && !isDemoMode) {
+      void handleEnterGuestDemo();
+    }
+  };
+
+  const handleBackFromLanding = () => {
+    setIsLandingMode(false);
+    if (typeof window !== 'undefined' && isLandingUrl()) {
+      window.history.pushState({}, '', '/');
+    }
+  };
+
+  if (isLandingMode) {
+    return (
+      <LandingPage
+        onTryCloud={handleEnterFromLanding}
+        isAdminPreview={isSuperAdmin}
+        onBackToApp={
+          isSuperAdmin || isAuthenticatedWorkspace || isDemoMode
+            ? handleBackFromLanding
+            : undefined
+        }
+      />
+    );
+  }
+
   if (!isAuthenticatedWorkspace && !isDemoMode) {
     return (
       <AuthModal
@@ -2427,9 +2468,14 @@ export default function App() {
         setActiveSettingsTab('company');
       }
       handleSetActiveView('settings');
-    } else if (target === 'admin' && !isEmployee) {
+    } else if (target === 'admin' && isSuperAdmin && !isEmployee) {
       handleSetActiveView('admin');
-    } else if (isEmployee && (target === 'settings' || target === 'admin')) {
+    } else if (target === 'landing' && isSuperAdmin && !isEmployee) {
+      setIsLandingMode(true);
+      if (typeof window !== 'undefined' && !isLandingUrl()) {
+        window.history.pushState({}, '', '/landing');
+      }
+    } else if (isEmployee && (target === 'settings' || target === 'admin' || target === 'landing')) {
       setPendingSelectedVehicleId(null);
       setSelectedVehicle(null);
       handleSetActiveView('desktop');
@@ -2587,7 +2633,7 @@ export default function App() {
               >
                 <Menu className="w-4 h-4 text-[var(--primary)]" />
               </button>
-              <span className="text-[18px] font-bold text-[#edf0f5] truncate">
+              <span className="text-[18px] font-bold text-[var(--ag-header-text)] truncate">
                 {activeGarageRecord?.name ||
                   (isEmployee ? activeTeamSession?.garageName : null) ||
                   'AutoGarage Manager'}

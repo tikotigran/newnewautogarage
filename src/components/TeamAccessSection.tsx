@@ -378,9 +378,9 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
         checked
           ? accentAmber
-            ? 'bg-amber-500 border-amber-400'
+            ? 'bg-[var(--primary)] border-[var(--primary)]'
             : 'bg-emerald-500 border-emerald-400'
-          : 'bg-slate-800 border-slate-700'
+          : 'bg-[var(--surface-muted)] border-[var(--border)]'
       }`}
     >
       <span
@@ -394,14 +394,14 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
   return (
     <div data-testid="settings-team-section" className="space-y-5">
       {/* Architecture Header Banner */}
-      <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-white">
+              <h3 className="text-sm font-bold text-[var(--foreground)]">
                 {L(
                   'Équipe / Accès employé',
                   'Команда / Доступ сотрудника',
@@ -409,7 +409,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                   'გუნდი / თანამშრომლის წვდომა'
                 )}
               </h3>
-              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-300">
+              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-[var(--primary)]">
                 {L(
                   '1 abonnement = 2 accès',
                   '1 подписка = 2 входа (Владелец + Сотрудник)',
@@ -418,7 +418,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 )}
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-[var(--muted-foreground)] mt-1">
               {L(
                 "Créez un accès séparé (e-mail + mot de passe) lié à votre garage. L'employé se connecte depuis l'écran de connexion standard.",
                 'Создайте отдельный вход (email + пароль), привязанный к вашему гаражу. Сотрудник входит через стандартную форму входа.',
@@ -435,8 +435,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
           data-testid="team-feedback-banner"
           className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
             displayedFeedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-red-500/10 border-red-500/30 text-red-300'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
+              : 'bg-red-500/10 border-red-500/30 text-red-500'
           }`}
         >
           {displayedFeedback.type === 'success' ? (
@@ -457,8 +457,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
               onClick={() => setSelectedMemberId(m.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                 activeEmployee?.id === m.id
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
-                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                  ? 'bg-amber-500/15 border-amber-500/40 text-[var(--primary)]'
+                  : 'bg-[var(--card)] border-[var(--border)] text-[var(--secondary-foreground)] hover:border-[var(--primary)]'
               }`}
             >
               {m.displayName} ({m.email})
@@ -472,10 +472,10 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
         <form
           onSubmit={handleCreateEmployee}
           autoComplete="off"
-          className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4"
+          className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4"
         >
-          <div className="flex items-center gap-2 text-sm font-bold text-white">
-            <UserPlus className="w-4 h-4 text-amber-400" />
+          <div className="flex items-center gap-2 text-sm font-bold text-[var(--foreground)]">
+            <UserPlus className="w-4 h-4 text-[var(--primary)]" />
             <span>
               {L(
                 'Créer un compte employé',
@@ -488,7 +488,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                 {L('Nom / Prénom', 'Имя сотрудника', 'Անուն', 'სახელი')}
               </label>
               <input
@@ -498,12 +498,12 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder={L('ex. Marc Dupont', 'например: Алексей', 'օր.՝ Արամ', 'მაგ. გიორგი')}
-                className="w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                className="w-full h-9 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                 {L('E-mail de connexion', 'Email для входа', 'Մուտքի էլ. փոստ', 'შესვლის ელფოსტა')}
               </label>
               <input
@@ -514,12 +514,12 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 placeholder="employe@garage.fr"
-                className="w-full h-9 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                className="w-full h-9 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                 {L('Mot de passe (min. 6 car.)', 'Пароль (мин. 6 симв.)', 'Գաղտնաբառ (նվազ. 6)', 'პაროლი (მინ. 6 სიმბ.)')}
               </label>
               <div className="relative">
@@ -532,12 +532,12 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                   value={passwordInput}
                   onChange={(e) => setPasswordInput(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full h-9 pl-3 pr-9 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full h-9 pl-3 pr-9 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   aria-label="Toggle password visibility"
                 >
                   {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -546,8 +546,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
-            <div className="text-xs font-bold text-slate-300">
+          <div className="pt-2 border-t border-[var(--border)] space-y-2.5">
+            <div className="text-xs font-bold text-[var(--secondary-foreground)]">
               {L(
                 "Droits initiaux de l'employé",
                 'Начальные права доступа сотрудника',
@@ -561,13 +561,13 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 return (
                   <div
                     key={item.key}
-                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3"
+                    className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+                      <Icon className="w-4 h-4 text-[var(--muted-foreground)] mt-0.5 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white">{item.title}</div>
-                        <div className="text-[11px] text-slate-400 leading-snug">{item.desc}</div>
+                        <div className="text-xs font-semibold text-[var(--foreground)]">{item.title}</div>
+                        <div className="text-[11px] text-[var(--muted-foreground)] leading-snug">{item.desc}</div>
                       </div>
                     </div>
                     {renderSwitch(
@@ -587,9 +587,9 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
             {/* Highlighted Owner Finance Visibility Switch */}
             <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
-                <Wallet className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+                <Wallet className="w-4 h-4 text-[var(--primary)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-amber-300">
+                  <div className="text-xs font-bold text-[var(--primary)]">
                     {L(
                       'Afficher les indicateurs financiers du propriétaire',
                       'Показывать финансовые показатели владельца',
@@ -597,7 +597,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                       'მფლობელის ფინანսური მაჩვენებლების ჩვენება'
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-300 mt-0.5">
+                  <div className="text-[11px] text-[var(--secondary-foreground)] mt-0.5">
                     {L(
                       "Désactivé par défaut : l'employé ne voit ni les prix d'achat, ni les marges/bénéfices, ni vos dépenses.",
                       'По умолчанию выключено: сотрудник не видит цены закупки авто, общую прибыль/маржу и ваши расходы.',
@@ -625,7 +625,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
               type="submit"
               disabled={isSubmitting}
               data-testid="team-create-submit-btn"
-              className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+              className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
               <span>
@@ -642,14 +642,14 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
       ) : (
         /* Existing Employee Card & Flexible Permissions */
         <div className="space-y-4">
-          <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
                     activeEmployee.blocked
-                      ? 'bg-red-500/15 border-red-500/30 text-red-400'
-                      : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                      ? 'bg-red-500/15 border-red-500/30 text-red-500'
+                      : 'bg-emerald-500/15 border-emerald-500/30 text-[var(--success)]'
                   }`}
                 >
                   {activeEmployee.blocked ? (
@@ -660,15 +660,15 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-white truncate">
+                    <span className="text-sm font-bold text-[var(--foreground)] truncate">
                       {activeEmployee.displayName}
                     </span>
                     <span
                       data-testid="team-employee-status-badge"
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                         activeEmployee.blocked
-                          ? 'bg-red-500/15 border-red-500/30 text-red-300'
-                          : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                          ? 'bg-red-500/15 border-red-500/30 text-red-500'
+                          : 'bg-emerald-500/15 border-emerald-500/30 text-[var(--success)]'
                       }`}
                     >
                       {activeEmployee.blocked
@@ -676,7 +676,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                         : L('Actif', 'Активен', 'Ակտիվ է', 'აქტიურია')}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-400 truncate">{activeEmployee.email}</div>
+                  <div className="text-xs text-[var(--muted-foreground)] truncate">{activeEmployee.email}</div>
                 </div>
               </div>
 
@@ -688,9 +688,9 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                     setEditingPassword((v) => !v);
                     setConfirmDelete(false);
                   }}
-                  className="h-8 px-3 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                  <KeyRound className="w-3.5 h-3.5 text-[var(--primary)]" />
                   <span>
                     {L('Changer mot de passe', 'Сменить пароль', 'Փոխել գաղտնաբառը', 'პაროლის შეცვლა')}
                   </span>
@@ -703,8 +703,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                   onClick={handleToggleBlocked}
                   className={`h-8 px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer ${
                     activeEmployee.blocked
-                      ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/30'
-                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/30'
+                      ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-[var(--success)] border-emerald-500/30'
+                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-[var(--primary)] border-amber-500/30'
                   }`}
                 >
                   {activeEmployee.blocked ? (
@@ -728,7 +728,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                       setConfirmDelete(true);
                       setEditingPassword(false);
                     }}
-                    className="h-8 px-3 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-500/30 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-8 px-3 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}</span>
@@ -738,7 +738,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="h-8 px-2.5 rounded-xl text-xs bg-slate-800 text-slate-300 cursor-pointer"
+                      className="h-8 px-2.5 rounded-xl text-xs bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border border-[var(--border)] cursor-pointer"
                     >
                       {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
                     </button>
@@ -759,10 +759,10 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
             {editingPassword && (
               <form
                 onSubmit={handleSaveNewPassword}
-                className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-end gap-2.5"
+                className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-wrap items-end gap-2.5"
               >
                 <div className="flex-1 min-w-[200px]">
-                  <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1">
                     {L(
                       'Nouveau mot de passe employé (min. 6 car.)',
                       'Новый пароль сотрудника (мин. 6 символов)',
@@ -780,12 +780,12 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                       value={newPasswordInput}
                       onChange={(e) => setNewPasswordInput(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full h-9 pl-3 pr-9 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-amber-500"
+                      className="w-full h-9 pl-3 pr-9 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowNewPassword((v) => !v)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                     >
                       {showNewPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
@@ -795,7 +795,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                   type="submit"
                   disabled={isSubmitting}
                   data-testid="team-save-password-btn"
-                  className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                  className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] cursor-pointer"
                 >
                   {L('Enregistrer', 'Сохранить пароль', 'Պահպանել', 'შენახვა')}
                 </button>
@@ -804,10 +804,10 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
           </div>
 
           {/* Flexible Permissions Matrix */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              <Sparkles className="w-4 h-4 text-[var(--primary)]" />
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--secondary-foreground)]">
                 {L(
                   "Permissions d'accès de l'employé",
                   'Гибкие права доступа сотрудника',
@@ -824,13 +824,13 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 return (
                   <div
                     key={item.key}
-                    className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3"
+                    className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+                      <Icon className="w-4 h-4 text-[var(--muted-foreground)] mt-0.5 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-xs font-semibold text-white">{item.title}</div>
-                        <div className="text-[11px] text-slate-400 leading-snug">{item.desc}</div>
+                        <div className="text-xs font-semibold text-[var(--foreground)]">{item.title}</div>
+                        <div className="text-[11px] text-[var(--muted-foreground)] leading-snug">{item.desc}</div>
                       </div>
                     </div>
                     {renderSwitch(enabled, () => handleTogglePermission(item.key), `team-perm-${item.key}`)}
@@ -842,17 +842,17 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
             {/* Highlighted Separate Toggle: Owner Financial Privacy */}
             <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
-                <Wallet className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+                <Wallet className="w-4 h-4 text-[var(--primary)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-amber-300">
+                  <div className="text-xs font-bold text-[var(--primary)]">
                     {L(
-                      'Показывать финансовые показатели владельца · Afficher finances propriétaire',
+                      'Afficher les finances du propriétaire',
                       'Показывать финансовые показатели владельца',
                       'Ցույց տալ սեփականատիրոջ ֆինանսական ցուցանիշները',
                       'მფლობელის ფინანսური მაჩვენებლების ჩვენება'
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-300 mt-0.5">
+                  <div className="text-[11px] text-[var(--secondary-foreground)] mt-0.5">
                     {L(
                       "Lorsque désactivé, l'employé ne voit que ses propres dépenses et aucune marge ou prix d'achat.",
                       'Когда выключено, сотрудник видит только свои расходы и не видит цены закупки, общую прибыль и маржу.',

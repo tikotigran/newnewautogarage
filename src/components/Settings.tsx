@@ -1566,7 +1566,7 @@ export const Settings: React.FC<SettingsProps> = ({
         {
           id: 'team' as PrimarySettingsTab,
           label: L(
-            'Команда / Доступ · Équipe',
+            'Équipe & Accès',
             'Команда / Доступ',
             'Թիմ / Մուտք',
             'გუნდი / წვდომა'
@@ -1576,8 +1576,8 @@ export const Settings: React.FC<SettingsProps> = ({
       ];
 
   const inputClass =
-    'w-full h-9 px-3.5 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition';
-  const labelClass = 'block text-xs font-semibold text-slate-300 mb-1';
+    'w-full h-9 px-3.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition';
+  const labelClass = 'block text-xs font-semibold text-[var(--secondary-foreground)] mb-1';
   const siretDigits = (activeBusinessFields.siret || '').replace(/\s+/g, '');
   const safePrimaryHex = normalizeHexColor(
     settings.brandPrimaryColor,
@@ -2099,7 +2099,7 @@ export const Settings: React.FC<SettingsProps> = ({
       role="tablist"
       aria-label={L('Onglets des paramètres', 'Вкладки настроек', 'Կարգավորումների ներդիրներ', 'პარამეტრების ჩანართები')}
       data-testid="settings-tabs-bar"
-      className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-950/80 border border-slate-800 overflow-x-auto no-scrollbar"
+      className="flex items-center gap-1.5 p-1 rounded-2xl bg-[var(--background)] border border-[var(--border)] overflow-x-auto no-scrollbar"
     >
       {primaryTabs.map((tab) => {
         const Icon = tab.icon;
@@ -2118,8 +2118,8 @@ export const Settings: React.FC<SettingsProps> = ({
             }}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
               active
-                ? 'bg-amber-500 text-slate-950 shadow-sm'
-                : 'text-slate-300 hover:text-white hover:bg-slate-900'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
             }`}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -2133,17 +2133,17 @@ export const Settings: React.FC<SettingsProps> = ({
   const mainContent = (
     <div className="space-y-4">
       {displayTab === 'subscription' ? (
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
           <button
             type="button"
             data-testid="settings-back-from-subscription"
             onClick={() => setActiveTab('company')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-slate-200 hover:text-white border border-slate-800 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] border border-[var(--border)] transition cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>{L('Retour aux paramètres', 'Назад к настройкам', 'Վերադառնալ', 'უკან პარამეტრებში')}</span>
           </button>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--primary)]">
             <Crown className="w-3.5 h-3.5" />
             <span>{L('Abonnement & Forfait', 'Тариф и подписка', 'Սակագին', 'ტარიფი')}</span>
           </span>
@@ -2158,14 +2158,14 @@ export const Settings: React.FC<SettingsProps> = ({
           data-testid="settings-status-banner"
           className={`rounded-xl p-3.5 text-xs flex items-center gap-2.5 border ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-              : 'bg-red-500/10 border-red-500/30 text-red-300'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--success)]'
+              : 'bg-red-500/10 border-red-500/30 text-red-500'
           }`}
         >
           {statusMessage.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
           )}
           <span>{statusMessage.text}</span>
         </div>
@@ -2183,7 +2183,7 @@ export const Settings: React.FC<SettingsProps> = ({
           className="space-y-4"
         >
           <div>
-            <h3 className="text-base font-bold text-white">
+            <h3 className="text-base font-bold text-[var(--foreground)]">
               {L(
                 "Coordonnées de l'entreprise & Banque",
                 'Реквизиты компании и банковский счёт',
@@ -2191,7 +2191,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 'კომპანიის რეკვიზიტები და საბანკო ანგარიში'
               )}
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
               {L(
                 'Ces informations pré-remplissent automatiquement vos factures, documents Factur-X et formulaires Cerfa 15776*02.',
                 'Эти данные автоматически подставляются в счета-фактуры, Factur-X и бланки Cerfa 15776*02.',
@@ -2202,12 +2202,12 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* Section 1: Business Profile(s) */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-amber-400" />
+                <Building2 className="w-4 h-4 text-[var(--primary)]" />
                 <div>
-                  <h4 className="text-sm font-bold text-white">
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
                       'Profil professionnel (Micro-entreprise / Entreprise)',
                       'Профессиональный профиль (Компания / ИП)',
@@ -2215,7 +2215,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       'ბიზნეს პროფილი (კომპანია / ი/მ)'
                     )}
                   </h4>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-[var(--muted-foreground)]">
                     {L(
                       'Utilisé pour les véhicules marqués « Activité pro » (SIRET, URSSAF et factures B2B/B2C).',
                       'Используется для авто с отметкой «Проф. деятельность» (SIRET, налоги URSSAF и счета).',
@@ -2242,14 +2242,14 @@ export const Settings: React.FC<SettingsProps> = ({
                         b.isDefault ? L(' (par défaut)', ' (осн.)', ' (հիմն.)', ' (ძირ.)') : ''
                       }`,
                     }))}
-                    triggerClassName="h-8 px-3 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-white"
+                    triggerClassName="h-8 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"
                   />
                 )}
                 <button
                   type="button"
                   data-testid="settings-add-business-profile-btn"
                   onClick={handleAddBusinessProfile}
-                  className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-500/15 text-[var(--primary)] border border-amber-500/40 hover:bg-amber-500/25 transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება')}</span>
@@ -2258,9 +2258,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSetDefaultBusinessProfile(activeBusinessProfile.id)}
-                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-slate-950 text-slate-300 border border-slate-800 hover:text-white transition inline-flex items-center gap-1 cursor-pointer"
+                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-[var(--background)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Star className="w-3 h-3 text-amber-400" />
+                    <Star className="w-3 h-3 text-[var(--primary)]" />
                     <span>{L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
                   </button>
                 )}
@@ -2268,7 +2268,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeleteBusinessProfile(activeBusinessProfile.id)}
-                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 transition inline-flex items-center gap-1 cursor-pointer"
+                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-red-500/10 text-red-500 border border-red-500/30 hover:bg-red-500/20 transition inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -2287,7 +2287,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   )}
                 </label>
                 <div className="relative">
-                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-company-name"
                     type="text"
@@ -2298,12 +2298,12 @@ export const Settings: React.FC<SettingsProps> = ({
                     className={`${inputClass} pl-9`}
                   />
                 </div>
-                {errors.name && <p className="text-[11px] text-red-400 mt-1">{errors.name}</p>}
+                {errors.name && <p className="text-[11px] text-red-500 mt-1">{errors.name}</p>}
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="settings-siret" className="text-xs font-semibold text-slate-300">
+                  <label htmlFor="settings-siret" className="text-xs font-semibold text-[var(--secondary-foreground)]">
                     {L(
                       'Numéro SIRET (14 chiffres)',
                       'SIRET / Идентификатор (14 цифр)',
@@ -2314,7 +2314,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   {siretDigits.length > 0 && (
                     <span
                       className={`text-[10px] font-mono ${
-                        siretDigits.length === 14 ? 'text-emerald-400' : 'text-amber-400'
+                        siretDigits.length === 14 ? 'text-[var(--success)]' : 'text-[var(--primary)]'
                       }`}
                     >
                       {siretDigits.length}/14
@@ -2322,7 +2322,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   )}
                 </div>
                 <div className="relative">
-                  <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-siret"
                     type="text"
@@ -2333,7 +2333,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     className={`${inputClass} pl-9 font-mono`}
                   />
                 </div>
-                {errors.siret && <p className="text-[11px] text-red-400 mt-1">{errors.siret}</p>}
+                {errors.siret && <p className="text-[11px] text-red-500 mt-1">{errors.siret}</p>}
               </div>
             </div>
 
@@ -2396,7 +2396,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   {L('Adresse / Nom de la voie *', 'Улица / Адрес *', 'Փողոց / Հասցե *', 'ქუჩის დასახელება *')}
                 </label>
                 <div className="relative">
-                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-street-name"
                     type="text"
@@ -2409,7 +2409,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.streetName && (
-                  <p className="text-[11px] text-red-400 mt-1">{errors.streetName}</p>
+                  <p className="text-[11px] text-red-500 mt-1">{errors.streetName}</p>
                 )}
               </div>
             </div>
@@ -2429,7 +2429,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   placeholder="ex. 69007"
                   className={`${inputClass} font-mono`}
                 />
-                {errors.postalCode && <p className="text-[11px] text-red-400 mt-1">{errors.postalCode}</p>}
+                {errors.postalCode && <p className="text-[11px] text-red-500 mt-1">{errors.postalCode}</p>}
               </div>
 
               <div>
@@ -2445,7 +2445,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   placeholder="ex. Lyon"
                   className={inputClass}
                 />
-                {errors.city && <p className="text-[11px] text-red-400 mt-1">{errors.city}</p>}
+                {errors.city && <p className="text-[11px] text-red-500 mt-1">{errors.city}</p>}
               </div>
 
               <div>
@@ -2453,7 +2453,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   {L('Pays', 'Страна', 'Երկիր', 'ქვეყანა')}
                 </label>
                 <div className="relative">
-                  <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <Globe className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-country"
                     type="text"
@@ -2474,7 +2474,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   {L('Téléphone', 'Телефон', 'Հեռախոս', 'ტელეფონი')}
                 </label>
                 <div className="relative">
-                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-phone"
                     type="tel"
@@ -2492,7 +2492,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   {L('E-mail professionnel *', 'Рабочий e-mail *', 'Աշխատանքային էլ․ փոստ *', 'სამუშაო ელფოსტა *')}
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-email"
                     type="email"
@@ -2503,14 +2503,14 @@ export const Settings: React.FC<SettingsProps> = ({
                     className={`${inputClass} pl-9`}
                   />
                 </div>
-                {errors.email && <p className="text-[11px] text-red-400 mt-1">{errors.email}</p>}
+                {errors.email && <p className="text-[11px] text-red-500 mt-1">{errors.email}</p>}
               </div>
             </div>
 
             {/* VAT & Banking Details */}
-            <div className="pt-2 border-t border-slate-800 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-white">
-                <Landmark className="w-4 h-4 text-amber-400" />
+            <div className="pt-2 border-t border-[var(--border)] space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]">
+                <Landmark className="w-4 h-4 text-[var(--primary)]" />
                 <span>
                   {L(
                     'TVA & Coordonnées bancaires (Facturation)',
@@ -2532,7 +2532,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     )}
                   </label>
                   <div className="relative">
-                    <Scale className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                    <Scale className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                     <input
                       id="settings-vat-number"
                       type="text"
@@ -2558,7 +2558,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     placeholder="ex. FR76 3000 6000 0112 3456 7890 189"
                     className={`${inputClass} font-mono`}
                   />
-                  {errors.iban && <p className="text-[11px] text-red-400 mt-1">{errors.iban}</p>}
+                  {errors.iban && <p className="text-[11px] text-red-500 mt-1">{errors.iban}</p>}
                 </div>
               </div>
             </div>
@@ -2567,7 +2567,7 @@ export const Settings: React.FC<SettingsProps> = ({
               <button
                 type="submit"
                 data-testid="settings-save-company-btn"
-                className="h-9 px-5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                className="h-9 px-5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer l’entreprise', 'Сохранить компанию', 'Պահպանել ընկերությունը', 'კომპანიის შენახვა')}</span>
@@ -2578,21 +2578,21 @@ export const Settings: React.FC<SettingsProps> = ({
           {/* Section 2: Multiple Personal Profiles (Particulier) */}
           <div
             data-testid="settings-personal-profiles-section"
-            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3"
+            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-sky-400" />
+                <User className="w-4 h-4 text-sky-500" />
                 <div>
-                  <h4 className="text-sm font-bold text-white">
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
-                      'Profils Particuliers (Vente privée)',
-                      'Личные профили продавцов (Частная продажа)',
+                      'Profils Particuliers',
+                      'Профили частных лиц (Particulier)',
                       'Անհատ վաճառողների պրոֆիլներ',
                       'პირადი გამყიდველის პროფილები'
                     )}
                   </h4>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-[var(--muted-foreground)]">
                     {L(
                       'Enregistrez plusieurs personnes physiques (ex. gérant, conjoint, frère) pour les sélectionner par véhicule et pré-remplir le Cerfa sans SIRET.',
                       'Добавляйте одного или нескольких частных продавцов (владелец, брат, супруга) для выбора на конкретном авто и заполнения Cerfa без SIRET.',
@@ -2607,7 +2607,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-add-personal-profile-btn"
                 onClick={handleOpenNewPersonalDraft}
-                className="h-8 px-3 rounded-xl text-xs font-bold bg-sky-500/15 text-sky-300 border border-sky-500/40 hover:bg-sky-500/25 transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="h-8 px-3 rounded-xl text-xs font-bold bg-sky-500/15 text-sky-500 border border-sky-500/40 hover:bg-sky-500/25 transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>
@@ -2622,7 +2622,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {personalProfilesList.length === 0 ? (
-              <div className="p-3.5 rounded-xl bg-slate-950/70 border border-dashed border-slate-800 text-xs text-slate-400">
+              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)]">
                 {L(
                   'Aucun profil particulier enregistré pour le moment. Cliquez sur « Ajouter un profil particulier ».',
                   'Личные профили пока не добавлены. Нажмите «Добавить личный профиль».',
@@ -2645,31 +2645,31 @@ export const Settings: React.FC<SettingsProps> = ({
                     <div
                       key={entry.id}
                       data-testid={`settings-personal-profile-card-${entry.id}`}
-                      className="p-3 rounded-xl bg-slate-950/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3"
+                      className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-white">
+                          <span className="text-xs font-bold text-[var(--foreground)]">
                             {getSellerProfileDisplayName(entry, 'particulier')}
                           </span>
                           {entry.sex && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[10px] font-mono text-[var(--secondary-foreground)]">
                               {entry.sex}
                             </span>
                           )}
                           {(entry.birthDate || entry.birthPlace) && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] text-slate-300">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[10px] text-[var(--secondary-foreground)]">
                               {entry.birthDate ? formatFrenchDate(entry.birthDate) : ''}
                               {entry.birthDate && entry.birthPlace ? ` · ${entry.birthPlace}` : entry.birthPlace || ''}
                             </span>
                           )}
                           {entry.isDefault && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-500 border border-sky-500/30 text-[10px] font-bold">
                               {L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-400 truncate">
+                        <p className="text-[11px] text-[var(--muted-foreground)] truncate">
                           {fullAddress ||
                             L('Adresse non renseignée', 'Адрес не указан', 'Հասցեն նշված չէ', 'მისამართი მითითებული არ არის')}
                           {entry.phone ? ` · ${entry.phone}` : ''}
@@ -2682,9 +2682,9 @@ export const Settings: React.FC<SettingsProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSetDefaultPersonalProfile(entry.id)}
-                            className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-300 border border-slate-800 hover:text-white transition inline-flex items-center gap-1 cursor-pointer"
+                            className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--card)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Star className="w-3 h-3 text-sky-400" />
+                            <Star className="w-3 h-3 text-sky-500" />
                             <span>{L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
                           </button>
                         )}
@@ -2695,7 +2695,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             setPersonalErrors({});
                             setEditingPersonalDraft({ ...entry });
                           }}
-                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-slate-900 text-slate-200 border border-slate-800 hover:bg-slate-800 transition inline-flex items-center gap-1 cursor-pointer"
+                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--surface-muted)] transition inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Edit3 className="w-3 h-3" />
                           <span>{L('Modifier', 'Изменить', 'Խմբագրել', 'შეცვლა')}</span>
@@ -2704,7 +2704,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           type="button"
                           data-testid={`settings-delete-personal-${entry.id}`}
                           onClick={() => handleDeletePersonalProfile(entry.id)}
-                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-red-500/10 text-red-400 border border-red-500/30 hover:bg-red-500/20 transition inline-flex items-center gap-1 cursor-pointer"
+                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-red-500/10 text-red-500 border border-red-500/30 hover:bg-red-500/20 transition inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -2718,10 +2718,10 @@ export const Settings: React.FC<SettingsProps> = ({
             {editingPersonalDraft && (
               <div
                 data-testid="settings-personal-profile-editor"
-                className="p-3.5 rounded-xl bg-slate-950 border border-sky-500/40 space-y-3"
+                className="p-3.5 rounded-xl bg-[var(--background)] border border-sky-500/40 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-sky-300">
+                  <span className="text-xs font-bold text-sky-500">
                     {editingPersonalDraft.id
                       ? L('Modifier le profil particulier', 'Редактировать личный профиль', 'Խմբագրել անհատական պրոֆիլը', 'პირადი პროფილის რედაქტირება')
                       : L('Nouveau profil particulier', 'Новый личный профиль', 'Նոր անհատական պրոֆիլ', 'ახალი პირადი პროფილი')}
@@ -2729,7 +2729,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
 
                 {Object.values(personalErrors).length > 0 && (
-                  <p className="text-[11px] text-red-400">
+                  <p className="text-[11px] text-red-500">
                     {Object.values(personalErrors)[0]}
                   </p>
                 )}
@@ -2790,7 +2790,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           className={`h-9 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             editingPersonalDraft.sex === sx
                               ? 'bg-sky-600 text-white border-sky-500 shadow-sm'
-                              : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
+                              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
                           {sx === 'M'
@@ -2962,7 +2962,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs text-[var(--secondary-foreground)] cursor-pointer">
                     <input
                       type="checkbox"
                       autoComplete="off"
@@ -2972,7 +2972,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           prev ? { ...prev, isDefault: e.target.checked } : prev
                         )
                       }
-                      className="rounded border-slate-700 bg-slate-900 text-sky-500"
+                      className="rounded border-[var(--border)] bg-[var(--card)] text-sky-500"
                     />
                     <span>
                       {L(
@@ -2991,7 +2991,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         setPersonalErrors({});
                         setEditingPersonalDraft(null);
                       }}
-                      className="h-8 px-3 rounded-xl text-xs font-semibold text-slate-300 hover:text-white border border-slate-800 transition cursor-pointer"
+                      className="h-8 px-3 rounded-xl text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] border border-[var(--border)] transition cursor-pointer"
                     >
                       {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
                     </button>
@@ -3000,7 +3000,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       data-testid="personal-draft-save-btn"
                       disabled={isSavingPersonal}
                       onClick={handleSavePersonalDraft}
-                      className="h-8 px-4 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-slate-950 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      className="h-8 px-4 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>{L('Enregistrer le profil', 'Сохранить профиль', 'Պահպանել պրոֆիլը', 'პროფილის შენახვა')}</span>
@@ -3019,7 +3019,7 @@ export const Settings: React.FC<SettingsProps> = ({
       {displayTab === 'branding' && (
         <div data-testid="settings-panel-branding" className="space-y-4">
           <div>
-            <h3 className="text-base font-bold text-white">
+            <h3 className="text-base font-bold text-[var(--foreground)]">
               {L(
                 'Identité visuelle & Signature numérique',
                 'Брендинг компании и цифровая подпись',
@@ -3027,7 +3027,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 'კომპანიის ბრենდინგი და ციფრული ხელმოწერა'
               )}
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
               {L(
                 'Personnalisez l’en-tête de vos factures PDF et signez directement vos documents officiels.',
                 'Персонализируйте шапку PDF-счетов и добавьте подпись для счетов и бланков Cerfa.',
@@ -3038,15 +3038,15 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 1. Logo Upload Card */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <ImagePlus className="w-4 h-4 text-amber-400" />
+                <ImagePlus className="w-4 h-4 text-[var(--primary)]" />
                 <div>
-                  <h4 className="text-sm font-bold text-white">
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L("Logo de l'entreprise", 'Логотип компании', 'Ընկերության լոգո', 'კომპანიის ლოგო')}
                   </h4>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-[var(--muted-foreground)]">
                     {L(
                       'Formats PNG, JPG ou WEBP — affiché en haut de vos factures et bilans PDF.',
                       'Форматы PNG, JPG или WEBP — отображается в шапке счетов-фактур и отчётов.',
@@ -3070,7 +3070,7 @@ export const Settings: React.FC<SettingsProps> = ({
 
             <div className="flex flex-wrap items-center gap-4">
               {settings.logoDataUrl ? (
-                <div className="h-20 px-4 rounded-xl bg-white border border-slate-700 flex items-center justify-center shrink-0">
+                <div className="h-20 px-4 rounded-xl bg-white border border-[var(--border)] flex items-center justify-center shrink-0">
                   <img
                     src={settings.logoDataUrl}
                     alt="Logo garage"
@@ -3082,9 +3082,9 @@ export const Settings: React.FC<SettingsProps> = ({
                 <button
                   type="button"
                   onClick={() => logoInputRef.current?.click()}
-                  className="h-20 px-5 rounded-xl border border-dashed border-slate-700 bg-slate-950/70 hover:border-amber-500/60 text-slate-400 hover:text-slate-200 transition flex flex-col items-center justify-center gap-1 cursor-pointer"
+                  className="h-20 px-5 rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition flex flex-col items-center justify-center gap-1 cursor-pointer"
                 >
-                  <Upload className="w-4 h-4 text-amber-400" />
+                  <Upload className="w-4 h-4 text-[var(--primary)]" />
                   <span className="text-[11px] font-medium">
                     {L('Aucun logo importé', 'Логотип не загружен', 'Լոգո չկա', 'ლოგო არ არის')}
                   </span>
@@ -3097,12 +3097,12 @@ export const Settings: React.FC<SettingsProps> = ({
                   data-testid="settings-logo-upload-btn"
                   disabled={isProcessingLogo}
                   onClick={() => logoInputRef.current?.click()}
-                  className="h-9 px-3.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="h-9 px-3.5 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {settings.logoDataUrl ? (
-                    <RefreshCw className="w-3.5 h-3.5 text-amber-400" />
+                    <RefreshCw className="w-3.5 h-3.5 text-[var(--primary)]" />
                   ) : (
-                    <Upload className="w-3.5 h-3.5 text-amber-400" />
+                    <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
                   )}
                   <span>
                     {isProcessingLogo
@@ -3118,7 +3118,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     type="button"
                     data-testid="settings-logo-remove-btn"
                     onClick={handleRemoveLogo}
-                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 transition flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
@@ -3131,13 +3131,13 @@ export const Settings: React.FC<SettingsProps> = ({
           {/* 2. Custom Colors Block («Пользовательские цвета») + Live Document Preview */}
           <div
             data-testid="settings-custom-colors-block"
-            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3"
+            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Palette className="w-4 h-4 text-amber-400 shrink-0" />
+                <Palette className="w-4 h-4 text-[var(--primary)] shrink-0" />
                 <div>
-                  <h4 className="text-sm font-bold text-white">
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
                       'Couleurs personnalisées',
                       'Пользовательские цвета',
@@ -3145,7 +3145,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       'მორგებული ფერები'
                     )}
                   </h4>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-[var(--muted-foreground)]">
                     {L(
                       'Ces couleurs sont utilisées dans vos documents (factures, bons de commande, etc.).',
                       'Эти цвета используются в ваших документах (счетах-фактурах, заказах на покупку и т. д.).',
@@ -3165,7 +3165,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     brandSecondaryColor: DEFAULT_BRAND_SECONDARY_COLOR,
                   })
                 }
-                className="text-[11px] font-semibold text-slate-400 hover:text-white transition cursor-pointer"
+                className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
               >
                 {L('Réinitialiser par défaut', 'Сбросить цвета', 'Վերականգնել', 'განულება')}
               </button>
@@ -3178,7 +3178,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </label>
                 <div className="flex items-center gap-2">
                   <div
-                    className="w-9 h-9 rounded-xl border border-slate-700 shrink-0 shadow-inner"
+                    className="w-9 h-9 rounded-xl border border-[var(--border)] shrink-0 shadow-inner"
                     style={{ backgroundColor: safePrimaryHex }}
                     aria-hidden="true"
                   />
@@ -3197,7 +3197,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       });
                       void persistImmediatePatch({ brandPrimaryColor: val });
                     }}
-                    className="w-10 h-9 rounded-xl bg-slate-950 border border-slate-800 p-1 cursor-pointer shrink-0"
+                    className="w-10 h-9 rounded-xl bg-[var(--background)] border border-[var(--border)] p-1 cursor-pointer shrink-0"
                   />
                   <input
                     id="settings-brand-primary-hex"
@@ -3229,7 +3229,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.brandPrimaryColor && (
-                  <p className="text-[11px] text-red-400 mt-1">{errors.brandPrimaryColor}</p>
+                  <p className="text-[11px] text-red-500 mt-1">{errors.brandPrimaryColor}</p>
                 )}
               </div>
 
@@ -3239,7 +3239,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </label>
                 <div className="flex items-center gap-2">
                   <div
-                    className="w-9 h-9 rounded-xl border border-slate-700 shrink-0 shadow-inner"
+                    className="w-9 h-9 rounded-xl border border-[var(--border)] shrink-0 shadow-inner"
                     style={{ backgroundColor: safeSecondaryHex }}
                     aria-hidden="true"
                   />
@@ -3258,7 +3258,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       });
                       void persistImmediatePatch({ brandSecondaryColor: val });
                     }}
-                    className="w-10 h-9 rounded-xl bg-slate-950 border border-slate-800 p-1 cursor-pointer shrink-0"
+                    className="w-10 h-9 rounded-xl bg-[var(--background)] border border-[var(--border)] p-1 cursor-pointer shrink-0"
                   />
                   <input
                     id="settings-brand-secondary-hex"
@@ -3290,15 +3290,15 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.brandSecondaryColor && (
-                  <p className="text-[11px] text-red-400 mt-1">{errors.brandSecondaryColor}</p>
+                  <p className="text-[11px] text-red-500 mt-1">{errors.brandSecondaryColor}</p>
                 )}
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-[var(--muted-foreground)]">
               {L(
                 "Saisissez un code hexadécimal (#RRGGBB). L'aperçu se met à jour en temps réel.",
-                'Saisissez un code hexadecimal (#RRGGBB). Обзор обновляется в режиме реального времени.',
+                'Введите HEX-код (#RRGGBB). Предпросмотр обновляется в режиме реального времени.',
                 'Մուտքագրեք հեքս կոդ (#RRGGBB)։ Նախադիտումը թարմացվում է իրական ժամանակում։',
                 'შეიყვანეთ HEX კოდი (#RRGGBB). წინასწარი ნახვა განახლდება რეალურ დროში.'
               )}
@@ -3307,17 +3307,21 @@ export const Settings: React.FC<SettingsProps> = ({
             {/* Live Invoice & Purchase Order Header + Tint Preview */}
             <div
               data-testid="settings-brand-preview"
-              className="rounded-xl overflow-hidden border border-slate-700 bg-white"
+              className="rounded-xl overflow-hidden border border-[var(--border)] bg-white"
             >
               <div
-                style={{ backgroundColor: safePrimaryHex }}
+                style={{
+                  backgroundColor: safePrimaryHex,
+                  color: isPrimaryLight ? '#0F172A' : '#FFFFFF',
+                }}
                 className="px-4 py-3 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <span
-                    className={`block text-[10px] uppercase tracking-wider font-bold ${
-                      isPrimaryLight ? 'text-slate-700' : 'text-white/75'
-                    }`}
+                    style={{
+                      color: isPrimaryLight ? '#334155' : 'rgba(255, 255, 255, 0.78)',
+                    }}
+                    className="block text-[10px] uppercase tracking-wider font-bold"
                   >
                     {L(
                       'Aperçu en-tête facture / bon de commande',
@@ -3327,9 +3331,10 @@ export const Settings: React.FC<SettingsProps> = ({
                     )}
                   </span>
                   <span
-                    className={`block text-sm font-extrabold truncate ${
-                      isPrimaryLight ? 'text-slate-900' : 'text-white'
-                    }`}
+                    style={{
+                      color: isPrimaryLight ? '#0F172A' : '#FFFFFF',
+                    }}
+                    className="block text-sm font-extrabold truncate"
                   >
                     {settings.name?.trim() || 'AutoGarage Manager'}
                   </span>
@@ -3343,9 +3348,12 @@ export const Settings: React.FC<SettingsProps> = ({
                 )}
               </div>
               <div
-                style={{ backgroundColor: safeSecondaryHex }}
+                style={{
+                  backgroundColor: safeSecondaryHex,
+                  color: isSecondaryLight ? '#1E293B' : '#FFFFFF',
+                }}
                 className={`px-4 py-2.5 flex items-center justify-between gap-3 text-[11px] border-t ${
-                  isSecondaryLight ? 'text-slate-800 border-slate-200' : 'text-white border-white/15'
+                  isSecondaryLight ? 'border-slate-200' : 'border-white/15'
                 }`}
               >
                 <span className="font-semibold">
@@ -3357,10 +3365,11 @@ export const Settings: React.FC<SettingsProps> = ({
                   )}
                 </span>
                 <span
-                  style={{ backgroundColor: safePrimaryHex }}
-                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    isPrimaryLight ? 'text-slate-900' : 'text-white'
-                  }`}
+                  style={{
+                    backgroundColor: safePrimaryHex,
+                    color: isPrimaryLight ? '#0F172A' : '#FFFFFF',
+                  }}
+                  className="px-2 py-0.5 rounded text-[10px] font-bold"
                 >
                   {safePrimaryHex.toUpperCase()} / {safeSecondaryHex.toUpperCase()}
                 </span>
@@ -3372,7 +3381,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-save-branding-btn"
                 onClick={() => handleSaveSettings()}
-                className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}</span>
@@ -3383,13 +3392,13 @@ export const Settings: React.FC<SettingsProps> = ({
           {/* 3. VO Desk Statuses Block («Статусы вашего стола VO») */}
           <div
             data-testid="settings-vo-statuses-block"
-            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-4"
+            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4"
           >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex items-start gap-2">
-                <ListFilter className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <ListFilter className="w-4 h-4 text-[var(--primary)] shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-sm font-bold text-white">
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
                       'Statuts de votre bureau VO',
                       'Статусы вашего стола VO',
@@ -3397,7 +3406,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       'თქვენი VO მაგიდის სტატუსები'
                     )}
                   </h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
                     {L(
                       'Personnalisez les onglets affichés sur votre tableau de bord (En vente, À livrer, etc.). Les statuts fixes ne peuvent pas être supprimés. Limite : 10 statuts par compte.',
                       'Персонализируйте вкладки, отображаемые на вашей панели управления (В продаже, К доставке и т. д.). Фиксированные статусы удалить нельзя. Лимит: 10 статусов на аккаунт.',
@@ -3413,9 +3422,9 @@ export const Settings: React.FC<SettingsProps> = ({
               <div
                 role="alert"
                 data-testid="vo-statuses-error"
-                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-red-500/15 border border-red-500/45 text-red-200 flex items-center gap-2 shadow-sm"
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-red-500/15 border border-red-500/45 text-red-500 flex items-center gap-2 shadow-sm"
               >
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
                 <span>{voStatusError}</span>
               </div>
             )}
@@ -3424,25 +3433,33 @@ export const Settings: React.FC<SettingsProps> = ({
               <div
                 role="status"
                 data-testid="vo-statuses-notice"
-                className="rounded-xl px-3 py-2 text-xs bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center gap-2"
+                className="rounded-xl px-3 py-2 text-xs bg-emerald-500/10 border border-emerald-500/30 text-[var(--success)] flex items-center gap-2"
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
                 <span>{voStatusNotice}</span>
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-800 bg-slate-950/70 overflow-x-auto">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--background)] overflow-x-auto">
               <table data-testid="vo-statuses-table" className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400 bg-slate-950">
+                  <tr className="border-b border-[var(--border)] text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] bg-[var(--surface-muted)]">
                     <th className="py-2.5 px-3 font-bold w-10">#</th>
-                    <th className="py-2.5 px-3 font-bold">LIBELLÉ</th>
-                    <th className="py-2.5 px-3 font-bold text-center w-24">VISIBLE</th>
-                    <th className="py-2.5 px-3 font-bold text-center w-24">TYPE</th>
-                    <th className="py-2.5 px-3 font-bold text-right w-32">ACTIONS</th>
+                    <th className="py-2.5 px-3 font-bold">
+                      {L('LIBELLÉ', 'НАЗВАНИЕ', 'ԱՆՎԱՆՈՒՄ', 'დასახელება')}
+                    </th>
+                    <th className="py-2.5 px-3 font-bold text-center w-24">
+                      {L('VISIBLE', 'ВИДИМОСТЬ', 'ՏԵՍԱՆԵԼԻ', 'ხილული')}
+                    </th>
+                    <th className="py-2.5 px-3 font-bold text-center w-24">
+                      {L('TYPE', 'ТИП', 'ՏԵՍԱԿ', 'ტიპი')}
+                    </th>
+                    <th className="py-2.5 px-3 font-bold text-right w-32">
+                      {L('ACTIONS', 'ДЕЙСТВИЯ', 'ԳՈՐԾՈՂՈՒԹՅՈՒՆՆԵՐ', 'მოქმედებები')}
+                    </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-[var(--border)]">
                   {voDeskStatuses.map((item, idx) => {
                     const displayLabel = resolveVoStatusDisplayLabel(item, lang, (k) => t(k));
                     const isFixed = item.type === 'fixe';
@@ -3450,12 +3467,12 @@ export const Settings: React.FC<SettingsProps> = ({
                       <tr
                         key={item.id}
                         data-testid={`vo-status-row-${item.id}`}
-                        className="hover:bg-slate-900/70 transition"
+                        className="hover:bg-[var(--surface-muted)]/60 transition"
                       >
-                        <td className="py-2.5 px-3 text-slate-400 font-mono tabular-nums">
+                        <td className="py-2.5 px-3 text-[var(--muted-foreground)] font-mono tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-white">
+                        <td className="py-2.5 px-3 font-semibold text-[var(--foreground)]">
                           <span className={!item.visible ? 'opacity-50 line-through' : ''}>
                             {displayLabel}
                           </span>
@@ -3477,8 +3494,8 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => void handleToggleVoStatusVisibility(item.id)}
                             className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer ${
                               item.visible
-                                ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25'
-                                : 'bg-slate-900 border-slate-700 text-slate-500 hover:text-slate-300'
+                                ? 'bg-emerald-500/15 border-emerald-500/35 text-[var(--success)] hover:bg-emerald-500/25'
+                                : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                             }`}
                           >
                             {item.visible ? (
@@ -3492,11 +3509,13 @@ export const Settings: React.FC<SettingsProps> = ({
                           <span
                             className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border ${
                               isFixed
-                                ? 'bg-slate-800 text-slate-300 border-slate-700'
-                                : 'bg-sky-500/15 text-sky-300 border-sky-500/35 lowercase'
+                                ? 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border-[var(--border)]'
+                                : 'bg-sky-500/15 text-sky-500 border-sky-500/35 lowercase'
                             }`}
                           >
-                            {isFixed ? 'FIXE' : 'libre'}
+                            {isFixed
+                              ? L('FIXE', 'ФИКС.', 'ՀԱՍՏԱՏՈՒՆ', 'ფიქს.')
+                              : L('libre', 'своб.', 'ազատ', 'თავისუფ.')}
                           </span>
                         </td>
                         <td className="py-2.5 px-3">
@@ -3508,7 +3527,7 @@ export const Settings: React.FC<SettingsProps> = ({
                               aria-label={`${L('Monter', 'Переместить вверх', 'Վերև', 'ზემოთ')} ${displayLabel}`}
                               title={L('Monter', 'Вверх', 'Վերև', 'ზემოთ')}
                               onClick={() => void handleMoveVoStatus(item.id, 'up')}
-                              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white inline-flex items-center justify-center transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                              className="w-7 h-7 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] inline-flex items-center justify-center transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <ChevronUp className="w-3.5 h-3.5" />
                             </button>
@@ -3519,7 +3538,7 @@ export const Settings: React.FC<SettingsProps> = ({
                               aria-label={`${L('Descendre', 'Переместить вниз', 'Ներքև', 'ქვემოთ')} ${displayLabel}`}
                               title={L('Descendre', 'Вниз', 'Ներքև', 'ქვემოთ')}
                               onClick={() => void handleMoveVoStatus(item.id, 'down')}
-                              className="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white inline-flex items-center justify-center transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                              className="w-7 h-7 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] inline-flex items-center justify-center transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                             >
                               <ChevronDown className="w-3.5 h-3.5" />
                             </button>
@@ -3530,7 +3549,7 @@ export const Settings: React.FC<SettingsProps> = ({
                                 aria-label={`${L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')} ${displayLabel}`}
                                 title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
                                 onClick={() => void handleRemoveVoStatus(item)}
-                                className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 inline-flex items-center justify-center transition cursor-pointer"
+                                className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 inline-flex items-center justify-center transition cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -3547,18 +3566,18 @@ export const Settings: React.FC<SettingsProps> = ({
             {/* Sub-block: AJOUTER UN STATUT */}
             <div
               data-testid="vo-statuses-add-section"
-              className="p-3.5 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2.5"
+              className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
-                  AJOUTER UN STATUT
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--secondary-foreground)]">
+                  {L('AJOUTER UN STATUT', 'ДОБАВИТЬ СТАТУС', 'ԱՎԵԼԱՑՆԵԼ ԿԱՐԳԱՎԻՃԱԿ', 'სტატუსის დამაտება')}
                 </span>
                 <span
                   data-testid="vo-statuses-counter"
                   className={`text-[11px] font-semibold tabular-nums ${
                     voDeskStatuses.length >= MAX_VO_DESK_STATUSES
-                      ? 'text-amber-400'
-                      : 'text-slate-400'
+                      ? 'text-[var(--primary)]'
+                      : 'text-[var(--muted-foreground)]'
                   }`}
                 >
                   {L(
@@ -3572,7 +3591,7 @@ export const Settings: React.FC<SettingsProps> = ({
 
               <div>
                 <label htmlFor="vo-new-status-input" className={labelClass}>
-                  Libellé du nouveau statut
+                  {L('Libellé du nouveau statut', 'Название нового статуса', 'Նոր կարգավիճակի անվանում', 'ახალი სტატუსის დასახელება')}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
@@ -3592,7 +3611,12 @@ export const Settings: React.FC<SettingsProps> = ({
                         void handleAddVoStatus();
                       }
                     }}
-                    placeholder="ex: SAV, Réservé, Reprise..."
+                    placeholder={L(
+                      'ex: SAV, Réservé, Reprise...',
+                      'напр. В сервисе, Бронь, Выкуп...',
+                      'օր.՝ Սպասարկում, Ամրագրված...',
+                      'მაგ. სერვისში, დაჯავშნილი...'
+                    )}
                     maxLength={48}
                     className={`${inputClass} flex-1 disabled:opacity-50`}
                   />
@@ -3604,7 +3628,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       !newVoStatusLabel.trim()
                     }
                     onClick={() => void handleAddVoStatus()}
-                    className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                    className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამაտება')}</span>
@@ -3617,17 +3641,17 @@ export const Settings: React.FC<SettingsProps> = ({
           {/* 3.5 Client Showcase Privacy Mode Toggle */}
           <div
             data-testid="settings-privacy-mode-card"
-            className="p-4 rounded-2xl bg-slate-900 border border-slate-800"
+            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)]"
           >
             <div className="flex items-start sm:items-center justify-between gap-4">
               <div className="flex items-start gap-2.5 min-w-0">
                 {settings.hideSensitivePrices ? (
-                  <EyeOff className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <EyeOff className="w-4 h-4 text-[var(--primary)] shrink-0 mt-0.5" />
                 ) : (
-                  <Eye className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                  <Eye className="w-4 h-4 text-[var(--muted-foreground)] shrink-0 mt-0.5" />
                 )}
                 <div className="min-w-0">
-                  <h4 className="text-sm font-bold text-white">
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
                       'Masquer les prix d’achat et la marge (mode présentation client)',
                       'Скрывать закупочные цены и прибыль (режим показа клиенту)',
@@ -3635,7 +3659,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       'შესყიდვის ფასებისა და მოგების დამალვა (კლიენტის ჩვენების რეჟიმი)'
                     )}
                   </h4>
-                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-1 leading-relaxed">
                     {L(
                       'Floute le prix d’achat, les frais, le coût de revient et la marge dans les fiches et listes de véhicules, tout en gardant le prix de vente visible. Cliquez sur un montant pour l’afficher temporairement.',
                       'Размывает цену покупки, расходы, себестоимость и маржу в карточках и списках авто, оставляя видимой цену продажи. Нажмите на сумму, чтобы временно показать её.',
@@ -3676,10 +3700,10 @@ export const Settings: React.FC<SettingsProps> = ({
                         )
                   );
                 }}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
                   settings.hideSensitivePrices
-                    ? 'bg-amber-500 border-amber-400'
-                    : 'bg-slate-800 border-slate-700'
+                    ? 'bg-[var(--primary)] border-[var(--primary)]'
+                    : 'bg-[var(--surface-muted)] border-[var(--border)]'
                 }`}
               >
                 <span
@@ -3692,11 +3716,11 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 4. Owner Digital Signature Pad */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-amber-400" />
+              <PenTool className="w-4 h-4 text-[var(--primary)]" />
               <div>
-                <h4 className="text-sm font-bold text-white">
+                <h4 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
                     'Signature numérique du gérant / vendeur',
                     'Цифровая подпись владельца / продавца',
@@ -3704,7 +3728,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     'მფლობელის ციფრული ხელმოწერა'
                   )}
                 </h4>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-[var(--muted-foreground)]">
                   {L(
                     'Signez dans le cadre ci-dessous. Votre signature est apposée automatiquement sur les factures et Cerfa 15776*02.',
                     'Распишитесь в поле ниже. Подпись автоматически добавляется в счета-фактуры и формуляры Cerfa 15776*02.',
@@ -3732,7 +3756,7 @@ export const Settings: React.FC<SettingsProps> = ({
         <div data-testid="settings-panel-templates" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-white">
+              <h3 className="text-base font-bold text-[var(--foreground)]">
                 {L(
                   'Base de modèles de dépenses (sans prix prédéfinis)',
                   'База шаблонов расходов (без готовых цен)',
@@ -3740,7 +3764,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   'ხარჯების შაბლონების ბազա'
                 )}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
                 {L(
                   'Gérez vos modèles rapides pour l’onglet Dépenses des véhicules : ajout unitaire, suppression ou import en masse.',
                   'Управляйте базой шаблонов для вкладки «Расходы» в карточке авто: добавление, удаление и массовая загрузка списка.',
@@ -3753,7 +3777,7 @@ export const Settings: React.FC<SettingsProps> = ({
               type="button"
               data-testid="templates-reset-defaults-btn"
               onClick={() => void handleResetDefaultTemplates()}
-              className="h-8 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-8 px-3 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>
@@ -3773,14 +3797,14 @@ export const Settings: React.FC<SettingsProps> = ({
               data-testid="settings-templates-feedback"
               className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center gap-2 ${
                 tplFeedback.type === 'error'
-                  ? 'bg-red-500/10 border-red-500/35 text-red-300'
-                  : 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300'
+                  ? 'bg-red-500/10 border-red-500/35 text-red-500'
+                  : 'bg-emerald-500/10 border-emerald-500/35 text-[var(--success)]'
               }`}
             >
               {tplFeedback.type === 'error' ? (
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
               ) : (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
               )}
               <span>{tplFeedback.text}</span>
             </div>
@@ -3790,10 +3814,10 @@ export const Settings: React.FC<SettingsProps> = ({
           <form
             onSubmit={handleApproveNewTemplate}
             {...FORM_NO_AUTOFILL_PROPS}
-            className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3"
+            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
                 {L(
                   'Ajouter un modèle',
                   'Добавить шаблон',
@@ -3801,7 +3825,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   'შაბლონის დამატება'
                 )}
               </h4>
-              <span data-testid="settings-templates-count" className="text-[11px] text-slate-400 tabular-nums">
+              <span data-testid="settings-templates-count" className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
                 {expenseTemplatesList.length} / {MAX_EXPENSE_TEMPLATES}
               </span>
             </div>
@@ -3869,7 +3893,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   onClick={handlePreviewNewTemplate}
                   className={`flex-1 h-9 px-3 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
                     newTplDraft
-                      ? 'bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40'
+                      ? 'bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-sky-500 border border-sky-500/40'
                       : 'bg-sky-600 hover:bg-sky-500 text-white'
                   }`}
                 >
@@ -3894,7 +3918,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     isSavingTpl ||
                     expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES
                   }
-                  className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
+                  className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -3912,17 +3936,17 @@ export const Settings: React.FC<SettingsProps> = ({
             {newTplDraft && (
               <div
                 data-testid="settings-template-preview-panel"
-                className="p-3.5 rounded-xl bg-slate-950/90 border border-sky-500/35 space-y-3"
+                className="p-3.5 rounded-xl bg-[var(--background)] border border-sky-500/35 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Globe className="w-4 h-4 text-sky-400 shrink-0" />
-                    <span className="text-xs font-bold text-white">
+                    <Globe className="w-4 h-4 text-sky-500 shrink-0" />
+                    <span className="text-xs font-bold text-[var(--foreground)]">
                       {L(
                         'Libellés par langue et catégorie',
                         'Языковые поля и категория шаблона',
                         'Լեզուների դաշտերը և կատեգորիան',
-                        'ენების ველები და კატეգորია'
+                        'ენების ველები და კატეգორია'
                       )}
                     </span>
                   </div>
@@ -3937,7 +3961,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         setNewTplDraft((prev) => (prev ? { ...prev, category: val } : null));
                       }}
                       options={templateCategoryOptions}
-                      triggerClassName="h-8 px-2.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-white"
+                      triggerClassName="h-8 px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)]"
                     />
                   </div>
                 </div>
@@ -3947,11 +3971,11 @@ export const Settings: React.FC<SettingsProps> = ({
                     <div key={langKey}>
                       <label
                         htmlFor={`tpl-draft-${langKey}`}
-                        className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-400 mb-1"
+                        className="flex items-center justify-between text-[10px] font-bold uppercase text-[var(--muted-foreground)] mb-1"
                       >
                         <span>{langKey.toUpperCase()}</span>
                         {newTplDraft.labels[langKey]?.trim() && newTplDraft.sourceLang === langKey && (
-                          <span className="text-[9px] font-semibold text-sky-400">
+                          <span className="text-[9px] font-semibold text-sky-500">
                             {L('Saisi', 'Заполнено', 'Լրացված', 'შევსებული')}
                           </span>
                         )}
@@ -3977,14 +4001,14 @@ export const Settings: React.FC<SettingsProps> = ({
                               : null
                           );
                         }}
-                        className="w-full h-8 px-2.5 bg-slate-900 border border-slate-700/80 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                        className="w-full h-8 px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   ))}
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
-                  <span className="text-[11px] text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border)]">
+                  <span className="text-[11px] text-[var(--muted-foreground)]">
                     {L(
                       'Renseignez les langues souhaitées manuellement — sans prix prédéfini.',
                       'Впишите нужные языки вручную — шаблон сохранится без готовой цены.',
@@ -3997,7 +4021,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       type="button"
                       data-testid="settings-template-preview-cancel-btn"
                       onClick={handleCancelNewTemplatePreview}
-                      className="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-8 px-3 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                       <span>
@@ -4012,7 +4036,7 @@ export const Settings: React.FC<SettingsProps> = ({
                         !TEMPLATE_TRANSLATION_LANGS.some((k) => Boolean(newTplDraft.labels[k]?.trim()))
                       }
                       onClick={() => void handleApproveNewTemplate()}
-                      className="h-8 px-4 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      className="h-8 px-4 rounded-lg text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>
@@ -4031,10 +4055,10 @@ export const Settings: React.FC<SettingsProps> = ({
           </form>
 
           {/* 2. Bulk Upload / Import Templates */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-500">
                   {L(
                     'Import en masse (.txt / .csv ou copier-coller)',
                     'Массовая загрузка списка шаблонов',
@@ -4042,7 +4066,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     'მასობრივი იმპորტი'
                   )}
                 </h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
                   {L(
                     '1 ligne = 1 modèle (format libre ou « Libellé ; catégorie », ex. « Carburant ; fuel »). Traduction automatique multilingue sans prix.',
                     '1 строка = 1 шаблон (название или «Название ; категория», напр. «Покрышка ; parts_labor»). Автоперевод на языки меню, без цен.',
@@ -4066,9 +4090,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   data-testid="templates-bulk-upload-btn"
                   disabled={isSavingTpl || expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES}
                   onClick={() => bulkTplFileInputRef.current?.click()}
-                  className="h-8 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="h-8 px-3 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  <Upload className="w-3.5 h-3.5 text-sky-400" />
+                  <Upload className="w-3.5 h-3.5 text-sky-500" />
                   <span>{L('Importer fichier .txt / .csv', 'Загрузить файл (.txt / .csv)', 'Վերբեռնել ֆայլ', 'ფაილის ატვიրთვა')}</span>
                 </button>
               </div>
@@ -4085,21 +4109,21 @@ export const Settings: React.FC<SettingsProps> = ({
                 'Սեղմակի փոխարինում ; parts_labor\nՎառելիք ; fuel',
                 'გადაბმულობის შეცვლა ; parts_labor\nსაწვავი ; fuel'
               )}
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 font-mono"
+              className="w-full px-3.5 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] font-mono"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-[220px]">
-                <span className="text-[11px] text-slate-400 whitespace-nowrap">
-                  {L('Catégorie par défaut :', 'Категория по умолчанию:', 'Կատեգորիա՝', 'კატეგორია:')}
+                <span className="text-[11px] text-[var(--muted-foreground)] whitespace-nowrap">
+                  {L('Catégorie par défaut :', 'Категория по умолчанию:', 'Կատեգորիա՝', 'კატეգორია:')}
                 </span>
                 <ThemedSelect
                   testId="templates-bulk-category-select"
-                  ariaLabel={L('Catégorie par défaut', 'Категория по умолчанию', 'Կատեգորիա', 'კატեგორია')}
+                  ariaLabel={L('Catégorie par défaut', 'Категория по умолчанию', 'Կատեգորիա', 'კატეგორია')}
                   value={bulkTplDefaultCategory}
                   onChange={(val) => setBulkTplDefaultCategory(val)}
                   options={templateCategoryOptions}
-                  triggerClassName="h-8 px-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white"
+                  triggerClassName="h-8 px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)]"
                 />
               </div>
 
@@ -4117,9 +4141,9 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 3. Templates Database List */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--secondary-foreground)]">
                 {L(
                   `Liste des modèles enregistrés (${expenseTemplatesList.length})`,
                   `Список шаблонов в базе (${expenseTemplatesList.length})`,
@@ -4128,7 +4152,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 )}
               </h4>
               <div className="relative w-full sm:w-72">
-                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   data-testid="settings-templates-search-input"
@@ -4140,14 +4164,14 @@ export const Settings: React.FC<SettingsProps> = ({
                     'Փնտրել...',
                     'ძებნა...'
                   )}
-                  className="w-full h-8 pl-8 pr-8 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full h-8 pl-8 pr-8 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                 />
                 {tplFilterQuery && (
                   <button
                     type="button"
                     aria-label={L('Effacer', 'Очистить', 'Մաքրել', 'გასუფთავება')}
                     onClick={() => setTplFilterQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -4158,7 +4182,7 @@ export const Settings: React.FC<SettingsProps> = ({
             {filteredSettingsTemplates.length > 0 ? (
               <div
                 data-testid="settings-templates-list"
-                className="rounded-xl border border-slate-800 bg-slate-950/70 max-h-[28rem] overflow-y-auto divide-y divide-slate-800/80"
+                className="rounded-xl border border-[var(--border)] bg-[var(--background)] max-h-[28rem] overflow-y-auto divide-y divide-[var(--border)]"
               >
                 {filteredSettingsTemplates.map((tpl) => {
                   const displayTitle = getTemplateDisplayLabel(tpl, lang);
@@ -4173,20 +4197,20 @@ export const Settings: React.FC<SettingsProps> = ({
                     <div
                       key={tpl.id}
                       data-testid={`settings-template-row-${tpl.id}`}
-                      className="px-3.5 py-2.5 text-xs hover:bg-slate-900/60 transition space-y-2.5"
+                      className="px-3.5 py-2.5 text-xs hover:bg-[var(--surface-muted)]/60 transition space-y-2.5"
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex items-center gap-2.5">
-                            <span className="font-semibold text-white truncate">
+                            <span className="font-semibold text-[var(--foreground)] truncate">
                               {displayTitle}
                             </span>
-                            <span className="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-[10px] text-slate-300 shrink-0">
+                            <span className="px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border)] text-[10px] text-[var(--secondary-foreground)] shrink-0">
                               {resolveTemplateCategoryLabel(tpl.category)}
                             </span>
                           </div>
                           {translationPreview && (
-                            <p className="text-[11px] text-slate-400 truncate">
+                            <p className="text-[11px] text-[var(--muted-foreground)] truncate">
                               {translationPreview}
                             </p>
                           )}
@@ -4208,8 +4232,8 @@ export const Settings: React.FC<SettingsProps> = ({
                             )}
                             className={`w-7 h-7 rounded-lg border inline-flex items-center justify-center transition cursor-pointer ${
                               isEditing
-                                ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                                : 'bg-slate-800/80 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                                ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                                : 'bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
                             }`}
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -4220,7 +4244,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             aria-label={`${L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')} ${displayTitle}`}
                             onClick={() => void handleDeleteExpenseTemplate(tpl)}
                             title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
-                            className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 inline-flex items-center justify-center transition cursor-pointer"
+                            className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 inline-flex items-center justify-center transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -4230,10 +4254,10 @@ export const Settings: React.FC<SettingsProps> = ({
                       {isEditing && (
                         <div
                           data-testid={`settings-template-editor-${tpl.id}`}
-                          className="p-3 rounded-xl bg-slate-900 border border-slate-700/80 space-y-2.5"
+                          className="p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-2.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-amber-400 inline-flex items-center gap-1.5">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] inline-flex items-center gap-1.5">
                               <Globe className="w-3.5 h-3.5" />
                               {L(
                                 'Traductions et catégorie',
@@ -4249,7 +4273,7 @@ export const Settings: React.FC<SettingsProps> = ({
                                 value={editingTplCategory}
                                 onChange={(val) => setEditingTplCategory(val)}
                                 options={templateCategoryOptions}
-                                triggerClassName="h-8 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white"
+                                triggerClassName="h-8 px-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)]"
                               />
                             </div>
                           </div>
@@ -4259,7 +4283,7 @@ export const Settings: React.FC<SettingsProps> = ({
                               <div key={langKey}>
                                 <label
                                   htmlFor={`tpl-edit-${tpl.id}-${langKey}`}
-                                  className="block text-[10px] font-bold uppercase text-slate-400 mb-1"
+                                  className="block text-[10px] font-bold uppercase text-[var(--muted-foreground)] mb-1"
                                 >
                                   {langKey.toUpperCase()}
                                 </label>
@@ -4275,7 +4299,7 @@ export const Settings: React.FC<SettingsProps> = ({
                                       [langKey]: e.target.value,
                                     }))
                                   }
-                                  className="w-full h-8 px-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500"
+                                  className="w-full h-8 px-2.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                                 />
                               </div>
                             ))}
@@ -4285,7 +4309,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingTplId(null)}
-                              className="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition cursor-pointer"
+                              className="h-8 px-3 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition cursor-pointer"
                             >
                               {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
                             </button>
@@ -4294,7 +4318,7 @@ export const Settings: React.FC<SettingsProps> = ({
                               data-testid={`settings-template-save-${tpl.id}`}
                               disabled={isSavingTpl}
                               onClick={() => void handleSaveEditedTemplate(tpl)}
-                              className="h-8 px-3.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer disabled:opacity-50"
+                              className="h-8 px-3.5 rounded-lg text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition cursor-pointer disabled:opacity-50"
                             >
                               {L('Enregistrer', 'Сохранить переводы', 'Պահպանել', 'შენახვა')}
                             </button>
@@ -4306,7 +4330,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 })}
               </div>
             ) : (
-              <p className="text-xs text-slate-400 text-center py-4">
+              <p className="text-xs text-[var(--muted-foreground)] text-center py-4">
                 {L(
                   'Aucun modèle dans la base.',
                   'По этому запросу шаблоны не найдены.',
@@ -4325,7 +4349,7 @@ export const Settings: React.FC<SettingsProps> = ({
       {displayTab === 'accounting' && (
         <div data-testid="settings-panel-accounting" className="space-y-4">
           <div>
-            <h3 className="text-base font-bold text-white">
+            <h3 className="text-base font-bold text-[var(--foreground)]">
               {L(
                 'Comptabilité & Export expert-comptable',
                 'Бухгалтерский учёт и экспорт CSV',
@@ -4333,7 +4357,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 'ბუღალტერია და CSV ექსპორტი'
               )}
             </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
               {L(
                 'Générez vos journaux de ventes et de dépenses par période et préparez l’envoi à votre comptable.',
                 'Выгружайте журналы продаж и расходов за период и отправляйте сводку вашему бухгалтеру.',
@@ -4344,7 +4368,7 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 1. Accountant Email */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex-1 min-w-[220px]">
                 <label htmlFor="settings-accountant-email" className={labelClass}>
@@ -4356,7 +4380,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   )}
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                   <input
                     id="settings-accountant-email"
                     data-testid="settings-accountant-email-input"
@@ -4376,7 +4400,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.accountantEmail && (
-                  <p className="text-[11px] text-red-400 mt-1">{errors.accountantEmail}</p>
+                  <p className="text-[11px] text-red-500 mt-1">{errors.accountantEmail}</p>
                 )}
               </div>
 
@@ -4384,7 +4408,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-save-accountant-btn"
                 onClick={() => handleSaveSettings()}
-                className="h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}</span>
@@ -4393,16 +4417,16 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 2. Period Selector & CSV Export Cards */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-white">
-                <Calendar className="w-4 h-4 text-amber-400" />
+              <div className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]">
+                <Calendar className="w-4 h-4 text-[var(--primary)]" />
                 <span>{L("Période d'export", 'Период выгрузки', 'Արտահանման ժամկետ', 'ექსპორტის პერიოდი')}</span>
               </div>
 
               <div
                 data-testid="settings-export-period-bar"
-                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800"
+                className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)]"
               >
                 {(['month', 'quarter', 'year', 'all', 'custom'] as const).map((rng) => {
                   const active = exportRange === rng;
@@ -4414,8 +4438,8 @@ export const Settings: React.FC<SettingsProps> = ({
                       onClick={() => setExportRange(rng)}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
                         active
-                          ? 'bg-amber-500 text-slate-950'
-                          : 'text-slate-400 hover:text-white'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
                       {periodLabels[rng]}
@@ -4426,7 +4450,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {exportRange === 'custom' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-slate-950/70 border border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]">
                 <div>
                   <label htmlFor="export-start-date" className={labelClass}>
                     {L('Date de début', 'Дата начала', 'Սկզբի ամսաթիվ', 'დაწყების თარიღი')}
@@ -4462,26 +4486,26 @@ export const Settings: React.FC<SettingsProps> = ({
 
             {/* Two Journal Summary Cards + Quick Download Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5 flex flex-col justify-between">
+              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">
+                    <span className="text-xs font-bold text-[var(--foreground)]">
                       {L('Journal des ventes', 'Журнал продаж', 'Վաճառքների մատյան', 'გაყიდვების ჟურნალი')}
                     </span>
                     <span
                       data-testid="settings-sales-journal-count"
-                      className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold tabular-nums"
+                      className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-[var(--success)] border border-emerald-500/30 text-[10px] font-bold tabular-nums"
                     >
                       {salesJournalResult.count}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-1 tabular-nums">
                     {L('CA encaissé', 'Выручка', 'Շրջանառություն', 'ბრუნვა')} :{' '}
-                    <strong className="text-slate-200">
+                    <strong className="text-[var(--foreground)]">
                       {salesJournalResult.totalRevenue.toLocaleString(intlLocale)} €
                     </strong>{' '}
                     • {L('Marge brute', 'Валовая маржа', 'Համախառն մարժա', 'მთლიანი მარჟა')} :{' '}
-                    <strong className="text-emerald-400">
+                    <strong className="text-[var(--success)]">
                       {salesJournalResult.totalGrossProfit.toLocaleString(intlLocale)} €
                     </strong>
                   </p>
@@ -4491,31 +4515,31 @@ export const Settings: React.FC<SettingsProps> = ({
                   type="button"
                   data-testid="settings-export-sales-csv-btn"
                   onClick={handleDownloadSalesJournal}
-                  className="w-full h-9 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-9 px-3 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <FileSpreadsheet className="w-4 h-4 text-[var(--success)] shrink-0" />
                   <span>
                     {L('Télécharger Journal des ventes (CSV)', 'Скачать Журнал продаж (CSV)', 'Ներբեռնել վաճառքները (CSV)', 'გაყიდვების ჟურნალი (CSV)')}
                   </span>
                 </button>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2.5 flex flex-col justify-between">
+              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white">
+                    <span className="text-xs font-bold text-[var(--foreground)]">
                       {L('Dépenses (Atelier, frais, achats)', 'Расходы (ремонт, траты, закупки)', 'Ծախսեր', 'ხარჯები')}
                     </span>
                     <span
                       data-testid="settings-expenses-journal-count"
-                      className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold tabular-nums"
+                      className="px-2 py-0.5 rounded-md bg-amber-500/15 text-[var(--primary)] border border-amber-500/30 text-[10px] font-bold tabular-nums"
                     >
                       {expensesJournalResult.count}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-400 mt-1 tabular-nums">
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-1 tabular-nums">
                     {L('Total dépenses sur la période', 'Сумма расходов за период', 'Ընդամենը ծախսեր', 'სულ ხარჯები')} :{' '}
-                    <strong className="text-amber-300">
+                    <strong className="text-[var(--primary)]">
                       {expensesJournalResult.totalAmount.toLocaleString(intlLocale)} €
                     </strong>
                   </p>
@@ -4525,9 +4549,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   type="button"
                   data-testid="settings-export-expenses-csv-btn"
                   onClick={handleDownloadExpensesJournal}
-                  className="w-full h-9 px-3 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-9 px-3 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Download className="w-4 h-4 text-amber-400 shrink-0" />
+                  <Download className="w-4 h-4 text-[var(--primary)] shrink-0" />
                   <span>
                     {L('Télécharger Dépenses (CSV)', 'Скачать Расходы (CSV)', 'Ներբեռնել ծախսերը (CSV)', 'ხარჯების ჩამოტვირთვა (CSV)')}
                   </span>
@@ -4536,8 +4560,8 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {/* Email Accountant Action */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
-              <p className="text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border)]">
+              <p className="text-[11px] text-[var(--muted-foreground)]">
                 {L(
                   'Télécharge les 2 fichiers CSV et ouvre votre messagerie avec le récapitulatif pré-rempli.',
                   'Скачивает оба CSV-файла и открывает письмо с готовой сводкой для бухгалтера.',
@@ -4568,10 +4592,10 @@ export const Settings: React.FC<SettingsProps> = ({
           {/* 3. Mandatory Informational Disclaimer */}
           <div
             data-testid="settings-accounting-disclaimer"
-            className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs text-amber-200"
+            className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs text-[var(--foreground)]"
           >
-            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <p className="leading-relaxed text-[11px] text-amber-100/90">
+            <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
+            <p className="leading-relaxed text-[11px] text-[var(--secondary-foreground)]">
               {L(
                 "Note informative : Ces exports CSV sont des récapitulatifs de gestion indicatifs destinés à faciliter la transmission à votre expert-comptable. Ils ne constituent pas un Fichier des Écritures Comptables (FEC) certifié et ne remplacent pas vos déclarations fiscales ou comptables officielles.",
                 'Информационное примечание: экспортируемые CSV-журналы носят справочный характер для управленческого учёта и передачи бухгалтеру. Они не заменяют официальную бухгалтерскую и налоговую отчётность.',
@@ -4590,7 +4614,7 @@ export const Settings: React.FC<SettingsProps> = ({
         <div data-testid="settings-panel-taxes-backup" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-white">
+              <h3 className="text-base font-bold text-[var(--foreground)]">
                 {L(
                   'Taxes, Sauvegarde JSON & Compte',
                   'Налоги, бэкап (JSON) и аккаунт',
@@ -4598,7 +4622,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   'გადასახადები, JSON ასლი და ანგარიში'
                 )}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
                 {L(
                   'Paramètres fiscaux URSSAF, simulateur de marge, sauvegarde complète JSON et gestion de session.',
                   'Ставки URSSAF, целевая маржа, симулятор сделки, экспорт/импорт JSON и безопасность аккаунта.',
@@ -4607,15 +4631,15 @@ export const Settings: React.FC<SettingsProps> = ({
                 )}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-bold text-amber-300">
+            <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)] text-[11px] font-bold text-[var(--primary)]">
               {activeTaxHeaderBadge}
             </span>
           </div>
 
           {/* 1. Tax, Margin & Currency Card */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)] flex items-center gap-1.5">
                 <Coins className="w-3.5 h-3.5" />
                 <span>
                   {L(
@@ -4630,7 +4654,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-save-taxes-btn"
                 onClick={() => handleSaveSettings()}
-                className="h-8 px-3.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-3.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}</span>
@@ -4681,7 +4705,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {/* Legal Status, Tax Regime & VAT Regime Selectors */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
               <div>
                 <label htmlFor="settings-legal-status" className={labelClass}>
                   {L('Statut juridique', 'Юридический статус', 'Իրավական կարգավիճակ', 'იურიდიული სტატუსი')}
@@ -4762,7 +4786,7 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3.5">
+            <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3.5">
               {taxConfig.businessTaxRegime === 'micro' && (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -4799,8 +4823,8 @@ export const Settings: React.FC<SettingsProps> = ({
                           onClick={() => updateTaxConfig({ versementLiberatoireEnabled: true })}
                           className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             taxConfig.versementLiberatoireEnabled
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                              : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                              ? 'bg-emerald-500/20 text-[var(--success)] border-emerald-500/50'
+                              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
                           {L('Oui', 'Да', 'Այո', 'დიახ')}
@@ -4811,8 +4835,8 @@ export const Settings: React.FC<SettingsProps> = ({
                           onClick={() => updateTaxConfig({ versementLiberatoireEnabled: false })}
                           className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             !taxConfig.versementLiberatoireEnabled
-                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                              : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                              ? 'bg-amber-500/20 text-[var(--primary)] border-amber-500/50'
+                              : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
                           {L('Non', 'Нет', 'Ոչ', 'არა')}
@@ -4845,7 +4869,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   </div>
 
                   {!taxConfig.versementLiberatoireEnabled && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[var(--border)]">
                       <div>
                         <label htmlFor="settings-micro-abattement" className={labelClass}>
                           {L('Abattement Micro-BIC (%)', 'Вычет Micro-BIC (%)', 'Micro-BIC (%)', 'Micro-BIC (%)')}
@@ -4975,8 +4999,8 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => updateTaxConfig({ reducedIsEligible: true })}
                             className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                               taxConfig.reducedIsEligible
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                                ? 'bg-emerald-500/20 text-[var(--success)] border-emerald-500/50'
+                                : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                             }`}
                           >
                             {L('Oui', 'Да', 'Այո', 'დიახ')}
@@ -4986,8 +5010,8 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => updateTaxConfig({ reducedIsEligible: false })}
                             className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                               !taxConfig.reducedIsEligible
-                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                                ? 'bg-amber-500/20 text-[var(--primary)] border-amber-500/50'
+                                : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                             }`}
                           >
                             {L('Non', 'Нет', 'Ոչ', 'არა')}
@@ -4997,7 +5021,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     )}
                   </div>
 
-                  <p className="text-[11px] text-slate-400 bg-slate-950 px-3 py-2 rounded-lg border border-slate-800">
+                  <p className="text-[11px] text-[var(--muted-foreground)] bg-[var(--card)] px-3 py-2 rounded-lg border border-[var(--border)]">
                     {simVat.legalMention}
                   </p>
                 </div>
@@ -5006,10 +5030,10 @@ export const Settings: React.FC<SettingsProps> = ({
               {/* Compact Live Simulator with clear labels above every field */}
               <div
                 data-testid="settings-tax-simulator"
-                className="pt-3 border-t border-slate-800 space-y-3"
+                className="pt-3 border-t border-[var(--border)] space-y-3"
               >
-                <div className="flex items-center gap-2 text-xs font-bold text-white">
-                  <Calculator className="w-3.5 h-3.5 text-amber-400" />
+                <div className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]">
+                  <Calculator className="w-3.5 h-3.5 text-[var(--primary)]" />
                   <span>
                     {L(
                       `Simulateur rapide (${activeLegalStatusLabel})`,
@@ -5063,7 +5087,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     />
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 bg-slate-950 px-3 py-2 rounded-lg border border-slate-800 tabular-nums">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--secondary-foreground)] bg-[var(--card)] px-3 py-2 rounded-lg border border-[var(--border)] tabular-nums">
                   {taxConfig.businessTaxRegime === 'micro' ? (
                     <span data-testid="sim-urssaf-amount">
                       URSSAF: {simMicro.urssafAmount.toLocaleString(intlLocale)} €
@@ -5078,7 +5102,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <span
                     data-testid="sim-net-after-tax"
                     className={`font-bold ${
-                      simNetAfterTaxes >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      simNetAfterTaxes >= 0 ? 'text-[var(--success)]' : 'text-red-500'
                     }`}
                   >
                     Net: {simNetAfterTaxes >= 0 ? '+' : ''}
@@ -5089,15 +5113,15 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {settings.taxAuditHistory && settings.taxAuditHistory.length > 0 && (
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-300">
-                  <History className="w-3.5 h-3.5 text-amber-400" />
+              <div className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--secondary-foreground)]">
+                  <History className="w-3.5 h-3.5 text-[var(--primary)]" />
                   <span>
                     {L('Dernières modifications fiscales', 'История изменений ставок', 'Վերջին փոփոխություններ', 'ბოლო ცვლილებები')}
                   </span>
                 </div>
                 {settings.taxAuditHistory.slice(0, 3).map((audit) => (
-                  <p key={audit.id} className="text-[11px] text-slate-400 truncate">
+                  <p key={audit.id} className="text-[11px] text-[var(--muted-foreground)] truncate">
                     {audit.timestamp.slice(0, 16).replace('T', ' ')} — {audit.summary}
                   </p>
                 ))}
@@ -5106,9 +5130,9 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 2. JSON Full Backup & Restore + Cerfa Alignment Preview */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-200">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--foreground)]">
                 {L(
                   'Sauvegarde & Restauration des données (JSON / CSV)',
                   'Резервное копирование и восстановление (JSON / CSV)',
@@ -5116,7 +5140,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   'მონაცემთა სარეზერვო ასლი და აღდგენა (JSON / CSV)'
                 )}
               </h4>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
                 {L(
                   'Exportez l’intégralité de votre parc et historique en JSON ou restaurez une sauvegarde précédente.',
                   'Сохраните полную резервную копию базы авто и настроек в JSON или восстановите данные из файла.',
@@ -5140,9 +5164,9 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-export-vehicles-csv-btn"
                 onClick={handleExportCsv}
-                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--success)]" />
                 <span>{L('Catalogue Véhicules (CSV)', 'Каталог авто (CSV)', 'Ավտոմեքենաներ (CSV)', 'ავტომობილები (CSV)')}</span>
               </button>
 
@@ -5159,9 +5183,9 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-import-json-btn"
                 onClick={() => fileInputRef.current?.click()}
-                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-amber-400" />
+                <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
                 <span>{L('Importer Base (JSON)', 'Импорт БД (JSON)', 'Ներմուծել (JSON)', 'იმპორტი (JSON)')}</span>
               </button>
 
@@ -5173,9 +5197,9 @@ export const Settings: React.FC<SettingsProps> = ({
                     onClose();
                     onOpenAlignerMode();
                   }}
-                  className="h-9 px-3.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-3.5 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--primary)]" />
                   <span>
                     {L('Aperçu Cerfa', 'Предпросмотр Cerfa', 'Cerfa նախադիտում', 'Cerfa ნახვა')} (X:{cerfaCalibration.cerfa_15776_02.offsets.offsetX})
                   </span>
@@ -5185,12 +5209,12 @@ export const Settings: React.FC<SettingsProps> = ({
           </div>
 
           {/* 3. Account & Local Cache Card */}
-          <div className="p-4 rounded-2xl bg-slate-900 border border-slate-800">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)]">
             <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex items-center gap-2 min-w-0">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="text-slate-200 font-semibold truncate">{resolvedEmail}</span>
-                <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold uppercase text-amber-300 shrink-0">
+                <ShieldCheck className="w-4 h-4 text-[var(--success)] shrink-0" />
+                <span className="text-[var(--foreground)] font-semibold truncate">{resolvedEmail}</span>
+                <span className="px-2 py-0.5 rounded bg-[var(--surface-muted)] border border-[var(--border)] text-[10px] font-bold uppercase text-[var(--primary)] shrink-0">
                   {userRole === 'superadmin' ? 'SUPERADMIN' : activeLegalStatusLabel}
                 </span>
               </div>
@@ -5199,9 +5223,9 @@ export const Settings: React.FC<SettingsProps> = ({
                   type="button"
                   data-testid="settings-password-reset-btn"
                   onClick={handlePasswordReset}
-                  className="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                  <KeyRound className="w-3.5 h-3.5 text-[var(--primary)]" />
                   <span>{L('Mot de passe', 'Сброс пароля', 'Գաղտնաբառ', 'პაროლი')}</span>
                 </button>
 
@@ -5210,7 +5234,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     type="button"
                     data-testid="settings-clear-cache-btn"
                     onClick={() => setConfirmClearCache(true)}
-                    className="h-8 px-3 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 transition inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-8 px-3 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 transition inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{L('Vider cache local', 'Сбросить кэш', 'Մաքրել քեշը', 'ქეშის წაშლა')}</span>
@@ -5220,7 +5244,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     <button
                       type="button"
                       onClick={() => setConfirmClearCache(false)}
-                      className="h-8 px-2.5 rounded-lg text-xs bg-slate-800 text-slate-300 cursor-pointer"
+                      className="h-8 px-2.5 rounded-lg text-xs bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
                     >
                       {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
                     </button>
@@ -5326,22 +5350,22 @@ export const Settings: React.FC<SettingsProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="bg-[var(--ag-modal-bg)] border border-slate-800 rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col h-[92vh] max-h-[820px]">
-        <div className="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950/70 shrink-0">
+      <div className="bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col h-[92vh] max-h-[820px]">
+        <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--card)] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center">
               <Building2 className="w-4 h-4" />
             </div>
             <div>
-              <h2 id="settings-modal-title" className="text-base sm:text-lg font-bold text-white">
+              <h2 id="settings-modal-title" className="text-base sm:text-lg font-bold text-[var(--foreground)]">
                 {L('Paramètres & Profil', 'Настройки и профиль', 'Կարգավորումներ և պրոֆիլ', 'პარამეტრები და პროფილი')}
               </h2>
-              <p className="text-[11px] text-slate-400 hidden sm:block">
+              <p className="text-[11px] text-[var(--muted-foreground)] hidden sm:block">
                 {L(
                   'Entreprise, Identité visuelle & Signature, Comptabilité & Export, Taxes & Sauvegarde',
                   'Компания, Брендинг и подпись, Учёт и экспорт, Налоги и бэкап',
@@ -5355,13 +5379,13 @@ export const Settings: React.FC<SettingsProps> = ({
             type="button"
             onClick={onClose}
             aria-label={L('Fermer', 'Закрыть', 'Փակել', 'დახურვა')}
-            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition cursor-pointer"
+            className="p-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] rounded-xl hover:bg-[var(--surface-muted)] transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 bg-slate-950/30">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 bg-[var(--background)]/40">
           {mainContent}
         </div>
       </div>

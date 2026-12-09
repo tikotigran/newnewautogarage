@@ -1063,7 +1063,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 </div>
 
                 <div>
-                  <label className={labelCls}>Email</label>
+                  <label className={labelCls}>
+                    {L('E-mail', 'Email', 'Էլ. փոստ', 'ელფოსტა')}
+                  </label>
                   <input
                     type="email"
                     data-testid="warranty-buyer-email"
@@ -1110,7 +1112,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
 
               <div className="space-y-3">
                 <div>
-                  <label className={labelCls}>Immatriculation</label>
+                  <label className={labelCls}>
+                    {L('Immatriculation', 'Госномер', 'Պետհամարանիշ', 'სახ. ნომერი')}
+                  </label>
                   <input
                     type="text"
                     data-testid="warranty-vehicle-plate"
@@ -1126,7 +1130,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 </div>
 
                 <div>
-                  <label className={labelCls}>Marque *</label>
+                  <label className={labelCls}>
+                    {L('Marque *', 'Марка *', 'Մակնիշ *', 'მარկა *')}
+                  </label>
                   <input
                     type="text"
                     data-testid="warranty-vehicle-make"
@@ -1140,7 +1146,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 </div>
 
                 <div>
-                  <label className={labelCls}>Modèle *</label>
+                  <label className={labelCls}>
+                    {L('Modèle *', 'Модель *', 'Մոդել *', 'მოდელი *')}
+                  </label>
                   <input
                     type="text"
                     data-testid="warranty-vehicle-model"
@@ -1154,7 +1162,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 </div>
 
                 <div>
-                  <label className={labelCls}>Kilométrage (km)</label>
+                  <label className={labelCls}>
+                    {L('Kilométrage (km)', 'Пробег (км)', 'Վազք (կմ)', 'გარბენი (კმ)')}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -1168,7 +1178,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 </div>
 
                 <div>
-                  <label className={labelCls}>VIN</label>
+                  <label className={labelCls}>
+                    {L('VIN', 'VIN-код', 'VIN կոդ', 'VIN კოდი')}
+                  </label>
                   <input
                     type="text"
                     data-testid="warranty-vehicle-vin"

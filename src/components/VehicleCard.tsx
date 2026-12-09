@@ -90,18 +90,20 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
 
         {/* Status Badge */}
         <div className="absolute top-2.5 left-2.5">
-          <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border backdrop-blur-md ${statusBadge.bg}`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}></span>
-            {statusBadge.label}
+          <span className="inline-flex rounded-full bg-[var(--card)]/90 backdrop-blur-md shadow-sm">
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusBadge.bg}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}></span>
+              {statusBadge.label}
+            </span>
           </span>
         </div>
 
         {/* Registration Number tag */}
         {vehicle.registrationNumber && (
           <div className="absolute top-2.5 right-2.5">
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-900/90 !text-white border border-slate-700/80 shadow backdrop-blur-sm">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[var(--card)]/92 text-[var(--foreground)] border border-[var(--border)] shadow backdrop-blur-sm">
               {vehicle.registrationNumber}
             </span>
           </div>

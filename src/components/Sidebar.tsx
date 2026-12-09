@@ -24,6 +24,7 @@ import {
   Receipt,
   Award,
   BellRing,
+  Globe,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -57,7 +58,8 @@ export type SidebarNavTarget =
   | 'police_book'
   | 'exports'
   | 'settings'
-  | 'admin';
+  | 'admin'
+  | 'landing';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -268,6 +270,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     visible: boolean;
     accentAdmin?: boolean;
     badgeCount?: number;
+    badgeText?: string;
     dividerBefore?: boolean;
   }[] = [
     {
@@ -349,6 +352,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       accentAdmin: true,
     },
     {
+      id: 'landing',
+      label: 'Site Vitrine (Admin)',
+      icon: <Globe className="w-4 h-4 shrink-0" />,
+      active: false,
+      visible: isSuperAdmin && !isEmployee,
+      accentAdmin: true,
+      badgeText: 'Draft',
+    },
+    {
       id: 'sold_vehicles',
       label: t('navSoldVehicles'),
       icon: <Archive className="w-4 h-4 shrink-0" />,
@@ -360,7 +372,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const visibleNavItems = navItems.filter((item) => item.visible);
 
   const handleItemClick = (target: SidebarNavTarget, isMobileDrawer: boolean) => {
-    if (isEmployee && (target === 'settings' || target === 'admin')) {
+    if (
+      (isEmployee && (target === 'settings' || target === 'admin' || target === 'landing')) ||
+      (!isSuperAdmin && target === 'landing')
+    ) {
       onNavigate('inventory');
       if (isMobileDrawer) {
         onCloseMobile();
@@ -1063,6 +1078,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {item.icon}
                       {!collapsed && (
                         <span className="truncate flex-1 text-left">{item.label}</span>
+                      )}
+                      {item.badgeText && !collapsed && (
+                        <span
+                          data-testid={
+                            isMobileDrawer
+                              ? `sidebar-mobile-nav-tag-${item.id}`
+                              : `sidebar-nav-tag-${item.id}`
+                          }
+                          className="px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shrink-0 leading-none bg-amber-500/15 text-[var(--primary)] border border-amber-500/30"
+                        >
+                          {item.badgeText}
+                        </span>
                       )}
                       {typeof item.badgeCount === 'number' && !collapsed && (
                         <span

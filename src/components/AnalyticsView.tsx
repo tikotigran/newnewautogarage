@@ -163,6 +163,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     [vehicles]
   );
 
+  const purchaseById = useMemo(
+    () => new Map(purchases.map((p) => [p.id, p])),
+    [purchases]
+  );
+
   const timeRangeOptions: { id: AnalyticsTimeRange; label: string }[] = [
     { id: 'today', label: t('periodToday') },
     { id: 'week', label: t('periodWeek') },
@@ -203,15 +208,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   };
 
   const getStockAgeLabel = (id: StockAgeBracketId) => {
+    const unit = L('j', 'дн.', 'օր', 'დღე');
     switch (id) {
       case '0_30':
-        return '0–30 j';
+        return `0–30 ${unit}`;
       case '31_60':
-        return '31–60 j';
+        return `31–60 ${unit}`;
       case '61_90':
-        return '61–90 j';
+        return `61–90 ${unit}`;
       case '90_plus':
-        return '90+ j';
+        return `90+ ${unit}`;
     }
   };
 
@@ -228,6 +234,30 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     return report.expenseBreakdown.categories.find((c) => c.id === selectedCategoryId) || null;
   }, [report.expenseBreakdown.categories, selectedCategoryId]);
 
+  const resolveContributorName = (rawVehicleId: string, candidateName?: string) => {
+    const veh = vehicleById.get(rawVehicleId);
+    if (veh) {
+      return `${veh.make} ${veh.model}${veh.registrationNumber ? ` (${veh.registrationNumber})` : ''}`;
+    }
+    if (rawVehicleId.startsWith('__standalone_purchase__:')) {
+      const pid = rawVehicleId.slice('__standalone_purchase__:'.length);
+      const pur = purchaseById.get(pid);
+      if (pur) {
+        return pur.supplierName
+          ? `${pur.supplierName} — ${pur.description || L('Achat fournisseur', 'Закупка у поставщика', 'Գնում', 'შესყიդვა')}`
+          : pur.description || L('Achat fournisseur', 'Закупка у поставщика', 'Գնում', 'შესყიդვა');
+      }
+      if (candidateName && !candidateName.startsWith('__standalone_purchase__:')) {
+        return candidateName;
+      }
+      return L('Achat fournisseur', 'Закупка у поставщика', 'Գնում մատակարարից', 'მომწოდებლის შესყიդვა');
+    }
+    if (candidateName && !candidateName.startsWith('__standalone_purchase__:')) {
+      return candidateName;
+    }
+    return L('Dépense générale', 'Общий расход', 'Ընդհանուր ծախս', 'ზოგადი ხარჯი');
+  };
+
   const displayedContributors = useMemo(() => {
     if (!activeCategoryBreakdown) {
       const byVehicle = new Map<
@@ -235,10 +265,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         { vehicleId: string; vehicleName: string; totalAmount: number; entriesCount: number }
       >();
       for (const entry of report.expenseBreakdown.entries) {
-        const veh = vehicleById.get(entry.vehicleId);
-        const fallbackName = veh
-          ? `${veh.make} ${veh.model}${veh.registrationNumber ? ` (${veh.registrationNumber})` : ''}`
-          : entry.vehicleId;
+        const fallbackName = resolveContributorName(entry.vehicleId, entry.description);
         const existing = byVehicle.get(entry.vehicleId) || {
           vehicleId: entry.vehicleId,
           vehicleName: fallbackName,
@@ -262,25 +289,25 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     }
     return activeCategoryBreakdown.vehicleContributions.slice(0, 8).map((c) => ({
       vehicleId: c.vehicleId,
-      vehicleName: c.vehicleName,
+      vehicleName: resolveContributorName(c.vehicleId, c.vehicleName),
       totalAmount: c.amount,
       entriesCount: c.entryCount,
       sharePercent: c.percentageOfCategory,
     }));
-  }, [activeCategoryBreakdown, report.expenseBreakdown, vehicleById]);
+  }, [activeCategoryBreakdown, report.expenseBreakdown, vehicleById, purchaseById, lang]);
 
   return (
     <div data-testid="analytics-view" className="space-y-6">
       {/* Header & Controls */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center">
               <BarChart3 className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-white">{t('analyticsTitle')}</h1>
-              <p className="text-xs text-slate-400 mt-0.5">{t('analyticsSubtitle')}</p>
+              <h1 className="text-xl font-bold text-[var(--foreground)]">{t('analyticsTitle')}</h1>
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">{t('analyticsSubtitle')}</p>
             </div>
           </div>
         </div>
@@ -295,8 +322,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 onClick={() => setTimeRange(opt.id)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                   timeRange === opt.id
-                    ? 'bg-amber-500 text-slate-950 border-amber-500'
-                    : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                    : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--primary)]'
                 }`}
               >
                 {opt.label}
@@ -329,16 +356,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       </div>
 
       {timeRange === 'custom' && (
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4 flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Calendar className="w-4 h-4 text-amber-400" />
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
+            <Calendar className="w-4 h-4 text-[var(--primary)]" />
             <span>{t('customDateStart')}:</span>
             <LocaleDateInput
               value={customRange.startDate || ''}
               onChange={(iso) => setCustomRange((prev) => ({ ...prev, startDate: iso }))}
             />
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+          <div className="flex items-center gap-2 text-xs text-[var(--muted-foreground)]">
             <span>{t('customDateEnd')}:</span>
             <LocaleDateInput
               value={customRange.endDate || ''}
@@ -351,11 +378,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* 3 Pillars: Revenue / Gross Profit / Net Profit */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-amber-400" />
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--secondary-foreground)] flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-[var(--primary)]" />
             {t('analyticsPillarsHeading')}
           </h2>
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-[var(--muted-foreground)]">
             {report.salesPerformance.soldCount > 0
               ? t('pillarRevenueHint').replace('{count}', String(report.salesPerformance.soldCount))
               : t('analyticsNoSalesPeriod')}
@@ -363,61 +390,61 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5">
+            <div className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
               {t('pillarRevenueLabel')}
             </div>
-            <div className="text-2xl font-extrabold text-white mt-2">
+            <div className="text-2xl font-extrabold text-[var(--foreground)] mt-2">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.revenue)}
               </SensitiveAmount>
             </div>
-            <div className="text-xs text-slate-400 mt-1.5">
+            <div className="text-xs text-[var(--muted-foreground)] mt-1.5">
               {t('pillarRevenueHint').replace('{count}', String(report.salesPerformance.soldCount))}
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5">
-            <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5">
+            <div className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
               {t('pillarGrossProfitLabel')}
             </div>
             <div
               className={`text-2xl font-extrabold mt-2 ${
-                report.salesPerformance.grossProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
+                report.salesPerformance.grossProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
               }`}
             >
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.grossProfit)}
               </SensitiveAmount>
             </div>
-            <div className="text-xs text-slate-400 mt-1.5 flex items-center justify-between gap-2">
+            <div className="text-xs text-[var(--muted-foreground)] mt-1.5 flex items-center justify-between gap-2">
               <span>{t('pillarGrossProfitHint')}</span>
-              <span className="font-semibold text-slate-300">
+              <span className="font-semibold text-[var(--secondary-foreground)]">
                 {report.salesPerformance.grossMarginPercent.toFixed(1)}%
               </span>
             </div>
           </div>
 
-          <div className="bg-slate-900 border border-amber-500/30 rounded-[var(--ag-card-radius)] p-5">
-            <div className="text-xs font-semibold text-amber-400 uppercase tracking-wide">
+          <div className="bg-[var(--card)] border border-amber-500/30 rounded-[var(--ag-card-radius)] p-5">
+            <div className="text-xs font-semibold text-[var(--primary)] uppercase tracking-wide">
               {t('pillarNetProfitLabel')}
             </div>
             <div
               className={`text-2xl font-extrabold mt-2 ${
-                report.salesPerformance.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
+                report.salesPerformance.netProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
               }`}
             >
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.netProfit)}
               </SensitiveAmount>
             </div>
-            <div className="text-xs text-slate-400 mt-1.5 flex items-center justify-between gap-2">
+            <div className="text-xs text-[var(--muted-foreground)] mt-1.5 flex items-center justify-between gap-2">
               <span>
                 {t('pillarNetProfitHint')
                   .replace('{regime}', report.salesPerformance.taxLabel)
                   .replace('{tax}', formatEuro(report.salesPerformance.taxAmount))}
               </span>
-              <span className="font-semibold text-amber-400">
+              <span className="font-semibold text-[var(--primary)]">
                 {report.salesPerformance.netMarginPercent.toFixed(1)}%
               </span>
             </div>
@@ -427,54 +454,54 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* Inventory Valuation + Monthly Snapshot KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsStockValueTitle')}</span>
-            <Car className="w-4 h-4 text-amber-400" />
+            <Car className="w-4 h-4 text-[var(--primary)]" />
           </div>
-          <div className="text-xl font-bold text-white mt-2">
+          <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             <SensitiveAmount hidden={hideSensitive}>
               {formatEuro(report.inventory.totalStockValue)}
             </SensitiveAmount>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-[11px] text-[var(--muted-foreground)] mt-1">
             {t('analyticsStockValueHint').replace('{count}', String(report.inventory.activeCount))}
           </div>
           {report.inventory.unpricedCount > 0 && (
-            <div className="text-[11px] text-amber-400 mt-0.5">
+            <div className="text-[11px] text-[var(--primary)] mt-0.5">
               {t('analyticsUnpricedNote').replace('{count}', String(report.inventory.unpricedCount))}
             </div>
           )}
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsInvestedTitle')}</span>
-            <Wallet className="w-4 h-4 text-sky-400" />
+            <Wallet className="w-4 h-4 text-sky-500" />
           </div>
-          <div className="text-xl font-bold text-white mt-2">
+          <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             <SensitiveAmount hidden={hideSensitive}>
               {formatEuro(report.inventory.totalInvestedInStock)}
             </SensitiveAmount>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">{t('analyticsInvestedHint')}</div>
+          <div className="text-[11px] text-[var(--muted-foreground)] mt-1">{t('analyticsInvestedHint')}</div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsPotentialProfitTitle')}</span>
-            <Coins className="w-4 h-4 text-emerald-400" />
+            <Coins className="w-4 h-4 text-[var(--success)]" />
           </div>
           <div
             className={`text-xl font-bold mt-2 ${
-              report.inventory.totalPotentialProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
+              report.inventory.totalPotentialProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
             }`}
           >
             <SensitiveAmount hidden={hideSensitive}>
               {formatEuro(report.inventory.totalPotentialProfit)}
             </SensitiveAmount>
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-[11px] text-[var(--muted-foreground)] mt-1">
             {t('analyticsPotentialProfitHint').replace(
               '{count}',
               String(report.inventory.pricedCount)
@@ -482,12 +509,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsAvgSaleTimeTitle')}</span>
-            <Clock className="w-4 h-4 text-violet-400" />
+            <Clock className="w-4 h-4 text-violet-500" />
           </div>
-          <div className="text-xl font-bold text-white mt-2">
+          <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             {report.salesPerformance.averageDaysToSell !== null
               ? t('analyticsDaysUnit').replace(
                   '{days}',
@@ -495,7 +522,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 )
               : '—'}
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">
+          <div className="text-[11px] text-[var(--muted-foreground)] mt-1">
             {report.averageDaysInStock !== null
               ? t('analyticsAvgStockAgeHint').replace('{days}', String(report.averageDaysInStock))
               : t('analyticsAllStockFresh')}
@@ -505,88 +532,88 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* 30-Day Snapshot + Avg Margin */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400">{t('analyticsMonthlyRevenueTitle')}</div>
-            <div className="text-lg font-bold text-white mt-1">
+            <div className="text-xs text-[var(--muted-foreground)]">{t('analyticsMonthlyRevenueTitle')}</div>
+            <div className="text-lg font-bold text-[var(--foreground)] mt-1">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.monthlySnapshot.monthlyRevenue)}
               </SensitiveAmount>
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
               {t('analyticsMonthlyRevenueHint').replace(
                 '{count}',
                 String(report.monthlySnapshot.monthlySoldCount)
               )}
             </div>
           </div>
-          <ArrowUpRight className="w-5 h-5 text-emerald-400" />
+          <ArrowUpRight className="w-5 h-5 text-[var(--success)]" />
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400">{t('analyticsMonthlyExpensesTitle')}</div>
-            <div className="text-lg font-bold text-white mt-1">
+            <div className="text-xs text-[var(--muted-foreground)]">{t('analyticsMonthlyExpensesTitle')}</div>
+            <div className="text-lg font-bold text-[var(--foreground)] mt-1">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.monthlySnapshot.monthlyExpenses)}
               </SensitiveAmount>
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
               {t('analyticsMonthlyExpensesHint')}
             </div>
           </div>
-          <ArrowDownRight className="w-5 h-5 text-red-400" />
+          <ArrowDownRight className="w-5 h-5 text-red-500" />
         </div>
 
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
           <div>
-            <div className="text-xs text-slate-400">{t('analyticsAvgMarginTitle')}</div>
-            <div className="text-lg font-bold text-emerald-400 mt-1">
+            <div className="text-xs text-[var(--muted-foreground)]">{t('analyticsAvgMarginTitle')}</div>
+            <div className="text-lg font-bold text-[var(--success)] mt-1">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.averageNetMarginEuro)}
               </SensitiveAmount>
             </div>
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
               {t('analyticsAvgMarginHint').replace(
                 '{gross}',
                 formatEuro(report.salesPerformance.averageGrossMarginEuro)
               )}
             </div>
           </div>
-          <Activity className="w-5 h-5 text-amber-400" />
+          <Activity className="w-5 h-5 text-[var(--primary)]" />
         </div>
       </div>
 
       {/* Cash Flow & Stock Age Distribution */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <div className="xl:col-span-2 bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="xl:col-span-2 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-white">{t('analyticsCashFlowTitle')}</h3>
-              <p className="text-xs text-slate-400">{t('analyticsCashFlowSubtitle')}</p>
+              <h3 className="text-base font-bold text-[var(--foreground)]">{t('analyticsCashFlowTitle')}</h3>
+              <p className="text-xs text-[var(--muted-foreground)]">{t('analyticsCashFlowSubtitle')}</p>
             </div>
             <div className="flex items-center gap-4 text-xs">
               <div>
-                <span className="text-slate-400">{t('analyticsCashInflow')}: </span>
-                <span className="font-bold text-emerald-400">
+                <span className="text-[var(--muted-foreground)]">{t('analyticsCashInflow')}: </span>
+                <span className="font-bold text-[var(--success)]">
                   <SensitiveAmount hidden={hideSensitive}>
                     {formatEuro(report.cashFlow.inflow)}
                   </SensitiveAmount>
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">{t('analyticsCashOutflow')}: </span>
-                <span className="font-bold text-red-400">
+                <span className="text-[var(--muted-foreground)]">{t('analyticsCashOutflow')}: </span>
+                <span className="font-bold text-red-500">
                   <SensitiveAmount hidden={hideSensitive}>
                     {formatEuro(report.cashFlow.outflow)}
                   </SensitiveAmount>
                 </span>
               </div>
               <div>
-                <span className="text-slate-400">{t('analyticsCashNet')}: </span>
+                <span className="text-[var(--muted-foreground)]">{t('analyticsCashNet')}: </span>
                 <span
                   className={`font-bold ${
-                    report.cashFlow.netCashFlow >= 0 ? 'text-emerald-400' : 'text-red-400'
+                    report.cashFlow.netCashFlow >= 0 ? 'text-[var(--success)]' : 'text-red-500'
                   }`}
                 >
                   <SensitiveAmount hidden={hideSensitive}>
@@ -598,33 +625,33 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div className="text-slate-400">{t('analyticsOutflowPurchases')}</div>
-              <div className="font-bold text-white mt-1">
+            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+              <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowPurchases')}</div>
+              <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
                   {formatEuro(report.cashFlow.vehiclePurchasesOutflow)}
                 </SensitiveAmount>
               </div>
             </div>
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div className="text-slate-400">{t('analyticsOutflowRepairs')}</div>
-              <div className="font-bold text-white mt-1">
+            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+              <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowRepairs')}</div>
+              <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
                   {formatEuro(report.cashFlow.repairsOutflow)}
                 </SensitiveAmount>
               </div>
             </div>
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div className="text-slate-400">{t('analyticsOutflowExpenses')}</div>
-              <div className="font-bold text-white mt-1">
+            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+              <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowExpenses')}</div>
+              <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
                   {formatEuro(report.cashFlow.generalExpensesOutflow)}
                 </SensitiveAmount>
               </div>
             </div>
-            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
-              <div className="text-slate-400">{t('analyticsOutflowTaxes')}</div>
-              <div className="font-bold text-white mt-1">
+            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+              <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowTaxes')}</div>
+              <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
                   {formatEuro(report.cashFlow.taxesOutflow)}
                 </SensitiveAmount>
@@ -633,7 +660,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {report.cashFlow.series.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
               {t('analyticsNoExpensesPeriod')}
             </div>
           ) : (
@@ -657,7 +684,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         style={{ height: `${Math.max(bucket.outflow > 0 ? 6 : 0, outflowPct)}%` }}
                       />
                     </div>
-                    <span className="text-[10px] text-slate-400 font-medium">{bucket.label}</span>
+                    <span className="text-[10px] text-[var(--muted-foreground)] font-medium">{bucket.label}</span>
                   </div>
                 );
               })}
@@ -666,12 +693,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Stock Age Distribution */}
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div>
-            <h3 className="text-base font-bold text-white">
+            <h3 className="text-base font-bold text-[var(--foreground)]">
               {L('Âge du stock actif', 'Возраст активного стока', 'Ակտիվ պահեստի տարիքը', 'აქტიური მარაგის ასაკი')}
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[var(--muted-foreground)]">
               {L(
                 'Répartition par ancienneté d’achat',
                 'Распределение по сроку в наличии',
@@ -684,15 +711,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             {report.stockAgeDistribution.map((bracket) => (
               <div key={bracket.id} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-200">{getStockAgeLabel(bracket.id)}</span>
-                  <span className="text-slate-400">
-                    {bracket.vehicleCount} véh. ·{' '}
+                  <span className="font-semibold text-[var(--foreground)]">{getStockAgeLabel(bracket.id)}</span>
+                  <span className="text-[var(--muted-foreground)]">
+                    {bracket.vehicleCount} {L('véh.', 'авто', 'ավտո', 'მანք.')} ·{' '}
                     <SensitiveAmount hidden={hideSensitive}>
                       {formatEuro(bracket.totalInvested)}
                     </SensitiveAmount>
                   </span>
                 </div>
-                <div className="h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                <div className="h-2 bg-[var(--background)] rounded-full overflow-hidden border border-[var(--border)]">
                   <div
                     className={`h-full rounded-full ${
                       bracket.id === '90_plus'
@@ -714,16 +741,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* Expense Breakdown & Vehicle Contributors */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <PieChart className="w-4 h-4 text-amber-400" />
+              <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                <PieChart className="w-4 h-4 text-[var(--primary)]" />
                 {t('analyticsBreakdownTitle')}
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
                 {t('analyticsTotalSpent')}:{' '}
-                <span className="font-bold text-white">
+                <span className="font-bold text-[var(--foreground)]">
                   <SensitiveAmount hidden={hideSensitive}>
                     {formatEuro(report.expenseBreakdown.totalSpent)}
                   </SensitiveAmount>
@@ -735,7 +762,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setSelectedCategoryId('all')}
-                className="inline-flex items-center gap-1 text-xs text-amber-400 hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-[var(--primary)] hover:underline"
               >
                 <Filter className="w-3.5 h-3.5" />
                 {t('analyticsResetFilter')}
@@ -744,7 +771,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {report.expenseBreakdown.categories.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
               {t('analyticsNoExpensesPeriod')}
             </div>
           ) : (
@@ -760,20 +787,20 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     }
                     className={`w-full text-left p-3 rounded-xl border transition-colors ${
                       isSelected
-                        ? 'bg-amber-500/10 border-amber-500/50'
-                        : 'bg-slate-950 border-slate-800 hover:border-slate-700'
+                        ? 'bg-amber-500/10 border-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-semibold text-white">{getCategoryLabel(cat)}</span>
-                      <span className="font-bold text-slate-200">
+                      <span className="font-semibold text-[var(--foreground)]">{getCategoryLabel(cat)}</span>
+                      <span className="font-bold text-[var(--foreground)]">
                         <SensitiveAmount hidden={hideSensitive}>
                           {formatEuro(cat.amount)}
                         </SensitiveAmount>{' '}
-                        <span className="text-slate-400 font-normal">({cat.percentage.toFixed(1)}%)</span>
+                        <span className="text-[var(--muted-foreground)] font-normal">({cat.percentage.toFixed(1)}%)</span>
                       </span>
                     </div>
-                    <div className="h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div className="h-2 bg-[var(--surface-muted)] rounded-full overflow-hidden">
                       <div
                         className="h-full rounded-full"
                         style={{
@@ -790,10 +817,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Vehicle Expense Contributors */}
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div>
-            <h3 className="text-base font-bold text-white">{t('analyticsContributorsTitle')}</h3>
-            <p className="text-xs text-slate-400">
+            <h3 className="text-base font-bold text-[var(--foreground)]">{t('analyticsContributorsTitle')}</h3>
+            <p className="text-xs text-[var(--muted-foreground)]">
               {activeCategoryBreakdown
                 ? getCategoryLabel(activeCategoryBreakdown)
                 : t('analyticsContributorsSubtitle')}
@@ -801,11 +828,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {displayedContributors.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
               {t('analyticsNoExpensesPeriod')}
             </div>
           ) : (
-            <div className="divide-y divide-slate-800">
+            <div className="divide-y divide-[var(--border)]">
               {displayedContributors.map((row) => {
                 const targetVehicle = vehicleById.get(row.vehicleId);
                 return (
@@ -814,14 +841,14 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     className="py-2.5 flex items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold text-white truncate">{row.vehicleName}</div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="font-semibold text-[var(--foreground)] truncate">{row.vehicleName}</div>
+                      <div className="text-[11px] text-[var(--muted-foreground)]">
                         {t('analyticsEntriesCount').replace('{count}', String(row.entriesCount))} ·{' '}
                         {row.sharePercent.toFixed(1)}%
                       </div>
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-bold text-slate-200">
+                      <span className="font-bold text-[var(--foreground)]">
                         <SensitiveAmount hidden={hideSensitive}>
                           {formatEuro(row.totalAmount)}
                         </SensitiveAmount>
@@ -830,7 +857,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectVehicle(targetVehicle)}
-                          className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 font-semibold"
+                          className="px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] text-[var(--primary)] font-semibold"
                         >
                           {t('analyticsOpenDossier')}
                         </button>
@@ -846,21 +873,21 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* Top Profitable Vehicles & Aging Unsold Vehicles */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div>
-            <h3 className="text-base font-bold text-white">{t('analyticsTopProfitableTitle')}</h3>
-            <p className="text-xs text-slate-400">{t('analyticsTopProfitableSubtitle')}</p>
+            <h3 className="text-base font-bold text-[var(--foreground)]">{t('analyticsTopProfitableTitle')}</h3>
+            <p className="text-xs text-[var(--muted-foreground)]">{t('analyticsTopProfitableSubtitle')}</p>
           </div>
 
           {report.mostProfitableVehicles.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
               {t('analyticsNoSalesPeriod')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b border-slate-800 text-slate-400">
+                  <tr className="border-b border-[var(--border)] text-[var(--muted-foreground)]">
                     <th className="py-2 pr-2 font-semibold">
                       {L('Véhicule', 'Автомобиль', 'Մեքենա', 'ავტომობილი')}
                     </th>
@@ -869,40 +896,40 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <th className="py-2 pl-2 font-semibold text-right">{t('analyticsColNet')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800">
+                <tbody className="divide-y divide-[var(--border)]">
                   {report.mostProfitableVehicles.slice(0, 8).map((row) => {
                     const targetVehicle = vehicleById.get(row.vehicleId);
                     return (
-                      <tr key={row.vehicleId} className="hover:bg-slate-800/40">
+                      <tr key={row.vehicleId} className="hover:bg-[var(--surface-muted)]">
                         <td className="py-2.5 pr-2">
                           <button
                             type="button"
                             disabled={!targetVehicle}
                             onClick={() => targetVehicle && onSelectVehicle(targetVehicle)}
-                            className="text-left font-semibold text-white hover:text-amber-400 transition-colors"
+                            className="text-left font-semibold text-[var(--foreground)] hover:text-[var(--primary)] transition-colors"
                           >
                             {row.vehicleName}
                           </button>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[11px] text-[var(--muted-foreground)]">
                             {formatDate(row.saleDate)}
                             {row.daysToSell !== null
                               ? ` · ${t('analyticsSoldInDays').replace('{days}', String(row.daysToSell))}`
                               : ''}
                           </div>
                         </td>
-                        <td className="py-2.5 px-2 text-right text-slate-200 font-medium">
+                        <td className="py-2.5 px-2 text-right text-[var(--foreground)] font-medium">
                           <SensitiveAmount hidden={hideSensitive}>
                             {formatEuro(row.revenue)}
                           </SensitiveAmount>
                         </td>
-                        <td className="py-2.5 px-2 text-right text-slate-300">
+                        <td className="py-2.5 px-2 text-right text-[var(--secondary-foreground)]">
                           <SensitiveAmount hidden={hideSensitive}>
                             {formatEuro(row.grossProfit)}
                           </SensitiveAmount>
                         </td>
                         <td
                           className={`py-2.5 pl-2 text-right font-bold ${
-                            row.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
+                            row.netProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
                           }`}
                         >
                           <SensitiveAmount hidden={hideSensitive}>
@@ -919,25 +946,25 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         {/* Aging Unsold Vehicles */}
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
+              <h3 className="text-base font-bold text-[var(--foreground)] flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-[var(--primary)]" />
                 {t('analyticsAgingStockTitle')}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[var(--muted-foreground)]">
                 {t('analyticsAgingStockSubtitle').replace('{count}', String(report.slowMovingCount))}
               </p>
             </div>
           </div>
 
           {report.agingUnsoldVehicles.length === 0 ? (
-            <div className="py-10 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">
+            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
               {t('analyticsAllStockFresh')}
             </div>
           ) : (
-            <div className="divide-y divide-slate-800">
+            <div className="divide-y divide-[var(--border)]">
               {report.agingUnsoldVehicles.slice(0, 8).map((row) => {
                 const targetVehicle = vehicleById.get(row.vehicleId);
                 return (
@@ -950,11 +977,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         type="button"
                         disabled={!targetVehicle}
                         onClick={() => targetVehicle && onSelectVehicle(targetVehicle)}
-                        className="font-semibold text-white hover:text-amber-400 truncate block text-left"
+                        className="font-semibold text-[var(--foreground)] hover:text-[var(--primary)] truncate block text-left"
                       >
                         {row.vehicleName}
                       </button>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-[var(--muted-foreground)]">
                         {t('analyticsDaysInStock').replace('{days}', String(row.daysInStock))} ·{' '}
                         <SensitiveAmount hidden={hideSensitive}>
                           {formatEuro(row.totalInvested)}
@@ -964,15 +991,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
                         row.ageTier === 'critical'
-                          ? 'bg-red-500/15 text-red-400'
+                          ? 'bg-red-500/15 text-red-500'
                           : row.ageTier === 'aging'
-                          ? 'bg-amber-500/15 text-amber-400'
+                          ? 'bg-amber-500/15 text-[var(--primary)]'
                           : row.ageTier === 'watch'
-                          ? 'bg-sky-500/15 text-sky-400'
-                          : 'bg-emerald-500/15 text-emerald-400'
+                          ? 'bg-sky-500/15 text-sky-500'
+                          : 'bg-emerald-500/15 text-[var(--success)]'
                       }`}
                     >
-                      {row.daysInStock} j
+                      {row.daysInStock} {L('j', 'дн.', 'օր', 'დღე')}
                     </span>
                   </div>
                 );
@@ -984,32 +1011,32 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
       {/* Sales Channels Breakdown */}
       {report.salesChannels.some((c) => c.salesCount > 0) && (
-        <div className="bg-slate-900 border border-slate-800 rounded-[var(--ag-card-radius)] p-5 space-y-4">
+        <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 space-y-4">
           <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-amber-400" />
-            <h3 className="text-base font-bold text-white">{t('channelOverviewTitle')}</h3>
+            <Package className="w-4 h-4 text-[var(--primary)]" />
+            <h3 className="text-base font-bold text-[var(--foreground)]">{t('channelOverviewTitle')}</h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {report.salesChannels.map((ch) => (
               <div
                 key={ch.channelId}
-                className="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs"
+                className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5 text-xs"
               >
-                <div className="font-bold text-white">{getChannelLabel(ch.channelId)}</div>
-                <div className="text-slate-400">
-                  {t('channelSoldCount')}: <span className="text-white font-semibold">{ch.salesCount}</span>
+                <div className="font-bold text-[var(--foreground)]">{getChannelLabel(ch.channelId)}</div>
+                <div className="text-[var(--muted-foreground)]">
+                  {t('channelSoldCount')}: <span className="text-[var(--foreground)] font-semibold">{ch.salesCount}</span>
                 </div>
-                <div className="text-slate-400">
+                <div className="text-[var(--muted-foreground)]">
                   {t('analyticsColRevenue')}:{' '}
-                  <span className="text-white font-semibold">
+                  <span className="text-[var(--foreground)] font-semibold">
                     <SensitiveAmount hidden={hideSensitive}>{formatEuro(ch.revenue)}</SensitiveAmount>
                   </span>
                 </div>
-                <div className="text-slate-400">
+                <div className="text-[var(--muted-foreground)]">
                   {t('channelNetProfit')}:{' '}
                   <span
                     className={`font-bold ${
-                      ch.netProfit >= 0 ? 'text-emerald-400' : 'text-red-400'
+                      ch.netProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
                     }`}
                   >
                     <SensitiveAmount hidden={hideSensitive}>{formatEuro(ch.netProfit)}</SensitiveAmount>

@@ -465,9 +465,9 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
       targetLabel: fileName,
       details: pickLocalized(lang, {
         fr: '3 feuilles (Synthèse P&L, Ventes & Marges, Dépenses & Achats)',
-        ru: '3 листа (Synthèse P&L, Ventes & Marges, Dépenses & Achats)',
-        hy: '3 թերթ (Synthèse P&L, Ventes & Marges, Dépenses & Achats)',
-        ka: '3 ფურცელი (Synthèse P&L, Ventes & Marges, Dépenses & Achats)',
+        ru: '3 листа (Сводка P&L, Продажи и маржа, Расходы и закупки)',
+        hy: '3 թերթ (P&L ամփոփում, Վաճառք և մարժա, Ծախսեր և գնումներ)',
+        ka: '3 ფურცელი (P&L შეჯამება, გაყიდვები და მარჟა, ხარჯები და შესყიდვები)',
       }),
     });
     setStatusBanner({
@@ -1209,9 +1209,9 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                 <div className="text-[11px] text-[var(--muted-foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-lg px-3 py-2">
                   {pickLocalized(lang, {
                     fr: 'Feuilles .xlsx : Synthèse P&L, Ventes & Marges, Dépenses & Achats.',
-                    ru: 'Листы .xlsx: Synthèse P&L, Ventes & Marges, Dépenses & Achats.',
-                    hy: '.xlsx թերթեր՝ Synthèse P&L, Ventes & Marges, Dépenses & Achats։',
-                    ka: '.xlsx ფურცლები: Synthèse P&L, Ventes & Marges, Dépenses & Achats.',
+                    ru: 'Листы .xlsx: Сводка P&L, Продажи и маржа, Расходы и закупки.',
+                    hy: '.xlsx թերթեր՝ P&L ամփոփում, Վաճառք և մարժա, Ծախսեր և գնումներ։',
+                    ka: '.xlsx ფურცლები: P&L შეჯამება, გაყიდვები და მარჟა, ხარჯები და შესყიდვები.',
                   })}
                 </div>
               </div>

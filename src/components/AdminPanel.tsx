@@ -373,12 +373,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   if (!isSuperAdmin) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-4">
-        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center space-y-5">
+        <div className="max-w-md w-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center space-y-5">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center">
-            <ShieldAlert className="w-7 h-7 text-red-400" />
+            <ShieldAlert className="w-7 h-7 text-red-500" />
           </div>
           <div className="space-y-2">
-            <h1 className="text-xl font-bold text-white">
+            <h1 className="text-xl font-bold text-[var(--foreground)]">
               {L(
                 'Accès Restreint (403)',
                 'Доступ ограничен (403)',
@@ -386,7 +386,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 'წვდომა შეზღუდულია (403)'
               )}
             </h1>
-            <p className="text-sm text-slate-400 leading-relaxed">
+            <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">
               {L(
                 'La section /admin est strictement réservée aux comptes disposant du rôle superadmin.',
                 'Раздел /admin доступен только пользователям с ролью superadmin.',
@@ -399,7 +399,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <button
               type="button"
               onClick={onSignIn}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition"
             >
               <LogIn className="w-4 h-4" />
               <span>
@@ -414,7 +414,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <button
               type="button"
               onClick={onBackToApp}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>
@@ -1143,19 +1143,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   return (
     <div
       data-testid="admin-standalone-layout"
-      className="min-h-screen flex flex-col lg:flex-row bg-slate-950 text-slate-100"
+      className="min-h-screen flex flex-col lg:flex-row bg-[var(--background)] text-[var(--foreground)]"
     >
       {/* Dedicated Standalone SuperAdmin Console Sidebar */}
       <aside
         data-testid="admin-console-sidebar"
-        className="w-full lg:w-64 shrink-0 bg-slate-900 border-b lg:border-b-0 lg:border-r border-slate-800 p-4 flex flex-col justify-between lg:h-screen lg:sticky lg:top-0 overflow-y-auto"
+        className="w-full lg:w-64 shrink-0 bg-[var(--card)] border-b lg:border-b-0 lg:border-r border-[var(--border)] p-4 flex flex-col justify-between lg:h-screen lg:sticky lg:top-0 overflow-y-auto"
       >
         <div className="space-y-4">
           <button
             type="button"
             data-testid="admin-back-to-garage-btn"
             onClick={onBackToApp}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white bg-slate-800/60 hover:bg-slate-800 border border-slate-800 transition cursor-pointer"
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] transition cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>
@@ -1168,11 +1168,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </span>
           </button>
 
-          <div className="px-2 pb-3 border-b border-slate-800 flex items-center gap-2.5">
+          <div className="px-2 pb-3 border-b border-[var(--border)] flex items-center gap-2.5">
             <BrandLogo alt="AutoGarage Console" size="sm" testId="admin-sidebar-brand-logo" />
             <div className="min-w-0">
-              <p className="text-[11px] font-bold tracking-wider text-amber-400">SUPERADMIN</p>
-              <h2 className="text-sm font-bold text-white mt-0.5 truncate">AutoGarage Console</h2>
+              <p className="text-[11px] font-bold tracking-wider text-[var(--primary)]">SUPERADMIN</p>
+              <h2 className="text-sm font-bold text-[var(--foreground)] mt-0.5 truncate">AutoGarage Console</h2>
             </div>
           </div>
 
@@ -1187,8 +1187,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                      : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
                   }`}
                 >
                   {item.icon}
@@ -1205,9 +1205,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         <div
           role="status"
           data-testid="admin-save-toast"
-          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-slate-900/95 border border-emerald-500/50 text-emerald-300 text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md"
+          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[var(--card)] border border-[var(--success)]/40 text-[var(--success)] text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md"
         >
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          <Check className="w-4 h-4 text-[var(--success)] shrink-0" />
           <span>{saveNotice}</span>
         </div>
       )}
@@ -1218,7 +1218,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             <div>
-              <h1 className="text-xl font-bold text-white">
+              <h1 className="text-xl font-bold text-[var(--foreground)]">
                 {L(
                   'Vue globale de la plateforme',
                   'Панель управления платформой',
@@ -1226,7 +1226,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   'პლატფორმის მართვის პანელი'
                 )}
               </h1>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-[var(--muted-foreground)] mt-1">
                 {L(
                   'Indicateurs clés SaaS, garages actifs et revenus mensuels récurrents (MRR)',
                   'Ключевые показатели SaaS, активные автосалоны и ежемесячная выручка MRR',
@@ -1237,77 +1237,77 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                   <span>{L('Total Utilisateurs', 'Всего пользователей', 'Ընդամենը օգտատերեր', 'სულ მომხმარებლები')}</span>
-                  <Users className="w-4 h-4 text-sky-400" />
+                  <Users className="w-4 h-4 text-sky-500" />
                 </div>
-                <p className="text-2xl font-bold text-white tabular-nums mt-2">
+                <p className="text-2xl font-bold text-[var(--foreground)] tabular-nums mt-2">
                   {metrics.totalUsers}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                <p className="text-[11px] text-[var(--muted-foreground)] mt-1 tabular-nums">
                   {metrics.trialAccounts} {L('en essai', 'на триале', 'փորձնականում', 'საცდელზე')}
                 </p>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                   <span>{L('Garages Actifs', 'Активные гаражи', 'Ակտիվ սրահներ', 'აქტიური გარაჟები')}</span>
-                  <Building2 className="w-4 h-4 text-amber-400" />
+                  <Building2 className="w-4 h-4 text-[var(--primary)]" />
                 </div>
-                <p className="text-2xl font-bold text-white tabular-nums mt-2">
+                <p className="text-2xl font-bold text-[var(--foreground)] tabular-nums mt-2">
                   {metrics.activeGarages}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                <p className="text-[11px] text-[var(--muted-foreground)] mt-1 tabular-nums">
                   {metrics.pastDueAccounts} {L('impayés', 'просрочка оплаты', 'ժամկետանց', 'ვადაგადაცილებული')}
                 </p>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                   <span>{L('Revenu Mensuel (MRR)', 'Выручка MRR', 'Ամսական MRR', 'ყოველთვიური MRR')}</span>
-                  <TrendingUp className="w-4 h-4 text-emerald-400" />
+                  <TrendingUp className="w-4 h-4 text-[var(--success)]" />
                 </div>
-                <p className="text-2xl font-bold text-emerald-400 tabular-nums mt-2">
+                <p className="text-2xl font-bold text-[var(--success)] tabular-nums mt-2">
                   {formatEuro(metrics.monthlyRevenueMRR)}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
                   {L('Abonnements actifs', 'По активным подпискам', 'Ակտիվ բաժանորդագրություններից', 'აქტიური გამოწერებიდან')}
                 </p>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-xs text-slate-400">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
+                <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                   <span>{L('Véhicules gérés', 'Авто на платформе', 'Հաշվառված մեքենաներ', 'მართული ავტომობილები')}</span>
-                  <Car className="w-4 h-4 text-indigo-400" />
+                  <Car className="w-4 h-4 text-indigo-500" />
                 </div>
-                <p className="text-2xl font-bold text-white tabular-nums mt-2">
+                <p className="text-2xl font-bold text-[var(--foreground)] tabular-nums mt-2">
                   {metrics.totalActiveVehicles}
                 </p>
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
                   {L('Inventaire cumulé', 'Суммарный инвентарь', 'Ընդհանուր պաշար', 'ჯამური ინვენტარი')}
                 </p>
               </div>
             </div>
 
             {/* Plan Distribution */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-bold text-white">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
+              <h2 className="text-sm font-bold text-[var(--foreground)]">
                 {L('Répartition des abonnements', 'Распределение по тарифам', 'Բաժանորդագրությունների բաշխում', 'გამოწერების განაწილება')}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {plans.map((plan) => (
                   <div
                     key={plan.id}
-                    className="p-4 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between"
+                    className="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between"
                   >
                     <div>
-                      <p className="text-sm font-bold text-white">{plan.name}</p>
-                      <p className="text-xs text-slate-400 tabular-nums">
+                      <p className="text-sm font-bold text-[var(--foreground)]">{plan.name}</p>
+                      <p className="text-xs text-[var(--muted-foreground)] tabular-nums">
                         {formatEuro(plan.priceMonthly)} / {L('mois', 'мес', 'ամիս', 'თვე')}
                       </p>
                     </div>
-                    <span className="text-xl font-bold text-amber-400 tabular-nums">
+                    <span className="text-xl font-bold text-[var(--primary)] tabular-nums">
                       {metrics.planCounts[plan.id] || 0}
                     </span>
                   </div>
@@ -1322,10 +1322,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-bold text-white">
+                <h1 className="text-xl font-bold text-[var(--foreground)]">
                   {L('Utilisateurs & Garages', 'Пользователи и гаражи', 'Օգտատերեր և սրահներ', 'მომხმარებლები და გარაჟები')}
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-[var(--muted-foreground)] mt-1">
                   {L(
                     'Gestion des comptes, inspection des parcs et attribution des limites',
                     'Управление аккаунтами, проверка инвентаря и назначение лимитов',
@@ -1336,7 +1336,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   {...getNoAutofillProps('admin-users-search', 'standard')}
@@ -1348,15 +1348,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     'Որոնել ըստ անվան, email-ի կամ սրահի...',
                     'ძებნა სახელით, email-ით ან გარაჟით...'
                   )}
-                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                 />
               </div>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+                  <tr className="border-b border-[var(--border)] text-[11px] font-semibold text-[var(--muted-foreground)]">
                     <th className="py-3 px-4">{L('Compte / Garage', 'Аккаунт / Гараж', 'Հաշիվ / Սրահ', 'ანგარიში / გარაჟი')}</th>
                     <th className="py-3 px-4">{L('Rôle', 'Роль', 'Դեր', 'როლი')}</th>
                     <th className="py-3 px-4">{L('Forfait', 'Тариф', 'Սակագին', 'ტარიფი')}</th>
@@ -1364,12 +1364,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <th className="py-3 px-4">{L('Statut', 'Статус', 'Կարգավիճակ', 'სტატუსი')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80 text-xs">
+                <tbody className="divide-y divide-[var(--border)] text-xs">
                   {filteredAccounts.map((acc) => (
-                    <tr key={acc.uid} className="hover:bg-slate-800/30 transition-colors">
+                    <tr key={acc.uid} className="hover:bg-[var(--surface-muted)]/60 transition-colors">
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-white">{acc.garageName || acc.displayName || acc.email}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="font-semibold text-[var(--foreground)]">{acc.garageName || acc.displayName || acc.email}</div>
+                        <div className="text-[11px] text-[var(--muted-foreground)]">
                           {acc.displayName} · {acc.email}
                         </div>
                       </td>
@@ -1379,8 +1379,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onClick={() => handleRoleToggle(acc.uid, acc.role)}
                           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
                             acc.role === 'superadmin'
-                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                              : 'bg-slate-800 text-slate-300 border border-slate-700 hover:text-white'
+                              ? 'bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30'
+                              : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
                           {acc.role}
@@ -1397,8 +1397,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         />
                       </td>
                       <td className="py-3 px-4 text-right tabular-nums">
-                        <span className="font-bold text-white">{acc.activeVehiclesCount}</span>
-                        <span className="text-slate-500"> / </span>
+                        <span className="font-bold text-[var(--foreground)]">{acc.activeVehiclesCount}</span>
+                        <span className="text-[var(--muted-foreground)]"> / </span>
                         <input
                           type="number"
                           aria-label={`Vehicle limit for ${acc.garageName}`}
@@ -1409,7 +1409,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               vehicleLimit: Math.max(1, Number(e.target.value) || 1),
                             })
                           }
-                          className="w-16 text-right bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-0.5 text-xs text-amber-400 font-semibold"
+                          className="w-16 text-right bg-[var(--background)] border border-[var(--border)] rounded-lg px-1.5 py-0.5 text-xs text-[var(--primary)] font-semibold"
                         />
                       </td>
                       <td className="py-3 px-4">
@@ -1938,10 +1938,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             return (
               <div
                 key={mode}
-                className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-5"
+                className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-5"
               >
                 {/* Column Header */}
-                <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
+                <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
@@ -1953,12 +1953,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       {isLightCol ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                     </div>
                     <div>
-                      <h2 className="text-sm font-bold text-white">
+                      <h2 className="text-sm font-bold text-[var(--foreground)]">
                         {isLightCol
                           ? L('Thème Clair (Light Palette)', 'Светлая тема (Light Theme)', 'Լուսավոր թեմա (Light Theme)', 'ნათელი თემა (Light Theme)')
                           : L('Thème Sombre (Dark Palette)', 'Тёмная тема (Dark Theme)', 'Մուգ թեմա (Dark Theme)', 'მուգი თემა (Dark Theme)')}
                       </h2>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-[var(--muted-foreground)]">
                         {isLightCol
                           ? L('Mode jour pour postes lumineux', 'Дневной режим интерфейса и отчётов', 'Ցերեկային ռեժիմ և հաշվետվություններ', 'დღის რეჟიმი და ანგარიშები')
                           : L('Mode nuit et contrastes élevés', 'Ночной режим и контрастные акценты', 'Գիշերային ռեժիմ և բարձր կոնտրաստ', 'ღამის რეჟიმი და მაღალი კონტრასტი')}
@@ -1971,8 +1971,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       onClick={() => onThemeChange(mode)}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition whitespace-nowrap shrink-0 ${
                         isActiveAppMode
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                       }`}
                     >
                       <Eye className="w-3.5 h-3.5" />
@@ -1990,13 +1990,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   {visibleGroups.map((group) => (
                     <div key={`${mode}-${group.id}`} className="space-y-2">
                       <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] font-bold uppercase tracking-wide text-amber-400">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-[var(--primary)]">
                           {L(group.titleFr, group.titleRu, group.titleHy, group.titleKa)}
                         </span>
                         <button
                           type="button"
                           onClick={() => setPreviewPage(group.previewTarget)}
-                          className="text-[10px] font-semibold text-slate-400 hover:text-white transition"
+                          className="text-[10px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition"
                         >
                           {L('Voir aperçu', 'Показать в превью', 'Տեսնել նախադիտումը', 'გადახედვაში ჩვენება')}
                         </button>
@@ -2008,13 +2008,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           return (
                             <div
                               key={`${mode}-${row.key}`}
-                              className="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5"
+                              className="flex items-center justify-between gap-3 bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-1.5"
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                <span className="text-xs font-semibold text-white truncate">
+                                <span className="text-xs font-semibold text-[var(--foreground)] truncate">
                                   {L(row.labelFr, row.labelRu, row.labelHy, row.labelKa)}
                                 </span>
-                                <span className="text-[10px] font-mono text-slate-500 shrink-0 hidden sm:inline">
+                                <span className="text-[10px] font-mono text-[var(--muted-foreground)] shrink-0 hidden sm:inline">
                                   {row.cssVar}
                                 </span>
                               </div>
@@ -2027,7 +2027,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   onChange={(e) =>
                                     handlePaletteTokenChange(mode, row.key, e.target.value)
                                   }
-                                  className="w-7 h-7 rounded-lg bg-transparent border border-slate-700 cursor-pointer p-0.5 shrink-0"
+                                  className="w-7 h-7 rounded-lg bg-transparent border border-[var(--border)] cursor-pointer p-0.5 shrink-0"
                                 />
                                 <input
                                   type="text"
@@ -2038,7 +2038,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   onChange={(e) =>
                                     handlePaletteTokenChange(mode, row.key, e.target.value)
                                   }
-                                  className="w-[82px] bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-200 tabular-nums focus:outline-none focus:border-amber-500"
+                                  className="w-[82px] bg-[var(--card)] border border-[var(--border)] rounded-lg px-2 py-1 text-[11px] font-mono text-[var(--foreground)] tabular-nums focus:outline-none focus:border-[var(--primary)]"
                                 />
                               </div>
                             </div>
@@ -2050,14 +2050,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 {/* Live Multi-Page Preview Container */}
-                <div className="space-y-2 pt-2 border-t border-slate-800">
+                <div className="space-y-2 pt-2 border-t border-[var(--border)]">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-400">
+                    <span className="text-[11px] font-bold text-[var(--muted-foreground)]">
                       {isLightCol
                         ? L('Aperçu Thème Clair', 'Предпросмотр светлой темы', 'Լուսավոր թեմայի նախադիտում', 'ნათელი თემის გადახედვა')
                         : L('Aperçu Thème Sombre', 'Предпросмотр тёмной темы', 'Մուգ թեմայի նախադիտում', 'მუქი თემის გადახედვა')}
                     </span>
-                    <span className="text-[10px] font-mono text-slate-500 tabular-nums truncate">
+                    <span className="text-[10px] font-mono text-[var(--muted-foreground)] tabular-nums truncate">
                       {palette.background} · {palette.detailContainerBg || palette.card} · {palette.primary}
                     </span>
                   </div>
@@ -2093,10 +2093,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Studio Header */}
               <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div className="min-w-0">
-                  <h1 className="text-xl font-bold text-white">
+                  <h1 className="text-xl font-bold text-[var(--foreground)]">
                     {L('Design & Branding Studio', 'Дизайн и Брендинг', 'Դիզայն և Բրենդինգ', 'დიზაინი და ბრენდინგი')}
                   </h1>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-[var(--muted-foreground)] mt-1">
                     {L(
                       'Contrôle complet des couleurs par section : en-tête, cartes, fiche véhicule, reçu P&L, tableaux et modales',
                       'Посекционная настройка цветов для шапки, карточек, страницы авто, чека P&L, таблиц и модальных окон',
@@ -2110,7 +2110,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onThemeChange(theme === 'dark' ? 'light' : 'dark')}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition whitespace-nowrap shrink-0"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition whitespace-nowrap shrink-0"
                     >
                       {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
                       <span>
@@ -2123,7 +2123,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <button
                     type="button"
                     onClick={handleResetConfig}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{L('Réinitialiser par défaut', 'Сбросить по умолчанию', 'Վերականգնել լռելյայնը', 'ნაგულისხმევის დაბრუნება')}</span>
@@ -2131,7 +2131,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSaveGlobalConfig(resolvedDraft, true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition whitespace-nowrap shrink-0"
                   >
                     <Check className="w-3.5 h-3.5" />
                     <span>{L('Enregistrer & Appliquer', 'Применить глобально', 'Պահպանել և կիրառել', 'შენახვა და გამოყენება')}</span>
@@ -2140,15 +2140,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               {/* Quick Dual-Theme Brand Presets */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-400" />
-                    <span className="text-xs font-bold text-white">
+                    <Sparkles className="w-4 h-4 text-[var(--primary)]" />
+                    <span className="text-xs font-bold text-[var(--foreground)]">
                       {L('Préréglages de marque (Clair + Sombre)', 'Готовые палитры бренда (Light + Dark)', 'Բրենդի պատրաստի գունապնակներ (Light + Dark)', 'ბრენდის მზა პალიტრები (Light + Dark)')}
                     </span>
                   </div>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-[var(--muted-foreground)]">
                     {L('Aperçu instantané sans rechargement', 'Изменения применяются к предпросмотру мгновенно', 'Փոփոխությունները կիրառվում են անմիջապես նախադիտումում', 'ცვლილებები მყისიერად აისახება გადახედვაში')}
                   </span>
                 </div>
@@ -2165,17 +2165,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         onClick={() => handleApplyBrandPreset(preset.id)}
                         className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
                           isSelected
-                            ? 'border-amber-500 bg-slate-800 text-white'
-                            : 'border-slate-800 bg-slate-950 text-slate-300 hover:border-slate-700 hover:text-white'
+                            ? 'border-[var(--primary)] bg-[var(--surface-muted)] text-[var(--foreground)]'
+                            : 'border-[var(--border)] bg-[var(--background)] text-[var(--secondary-foreground)] hover:border-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         <span className="inline-flex items-center -space-x-1">
                           <span
-                            className="w-3.5 h-3.5 rounded-full border border-white/40"
+                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
                             style={{ backgroundColor: preset.lightPalette.primary }}
                           />
                           <span
-                            className="w-3.5 h-3.5 rounded-full border border-slate-700"
+                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
                             style={{ backgroundColor: preset.darkPalette.card }}
                           />
                         </span>
@@ -2187,9 +2187,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               {/* Section Filter & Multi-Page Preview Switcher Bar */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-400 mr-1">
+                  <span className="text-[11px] font-bold text-[var(--muted-foreground)] mr-1">
                     {L('Section :', 'Секция:', 'Բաժին՝', 'სექცია:')}
                   </span>
                   {(
@@ -2212,8 +2212,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         }}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
                           active
-                            ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold'
+                            : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                         }`}
                       >
                         {L(sec.labelFr, sec.labelRu, sec.labelHy, sec.labelKa)}
@@ -2223,7 +2223,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <span className="text-[11px] font-bold text-slate-400 mr-1">
+                  <span className="text-[11px] font-bold text-[var(--muted-foreground)] mr-1">
                     {L('Aperçu écran :', 'Превью экрана:', 'Էկրանի նախադիտում՝', 'ეკრანის გადახედვა:')}
                   </span>
                   {(
@@ -2241,8 +2241,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         onClick={() => setPreviewPage(pg.id)}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
                           active
-                            ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 font-bold'
-                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                            ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/40 font-bold'
+                            : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                         }`}
                       >
                         {L(pg.labelFr, pg.labelRu, pg.labelHy, pg.labelKa)}
@@ -2254,26 +2254,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               {/* Linked Text + Color Quick Editor (activated by clicking any label inside previews) */}
               {selectedTypedKey && (
-                <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-3">
+                <div className="bg-[var(--card)] border border-[var(--primary)]/40 rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Type className="w-4 h-4 text-amber-400" />
-                      <span className="text-xs font-bold text-white">
+                      <Type className="w-4 h-4 text-[var(--primary)]" />
+                      <span className="text-xs font-bold text-[var(--foreground)]">
                         {L('Édition rapide texte & couleur :', 'Быстрое редактирование текста и цвета:', 'Տեքստի և գույնի արագ խմբագրում՝', 'ტექსტისა და ფერის სწრაფი რედაქტირება:')}
                       </span>
-                      <span className="text-xs font-mono text-amber-400">{selectedTypedKey}</span>
+                      <span className="text-xs font-mono text-[var(--primary)]">{selectedTypedKey}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSelectedPreviewKey(null)}
-                      className="text-xs text-slate-400 hover:text-white px-2 py-0.5 rounded bg-slate-800"
+                      className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] px-2 py-0.5 rounded bg-[var(--surface-muted)]"
                     >
                       {L('Fermer', 'Закрыть', 'Փակել', 'დახურვა')}
                     </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
                     <div className="lg:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                         FR
                       </label>
                       <input
@@ -2285,11 +2285,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           handleTextOverrideChange(selectedTypedKey, 'fr', e.target.value)
                         }
                         placeholder={translations.fr[selectedTypedKey]}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--foreground)]"
                       />
                     </div>
                     <div className="lg:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                         RU
                       </label>
                       <input
@@ -2301,11 +2301,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           handleTextOverrideChange(selectedTypedKey, 'ru', e.target.value)
                         }
                         placeholder={translations.ru[selectedTypedKey]}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--foreground)]"
                       />
                     </div>
                     <div className="lg:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                         HY
                       </label>
                       <input
@@ -2317,11 +2317,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           handleTextOverrideChange(selectedTypedKey, 'hy', e.target.value)
                         }
                         placeholder={translations.hy[selectedTypedKey]}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--foreground)]"
                       />
                     </div>
                     <div className="lg:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                         KA
                       </label>
                       <input
@@ -2333,11 +2333,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           handleTextOverrideChange(selectedTypedKey, 'ka', e.target.value)
                         }
                         placeholder={translations.ka[selectedTypedKey]}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--foreground)]"
                       />
                     </div>
                     <div className="lg:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                         {L('Couleur', 'Цвет текста', 'Տեքստի գույն', 'ტექსტის ფერი')}
                       </label>
                       <div className="flex items-center gap-1.5">
@@ -2354,7 +2354,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onChange={(e) =>
                             handleTextOverrideChange(selectedTypedKey, 'color', e.target.value)
                           }
-                          className="w-8 h-8 rounded-lg bg-transparent border border-slate-700 cursor-pointer p-0.5 shrink-0"
+                          className="w-8 h-8 rounded-lg bg-transparent border border-[var(--border)] cursor-pointer p-0.5 shrink-0"
                         />
                         {selectedOverrideEntry?.color && (
                           <button
@@ -2362,7 +2362,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             onClick={() =>
                               handleTextOverrideChange(selectedTypedKey, 'color', '')
                             }
-                            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]"
                             title={L('Réinitialiser couleur', 'Сбросить цвет', 'Վերականգնել գույնը', 'ფერის განულება')}
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
@@ -2374,7 +2374,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSaveTextOverrides(textOverrides)}
-                        className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition whitespace-nowrap"
+                        className="w-full py-1.5 px-3 rounded-lg text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition whitespace-nowrap"
                       >
                         {L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}
                       </button>
@@ -2390,9 +2390,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               {/* Geometry, Default View & Live CSS Variables Summary */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-4 space-y-2.5">
-                  <label className="block text-xs font-bold text-white">
+                  <label className="block text-xs font-bold text-[var(--foreground)]">
                     {L('Rayon des bordures de cartes (--ag-card-radius)', 'Скругление карточек (--ag-card-radius)', 'Քարտերի եզրերի կլորացում (--ag-card-radius)', 'ბარათების კუთხეები (--ag-card-radius)')}
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -2405,8 +2405,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         }
                         className={`py-2 px-3 rounded-xl text-xs font-semibold border transition ${
                           resolvedDraft.cardBorderRadius === rad
-                            ? 'bg-amber-500 text-slate-950 border-amber-500'
-                            : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                            : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                         }`}
                       >
                         {rad}
@@ -2416,7 +2416,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div className="lg:col-span-4 space-y-2.5">
-                  <label className="block text-xs font-bold text-white">
+                  <label className="block text-xs font-bold text-[var(--foreground)]">
                     {L('Vue par défaut de l’inventaire', 'Вид инвентаря по умолчанию', 'Ավտոպարկի լռելյայն տեսք', 'ინვენტარის ნაგულისხმევი ხედი')}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -2427,8 +2427,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       }
                       className={`py-2 px-3 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
                         resolvedDraft.defaultInventoryViewMode === 'grid'
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                       }`}
                     >
                       {L('Grille (Grid)', 'Сетка (Grid)', 'Ցանց (Grid)', 'ბადე (Grid)')}
@@ -2440,8 +2440,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       }
                       className={`py-2 px-3 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
                         resolvedDraft.defaultInventoryViewMode === 'list'
-                          ? 'bg-amber-500 text-slate-950 border-amber-500'
-                          : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                          : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                       }`}
                     >
                       {L('Liste (List)', 'Список (List)', 'Ցանկ (List)', 'სია (List)')}
@@ -2450,7 +2450,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div className="lg:col-span-4 space-y-2">
-                  <p className="text-xs font-bold text-white">
+                  <p className="text-xs font-bold text-[var(--foreground)]">
                     {L(
                       `Variables CSS actives (${theme === 'light' ? 'Light' : 'Dark'})`,
                       `Активные CSS-токены (${theme === 'light' ? 'Light' : 'Dark'})`,
@@ -2458,15 +2458,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       `აქტიური CSS ტოკენები (${theme === 'light' ? 'Light' : 'Dark'})`
                     )}
                   </p>
-                  <div className="bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-[11px] font-mono text-slate-400 space-y-1 tabular-nums">
+                  <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 text-[11px] font-mono text-[var(--muted-foreground)] space-y-1 tabular-nums">
                     <div>
-                      --ag-header-bg: <span className="text-slate-200">{(theme === 'light' ? lightPalette : darkPalette).headerBg}</span> · --ag-detail-bg: <span className="text-slate-200">{(theme === 'light' ? lightPalette : darkPalette).detailContainerBg}</span>
+                      --ag-header-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).headerBg}</span> · --ag-detail-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).detailContainerBg}</span>
                     </div>
                     <div>
-                      --ag-receipt-bg: <span className="text-slate-200">{(theme === 'light' ? lightPalette : darkPalette).saleReceiptBg}</span> · --ag-profit-color: <span className="text-slate-200">{(theme === 'light' ? lightPalette : darkPalette).profitColor}</span>
+                      --ag-receipt-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).saleReceiptBg}</span> · --ag-profit-color: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).profitColor}</span>
                     </div>
                     <div>
-                      --ag-modal-bg: <span className="text-slate-200">{(theme === 'light' ? lightPalette : darkPalette).modalBg}</span> · --ag-chart-accent: <span className="text-slate-200">{(theme === 'light' ? lightPalette : darkPalette).chartAccent}</span>
+                      --ag-modal-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).modalBg}</span> · --ag-chart-accent: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).chartAccent}</span>
                     </div>
                   </div>
                 </div>
@@ -2534,10 +2534,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Top Header with Global Save Changes CTA */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h1 className="text-xl font-bold text-white">
+                  <h1 className="text-xl font-bold text-[var(--foreground)]">
                     {L('Abonnements & Facturation', 'Подписки и биллинг', 'Բաժանորդագրություններ և վճարումներ', 'გამოწერები და ბილინგი')}
                   </h1>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-[var(--muted-foreground)] mt-1">
                     {L(
                       'Modifiez noms, sous-titres, tarifs, quotas véhicules, modules et avantages en FR/RU/HY/KA (platform_settings/subscription_plans)',
                       'Редактируйте названия, подзаголовки, цены, лимиты авто, модули и преимущества в FR/RU/HY/KA (platform_settings/subscription_plans)',
@@ -2551,7 +2551,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <div
                     role="group"
                     aria-label={L('Langue des avantages', 'Язык списка преимуществ', 'Առավելությունների լեզու', 'უპირატესობების ენა')}
-                    className="inline-flex items-center p-0.5 rounded-xl bg-slate-900 border border-slate-800 text-[11px]"
+                    className="inline-flex items-center p-0.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-[11px]"
                   >
                     {(['fr', 'ru', 'hy', 'ka'] as Language[]).map((code) => (
                       <button
@@ -2561,8 +2561,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         onClick={() => setPlanFeaturesLang(code)}
                         className={`px-2.5 py-1.5 rounded-lg font-bold transition cursor-pointer ${
                           planFeaturesLang === code
-                            ? 'bg-slate-800 text-white'
-                            : 'text-slate-400 hover:text-white'
+                            ? 'bg-[var(--surface-muted)] text-[var(--foreground)]'
+                            : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         {code.toUpperCase()}
@@ -2574,7 +2574,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="button"
                     data-testid="admin-reset-plans-btn"
                     onClick={handleResetPlansDraft}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold bg-[var(--card)] hover:bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border border-[var(--border)] transition cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>{L('Réinitialiser', 'Сбросить', 'Վերականգնել', 'განულება')}</span>
@@ -2585,7 +2585,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     data-testid="admin-save-plans-btn"
                     disabled={isSavingPlans}
                     onClick={handleSaveAllPlans}
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 transition shadow-sm cursor-pointer"
+                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] transition shadow-sm cursor-pointer"
                   >
                     {isSavingPlans ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2598,7 +2598,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     {isPlansDirty && (
                       <span
                         aria-hidden="true"
-                        className="w-1.5 h-1.5 rounded-full bg-slate-950"
+                        className="w-1.5 h-1.5 rounded-full bg-[var(--primary-foreground)]"
                       />
                     )}
                   </button>
@@ -2617,25 +2617,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div
                       key={plan.id}
                       data-testid={`admin-plan-editor-${plan.id}`}
-                      className={`bg-slate-900 border rounded-2xl p-5 flex flex-col justify-between gap-4 transition ${
-                        plan.isPopular ? 'border-amber-500/70' : 'border-slate-800'
+                      className={`bg-[var(--card)] border rounded-2xl p-5 flex flex-col justify-between gap-4 transition ${
+                        plan.isPopular ? 'border-[var(--primary)]' : 'border-[var(--border)]'
                       }`}
                     >
                       <div className="space-y-4">
                         {/* Card Header: Tier Key & Active Subscriber Count */}
-                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                            <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
                               {tierCodeLabel}
                             </span>
                             {plan.isPopular && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500 text-slate-950">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)]">
                                 <Sparkles className="w-3 h-3" />
                                 <span>{L('Populaire', 'Популярный', 'Հայտնի', 'პოპულარული')}</span>
                               </span>
                             )}
                           </div>
-                          <span className="text-xs font-semibold text-amber-400 tabular-nums">
+                          <span className="text-xs font-semibold text-[var(--primary)] tabular-nums">
                             {metrics.planCounts[plan.id] || 0} {L('comptes', 'акк.', 'հաշիվ', 'ანგარიში')}
                           </span>
                         </div>
@@ -2646,7 +2646,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div className="sm:col-span-7">
                               <label
                                 htmlFor={`admin-plan-name-${plan.id}`}
-                                className="block text-[11px] font-semibold text-slate-400 mb-1"
+                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 {L('Nom du forfait (FR)', 'Название (FR)', 'Անվանում (FR)', 'სახელი (FR)')}
                               </label>
@@ -2663,14 +2663,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     nameFr: e.target.value,
                                   }))
                                 }
-                                className="w-full h-9 bg-slate-950 border border-slate-800 rounded-xl px-3 text-xs font-bold text-white focus:outline-none focus:border-amber-500"
+                                className="w-full h-9 bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 text-xs font-bold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
 
                             <div className="sm:col-span-5">
                               <label
                                 htmlFor={`admin-plan-price-${plan.id}`}
-                                className="block text-[11px] font-semibold text-slate-400 mb-1"
+                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 {L('Prix (€ / mois)', 'Цена (€ / мес)', 'Գին (€ / ամիս)', 'ფასი (€ / თვე)')}
                               </label>
@@ -2688,7 +2688,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     priceMonthly: Math.max(0, Number(e.target.value) || 0),
                                   }))
                                 }
-                                className="w-full h-9 bg-slate-950 border border-slate-800 rounded-xl px-3 text-sm font-bold text-white tabular-nums focus:outline-none focus:border-amber-500"
+                                className="w-full h-9 bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 text-sm font-bold text-[var(--foreground)] tabular-nums focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                           </div>
@@ -2697,7 +2697,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div>
                               <label
                                 htmlFor={`admin-plan-name-${plan.id}-ru`}
-                                className="block text-[10px] font-semibold text-slate-400 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 {L('Nom (RU)', 'Название (RU)', 'Անվանում (RU)', 'სახელი (RU)')}
                               </label>
@@ -2713,13 +2713,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     nameRu: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                             <div>
                               <label
                                 htmlFor={`admin-plan-name-${plan.id}-hy`}
-                                className="block text-[10px] font-semibold text-slate-400 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 {L('Nom (HY)', 'Название (HY)', 'Անվանում (HY)', 'სახელი (HY)')}
                               </label>
@@ -2735,13 +2735,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     nameHy: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                             <div>
                               <label
                                 htmlFor={`admin-plan-name-${plan.id}-ka`}
-                                className="block text-[10px] font-semibold text-slate-400 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 {L('Nom (KA)', 'Название (KA)', 'Անվանում (KA)', 'სახელი (KA)')}
                               </label>
@@ -2757,22 +2757,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     nameKa: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                           </div>
                         </div>
 
                         {/* 4-Language Plan Subtitle / Tagline */}
-                        <div className="pt-3 border-t border-slate-800 space-y-2">
-                          <span className="block text-[11px] font-semibold text-slate-400">
+                        <div className="pt-3 border-t border-[var(--border)] space-y-2">
+                          <span className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                             {L('Sous-titre / Description du forfait', 'Подзаголовок / описание тарифа', 'Սակագնի ենթավերնագիր / նկարագրություն', 'ტარიფის ქვესათაური / აღწერა')}
                           </span>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
                               <label
                                 htmlFor={`admin-plan-tagline-${plan.id}-fr`}
-                                className="block text-[10px] font-semibold text-slate-500 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 FR
                               </label>
@@ -2788,13 +2788,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     taglineFr: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                             <div>
                               <label
                                 htmlFor={`admin-plan-tagline-${plan.id}-ru`}
-                                className="block text-[10px] font-semibold text-slate-500 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 RU
                               </label>
@@ -2810,13 +2810,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     taglineRu: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                             <div>
                               <label
                                 htmlFor={`admin-plan-tagline-${plan.id}-hy`}
-                                className="block text-[10px] font-semibold text-slate-500 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 HY
                               </label>
@@ -2832,13 +2832,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     taglineHy: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                             <div>
                               <label
                                 htmlFor={`admin-plan-tagline-${plan.id}-ka`}
-                                className="block text-[10px] font-semibold text-slate-500 mb-1"
+                                className="block text-[10px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 KA
                               </label>
@@ -2854,22 +2854,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     taglineKa: e.target.value,
                                   }))
                                 }
-                                className="w-full h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                                className="w-full h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                               />
                             </div>
                           </div>
                         </div>
 
                         {/* Vehicle Limit + Unlimited Toggle */}
-                        <div className="pt-3 border-t border-slate-800 space-y-2">
+                        <div className="pt-3 border-t border-[var(--border)] space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <label
                               htmlFor={`admin-plan-limit-${plan.id}`}
-                              className="text-[11px] font-semibold text-slate-400"
+                              className="text-[11px] font-semibold text-[var(--muted-foreground)]"
                             >
                               {L('Limite de véhicules', 'Лимит автомобилей', 'Մեքենաների սահմանաչափ', 'ავტომობილების ლიმიტი')}
                             </label>
-                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer select-none">
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--foreground)] cursor-pointer select-none">
                               <input
                                 type="checkbox"
                                 autoComplete="off"
@@ -2878,7 +2878,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 onChange={(e) =>
                                   handleTogglePlanUnlimited(plan.id, e.target.checked)
                                 }
-                                className="w-4 h-4 rounded border-slate-700 bg-slate-950 accent-amber-500 cursor-pointer"
+                                className="w-4 h-4 rounded border-[var(--border)] bg-[var(--background)] accent-[var(--primary)] cursor-pointer"
                               />
                               <span>{L('Illimité', 'Безлимит', 'Անսահմանափակ', 'ულიმიტო')}</span>
                             </label>
@@ -2901,13 +2901,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 vehicleLimit: parsed,
                               }));
                             }}
-                            className="w-full h-9 bg-slate-950 border border-slate-800 rounded-xl px-3 text-xs font-bold text-white tabular-nums disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:border-amber-500"
+                            className="w-full h-9 bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 text-xs font-bold text-[var(--foreground)] tabular-nums disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:border-[var(--primary)]"
                           />
                         </div>
 
                         {/* Popular Badge Switch */}
-                        <div className="pt-3 border-t border-slate-800 flex items-center justify-between gap-3">
-                          <span className="text-xs font-semibold text-slate-200">
+                        <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-3">
+                          <span className="text-xs font-semibold text-[var(--foreground)]">
                             {L('Badge « Populaire »', 'Бейдж «Популярный»', '«Հայտնի» նշան', 'ბეიჯი «პოპულარული»')}
                           </span>
                           <button
@@ -2918,7 +2918,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             data-testid={`admin-plan-popular-${plan.id}`}
                             onClick={() => handleTogglePlanPopular(plan.id)}
                             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ${
-                              plan.isPopular ? 'bg-amber-500' : 'bg-slate-700'
+                              plan.isPopular ? 'bg-[var(--primary)]' : 'bg-[var(--surface-muted)]'
                             }`}
                           >
                             <span
@@ -2930,8 +2930,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
 
                         {/* Plan Feature Module Toggles */}
-                        <div className="pt-3 border-t border-slate-800 space-y-2">
-                          <p className="text-[11px] font-semibold text-slate-400">
+                        <div className="pt-3 border-t border-[var(--border)] space-y-2">
+                          <p className="text-[11px] font-semibold text-[var(--muted-foreground)]">
                             {L('Modules inclus dans le forfait', 'Доступные функции тарифа', 'Սակագնում ներառված մոդուլներ', 'ტარიფში შემავალი მოდულები')}
                           </p>
                           <div className="space-y-1.5">
@@ -2940,9 +2940,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               return (
                                 <label
                                   key={mod.key}
-                                  className="flex items-center justify-between gap-2 py-1 px-2 rounded-lg hover:bg-slate-800/50 cursor-pointer select-none transition"
+                                  className="flex items-center justify-between gap-2 py-1 px-2 rounded-lg hover:bg-[var(--surface-muted)] cursor-pointer select-none transition"
                                 >
-                                  <span className="text-xs text-slate-200">
+                                  <span className="text-xs text-[var(--foreground)]">
                                     {L(mod.labelFr, mod.labelRu, mod.labelHy, mod.labelKa)}
                                   </span>
                                   <input
@@ -2951,7 +2951,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     data-testid={`admin-plan-module-${plan.id}-${mod.key}`}
                                     checked={checked}
                                     onChange={() => handleTogglePlanModule(plan.id, mod.key)}
-                                    className="w-4 h-4 rounded border-slate-700 bg-slate-950 accent-amber-500 cursor-pointer shrink-0"
+                                    className="w-4 h-4 rounded border-[var(--border)] bg-[var(--background)] accent-[var(--primary)] cursor-pointer shrink-0"
                                   />
                                 </label>
                               );
@@ -2960,9 +2960,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         </div>
 
                         {/* Editable Client Benefit Bullet List */}
-                        <div className="pt-3 border-t border-slate-800 space-y-2">
+                        <div className="pt-3 border-t border-[var(--border)] space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-slate-400">
+                            <span className="text-[11px] font-semibold text-[var(--muted-foreground)]">
                               {L(
                                 `Points affichés (${planFeaturesLang.toUpperCase()})`,
                                 `Список преимуществ (${planFeaturesLang.toUpperCase()})`,
@@ -2974,7 +2974,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               type="button"
                               data-testid={`admin-plan-add-feature-${plan.id}`}
                               onClick={() => handleAddPlanFeature(plan.id, featuresFieldKey)}
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400 hover:text-amber-300 transition cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] hover:opacity-80 transition cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>{L('Ajouter', 'Добавить пункт', 'Ավելացնել կետ', 'დამატება')}</span>
@@ -2998,7 +2998,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       e.target.value
                                     )
                                   }
-                                  className="flex-1 min-w-0 h-8 bg-slate-950 border border-slate-800 rounded-lg px-2.5 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                                  className="flex-1 min-w-0 h-8 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                                 />
                                 <button
                                   type="button"
@@ -3007,14 +3007,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   onClick={() =>
                                     handleRemovePlanFeature(plan.id, featuresFieldKey, idx)
                                   }
-                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition shrink-0 cursor-pointer"
+                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--muted-foreground)] hover:text-red-500 hover:bg-red-500/10 transition shrink-0 cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             ))}
                             {featuresList.length === 0 && (
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-[var(--muted-foreground)]">
                                 {L(
                                   'Aucun point — cliquez sur « Ajouter ».',
                                   'Нет добавленных пунктов — нажмите «Добавить пункт».',
@@ -3032,16 +3032,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               {/* Payment Statuses & Live MRR */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5">
                 <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-sm font-bold text-white">
+                  <h2 className="text-sm font-bold text-[var(--foreground)]">
                     {L('Journal des paiements', 'Статусы платежей', 'Վճարումների կարգավիճակներ', 'გადახდების სტატუსები')}
                   </h2>
-                  <span className="text-sm font-bold text-emerald-400 tabular-nums">
+                  <span className="text-sm font-bold text-[var(--success)] tabular-nums">
                     MRR: {formatEuro(metrics.monthlyRevenueMRR)}
                   </span>
                 </div>
-                <div className="divide-y divide-slate-800 text-xs">
+                <div className="divide-y divide-[var(--border)] text-xs">
                   {accounts.map((acc) => {
                     const matchedPlan = plans.find((p) => p.id === acc.planId);
                     return (
@@ -3050,20 +3050,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         className="py-3 flex flex-wrap items-center justify-between gap-3"
                       >
                         <div>
-                          <span className="font-semibold text-white">{acc.garageName || acc.displayName || acc.email}</span>
-                          <span className="text-slate-400 ml-2">
+                          <span className="font-semibold text-[var(--foreground)]">{acc.garageName || acc.displayName || acc.email}</span>
+                          <span className="text-[var(--muted-foreground)] ml-2">
                             ({matchedPlan ? getPlanDisplayName(matchedPlan, lang) : acc.planId})
                           </span>
                         </div>
                         <div className="flex items-center gap-3 tabular-nums">
-                          <span className="font-bold text-white">{formatEuro(acc.mrrAmount)}</span>
+                          <span className="font-bold text-[var(--foreground)]">{formatEuro(acc.mrrAmount)}</span>
                           <span
                             className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold ${
                               acc.subscriptionStatus === 'active'
-                                ? 'bg-emerald-500/15 text-emerald-400'
+                                ? 'bg-[var(--success)]/15 text-[var(--success)]'
                                 : acc.subscriptionStatus === 'trial'
-                                ? 'bg-sky-500/15 text-sky-400'
-                                : 'bg-red-500/15 text-red-400'
+                                ? 'bg-sky-500/15 text-sky-500'
+                                : 'bg-red-500/15 text-red-500'
                             }`}
                           >
                             {acc.subscriptionStatus}
@@ -3130,12 +3130,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-xl font-bold text-white">
+                    <h1 className="text-xl font-bold text-[var(--foreground)]">
                       {L('Calibration du modèle Cerfa 15776*02', 'Калибровка бланка Cerfa 15776*02', 'Cerfa 15776*02 ձևաթղթի կալիբրացիա', 'Cerfa 15776*02 ბლანკის კალიბრაცია')}
                     </h1>
                     <span
                       data-testid="admin-cerfa-dummy-badge"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] text-[10px] font-bold"
                     >
                       <Sparkles className="w-3 h-3" />
                       <span>
@@ -3148,7 +3148,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </span>
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-[var(--muted-foreground)] mt-1">
                     {L(
                       'Calibration cloud des coordonnées (x, y, police) avec surbrillance du champ sélectionné (platform_settings/cerfa_templates)',
                       'Облачная калибровка координат полей (x, y, шрифт) с подсветкой выбранного поля на живом бланке (platform_settings/cerfa_templates)',
@@ -3160,7 +3160,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAlignerMode}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition self-start"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--primary)] border border-[var(--border)] transition self-start"
                 >
                   <Sliders className="w-4 h-4" />
                   <span>{L('Ouvrir Aligner Mode', 'Открыть Aligner Mode', 'Բացել Aligner Mode', 'Aligner Mode-ის გახსნა')}</span>
@@ -3170,13 +3170,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Active Official Template Banner */}
               <div
                 data-testid="admin-cerfa-tpl-cerfa_15776_02"
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border bg-amber-500/10 border-amber-500/50 text-white"
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl border bg-[var(--primary)]/10 border-[var(--primary)]/40 text-[var(--foreground)]"
               >
                 <div>
-                  <p className="text-sm font-bold text-amber-400">
+                  <p className="text-sm font-bold text-[var(--primary)]">
                     Cerfa N° 15776*02 — {L('Certificat de cession d’un véhicule d’occasion', 'Акт передачи ТС (Certificat de cession)', 'ՏՄ հանձնման վկայական (Certificat de cession)', 'ავტომობილის გადაცემის აქტი (Certificat de cession)')}
                   </p>
-                  <p className="text-[11px] text-slate-300 mt-0.5">
+                  <p className="text-[11px] text-[var(--secondary-foreground)] mt-0.5">
                     {L(
                       'Modèle gouvernemental officiel actif (Exemplaires 1 & 2)',
                       'Единый поддерживаемый правительственный шаблон PDF (экземпляры 1 и 2)',
@@ -3191,16 +3191,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
                 <div className="xl:col-span-5 space-y-4">
                   {/* Global Offsets Card */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3.5">
+                  <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-sm font-bold text-white">
+                      <h2 className="text-sm font-bold text-[var(--foreground)]">
                         {L('Décalages globaux du modèle', 'Глобальные смещения шаблона', 'Ձևանմուշի ընդհանուր շեղումներ', 'შაბლონის გლობალური წანაცვლება')}
                       </h2>
                       <button
                         type="button"
                         data-testid="admin-cerfa-reset-tpl-btn"
                         onClick={handleResetSelectedCerfaTemplate}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--secondary-foreground)] border border-[var(--border)] transition"
                       >
                         <RotateCcw className="w-3 h-3" />
                         <span>{L('Réinitialiser modèle', 'Сбросить шаблон', 'Վերականգնել ձևանմուշը', 'შაბლონის განულება')}</span>
@@ -3211,7 +3211,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <div>
                         <label
                           htmlFor="admin-cerfa-offset-x"
-                          className="block text-[11px] font-semibold text-slate-300 mb-1"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
                         >
                           {L('Décalage X', 'Смещение X', 'Շեղում X', 'წანაცვლება X')}
                         </label>
@@ -3225,14 +3225,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onChange={(e) =>
                             updateCurrentOffsets({ offsetX: Number(e.target.value) || 0 })
                           }
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white tabular-nums"
+                          className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs text-[var(--foreground)] tabular-nums"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="admin-cerfa-offset-y"
-                          className="block text-[11px] font-semibold text-slate-300 mb-1"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
                         >
                           {L('Décalage Y', 'Смещение Y', 'Շեղում Y', 'წანაცვლება Y')}
                         </label>
@@ -3246,14 +3246,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onChange={(e) =>
                             updateCurrentOffsets({ offsetY: Number(e.target.value) || 0 })
                           }
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white tabular-nums"
+                          className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs text-[var(--foreground)] tabular-nums"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="admin-cerfa-font-delta"
-                          className="block text-[11px] font-semibold text-slate-300 mb-1"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
                         >
                           {L('Police Δ', 'Шрифт Δ', 'Տառաչափ Δ', 'შრიფტი Δ')}
                         </label>
@@ -3267,16 +3267,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           onChange={(e) =>
                             updateCurrentOffsets({ fontSizeDelta: Number(e.target.value) || 0 })
                           }
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs text-white tabular-nums"
+                          className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs text-[var(--foreground)] tabular-nums"
                         />
                       </div>
                     </div>
                   </div>
 
                   {/* Per-Field Coordinate Calibration Card */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4">
+                  <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4">
                     <div>
-                      <h2 className="text-sm font-bold text-white">
+                      <h2 className="text-sm font-bold text-[var(--foreground)]">
                         {L(
                           'Calibration précise des coordonnées (pt)',
                           'Точная калибровка координат поля (pt)',
@@ -3284,7 +3284,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           'ველის კოորդინატების ზუსტი კალიბრაცია (pt)'
                         )}
                       </h2>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
                         {L(
                           'Le champ actif est surligné en ambre/rouge sur l’aperçu à droite',
                           'Выбранное поле подсвечивается янтарно-красной рамкой на бланке справа',
@@ -3298,7 +3298,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <div>
                         <label
                           htmlFor="admin-cerfa-field-select"
-                          className="block text-xs font-semibold text-slate-300 mb-1.5"
+                          className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1.5"
                         >
                           {L('Champ du document', 'Поле документа', 'Փաստաթղթի դաշտ', 'დოკუმენტის ველი')}
                         </label>
@@ -3308,7 +3308,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           {...SELECT_NO_AUTOFILL_PROPS}
                           value={selectedCerfa15776Path}
                           onChange={(e) => setSelectedCerfa15776Path(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+                          className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                         >
                           {sections15776.map((sec) => (
                             <optgroup key={sec} label={sec}>
@@ -3327,7 +3327,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           <div>
                             <label
                               htmlFor="admin-cerfa-field-x"
-                              className="block text-[11px] font-semibold text-slate-400 mb-1"
+                              className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
                             >
                               X (pt)
                             </label>
@@ -3341,14 +3341,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               onChange={(e) =>
                                 updateSelectedFieldCoords({ x: Number(e.target.value) || 0 })
                               }
-                              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-amber-400 tabular-nums"
+                              className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs font-mono text-[var(--primary)] tabular-nums"
                             />
                           </div>
 
                           <div>
                             <label
                               htmlFor="admin-cerfa-field-y"
-                              className="block text-[11px] font-semibold text-slate-400 mb-1"
+                              className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
                             >
                               Y (pt)
                             </label>
@@ -3362,14 +3362,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               onChange={(e) =>
                                 updateSelectedFieldCoords({ y: Number(e.target.value) || 0 })
                               }
-                              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-sky-400 tabular-nums"
+                              className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs font-mono text-sky-500 tabular-nums"
                             />
                           </div>
 
                           <div>
                             <label
                               htmlFor="admin-cerfa-field-size"
-                              className="block text-[11px] font-semibold text-slate-400 mb-1"
+                              className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
                             >
                               {L('Taille (pt)', 'Шрифт (pt)', 'Չափս (pt)', 'ზომა (pt)')}
                             </label>
@@ -3387,7 +3387,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   size: Math.max(4, Number(e.target.value) || 8),
                                 })
                               }
-                              className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-white tabular-nums"
+                              className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs font-mono text-[var(--foreground)] tabular-nums"
                             />
                           </div>
 
@@ -3395,7 +3395,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             <div>
                               <label
                                 htmlFor="admin-cerfa-field-stepx"
-                                className="block text-[11px] font-semibold text-slate-400 mb-1"
+                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
                               >
                                 stepX (pt)
                               </label>
@@ -3413,7 +3413,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     stepX: Math.max(4, Number(e.target.value) || 12),
                                   })
                                 }
-                                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-mono text-white tabular-nums"
+                                className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs font-mono text-[var(--foreground)] tabular-nums"
                               />
                             </div>
                           )}
@@ -3423,8 +3423,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                     {activeFieldValues && (
                       <div className="space-y-2 pt-1">
-                        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-slate-400">
+                        <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[var(--muted-foreground)]">
                             {L('Ajuster X :', 'Сдвиг X:', 'Տեղաշարժ X՝', 'წანაცვლება X:')}
                           </span>
                           <div className="flex items-center gap-1.5">
@@ -3433,7 +3433,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 key={`admin-x-${delta}`}
                                 type="button"
                                 onClick={() => nudgeSelectedField('x', delta)}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] transition"
                               >
                                 {delta > 0 ? `+${delta}` : delta}
                               </button>
@@ -3441,8 +3441,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           </div>
                         </div>
 
-                        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-semibold text-slate-400">
+                        <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-[var(--muted-foreground)]">
                             {L('Ajuster Y :', 'Сдвиг Y:', 'Տեղաշարժ Y՝', 'წანაცვლება Y:')}
                           </span>
                           <div className="flex items-center gap-1.5">
@@ -3451,7 +3451,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 key={`admin-y-${delta}`}
                                 type="button"
                                 onClick={() => nudgeSelectedField('y', delta)}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] transition"
                               >
                                 {delta > 0 ? `+${delta}` : delta}
                               </button>
@@ -3461,12 +3461,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
-                      <div className="text-[11px] text-slate-400">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[var(--border)]">
+                      <div className="text-[11px] text-[var(--muted-foreground)]">
                         <span>Firestore: </span>
-                        <code className="text-slate-300 font-mono">platform_settings/cerfa_templates</code>
+                        <code className="text-[var(--secondary-foreground)] font-mono">platform_settings/cerfa_templates</code>
                         {cerfaCalibrationDraft.updatedAtIso && (
-                          <span className="ml-2 text-slate-500">
+                          <span className="ml-2 text-[var(--muted-foreground)]">
                             · {cerfaCalibrationDraft.updatedAtIso.slice(0, 19).replace('T', ' ')}
                           </span>
                         )}
@@ -3477,7 +3477,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         data-testid="admin-cerfa-save-btn"
                         disabled={isSavingCerfa}
                         onClick={handleSaveCerfaCalibration}
-                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 transition shadow-sm"
+                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] transition shadow-sm"
                       >
                         {isSavingCerfa ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -3516,10 +3516,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-bold text-white">
+                <h1 className="text-xl font-bold text-[var(--foreground)]">
                   {L('Gestion des catégories de dépenses', 'Управление категориями расходов', 'Ծախսերի կատեգորիաների կառավարում', 'ხარჯების კატეგორიების მართვა')}
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-[var(--muted-foreground)] mt-1">
                   {L(
                     'Créez, renommez et ordonnez les catégories globales de dépenses (/system_config/expenses)',
                     'Создавайте, переименовывайте, настраивайте иконки, суммы по умолчанию и порядок отображения (/system_config/expenses)',
@@ -3531,7 +3531,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <button
                 type="button"
                 onClick={handleResetCategories}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition self-start"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition self-start"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>{L('Réinitialiser', 'Сбросить по умолчанию', 'Վերականգնել լռելյայնը', 'ნაგულისხმევის დაბრუნება')}</span>
@@ -3542,10 +3542,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <form
               onSubmit={handleSaveCategory}
               {...FORM_NO_AUTOFILL_PROPS}
-              className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4"
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-white">
+                <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {editingCategoryId
                     ? L('Modifier la catégorie', 'Редактировать категорию', 'Խմբագրել կատեգորիան', 'კატეგორიის რედაქტირება')
                     : L('Ajouter une nouvelle catégorie', 'Добавить новую категорию', 'Ավելացնել նոր կատեգորիա', 'ახალი კატეგორიის დამატება')}
@@ -3554,7 +3554,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <button
                     type="button"
                     onClick={resetCategoryForm}
-                    className="text-xs text-slate-400 hover:text-white"
+                    className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   >
                     {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
                   </button>
@@ -3564,7 +3564,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Multilingual Labels: FR, RU, HY, KA */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('Nom (FR) *', 'Название (FR) *', 'Անվանում (FR) *', 'სახელი (FR) *')}
                   </label>
                   <input
@@ -3575,11 +3575,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     value={catFormFr}
                     onChange={(e) => setCatFormFr(e.target.value)}
                     placeholder="ex. Expertise / Diagnostic"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('Nom (RU) *', 'Название (RU) *', 'Անվանում (RU) *', 'სახელი (RU) *')}
                   </label>
                   <input
@@ -3590,11 +3590,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     value={catFormRu}
                     onChange={(e) => setCatFormRu(e.target.value)}
                     placeholder="напр. Диагностика / Подбор"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('Nom (HY)', 'Название (HY)', 'Անվանում (HY)', 'სახელი (HY)')}
                   </label>
                   <input
@@ -3604,11 +3604,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     value={catFormHy}
                     onChange={(e) => setCatFormHy(e.target.value)}
                     placeholder="օր. Ախտորոշում / Պահեստամասեր"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('Nom (KA)', 'Название (KA)', 'Անվանում (KA)', 'სახელი (KA)')}
                   </label>
                   <input
@@ -3618,7 +3618,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     value={catFormKa}
                     onChange={(e) => setCatFormKa(e.target.value)}
                     placeholder="მაგ. დიაგნოსტიკა / ნაწილები"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
               </div>
@@ -3626,7 +3626,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Optional ID, Default Amount & Live Preview */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('ID catégorie (optionnel)', 'ID категории (опционально)', 'Կատեգորիայի ID (ըստ ցանկության)', 'კატეგორიის ID (არასავალდებულო)')}
                   </label>
                   <input
@@ -3646,9 +3646,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       'Ավտոմատ անունից (օր. diagnostic_auto)',
                       'ავტო სახელიდან (მაგ. diagnostic_auto)'
                     )}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-amber-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] disabled:opacity-60 disabled:cursor-not-allowed"
                   />
-                  <p className="text-[10px] text-slate-500 mt-1 font-mono">
+                  <p className="text-[10px] text-[var(--muted-foreground)] mt-1 font-mono">
                     {editingCategoryId
                       ? L(
                           'ID verrouillé après création',
@@ -3668,7 +3668,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('Montant par défaut (€)', 'Сумма по умолчанию (€)', 'Լռելյայն գումար (€)', 'ნაგულისხმევი თანხა (€)')}
                   </label>
                   <input
@@ -3678,31 +3678,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     {...getNoAutofillProps('admin-cat-default-amount', 'standard')}
                     value={catFormDefaultAmount}
                     onChange={(e) => setCatFormDefaultAmount(Number(e.target.value) || 0)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white tabular-nums focus:outline-none focus:border-amber-500"
+                    className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] tabular-nums focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
                 {/* Live Category Preview */}
                 <div>
-                  <span className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <span className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1">
                     {L('Aperçu en direct', 'Предпросмотр', 'Ուղիղ նախադիտում', 'ცოცხალი წინასწარი ხედი')}
                   </span>
                   <div
                     data-testid="admin-cat-live-preview"
-                    className="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 min-h-[34px]"
+                    className="flex items-center justify-between gap-2 bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-1.5 min-h-[34px]"
                   >
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+                      <span className="w-6 h-6 rounded-lg bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center shrink-0">
                         {renderExpenseCategoryIcon(catFormIcon, 'w-3.5 h-3.5')}
                       </span>
-                      <span className="text-xs font-semibold text-white truncate">
+                      <span className="text-xs font-semibold text-[var(--foreground)] truncate">
                         {L(catFormFr, catFormRu, catFormHy, catFormKa) ||
                           catFormFr ||
                           catFormRu ||
-                          L('Nouvelle catégorie', 'Новая категория', 'Նոր կատեգորիա', 'ახალი კატეგორია')}
+                          L('Nouvelle catégorie', 'Новая категория', 'Նոր կատեգորիա', 'ახალი კატეգორია')}
                       </span>
                     </div>
-                    <span className="text-[10px] font-mono text-amber-400 shrink-0">
+                    <span className="text-[10px] font-mono text-[var(--primary)] shrink-0">
                       {catFormIcon}
                     </span>
                   </div>
@@ -3712,17 +3712,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Visual Icon Grid Selector */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label className="block text-[11px] font-semibold text-slate-400">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {L('Icône de la catégorie', 'Иконка категории', 'Կատեգորիայի պատկերակ', 'კატეგორიის ხატულა')}
                   </label>
-                  <span className="text-[11px] font-mono text-amber-400" data-testid="admin-cat-selected-icon">
+                  <span className="text-[11px] font-mono text-[var(--primary)]" data-testid="admin-cat-selected-icon">
                     {catFormIcon}
                   </span>
                 </div>
                 <div
                   className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2"
                   role="radiogroup"
-                  aria-label={L('Icône de la catégorie', 'Иконка категории', 'Կատեգորիայի պատկերակ', 'კატეგორიის ხატულა')}
+                  aria-label={L('Icône de la catégorie', 'Иконка категории', 'Կատեգորիայի պատկերակ', 'კატեგორიის ხატულა')}
                 >
                   {EXPENSE_CATEGORY_ICON_OPTIONS.map((opt) => {
                     const isSelected = catFormIcon === opt.id;
@@ -3738,20 +3738,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         title={optLabel}
                         className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition ${
                           isSelected
-                            ? 'bg-amber-500/15 border-amber-500 text-white shadow-sm'
-                            : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                            ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--foreground)] shadow-sm'
+                            : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:border-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         <span
                           className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                            isSelected ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-amber-400'
+                            isSelected ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'bg-[var(--card)] text-[var(--primary)]'
                           }`}
                         >
                           {renderExpenseCategoryIcon(opt.id, 'w-3.5 h-3.5')}
                         </span>
                         <div className="min-w-0 leading-tight">
                           <div className="text-[11px] font-mono font-semibold truncate">{opt.id}</div>
-                          <div className="text-[10px] text-slate-400 truncate">
+                          <div className="text-[10px] text-[var(--muted-foreground)] truncate">
                             {optLabel}
                           </div>
                         </div>
@@ -3764,7 +3764,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {catFormError && (
                 <div
                   data-testid="admin-cat-error"
-                  className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-400 font-medium"
+                  className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-500 font-medium"
                 >
                   {catFormError}
                 </div>
@@ -3774,7 +3774,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <button
                   type="submit"
                   data-testid="admin-cat-submit-btn"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>
@@ -3787,10 +3787,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </form>
 
             {/* Categories List */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 text-[11px] font-semibold text-slate-400">
+                  <tr className="border-b border-[var(--border)] text-[11px] font-semibold text-[var(--muted-foreground)]">
                     <th className="py-3 px-4">#</th>
                     <th className="py-3 px-4">ID</th>
                     <th className="py-3 px-4">{L('Nom (FR)', 'Название (FR)', 'Անվանում (FR)', 'სახელი (FR)')}</th>
@@ -3802,22 +3802,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <th className="py-3 px-4 text-right">{L('Actions', 'Действия', 'Գործողություններ', 'მოქმედებები')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-[var(--border)]">
                   {expenseCategories.map((cat, idx) => (
-                    <tr key={cat.id} className="hover:bg-slate-800/30 transition">
-                      <td className="py-2.5 px-4 tabular-nums text-slate-400">{idx + 1}</td>
-                      <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400">{cat.id}</td>
-                      <td className="py-2.5 px-4 font-semibold text-white">{cat.labelFr}</td>
-                      <td className="py-2.5 px-4 font-semibold text-slate-200">{cat.labelRu}</td>
-                      <td className="py-2.5 px-4 text-slate-300">{cat.labelHy || '—'}</td>
-                      <td className="py-2.5 px-4 text-slate-300">{cat.labelKa || '—'}</td>
+                    <tr key={cat.id} className="hover:bg-[var(--surface-muted)]/60 transition">
+                      <td className="py-2.5 px-4 tabular-nums text-[var(--muted-foreground)]">{idx + 1}</td>
+                      <td className="py-2.5 px-4 font-mono text-[11px] text-[var(--muted-foreground)]">{cat.id}</td>
+                      <td className="py-2.5 px-4 font-semibold text-[var(--foreground)]">{cat.labelFr}</td>
+                      <td className="py-2.5 px-4 font-semibold text-[var(--secondary-foreground)]">{cat.labelRu}</td>
+                      <td className="py-2.5 px-4 text-[var(--secondary-foreground)]">{cat.labelHy || '—'}</td>
+                      <td className="py-2.5 px-4 text-[var(--secondary-foreground)]">{cat.labelKa || '—'}</td>
                       <td className="py-2.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 text-amber-400 font-mono text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 text-[var(--primary)] font-mono text-[11px]">
                           {renderExpenseCategoryIcon(cat.icon, 'w-3.5 h-3.5')}
                           <span>{cat.icon}</span>
                         </span>
                       </td>
-                      <td className="py-2.5 px-4 text-right tabular-nums text-slate-200">
+                      <td className="py-2.5 px-4 text-right tabular-nums text-[var(--foreground)]">
                         {formatEuro(cat.defaultAmount || 0)}
                       </td>
                       <td className="py-2.5 px-4 text-right">
@@ -3827,7 +3827,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             disabled={idx === 0}
                             onClick={() => handleMoveCategory(idx, -1)}
                             title={L('Monter', 'Выше', 'Բարձրացնել', 'ზემოთ')}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-30 transition"
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 text-[var(--secondary-foreground)] disabled:opacity-30 transition"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
@@ -3836,7 +3836,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             disabled={idx === expenseCategories.length - 1}
                             onClick={() => handleMoveCategory(idx, 1)}
                             title={L('Descendre', 'Ниже', 'Իջեցնել', 'ქვემოთ')}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 disabled:opacity-30 transition"
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 text-[var(--secondary-foreground)] disabled:opacity-30 transition"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -3844,7 +3844,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             onClick={() => handleEditCategory(cat)}
                             title={L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-400 transition"
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 text-[var(--primary)] transition"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
@@ -3852,7 +3852,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             onClick={() => handleDeleteCategory(cat.id)}
                             title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-red-950/60 text-red-400 transition"
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-red-500/15 text-red-500 transition"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -3871,10 +3871,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-bold text-white">
+                <h1 className="text-xl font-bold text-[var(--foreground)]">
                   {L('Contrôle Global des Fonctions', 'Управление функциями (Feature Controls)', 'Ֆունկցիաների գլոբալ կառավարում', 'ფუნქციების გლობალური მართვა')}
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-[var(--muted-foreground)] mt-1">
                   {L(
                     'Activation ou désactivation instantanée des modules pour tous les utilisateurs (platform_settings/feature_flags)',
                     'Мгновенное включение/отключение модулей для всех пользователей платформы (platform_settings/feature_flags)',
@@ -3888,7 +3888,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   type="button"
                   onClick={handleResetFeatureFlags}
                   disabled={isSavingFeatureFlags}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition disabled:opacity-60"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{L('Tout activer', 'Включить все', 'Միացնել բոլորը', 'ყველას ჩართვა')}</span>
@@ -3898,7 +3898,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   data-testid="admin-save-feature-flags-btn"
                   onClick={handleSaveFeatureFlags}
                   disabled={isSavingFeatureFlags}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm transition disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition disabled:opacity-60"
                 >
                   {isSavingFeatureFlags ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -4009,26 +4009,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 return (
                   <div
                     key={item.key}
-                    className={`bg-slate-900 border rounded-2xl p-5 flex items-start justify-between gap-4 transition ${
-                      enabled ? 'border-slate-800' : 'border-red-500/30 bg-slate-900/60'
+                    className={`bg-[var(--card)] border rounded-2xl p-5 flex items-start justify-between gap-4 transition ${
+                      enabled ? 'border-[var(--border)]' : 'border-red-500/30 opacity-85'
                     }`}
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-bold text-white">
+                        <h2 className="text-sm font-bold text-[var(--foreground)]">
                           {itemTitle}
                         </h2>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                             enabled
-                              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                              ? 'bg-[var(--success)]/15 text-[var(--success)] border border-[var(--success)]/30'
+                              : 'bg-red-500/15 text-red-500 border border-red-500/30'
                           }`}
                         >
                           {enabled ? 'ON' : 'OFF'}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-400 leading-relaxed">
+                      <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
                         {itemDesc}
                       </p>
                     </div>
@@ -4040,7 +4040,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       aria-label={itemTitle}
                       onClick={() => handleToggleFeatureFlag(item.key)}
                       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-                        enabled ? 'bg-emerald-500' : 'bg-slate-700'
+                        enabled ? 'bg-[var(--success)]' : 'bg-[var(--surface-muted)]'
                       }`}
                     >
                       <span
@@ -4057,11 +4057,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             {/* GLOBAL FRENCH TAX ENGINE DEFAULTS (/settings/tax_defaults) */}
             <div
               data-testid="admin-french-tax-defaults"
-              className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-4"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
                 <div>
-                  <h2 className="text-base font-bold text-white">
+                  <h2 className="text-base font-bold text-[var(--foreground)]">
                     {pickLocalized(lang, {
                       fr: 'Barèmes fiscaux France par défaut (Particulier / Micro-entrepreneur)',
                       ru: 'Налоговые настройки Франции по умолчанию (Particulier / Micro-entrepreneur)',
@@ -4069,7 +4069,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       ka: 'საფრანგეთის ნაგულისხმევი საგადასახადო განაკვეთები (Particulier / Micro-entrepreneur)',
                     })}
                   </h2>
-                  <p className="text-xs text-slate-400 mt-1">
+                  <p className="text-xs text-[var(--muted-foreground)] mt-1">
                     {pickLocalized(lang, {
                       fr: 'Valeurs par défaut globales pour les nouveaux espaces et l’estimation fiscale (/settings/tax_defaults)',
                       ru: 'Глобальные значения по умолчанию для новых профилей и оценочного расчёта (/settings/tax_defaults)',
@@ -4082,7 +4082,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <button
                     type="button"
                     onClick={handleResetTaxDefaults}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>
@@ -4115,7 +4115,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-slate-400">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {pickLocalized(lang, {
                       fr: 'Profil par défaut',
                       ru: 'Профиль по умолчанию',
@@ -4172,21 +4172,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       {
                         value: 'particulier',
                         label: pickLocalized(lang, {
-                          fr: 'Particulier (Vente privée)',
-                          ru: 'Particulier (Частное лицо)',
+                          fr: 'Particulier',
+                          ru: 'Частное лицо (Particulier)',
                           hy: 'Particulier (Անհատ)',
                           ka: 'Particulier (ფიზიკური პირი)',
                         }),
                       },
                     ]}
-                    triggerClassName="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                    triggerClassName="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)]"
                   />
                 </div>
 
                 {taxDefaultsDraft.legalStatus !== 'particulier' && (
                   <>
                     <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-slate-400">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                         URSSAF Micro (%)
                       </label>
                       <input
@@ -4202,12 +4202,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             socialContributionRate: Math.max(0, Number(e.target.value) || 0),
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums"
+                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-slate-400">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                         Versement libératoire (%)
                       </label>
                       <div className="flex items-center gap-2">
@@ -4221,8 +4221,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           }
                           className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
                             taxDefaultsDraft.versementLiberatoireEnabled
-                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                              : 'bg-slate-950 text-slate-400 border-slate-700'
+                              ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/40'
+                              : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
                           }`}
                         >
                           {taxDefaultsDraft.versementLiberatoireEnabled ? 'YES' : 'NO'}
@@ -4240,7 +4240,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               versementLiberatoireRate: Math.max(0, Number(e.target.value) || 0),
                             }))
                           }
-                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums"
+                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
                         />
                       </div>
                     </div>
@@ -4250,7 +4250,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {taxDefaultsDraft.legalStatus !== 'micro_entreprise' &&
                 taxDefaultsDraft.legalStatus !== 'particulier' ? (
                   <div className="space-y-1.5">
-                    <label className="block text-[11px] font-semibold text-slate-400">
+                    <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                       {pickLocalized(lang, {
                         fr: 'Régime TVA par défaut',
                         ru: 'Режим НДС (TVA) по умолчанию',
@@ -4287,12 +4287,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           }),
                         },
                       ]}
-                      triggerClassName="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
+                      triggerClassName="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)]"
                     />
                   </div>
                 ) : taxDefaultsDraft.legalStatus === 'micro_entreprise' ? (
                   <div className="space-y-1.5">
-                    <label className="block text-[11px] font-semibold text-slate-400">
+                    <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                       {pickLocalized(lang, {
                         fr: 'TVA par défaut',
                         ru: 'НДС (TVA) по умолчанию',
@@ -4300,12 +4300,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         ka: 'დღგ (TVA) ნაგულისხმევი',
                       })}
                     </label>
-                    <div className="w-full px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs font-semibold text-slate-300">
+                    <div className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--secondary-foreground)]">
                       Franchise en base (0% · Art. 293 B)
                     </div>
                   </div>
                 ) : (
-                  <div className="md:col-span-3 flex items-center rounded-xl bg-blue-500/10 border border-blue-500/25 px-3.5 py-2.5 text-xs text-blue-200">
+                  <div className="md:col-span-3 flex items-center rounded-xl bg-blue-500/10 border border-blue-500/25 px-3.5 py-2.5 text-xs text-blue-600 dark:text-blue-200">
                     {pickLocalized(lang, {
                       fr: 'Profil Particulier : aucune cotisation URSSAF, aucun Versement libératoire et aucune TVA ne sont appliqués (0 € de taxes).',
                       ru: 'Профиль Particulier: взносы URSSAF, Versement libératoire и НДС полностью отключены (налоги 0 €).',
@@ -4324,7 +4324,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       : 'md:grid-cols-2'
                   } gap-4`}>
                     <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-slate-400">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                         {pickLocalized(lang, {
                           fr: 'Abattement Micro-BIC (%)',
                           ru: 'Вычет Micro-BIC (%)',
@@ -4345,12 +4345,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             microBicAbattementPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums"
+                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-slate-400">
+                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                         {pickLocalized(lang, {
                           fr: 'Taux IR Micro-BIC estimé (%)',
                           ru: 'Оценочный IR Micro-BIC (%)',
@@ -4371,13 +4371,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             microBicIncomeTaxRate: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                           }))
                         }
-                        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums"
+                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
                       />
                     </div>
 
                     {taxDefaultsDraft.legalStatus !== 'micro_entreprise' && (
                         <div className="space-y-1.5">
-                          <label className="block text-[11px] font-semibold text-slate-400">
+                          <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                             {pickLocalized(lang, {
                               fr: 'Taux TVA (%)',
                               ru: 'Ставка НДС / TVA (%)',
@@ -4398,13 +4398,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 vatRatePercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
                               }))
                             }
-                            className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-bold text-white tabular-nums"
+                            className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
                           />
                         </div>
                       )}
                   </div>
 
-                  <p className="text-[11px] text-slate-400 bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2.5">
+                  <p className="text-[11px] text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded-xl px-3.5 py-2.5">
                     {t('taxAccountantDisclaimer')}
                   </p>
                 </>
@@ -4418,10 +4418,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h1 className="text-xl font-bold text-white">
+                <h1 className="text-xl font-bold text-[var(--foreground)]">
                   {L('Studio UI, Mise en page & Textes', 'Студия UI, макета и текстов', 'UI, դասավորության և տեքստերի ստուդիա', 'UI-ის, განლაგებისა და ტექსტების სტუდია')}
                 </h1>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-[var(--muted-foreground)] mt-1">
                   {L(
                     'Contrôle global des rayons, espacements, fiches véhicules et libellés (settings/ui_customization)',
                     'Глобальное управление отступами, скруглениями, отчётом продажи и всеми текстами (settings/ui_customization)',
@@ -4434,7 +4434,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleResetAllTexts}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>{L('Réinitialiser textes', 'Сбросить тексты', 'Վերականգնել տեքստերը', 'ტექსტების განულება')}</span>
@@ -4442,7 +4442,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveUiAndTexts}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition whitespace-nowrap shrink-0"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{L('Enregistrer UI & Textes', 'Сохранить UI и тексты', 'Պահպանել UI-ն և տեքստերը', 'UI-ის და ტექსტების შენახვა')}</span>
@@ -4452,11 +4452,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
             {/* Section A: Vehicle Detail & Sale Ledger Layout Tokens + Live Preview */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-              <div className="xl:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div className="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-amber-400" />
-                    <h2 className="text-sm font-bold text-white">
+                    <Sliders className="w-4 h-4 text-[var(--primary)]" />
+                    <h2 className="text-sm font-bold text-[var(--foreground)]">
                       {L(
                         'Tokens de mise en page (Fiche & P&L)',
                         'Токены макета карточки авто и P&L',
@@ -4476,7 +4476,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         sectionGap: DEFAULT_SYSTEM_THEME_CONFIG.sectionGap,
                       }))
                     }
-                    className="text-[11px] font-semibold text-slate-400 hover:text-amber-400 transition"
+                    className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] transition"
                   >
                     {L('Réinitialiser layout', 'Сбросить макет', 'Վերականգնել դասավորությունը', 'განლაგების განულება')}
                   </button>
@@ -4484,7 +4484,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* Card Radius */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-slate-400">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {L('Rayon des cartes (--ag-card-radius)', 'Скругление карточек (--ag-card-radius)', 'Քարտերի կորություն (--ag-card-radius)', 'ბარათების მომრგვალება (--ag-card-radius)')}
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -4499,8 +4499,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           }
                           className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
                             active
-                              ? 'bg-amber-500 text-slate-950 border-amber-500'
-                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                              : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                           }`}
                         >
                           {r}
@@ -4512,7 +4512,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* Button Radius */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-slate-400">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {L('Rayon des boutons & onglets (--ag-button-radius)', 'Скругление кнопок и вкладок (--ag-button-radius)', 'Կոճակների կորություն (--ag-button-radius)', 'ღილაკების მომრგვალება (--ag-button-radius)')}
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -4527,8 +4527,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           }
                           className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
                             active
-                              ? 'bg-amber-500 text-slate-950 border-amber-500'
-                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                              : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                           }`}
                         >
                           {r}
@@ -4540,7 +4540,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* Card Padding Density */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-slate-400">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {L('Marge interne des cartes (--ag-card-padding)', 'Внутренние отступы карточек (--ag-card-padding)', 'Քարտերի ներքին բացատ (--ag-card-padding)', 'ბარათების შიდა დაშორება (--ag-card-padding)')}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -4561,8 +4561,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           }
                           className={`py-2 px-2.5 rounded-lg text-xs font-bold border transition ${
                             active
-                              ? 'bg-amber-500 text-slate-950 border-amber-500'
-                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                              : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                           }`}
                         >
                           {L(opt.labelFr, opt.labelRu, opt.labelHy, opt.labelKa)} ({CARD_PADDING_VALUES[opt.id]})
@@ -4574,7 +4574,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 {/* Section Gap */}
                 <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-slate-400">
+                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {L('Espacement des sections (--ag-section-gap)', 'Интервал между секциями (--ag-section-gap)', 'Բաժինների միջակայք (--ag-section-gap)', 'სექციებს შორის დაშორება (--ag-section-gap)')}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
@@ -4589,8 +4589,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           }
                           className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
                             active
-                              ? 'bg-amber-500 text-slate-950 border-amber-500'
-                              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                              : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                           }`}
                         >
                           {gap}
@@ -4602,15 +4602,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
 
               {/* Section B: Live Preview of Vehicle Detail & Sale Ledger */}
-              <div className="xl:col-span-6 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <div className="xl:col-span-6 bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Eye className="w-4 h-4 text-emerald-400" />
-                    <h2 className="text-sm font-bold text-white">
+                    <Eye className="w-4 h-4 text-[var(--success)]" />
+                    <h2 className="text-sm font-bold text-[var(--foreground)]">
                       {L('Aperçu Fiche Véhicule & P&L', 'Предпросмотр карточки авто и P&L', 'Մեքենայի քարտի և P&L նախադիտում', 'ავტომობილის ბარათისა და P&L წინასწარი ხედი')}
                     </h2>
                   </div>
-                  <span className="text-[11px] font-semibold text-slate-400">
+                  <span className="text-[11px] font-semibold text-[var(--muted-foreground)]">
                     {theme === 'light'
                       ? L('Clair', 'Светлая', 'Լուսավոր', 'ნათელი')
                       : L('Sombre', 'Тёмная', 'Մութ', 'მუქი')}
@@ -4817,8 +4817,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     onClick={() => setSelectedTextCategory(cat.id)}
                     className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
                       active
-                        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                        : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-bold'
+                        : 'bg-[var(--card)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--muted-foreground)]'
                     }`}
                   >
                     {L(cat.labelFr, cat.labelRu, cat.labelHy, cat.labelKa)} ({translationCategoryCounts[cat.id]})
@@ -4829,7 +4829,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="relative flex-1 max-w-md">
-                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   {...getNoAutofillProps('admin-texts-search', 'standard')}
@@ -4841,11 +4841,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     'Որոնել բանալիով կամ տեքստով...',
                     'ძიება გასაღებით ან ტექსტით...'
                   )}
-                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                 />
               </div>
               <div className="flex items-center gap-4">
-                <span className="text-xs text-slate-400 tabular-nums">
+                <span className="text-xs text-[var(--muted-foreground)] tabular-nums">
                   {L(
                     `Affichés : ${allTranslationKeys.length}`,
                     `Показано: ${allTranslationKeys.length}`,
@@ -4853,23 +4853,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     `ნაჩვენებია: ${allTranslationKeys.length}`
                   )}
                 </span>
-                <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--secondary-foreground)] cursor-pointer">
                   <input
                     type="checkbox"
                     autoComplete="off"
                     checked={onlyModifiedTexts}
                     onChange={(e) => setOnlyModifiedTexts(e.target.checked)}
-                    className="rounded border-slate-700 bg-slate-900 text-amber-500 focus:ring-amber-500"
+                    className="rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
                   />
                   <span>{L('Modifiés uniquement', 'Только изменённые', 'Միայն փոփոխվածները', 'მხოლოდ შეცვლილები')}</span>
                 </label>
               </div>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto max-h-[600px] overflow-y-auto">
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl overflow-x-auto max-h-[600px] overflow-y-auto">
               <table className="w-full min-w-[920px] table-fixed text-left border-collapse text-xs">
-                <thead className="sticky top-0 bg-slate-950 z-10 border-b border-slate-800">
-                  <tr className="text-[11px] font-semibold text-slate-400">
+                <thead className="sticky top-0 bg-[var(--background)] z-10 border-b border-[var(--border)]">
+                  <tr className="text-[11px] font-semibold text-[var(--muted-foreground)]">
                     <th className="py-3 px-2.5 w-36">{L('Clé', 'Ключ', 'Բանալի', 'გასაღები')}</th>
                     <th className="py-3 px-2">{L('Français (FR)', 'Французский (FR)', 'Ֆրանսերեն (FR)', 'ფრანგული (FR)')}</th>
                     <th className="py-3 px-2">{L('Russe (RU)', 'Русский (RU)', 'Ռուսերեն (RU)', 'რუსული (RU)')}</th>
@@ -4879,7 +4879,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <th className="py-3 px-2 text-right w-12">{L('Reset', 'Сброс', 'Վերակ.', 'განულ.')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-[var(--border)]">
                   {allTranslationKeys.map((key) => {
                     const custom = textOverrides[key];
                     const hasCustomColor = Boolean(custom?.color?.trim());
@@ -4897,18 +4897,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     const catId = getTranslationKeyCategory(key);
                     const catObj = TRANSLATION_CATEGORIES.find((c) => c.id === catId);
                     return (
-                      <tr key={key} className="hover:bg-slate-800/30 transition">
+                      <tr key={key} className="hover:bg-[var(--surface-muted)]/60 transition">
                         <td className="py-2.5 px-2.5 align-top">
                           <div
                             className={`font-mono text-[11px] font-semibold truncate ${
-                              isModified ? 'text-amber-400' : 'text-slate-300'
+                              isModified ? 'text-[var(--primary)]' : 'text-[var(--secondary-foreground)]'
                             }`}
                             title={key}
                           >
                             {key}
                           </div>
                           {catObj && (
-                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 max-w-full truncate">
+                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[10px] text-[var(--muted-foreground)] max-w-full truncate">
                               {L(catObj.labelFr, catObj.labelRu, catObj.labelHy, catObj.labelKa)}
                             </span>
                           )}
@@ -4921,10 +4921,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             value={custom?.fr ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'fr', e.target.value)}
                             placeholder={translations.fr[key]}
-                            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                             style={hasCustomColor ? { color: custom?.color } : undefined}
                           />
-                          <div className="text-[10px] text-slate-500 truncate" title={translations.fr[key]}>
+                          <div className="text-[10px] text-[var(--muted-foreground)] truncate" title={translations.fr[key]}>
                             {translations.fr[key]}
                           </div>
                         </td>
@@ -4936,10 +4936,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             value={custom?.ru ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'ru', e.target.value)}
                             placeholder={translations.ru[key]}
-                            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                             style={hasCustomColor ? { color: custom?.color } : undefined}
                           />
-                          <div className="text-[10px] text-slate-500 truncate" title={translations.ru[key]}>
+                          <div className="text-[10px] text-[var(--muted-foreground)] truncate" title={translations.ru[key]}>
                             {translations.ru[key]}
                           </div>
                         </td>
@@ -4951,10 +4951,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             value={custom?.hy ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'hy', e.target.value)}
                             placeholder={translations.hy[key]}
-                            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                             style={hasCustomColor ? { color: custom?.color } : undefined}
                           />
-                          <div className="text-[10px] text-slate-500 truncate" title={translations.hy[key]}>
+                          <div className="text-[10px] text-[var(--muted-foreground)] truncate" title={translations.hy[key]}>
                             {translations.hy[key]}
                           </div>
                         </td>
@@ -4966,10 +4966,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             value={custom?.ka ?? ''}
                             onChange={(e) => handleTextOverrideChange(key, 'ka', e.target.value)}
                             placeholder={translations.ka[key]}
-                            className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                            className="w-full bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                             style={hasCustomColor ? { color: custom?.color } : undefined}
                           />
-                          <div className="text-[10px] text-slate-500 truncate" title={translations.ka[key]}>
+                          <div className="text-[10px] text-[var(--muted-foreground)] truncate" title={translations.ka[key]}>
                             {translations.ka[key]}
                           </div>
                         </td>
@@ -4983,7 +4983,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               onChange={(e) =>
                                 handleTextOverrideChange(key, 'color', e.target.value)
                               }
-                              className="w-6 h-7 rounded-lg bg-transparent border border-slate-700 cursor-pointer p-0.5 shrink-0"
+                              className="w-6 h-7 rounded-lg bg-transparent border border-[var(--border)] cursor-pointer p-0.5 shrink-0"
                             />
                             <input
                               type="text"
@@ -4995,14 +4995,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               onChange={(e) =>
                                 handleTextOverrideChange(key, 'color', e.target.value)
                               }
-                              className="w-[64px] bg-slate-950 border border-slate-800 rounded-lg px-1.5 py-1 text-[11px] font-mono text-slate-200 placeholder-slate-500 tabular-nums focus:outline-none focus:border-amber-500"
+                              className="w-[64px] bg-[var(--background)] border border-[var(--border)] rounded-lg px-1.5 py-1 text-[11px] font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] tabular-nums focus:outline-none focus:border-[var(--primary)]"
                             />
                             {hasCustomColor && (
                               <button
                                 type="button"
                                 onClick={() => handleTextOverrideChange(key, 'color', '')}
                                 title={L('Réinitialiser couleur', 'Сбросить цвет', 'Վերականգնել գույնը', 'ფერის განულება')}
-                                className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+                                className="p-1 rounded bg-[var(--surface-muted)] hover:opacity-90 text-[var(--secondary-foreground)]"
                               >
                                 <RotateCcw className="w-3 h-3" />
                               </button>
@@ -5015,7 +5015,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               type="button"
                               onClick={() => handleResetSingleText(key)}
                               title={L('Réinitialiser', 'Сбросить', 'Վերականգնել', 'განულება')}
-                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                              className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 text-[var(--secondary-foreground)] transition"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                             </button>

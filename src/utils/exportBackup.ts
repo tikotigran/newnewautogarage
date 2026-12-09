@@ -647,13 +647,13 @@ export function validateFacturXReadiness(
         ? 'Statut Particulier (SIRET non requis)'
         : 'Numéro SIRET vendeur (14 chiffres — identifiant 0002)',
       labelRu: isPersonalSeller
-        ? 'Личная продажа (SIRET не требуется)'
+        ? 'Частное лицо (SIRET не требуется)'
         : 'SIRET продавца (14 цифр — схема 0002)',
       labelHy: isPersonalSeller
         ? 'Անհատ վաճառող (SIRET պարտադիր չէ)'
         : 'Վաճառողի SIRET (14 նիշ — սխեմա 0002)',
       labelKa: isPersonalSeller
-        ? 'პირადი გაყიდვა (SIRET არ მოითხოვება)'
+        ? 'ფიზიკური პირი (SIRET არ მოითხოვება)'
         : 'გამყიდველის SIRET (14 ციფრი — სქემა 0002)',
       passed: isPersonalSeller ? true : /^\d{14}$/.test(cleanSiret),
       valuePreview: isPersonalSeller
@@ -867,7 +867,7 @@ export function buildFacturXXml(
   const taxCategoryCode =
     resolvedVatRegime === 'franchise_base' ? 'E' : isStandardOnTotal ? 'S' : 'AE';
   const legalNote = isParticulierDeal
-    ? 'Vente privée réalisée par un particulier non assujetti à la TVA (Art. 256 A du CGI).'
+    ? 'Cession réalisée par un particulier non assujetti à la TVA (Art. 256 A du CGI).'
     : resolvedVatRegime === 'tva_marge' && (sellerSource.tvaMention?.trim() || settings.tvaMention?.trim())
     ? sellerSource.tvaMention?.trim() || settings.tvaMention!
     : vatBreakdown.legalMention;

@@ -828,7 +828,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
         {/* Action Buttons: Status selector, Edit, Sell, Delete */}
         <div
           data-testid="vehicle-detail-actions"
-          className="flex flex-nowrap items-center gap-2 shrink-0"
+          className="flex flex-wrap items-center gap-2"
         >
           {/* Dynamic Lifecycle Status Selector */}
           {canEditAndSell ? (
