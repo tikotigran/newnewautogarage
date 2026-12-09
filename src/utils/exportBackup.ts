@@ -127,7 +127,7 @@ export function buildFinancialLedgerRows(
       (!v.buyerInfo?.sellerProfileType ||
         (dealProfile === 'particulier'
           ? existingSnap?.taxRegime === 'none' || existingSnap?.legalStatus === 'particulier'
-          : existingSnap?.taxRegime === 'micro' || existingSnap?.legalStatus === 'micro_entreprise'));
+          : existingSnap?.taxRegime !== 'none' && existingSnap?.legalStatus !== 'particulier'));
 
     const taxReport = calculateSaleTaxReport({
       salePrice: revenue,
@@ -540,15 +540,45 @@ export interface FacturXReadinessResult {
   warnings: string[];
 }
 
+const INVOICE_SEQ_STORAGE_KEY = 'autogarage_invoice_seq_v1';
+
 export function buildFacturXInvoiceNumber(vehicle: Vehicle): string {
-  const saleYear =
-    vehicle.buyerInfo?.saleDate?.slice(0, 4) ||
-    String(vehicle.year || new Date().getFullYear());
-  const suffix = (vehicle.vin || vehicle.id || '00001')
-    .replace(/[^a-zA-Z0-9]/g, '')
-    .slice(-5)
-    .toUpperCase();
-  return `FAC-${saleYear}-${suffix || '001'}`;
+  const saleDate = (vehicle.buyerInfo?.saleDate || '').trim();
+  const yearMatch = saleDate.match(/^(\d{4})/);
+  const saleYear = yearMatch?.[1] || String(vehicle.year || new Date().getFullYear());
+  const vehicleKey = `${saleYear}:${vehicle.id || 'draft'}`;
+
+  try {
+    if (typeof window !== 'undefined' && window.localStorage && vehicle.id) {
+      const raw = window.localStorage.getItem(INVOICE_SEQ_STORAGE_KEY);
+      const parsed: { lastSeq?: number; byVehicle?: Record<string, string> } = raw
+        ? JSON.parse(raw)
+        : {};
+      const byVehicle =
+        parsed.byVehicle && typeof parsed.byVehicle === 'object' ? parsed.byVehicle : {};
+      if (typeof byVehicle[vehicleKey] === 'string' && byVehicle[vehicleKey]) {
+        return byVehicle[vehicleKey];
+      }
+      const nextSeq = Math.max(1, (Number(parsed.lastSeq) || 0) + 1);
+      const formatted = `FAC-${saleYear}-${String(nextSeq).padStart(4, '0')}`;
+      byVehicle[vehicleKey] = formatted;
+      window.localStorage.setItem(
+        INVOICE_SEQ_STORAGE_KEY,
+        JSON.stringify({ lastSeq: nextSeq, byVehicle })
+      );
+      return formatted;
+    }
+  } catch {
+    // Fallback to deterministic date/id sequence when storage is unavailable
+  }
+
+  const seed = `${saleDate}|${vehicle.id || vehicle.make || '0001'}`;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 9999;
+  }
+  const deterministicSeq = String((Math.abs(hash) % 9999) + 1).padStart(4, '0');
+  return `FAC-${saleYear}-${deterministicSeq}`;
 }
 
 function escapeXml(str: string): string {
@@ -740,17 +770,17 @@ export function buildFacturXXml(
 
   const isCorporateVatSeller =
     !isParticulierDeal &&
-    !vehicle.buyerInfo?.sellerProfileType &&
-    vehicle.purchaseStatus !== 'micro' &&
     (dealSettings.taxRegime === 'sarl' ||
       dealSettings.taxRegime === 'sas' ||
       dealSettings.taxRegime === 'custom');
+  const isMicroExemptSeller =
+    !isParticulierDeal &&
+    !isCorporateVatSeller &&
+    dealSettings.taxRegime === 'micro';
 
   const resolvedVatRegime: VatRegime = (() => {
     const raw =
-      isParticulierDeal ||
-      vehicle.purchaseStatus === 'micro' ||
-      vehicle.buyerInfo?.sellerProfileType === 'micro_entrepreneur'
+      isParticulierDeal || isMicroExemptSeller
         ? options?.vatMode || 'franchise_base'
         : isCorporateVatSeller
         ? options?.vatMode ||
@@ -769,9 +799,7 @@ export function buildFacturXXml(
   })();
 
   const resolvedVatRate =
-    isParticulierDeal ||
-    vehicle.purchaseStatus === 'micro' ||
-    vehicle.buyerInfo?.sellerProfileType === 'micro_entrepreneur'
+    isParticulierDeal || isMicroExemptSeller
       ? options?.vatRatePercent ?? 0
       : isCorporateVatSeller
       ? options?.vatRatePercent ??

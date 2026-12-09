@@ -1,6 +1,8 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -24,7 +26,6 @@ import { generateId } from './garageService';
 import { logEntityChange, logUserActivity } from './auditAndBackupService';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { formatVehicleSummaryLabel } from '../utils/documents';
-import { sortRemindersByDateTime } from '../utils/reminders';
 import { computeEntityFieldDiffs } from '../utils/exportBackup';
 
 const LOCAL_DOCUMENTS_KEY = 'autogarage_documents_store';
@@ -105,81 +106,65 @@ export function subscribeDocuments(
   return () => window.removeEventListener(LOCAL_DOCUMENTS_EVENT, emitLocal);
 }
 
-export function subscribeGarageDocumentsBundle(
-  userId: string,
-  callbacks: {
-    onDocuments: (documents: GarageDocument[]) => void;
-    onWarranties: (warranties: WarrantyRecord[]) => void;
-    onReminders: (reminders: ReminderRecord[]) => void;
-    onError?: (err: unknown) => void;
-  }
-): () => void {
-  if (auth.currentUser) {
-    const q = query(collection(db, 'garage_documents'), where('userId', '==', userId), limit(500));
-    return onSnapshot(
-      q,
-      (snap) => {
-        const docs: GarageDocument[] = [];
-        const warranties: WarrantyRecord[] = [];
-        const reminders: ReminderRecord[] = [];
-        snap.forEach((docSnap) => {
-          const raw = docSnap.data() as GarageDocument & {
-            recordKind?: string;
-            warrantyData?: WarrantyRecord;
-            reminderData?: ReminderRecord;
-          };
-          if (raw.recordKind === 'warranty' && raw.warrantyData) {
-            warranties.push({ ...raw.warrantyData, id: docSnap.id });
-            return;
-          }
-          if (raw.recordKind === 'reminder' && raw.reminderData) {
-            reminders.push({ ...raw.reminderData, id: docSnap.id });
-            return;
-          }
-          if (raw.recordKind === 'team_member' || raw.recordKind === 'team_notification') {
-            return;
-          }
-          docs.push({ ...raw, id: docSnap.id });
-        });
-        docs.sort((a, b) => (b.documentDate || b.createdAt).localeCompare(a.documentDate || a.createdAt));
-        warranties.sort((a, b) => (b.createdAt || b.startDate).localeCompare(a.createdAt || a.startDate));
-        callbacks.onDocuments(docs);
-        callbacks.onWarranties(warranties);
-        callbacks.onReminders(sortRemindersByDateTime(reminders));
-      },
-      (error) => {
-        console.warn('subscribeGarageDocumentsBundle error:', error);
-        if (callbacks.onError) callbacks.onError(error);
-      }
+/**
+ * Owner-only idempotent migration moving legacy wrapped warranty/reminder envelopes out of
+ * `garage_documents` into dedicated `warranties` and `reminders` collections.
+ */
+export async function migrateLegacyWarrantiesAndReminders(userId: string): Promise<void> {
+  if (!auth.currentUser || !userId || auth.currentUser.uid !== userId) return;
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'garage_documents'), where('userId', '==', userId), limit(500))
     );
+    const jobs: Promise<void>[] = [];
+    snap.forEach((docSnap) => {
+      const raw = docSnap.data() as {
+        recordKind?: string;
+        warrantyData?: WarrantyRecord;
+        reminderData?: ReminderRecord;
+      };
+      if (raw.recordKind === 'warranty' && raw.warrantyData) {
+        const w = stripUndefined({
+          ...raw.warrantyData,
+          id: docSnap.id,
+          userId,
+          garageId: raw.warrantyData.garageId || DEFAULT_GARAGE_ID,
+        });
+        jobs.push(
+          (async () => {
+            const targetRef = doc(db, 'warranties', docSnap.id);
+            const existing = await getDoc(targetRef);
+            if (!existing.exists()) {
+              await setDoc(targetRef, w);
+            }
+            await deleteDoc(docSnap.ref).catch(() => undefined);
+          })()
+        );
+      } else if (raw.recordKind === 'reminder' && raw.reminderData) {
+        const r = stripUndefined({
+          ...raw.reminderData,
+          id: docSnap.id,
+          userId,
+          garageId: raw.reminderData.garageId || DEFAULT_GARAGE_ID,
+        });
+        jobs.push(
+          (async () => {
+            const targetRef = doc(db, 'reminders', docSnap.id);
+            const existing = await getDoc(targetRef);
+            if (!existing.exists()) {
+              await setDoc(targetRef, r);
+            }
+            await deleteDoc(docSnap.ref).catch(() => undefined);
+          })()
+        );
+      }
+    });
+    if (jobs.length > 0) {
+      await Promise.all(jobs);
+    }
+  } catch (err) {
+    console.warn('migrateLegacyWarrantiesAndReminders warning:', err);
   }
-
-  const emitDocs = () => {
-    const list = getLocalList<GarageDocument>(LOCAL_DOCUMENTS_KEY);
-    list.sort((a, b) => (b.documentDate || b.createdAt).localeCompare(a.documentDate || a.createdAt));
-    callbacks.onDocuments(list);
-  };
-  const emitWarranties = () => {
-    const list = getLocalList<WarrantyRecord>('autogarage_warranties_store');
-    list.sort((a, b) => (b.createdAt || b.startDate).localeCompare(a.createdAt || a.startDate));
-    callbacks.onWarranties(list);
-  };
-  const emitReminders = () => {
-    const list = getLocalList<ReminderRecord>('autogarage_reminders_store');
-    callbacks.onReminders(sortRemindersByDateTime(list));
-  };
-
-  emitDocs();
-  emitWarranties();
-  emitReminders();
-  window.addEventListener(LOCAL_DOCUMENTS_EVENT, emitDocs);
-  window.addEventListener('autogarage_warranties_updated', emitWarranties);
-  window.addEventListener('autogarage_reminders_updated', emitReminders);
-  return () => {
-    window.removeEventListener(LOCAL_DOCUMENTS_EVENT, emitDocs);
-    window.removeEventListener('autogarage_warranties_updated', emitWarranties);
-    window.removeEventListener('autogarage_reminders_updated', emitReminders);
-  };
 }
 
 export function subscribeDocumentHistory(

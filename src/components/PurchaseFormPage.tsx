@@ -11,7 +11,6 @@ import {
   Plus,
   Trash2,
   Upload,
-  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -24,7 +23,7 @@ import {
   Vehicle,
 } from '../types/garage';
 import {
-  buildSyncedRepairTaskFromPurchase,
+  buildSyncedExpenseFromPurchase,
   buildVehiclePayloadFromPurchase,
   getPaymentMethodLabel,
   getPurchaseCategoryLabel,
@@ -33,7 +32,7 @@ import {
   PURCHASE_CATEGORIES,
   shouldCreateVehicleForPurchase,
   shouldShowVehicleDocumentsForPurchase,
-  shouldSyncRepairForPurchase,
+  shouldSyncExpenseForPurchase,
   validatePurchaseInput,
 } from '../utils/suppliers';
 import { frenchDateToIso, isoToFrenchDate } from '../utils/frenchCompanyLookup';
@@ -41,8 +40,9 @@ import { createPurchase, updatePurchase } from '../services/supplierService';
 import {
   createVehicle,
   generateId,
+  removeGeneralExpensesBySupplierPurchaseId,
   removeRepairTasksBySupplierPurchaseId,
-  upsertRepairTaskBySupplierPurchaseId,
+  upsertGeneralExpenseBySupplierPurchaseId,
 } from '../services/garageService';
 import { createGarageDocument } from '../services/documentService';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
@@ -462,9 +462,9 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
         savedPurchaseId = created.id;
       }
 
-      // 3. Auto-sync parts/workshop/service purchase into linked vehicle's RepairTask & P&L
+      // 3. Auto-sync parts/workshop/service purchase into linked vehicle's Expenses (keeping repair checklist price-free)
       if (savedPurchaseId) {
-        const shouldSync = shouldSyncRepairForPurchase(purCategory, resolvedVehicleId);
+        const shouldSync = shouldSyncExpenseForPurchase(purCategory, resolvedVehicleId);
         const candidateVehicleIds = Array.from(
           new Set(
             [editingPurchase?.vehicleId, resolvedVehicleId].filter((id): id is string =>
@@ -472,13 +472,18 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
             )
           )
         );
-        await removeRepairTasksBySupplierPurchaseId(savedPurchaseId, {
-          exceptVehicleId: shouldSync ? resolvedVehicleId : undefined,
-          candidateVehicleIds,
-        });
+        await Promise.all([
+          removeRepairTasksBySupplierPurchaseId(savedPurchaseId, {
+            candidateVehicleIds,
+          }),
+          removeGeneralExpensesBySupplierPurchaseId(savedPurchaseId, {
+            exceptVehicleId: shouldSync ? resolvedVehicleId : undefined,
+            candidateVehicleIds,
+          }),
+        ]);
 
         if (shouldSync && resolvedVehicleId) {
-          const syncedTask = buildSyncedRepairTaskFromPurchase({
+          const syncedExpense = buildSyncedExpenseFromPurchase({
             purchaseId: savedPurchaseId,
             garageId: targetGarageId,
             supplierName: chosenSupplier.name,
@@ -487,10 +492,10 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
             amount: numericAmount,
             date: resolvedIsoDate,
             invoiceNumber: purInvoiceNumber,
-            notes: purNotes,
+            invoiceProofUrl: purInvoiceProofUrl,
           });
-          await upsertRepairTaskBySupplierPurchaseId(resolvedVehicleId, userId, {
-            ...syncedTask,
+          await upsertGeneralExpenseBySupplierPurchaseId(resolvedVehicleId, userId, {
+            ...syncedExpense,
             supplierPurchaseId: savedPurchaseId,
           });
         }
@@ -738,18 +743,18 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                 </div>
               )}
 
-              {shouldSyncRepairForPurchase(purCategory, purVehicleId) && (
+              {shouldSyncExpenseForPurchase(purCategory, purVehicleId) && (
                 <div
                   data-testid="purchase-auto-repair-hint"
                   className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs text-sky-400 flex items-start gap-2"
                 >
-                  <Wrench className="w-4 h-4 shrink-0 mt-0.5" />
+                  <CreditCard className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     {L(
-                      'Cette dépense sera synchronisée automatiquement dans l’atelier et recalculera le P&L du véhicule.',
-                      'Расход автоматически синхронизируется с ремонтами автомобиля и пересчитает его себестоимость.',
-                      'Այս ծախսը ավտոմատ կսինխրոնացվի ընտրված մեքենայի վերանորոգումների և ինքնարժեքի հետ։',
-                      'ეს ხარჯი ავტომატურად სინქრონიზდება არჩეული ავტომობილის რემონტებთან და თვითღირებულებასთან.'
+                      'Cette dépense sera enregistrée dans les frais du véhicule et recalculera son coût de revient & P&L.',
+                      'Расход автоматически добавится во вкладку «Расходы» автомобиля и пересчитает его себестоимость (без дублирования в чек-листе).',
+                      'Այս ծախսը ավտոմատ կավելանա մեքենայի «Ծախսեր» բաժնում և կվերահաշվարկի ինքնարժեքը։',
+                      'ეს ხარჯი ავტომატურად დაემატება ავტომობილის ხარჯებში და გადაითვლის თვითღირებულებას.'
                     )}
                   </span>
                 </div>

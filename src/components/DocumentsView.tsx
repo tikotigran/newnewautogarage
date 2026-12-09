@@ -127,6 +127,19 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   // Preview Modal state
   const [previewDoc, setPreviewDoc] = useState<GarageDocument | null>(null);
 
+  // Cerfa vehicle selector state (avoids silently picking vehicles[0])
+  const [isCerfaPickerOpen, setIsCerfaPickerOpen] = useState(false);
+  const [cerfaSearchQuery, setCerfaSearchQuery] = useState('');
+
+  const filteredCerfaVehicles = useMemo(() => {
+    const q = cerfaSearchQuery.trim().toLowerCase();
+    if (!q) return vehicles;
+    return vehicles.filter((v) => {
+      const hay = `${v.make} ${v.model} ${v.trim || ''} ${v.registrationNumber || ''} ${v.vin || ''} ${v.year}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [vehicles, cerfaSearchQuery]);
+
   const uniqueClients = useMemo(
     () => extractUniqueClients(vehicles, documents),
     [vehicles, documents]
@@ -270,7 +283,14 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             <button
               type="button"
               data-testid="open-cerfa-generator-btn"
-              onClick={() => onOpenCerfaGenerator(vehicles[0])}
+              onClick={() => {
+                if (vehicles.length <= 1) {
+                  onOpenCerfaGenerator(vehicles[0]);
+                  return;
+                }
+                setCerfaSearchQuery('');
+                setIsCerfaPickerOpen(true);
+              }}
               className="inline-flex items-center gap-1.5 h-9 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition cursor-pointer"
             >
               <FileCheck2 className="w-3.5 h-3.5 text-[var(--primary)]" />
@@ -1343,6 +1363,100 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         onClose={() => setPreviewDoc(null)}
         onDownload={handleDownloadDocument}
       />
+
+      {/* CERFA VEHICLE SELECTOR MODAL */}
+      {isCerfaPickerOpen && onOpenCerfaGenerator && (
+        <div
+          data-testid="documents-cerfa-picker-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in"
+          onClick={() => setIsCerfaPickerOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileCheck2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                <h3 className="text-sm font-extrabold text-[var(--foreground)] truncate">
+                  {pickLocalized(lang, {
+                    fr: 'Choisir le véhicule pour le Cerfa 15776*02',
+                    ru: 'Выберите автомобиль для Cerfa 15776*02',
+                    hy: 'Ընտրեք ավտոմեքենան Cerfa 15776*02-ի համար',
+                    ka: 'აირჩიეთ ავტომობილი Cerfa 15776*02-ისთვის',
+                  })}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCerfaPickerOpen(false)}
+                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  autoFocus
+                  data-testid="documents-cerfa-picker-search"
+                  value={cerfaSearchQuery}
+                  onChange={(e) => setCerfaSearchQuery(e.target.value)}
+                  placeholder={pickLocalized(lang, {
+                    fr: 'Rechercher par marque, modèle, plaque ou VIN...',
+                    ru: 'Поиск по марке, модели, госномеру или VIN...',
+                    hy: 'Որոնել մակնիշով, մոդելով կամ համարանիշով...',
+                    ka: 'ძებნა მარკით, მოდელით ან ნომრით...',
+                  })}
+                  {...getNoAutofillProps('cerfa_vehicle_picker_search')}
+                  className="w-full h-9 pl-9 pr-3 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                />
+              </div>
+
+              <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border)]/60 border border-[var(--border)] rounded-[var(--ag-button-radius)] bg-[var(--background)]/40">
+                {filteredCerfaVehicles.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-[var(--muted-foreground)]">
+                    {pickLocalized(lang, {
+                      fr: 'Aucun véhicule trouvé.',
+                      ru: 'Автомобили не найдены.',
+                      hy: 'Ավտոմեքենաներ չեն գտնվել:',
+                      ka: 'ავტომობილები ვერ მოიძებნა.',
+                    })}
+                  </div>
+                ) : (
+                  filteredCerfaVehicles.map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      data-testid={`documents-cerfa-picker-item-${v.id}`}
+                      onClick={() => {
+                        setIsCerfaPickerOpen(false);
+                        onOpenCerfaGenerator(v);
+                      }}
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-muted)]/60 transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--foreground)] truncate">
+                          {formatVehicleSummaryLabel(v)}
+                        </div>
+                        <div className="text-[11px] text-[var(--muted-foreground)] font-mono truncate">
+                          {[v.registrationNumber, v.vin].filter(Boolean).join(' · ') || '—'}
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)]">
+                        {v.status === 'sold' ? 'Vendu' : 'Stock'}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

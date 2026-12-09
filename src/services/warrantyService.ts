@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
@@ -9,25 +10,17 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import { GarageDocument, WarrantyRecord, WarrantySourceMode } from '../types/garage';
+import { WarrantyRecord, WarrantySourceMode } from '../types/garage';
 import { generateId } from './garageService';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import {
-  buildWarrantyPrintHtml,
   computeWarrantyEndDate,
   sanitizeWarrantyDocNumber,
 } from '../utils/warranty';
 
 export const LOCAL_WARRANTIES_KEY = 'autogarage_warranties_store';
 const LOCAL_WARRANTIES_EVENT = 'autogarage_warranties_updated';
-const GARAGE_DOCUMENTS_COLLECTION = 'garage_documents';
-const WARRANTY_RECORD_KIND = 'warranty';
-
-interface StoredWarrantyEnvelope extends Omit<GarageDocument, 'fileUrl'> {
-  fileUrl: string;
-  recordKind: 'warranty';
-  warrantyData: WarrantyRecord;
-}
+const WARRANTIES_COLLECTION = 'warranties';
 
 function getLocalWarranties(): WarrantyRecord[] {
   try {
@@ -70,43 +63,6 @@ function clampString(val: string | undefined, maxLen: number): string | undefine
   return trimmed.slice(0, maxLen);
 }
 
-function toFirestoreWarrantyEnvelope(record: WarrantyRecord): StoredWarrantyEnvelope {
-  const html = buildWarrantyPrintHtml(record);
-  const encodedHtml = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-  const vehicleLabel =
-    [record.vehicleMake, record.vehicleModel, record.vehiclePlate].filter(Boolean).join(' ').trim() ||
-    'Véhicule';
-  const title = `Garantie N° ${record.docNumber} — ${vehicleLabel}`.slice(0, 160);
-  const fileName = `Garantie_${sanitizeWarrantyDocNumber(record.docNumber) || record.id}.html`.slice(
-    0,
-    200
-  );
-
-  return stripUndefined({
-    id: record.id,
-    userId: record.userId,
-    garageId: clampString(record.garageId, 128) || DEFAULT_GARAGE_ID,
-    title,
-    category: 'contrats',
-    bindingType: record.vehicleId ? 'vehicle' : 'client',
-    vehicleId: clampString(record.vehicleId, 128),
-    vehicleLabel: vehicleLabel.slice(0, 160),
-    clientName: clampString(record.buyerName, 140),
-    clientEmail: clampString(record.buyerEmail, 160),
-    clientPhone: clampString(record.buyerPhone, 40),
-    fileName,
-    mimeType: 'text/html',
-    fileSize: Math.max(1, html.length),
-    fileUrl: encodedHtml,
-    documentDate: (record.startDate || new Date().toISOString().slice(0, 10)).slice(0, 30),
-    notes: clampString(record.conditionsText, 1000),
-    createdAt: record.createdAt,
-    updatedAt: record.updatedAt,
-    recordKind: WARRANTY_RECORD_KIND,
-    warrantyData: record,
-  });
-}
-
 export function subscribeWarranties(
   userId: string,
   onData: (warranties: WarrantyRecord[]) => void,
@@ -114,22 +70,20 @@ export function subscribeWarranties(
 ) {
   if (auth.currentUser) {
     const q = query(
-      collection(db, GARAGE_DOCUMENTS_COLLECTION),
+      collection(db, WARRANTIES_COLLECTION),
       where('userId', '==', userId),
-      limit(300)
+      limit(500)
     );
     return onSnapshot(
       q,
       (snap) => {
         const list: WarrantyRecord[] = [];
         snap.forEach((docSnap) => {
-          const raw = docSnap.data() as Partial<StoredWarrantyEnvelope>;
-          if (raw.recordKind === WARRANTY_RECORD_KIND && raw.warrantyData) {
-            list.push({
-              ...raw.warrantyData,
-              id: docSnap.id,
-            });
-          }
+          const raw = docSnap.data() as WarrantyRecord;
+          list.push({
+            ...raw,
+            id: docSnap.id,
+          });
         });
         list.sort((a, b) => (b.createdAt || b.startDate).localeCompare(a.createdAt || a.startDate));
         onData(list);
@@ -140,7 +94,7 @@ export function subscribeWarranties(
           onError(error);
           return;
         }
-        handleFirestoreError(error, OperationType.LIST, GARAGE_DOCUMENTS_COLLECTION);
+        handleFirestoreError(error, OperationType.LIST, WARRANTIES_COLLECTION);
       }
     );
   }
@@ -177,6 +131,11 @@ export interface SaveWarrantyInput {
   mileageLimitKm: number;
   coveredComponents: string[];
   conditionsText?: string;
+  createdByRole?: 'owner' | 'employee';
+  createdByUserId?: string;
+  createdByName?: string;
+  createdByEmail?: string;
+  createdAt?: string;
 }
 
 export async function saveWarrantyRecord(
@@ -198,6 +157,28 @@ export async function saveWarrantyRecord(
     Number.isFinite(Number(input.vehicleMileage))
       ? Math.max(0, Math.round(Number(input.vehicleMileage)))
       : undefined;
+
+  let resolvedCreatedAt = input.createdAt ? input.createdAt.slice(0, 50) : now.slice(0, 50);
+  let resolvedCreatorRole = input.createdByRole;
+  let resolvedCreatorUserId = clampString(input.createdByUserId, 128);
+  let resolvedCreatorName = clampString(input.createdByName, 120);
+  let resolvedCreatorEmail = clampString(input.createdByEmail, 160);
+
+  if (auth.currentUser && input.id) {
+    try {
+      const existingSnap = await getDoc(doc(db, WARRANTIES_COLLECTION, id));
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data() as Partial<WarrantyRecord>;
+        if (existingData.createdAt) resolvedCreatedAt = existingData.createdAt;
+        if (existingData.createdByRole) resolvedCreatorRole = existingData.createdByRole;
+        if (existingData.createdByUserId) resolvedCreatorUserId = existingData.createdByUserId;
+        if (existingData.createdByName) resolvedCreatorName = existingData.createdByName;
+        if (existingData.createdByEmail) resolvedCreatorEmail = existingData.createdByEmail;
+      }
+    } catch {
+      // Proceed with provided fields if pre-read is unavailable
+    }
+  }
 
   const record: WarrantyRecord = stripUndefined({
     id,
@@ -224,21 +205,24 @@ export async function saveWarrantyRecord(
       .filter(Boolean)
       .slice(0, 30),
     conditionsText: clampString(input.conditionsText, 4000) || '',
-    createdAt: now.slice(0, 50),
+    createdByRole: resolvedCreatorRole,
+    createdByUserId: resolvedCreatorUserId,
+    createdByName: resolvedCreatorName,
+    createdByEmail: resolvedCreatorEmail,
+    createdAt: resolvedCreatedAt,
     updatedAt: now.slice(0, 50),
   });
 
   if (auth.currentUser) {
-    const docRef = doc(db, GARAGE_DOCUMENTS_COLLECTION, id);
-    const envelope = toFirestoreWarrantyEnvelope(record);
+    const docRef = doc(db, WARRANTIES_COLLECTION, id);
     try {
-      await setDoc(docRef, envelope);
+      await setDoc(docRef, record);
       return record;
     } catch (error) {
       handleFirestoreError(
         error,
         input.id ? OperationType.UPDATE : OperationType.CREATE,
-        `${GARAGE_DOCUMENTS_COLLECTION}/${id}`
+        `${WARRANTIES_COLLECTION}/${id}`
       );
     }
   }
@@ -257,10 +241,10 @@ export async function saveWarrantyRecord(
 export async function deleteWarrantyRecord(warrantyId: string): Promise<void> {
   if (auth.currentUser) {
     try {
-      await deleteDoc(doc(db, GARAGE_DOCUMENTS_COLLECTION, warrantyId));
+      await deleteDoc(doc(db, WARRANTIES_COLLECTION, warrantyId));
       return;
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `${GARAGE_DOCUMENTS_COLLECTION}/${warrantyId}`);
+      handleFirestoreError(error, OperationType.DELETE, `${WARRANTIES_COLLECTION}/${warrantyId}`);
     }
   }
 

@@ -760,6 +760,10 @@
         "mileageLimitKm": { "type": "number", "description": "Warranty mileage limit in km" },
         "coveredComponents": { "type": "array", "description": "Selected covered mechanical/electrical components (max 30)" },
         "conditionsText": { "type": "string", "maxLength": 4000, "description": "Warranty conditions and exclusions" },
+        "createdByRole": { "type": "string", "enum": ["owner", "employee"], "description": "Creator role (owner or employee)" },
+        "createdByUserId": { "type": "string", "maxLength": 128, "description": "Creator UID or team member ID" },
+        "createdByName": { "type": "string", "maxLength": 120, "description": "Creator display name" },
+        "createdByEmail": { "type": "string", "maxLength": 160, "description": "Creator email" },
         "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
@@ -776,6 +780,26 @@
         "mileageLimitKm",
         "coveredComponents"
       ]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Workshop, administrative, or vehicle-specific reminder scheduled in the reminders calendar.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Reminder document ID" },
+        "userId": { "type": "string", "maxLength": 128, "description": "Owner user UID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Scoped garage workspace ID" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Reminder title/description" },
+        "date": { "type": "string", "minLength": 4, "maxLength": 30, "description": "Scheduled date (YYYY-MM-DD)" },
+        "time": { "type": "string", "maxLength": 10, "description": "Optional scheduled time (HH:mm)" },
+        "vehicleId": { "type": "string", "maxLength": 128, "description": "Optional linked vehicle ID" },
+        "vehicleLabel": { "type": "string", "maxLength": 160, "description": "Optional vehicle label" },
+        "completed": { "type": "boolean", "description": "Whether the reminder has been completed" },
+        "completedAt": { "type": "string", "maxLength": 50, "description": "ISO completion timestamp" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" },
+        "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
+      },
+      "required": ["userId", "text", "date", "completed"]
     },
     "TeamAccess": {
       "title": "TeamAccess",
@@ -966,6 +990,10 @@
     "/warranties/{warrantyId}": {
       "schema": { "$ref": "#/entities/Warranty" },
       "description": "Vehicle warranty certificates owned by authenticated garage users."
+    },
+    "/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/Reminder" },
+      "description": "Workshop and vehicle reminders owned by authenticated garage users."
     },
     "/team_access/{email}": {
       "schema": { "$ref": "#/entities/TeamAccess" },

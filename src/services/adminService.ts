@@ -402,84 +402,56 @@ export function getSystemThemeConfig(): SystemThemeConfig {
   return resolveSystemThemeConfig(saved);
 }
 
+const systemThemeSubscribers = new Set<(config: SystemThemeConfig) => void>();
+let sharedThemeSnapshotUnsub: (() => void) | null = null;
+let sharedThemeWindowListener: (() => void) | null = null;
+
 export function subscribeSystemThemeConfig(
   onData: (config: SystemThemeConfig) => void
 ): () => void {
   const initial = getSystemThemeConfig();
   applySystemThemeVariables(initial);
   onData(initial);
+  systemThemeSubscribers.add(onData);
 
-  // Always hydrate global branding & UI layout from Firestore on init (publicly readable)
-  getDoc(doc(db, 'settings', 'branding'))
-    .then((snap) => {
-      if (snap.exists()) {
-        const cfg = resolveSystemThemeConfig(snap.data() as Partial<SystemThemeConfig>);
-        writeLocal(LOCAL_SYSTEM_CONFIG_KEY, cfg);
-        applySystemThemeVariables(cfg);
-        onData(cfg);
-      }
-    })
-    .catch(() => {});
-
-  let unsubGlobal: (() => void) | null = null;
-  let unsubBranding: (() => void) | null = null;
-  let unsubUiLayout: (() => void) | null = null;
-  try {
-    unsubGlobal = onSnapshot(
-      doc(db, 'system_config', 'global'),
-      (snap) => {
-        if (snap.exists()) {
-          const cfg = resolveSystemThemeConfig(snap.data() as Partial<SystemThemeConfig>);
-          writeLocal(LOCAL_SYSTEM_CONFIG_KEY, cfg);
-          applySystemThemeVariables(cfg);
-          onData(cfg);
-        }
-      },
-      () => {}
-    );
-    unsubBranding = onSnapshot(
-      doc(db, 'settings', 'branding'),
-      (snap) => {
-        if (snap.exists()) {
-          const cfg = resolveSystemThemeConfig(snap.data() as Partial<SystemThemeConfig>);
-          writeLocal(LOCAL_SYSTEM_CONFIG_KEY, cfg);
-          applySystemThemeVariables(cfg);
-          onData(cfg);
-        }
-      },
-      () => {}
-    );
-    unsubUiLayout = onSnapshot(
-      doc(db, 'settings', 'ui_customization'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as { layout?: Partial<SystemThemeConfig> };
-          if (data?.layout) {
-            const current = getSystemThemeConfig();
-            const merged = resolveSystemThemeConfig({ ...current, ...data.layout });
-            writeLocal(LOCAL_SYSTEM_CONFIG_KEY, merged);
-            applySystemThemeVariables(merged);
-            onData(merged);
+  if (systemThemeSubscribers.size === 1) {
+    try {
+      sharedThemeSnapshotUnsub = onSnapshot(
+        doc(db, 'settings', 'branding'),
+        (snap) => {
+          if (snap.exists()) {
+            const cfg = resolveSystemThemeConfig(snap.data() as Partial<SystemThemeConfig>);
+            writeLocal(LOCAL_SYSTEM_CONFIG_KEY, cfg);
+            applySystemThemeVariables(cfg);
+            systemThemeSubscribers.forEach((cb) => cb(cfg));
           }
-        }
-      },
-      () => {}
-    );
-  } catch {
-    // Fallback silently to local config
+        },
+        () => {}
+      );
+    } catch {
+      // Fallback silently to local config
+    }
+
+    sharedThemeWindowListener = () => {
+      const cfg = getSystemThemeConfig();
+      applySystemThemeVariables(cfg);
+      systemThemeSubscribers.forEach((cb) => cb(cfg));
+    };
+    window.addEventListener('autogarage_system_config_updated', sharedThemeWindowListener);
   }
 
-  const listener = () => {
-    const cfg = getSystemThemeConfig();
-    applySystemThemeVariables(cfg);
-    onData(cfg);
-  };
-  window.addEventListener('autogarage_system_config_updated', listener);
   return () => {
-    if (unsubGlobal) unsubGlobal();
-    if (unsubBranding) unsubBranding();
-    if (unsubUiLayout) unsubUiLayout();
-    window.removeEventListener('autogarage_system_config_updated', listener);
+    systemThemeSubscribers.delete(onData);
+    if (systemThemeSubscribers.size === 0) {
+      if (sharedThemeSnapshotUnsub) {
+        sharedThemeSnapshotUnsub();
+        sharedThemeSnapshotUnsub = null;
+      }
+      if (sharedThemeWindowListener) {
+        window.removeEventListener('autogarage_system_config_updated', sharedThemeWindowListener);
+        sharedThemeWindowListener = null;
+      }
+    }
   };
 }
 
@@ -544,41 +516,64 @@ export async function fetchSubscriptionPlansFromCloud(): Promise<SubscriptionPla
   return getSubscriptionPlans();
 }
 
+const subscriptionPlanSubscribers = new Set<(plans: SubscriptionPlan[]) => void>();
+let sharedPlansSnapshotUnsub: (() => void) | null = null;
+let sharedPlansWindowListener: (() => void) | null = null;
+
 export function subscribeSubscriptionPlans(
   onData: (plans: SubscriptionPlan[]) => void
 ): () => void {
   onData(getSubscriptionPlans());
+  subscriptionPlanSubscribers.add(onData);
 
-  void fetchSubscriptionPlansFromCloud().then((plans) => {
-    onData(plans);
-  });
-
-  let unsub: (() => void) | null = null;
-  try {
-    unsub = onSnapshot(
-      doc(db, 'platform_settings', 'subscription_plans'),
-      (snap) => {
-        if (snap.exists() && Array.isArray(snap.data()?.plans)) {
-          const normalized = normalizeSubscriptionPlans(snap.data()?.plans);
-          writeLocal(LOCAL_PLANS_KEY, normalized);
-          onData(normalized);
+  if (subscriptionPlanSubscribers.size === 1) {
+    let attached = false;
+    try {
+      sharedPlansSnapshotUnsub = onSnapshot(
+        doc(db, 'platform_settings', 'subscription_plans'),
+        (snap) => {
+          if (snap.exists() && Array.isArray(snap.data()?.plans)) {
+            const normalized = normalizeSubscriptionPlans(snap.data()?.plans);
+            writeLocal(LOCAL_PLANS_KEY, normalized);
+            subscriptionPlanSubscribers.forEach((cb) => cb(normalized));
+          }
+        },
+        (err) => {
+          console.warn('subscribeSubscriptionPlans snapshot warning:', err);
         }
-      },
-      (err) => {
-        console.warn('subscribeSubscriptionPlans snapshot warning:', err);
-      }
-    );
-  } catch {
-    // fallback to local plans
+      );
+      attached = true;
+    } catch {
+      attached = false;
+    }
+
+    if (!attached) {
+      void fetchSubscriptionPlansFromCloud().then((plans) => {
+        subscriptionPlanSubscribers.forEach((cb) => cb(plans));
+      });
+    }
+
+    sharedPlansWindowListener = () => {
+      const localPlans = getSubscriptionPlans();
+      subscriptionPlanSubscribers.forEach((cb) => cb(localPlans));
+    };
+    window.addEventListener('autogarage_plans_updated', sharedPlansWindowListener);
+    window.addEventListener('autogarage_admin_updated', sharedPlansWindowListener);
   }
 
-  const listener = () => onData(getSubscriptionPlans());
-  window.addEventListener('autogarage_plans_updated', listener);
-  window.addEventListener('autogarage_admin_updated', listener);
   return () => {
-    if (unsub) unsub();
-    window.removeEventListener('autogarage_plans_updated', listener);
-    window.removeEventListener('autogarage_admin_updated', listener);
+    subscriptionPlanSubscribers.delete(onData);
+    if (subscriptionPlanSubscribers.size === 0) {
+      if (sharedPlansSnapshotUnsub) {
+        sharedPlansSnapshotUnsub();
+        sharedPlansSnapshotUnsub = null;
+      }
+      if (sharedPlansWindowListener) {
+        window.removeEventListener('autogarage_plans_updated', sharedPlansWindowListener);
+        window.removeEventListener('autogarage_admin_updated', sharedPlansWindowListener);
+        sharedPlansWindowListener = null;
+      }
+    }
   };
 }
 
@@ -675,22 +670,13 @@ export async function changeUserSubscriptionPlan(params: {
     ...subscriptionPatch,
   };
 
-  writeLocal(LOCAL_CURRENT_PROFILE_KEY, updatedProfile, 'autogarage_user_profile_updated');
-
-  const existingAccounts = getLocalAccounts();
-  const hasAcc = existingAccounts.some((acc) => acc.uid === uid);
-  const updatedAccounts = hasAcc
-    ? existingAccounts.map((acc) => (acc.uid === uid ? { ...acc, ...subscriptionPatch } : acc))
-    : [updatedProfile, ...existingAccounts];
-  writeLocal(LOCAL_ACCOUNTS_KEY, updatedAccounts, 'autogarage_admin_updated');
-
   if (auth.currentUser) {
     try {
       const userRef = doc(db, 'users', uid);
       try {
         await updateDoc(userRef, subscriptionPatch);
       } catch (updateErr) {
-        // Fallback if doc was not created yet
+        // Fallback only if doc does not exist yet (re-throws if update is denied by rules)
         await setDoc(userRef, updatedProfile, { merge: true });
         void updateErr;
       }
@@ -715,6 +701,15 @@ export async function changeUserSubscriptionPlan(params: {
     }
   }
 
+  writeLocal(LOCAL_CURRENT_PROFILE_KEY, updatedProfile, 'autogarage_user_profile_updated');
+
+  const existingAccounts = getLocalAccounts();
+  const hasAcc = existingAccounts.some((acc) => acc.uid === uid);
+  const updatedAccounts = hasAcc
+    ? existingAccounts.map((acc) => (acc.uid === uid ? { ...acc, ...subscriptionPatch } : acc))
+    : [updatedProfile, ...existingAccounts];
+  writeLocal(LOCAL_ACCOUNTS_KEY, updatedAccounts, 'autogarage_admin_updated');
+
   return updatedProfile;
 }
 
@@ -724,30 +719,64 @@ export function getDynamicExpenseCategories(): DynamicExpenseCategory[] {
   return sortExpenseCategories(saved && saved.length > 0 ? saved : DEFAULT_DYNAMIC_EXPENSE_CATEGORIES);
 }
 
+const dynamicCategorySubscribers = new Set<(categories: DynamicExpenseCategory[]) => void>();
+let sharedDynamicCatSnapshotUnsub: (() => void) | null = null;
+let sharedDynamicCatWindowListener: (() => void) | null = null;
+
 export function subscribeDynamicExpenseCategories(
   onData: (categories: DynamicExpenseCategory[]) => void
 ): () => void {
   onData(getDynamicExpenseCategories());
+  dynamicCategorySubscribers.add(onData);
 
-  if (auth.currentUser) {
-    const ref = doc(db, 'system_config', 'expenses');
-    return onSnapshot(
-      ref,
-      (snap) => {
-        if (snap.exists()) {
-          const list = (snap.data()?.categories as DynamicExpenseCategory[]) || DEFAULT_DYNAMIC_EXPENSE_CATEGORIES;
-          const sorted = sortExpenseCategories(list);
-          writeLocal(LOCAL_EXPENSES_CONFIG_KEY, sorted);
-          onData(sorted);
-        }
-      },
-      () => {}
+  if (dynamicCategorySubscribers.size === 1) {
+    if (auth.currentUser) {
+      try {
+        sharedDynamicCatSnapshotUnsub = onSnapshot(
+          doc(db, 'system_config', 'expenses'),
+          (snap) => {
+            if (snap.exists()) {
+              const list =
+                (snap.data()?.categories as DynamicExpenseCategory[]) ||
+                DEFAULT_DYNAMIC_EXPENSE_CATEGORIES;
+              const sorted = sortExpenseCategories(list);
+              writeLocal(LOCAL_EXPENSES_CONFIG_KEY, sorted);
+              dynamicCategorySubscribers.forEach((cb) => cb(sorted));
+            }
+          },
+          () => {}
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    sharedDynamicCatWindowListener = () => {
+      const localCats = getDynamicExpenseCategories();
+      dynamicCategorySubscribers.forEach((cb) => cb(localCats));
+    };
+    window.addEventListener(
+      'autogarage_expenses_config_updated',
+      sharedDynamicCatWindowListener
     );
   }
 
-  const listener = () => onData(getDynamicExpenseCategories());
-  window.addEventListener('autogarage_expenses_config_updated', listener);
-  return () => window.removeEventListener('autogarage_expenses_config_updated', listener);
+  return () => {
+    dynamicCategorySubscribers.delete(onData);
+    if (dynamicCategorySubscribers.size === 0) {
+      if (sharedDynamicCatSnapshotUnsub) {
+        sharedDynamicCatSnapshotUnsub();
+        sharedDynamicCatSnapshotUnsub = null;
+      }
+      if (sharedDynamicCatWindowListener) {
+        window.removeEventListener(
+          'autogarage_expenses_config_updated',
+          sharedDynamicCatWindowListener
+        );
+        sharedDynamicCatWindowListener = null;
+      }
+    }
+  };
 }
 
 export async function saveDynamicExpenseCategories(
@@ -796,40 +825,65 @@ export async function fetchFeatureFlagsFromCloud(): Promise<FeatureFlagsConfig> 
   return getFeatureFlags();
 }
 
+const featureFlagSubscribers = new Set<(flags: FeatureFlagsConfig) => void>();
+let sharedFeatureFlagsSnapshotUnsub: (() => void) | null = null;
+let sharedFeatureFlagsWindowListener: (() => void) | null = null;
+
 export function subscribeFeatureFlags(
   onData: (flags: FeatureFlagsConfig) => void
 ): () => void {
   onData(getFeatureFlags());
+  featureFlagSubscribers.add(onData);
 
-  void fetchFeatureFlagsFromCloud().then((flags) => {
-    onData(flags);
-  });
-
-  let unsub: (() => void) | null = null;
-  try {
-    const ref = doc(db, 'platform_settings', 'feature_flags');
-    unsub = onSnapshot(
-      ref,
-      (snap) => {
-        if (snap.exists()) {
-          const flags = normalizeFeatureFlags(snap.data() as Record<string, unknown>);
-          writeLocal(LOCAL_FEATURES_CONFIG_KEY, flags);
-          onData(flags);
+  if (featureFlagSubscribers.size === 1) {
+    let attached = false;
+    try {
+      sharedFeatureFlagsSnapshotUnsub = onSnapshot(
+        doc(db, 'platform_settings', 'feature_flags'),
+        (snap) => {
+          if (snap.exists()) {
+            const flags = normalizeFeatureFlags(snap.data() as Record<string, unknown>);
+            writeLocal(LOCAL_FEATURES_CONFIG_KEY, flags);
+            featureFlagSubscribers.forEach((cb) => cb(flags));
+          }
+        },
+        (err) => {
+          console.warn('subscribeFeatureFlags snapshot warning:', err);
         }
-      },
-      (err) => {
-        console.warn('subscribeFeatureFlags snapshot warning:', err);
-      }
-    );
-  } catch {
-    // fallback to local cache
+      );
+      attached = true;
+    } catch {
+      attached = false;
+    }
+
+    if (!attached) {
+      void fetchFeatureFlagsFromCloud().then((flags) => {
+        featureFlagSubscribers.forEach((cb) => cb(flags));
+      });
+    }
+
+    sharedFeatureFlagsWindowListener = () => {
+      const flags = getFeatureFlags();
+      featureFlagSubscribers.forEach((cb) => cb(flags));
+    };
+    window.addEventListener('autogarage_features_config_updated', sharedFeatureFlagsWindowListener);
   }
 
-  const listener = () => onData(getFeatureFlags());
-  window.addEventListener('autogarage_features_config_updated', listener);
   return () => {
-    if (unsub) unsub();
-    window.removeEventListener('autogarage_features_config_updated', listener);
+    featureFlagSubscribers.delete(onData);
+    if (featureFlagSubscribers.size === 0) {
+      if (sharedFeatureFlagsSnapshotUnsub) {
+        sharedFeatureFlagsSnapshotUnsub();
+        sharedFeatureFlagsSnapshotUnsub = null;
+      }
+      if (sharedFeatureFlagsWindowListener) {
+        window.removeEventListener(
+          'autogarage_features_config_updated',
+          sharedFeatureFlagsWindowListener
+        );
+        sharedFeatureFlagsWindowListener = null;
+      }
+    }
   };
 }
 
@@ -875,70 +929,45 @@ export function getGlobalTextOverrides(): GlobalTextOverrides {
   return readLocal<GlobalTextOverrides>(LOCAL_TEXTS_CONFIG_KEY, {});
 }
 
+let globalTextOverridesHydrationPromise: Promise<GlobalTextOverrides> | null = null;
+
+function hydrateGlobalTextOverridesOnce(): Promise<GlobalTextOverrides> {
+  if (!globalTextOverridesHydrationPromise) {
+    globalTextOverridesHydrationPromise = getDoc(doc(db, 'settings', 'ui_customization'))
+      .then((snap) => {
+        if (snap.exists() && snap.data()?.overrides) {
+          const overrides = (snap.data()?.overrides as GlobalTextOverrides) || {};
+          writeLocal(LOCAL_TEXTS_CONFIG_KEY, overrides);
+          return overrides;
+        }
+        return getGlobalTextOverrides();
+      })
+      .catch(() => getGlobalTextOverrides());
+  }
+  return globalTextOverridesHydrationPromise;
+}
+
 export function subscribeGlobalTextOverrides(
   onData: (overrides: GlobalTextOverrides) => void
 ): () => void {
+  let active = true;
   onData(getGlobalTextOverrides());
 
-  // Always hydrate global UI customization & copywriting overrides on init (publicly readable)
-  getDoc(doc(db, 'settings', 'ui_customization'))
-    .then((snap) => {
-      if (snap.exists() && snap.data()?.overrides) {
-        const overrides = (snap.data()?.overrides as GlobalTextOverrides) || {};
-        writeLocal(LOCAL_TEXTS_CONFIG_KEY, overrides);
-        onData(overrides);
-      }
-    })
-    .catch(() => {});
+  void hydrateGlobalTextOverridesOnce().then((overrides) => {
+    if (active) {
+      onData(overrides);
+    }
+  });
 
-  let unsubUiCustomization: (() => void) | null = null;
-  let unsubCopywriting: (() => void) | null = null;
-  let unsubTexts: (() => void) | null = null;
-
-  try {
-    unsubUiCustomization = onSnapshot(
-      doc(db, 'settings', 'ui_customization'),
-      (snap) => {
-        if (snap.exists() && snap.data()?.overrides) {
-          const overrides = (snap.data()?.overrides as GlobalTextOverrides) || {};
-          writeLocal(LOCAL_TEXTS_CONFIG_KEY, overrides);
-          onData(overrides);
-        }
-      },
-      () => {}
-    );
-    unsubCopywriting = onSnapshot(
-      doc(db, 'settings', 'copywriting'),
-      (snap) => {
-        if (snap.exists() && snap.data()?.overrides) {
-          const overrides = (snap.data()?.overrides as GlobalTextOverrides) || {};
-          writeLocal(LOCAL_TEXTS_CONFIG_KEY, overrides);
-          onData(overrides);
-        }
-      },
-      () => {}
-    );
-    unsubTexts = onSnapshot(
-      doc(db, 'system_config', 'texts'),
-      (snap) => {
-        if (snap.exists() && snap.data()?.overrides) {
-          const overrides = (snap.data()?.overrides as GlobalTextOverrides) || {};
-          writeLocal(LOCAL_TEXTS_CONFIG_KEY, overrides);
-          onData(overrides);
-        }
-      },
-      () => {}
-    );
-  } catch {
-    // Fallback silently to local overrides
-  }
-
-  const listener = () => onData(getGlobalTextOverrides());
+  const listener = () => {
+    globalTextOverridesHydrationPromise = Promise.resolve(getGlobalTextOverrides());
+    if (active) {
+      onData(getGlobalTextOverrides());
+    }
+  };
   window.addEventListener('autogarage_texts_config_updated', listener);
   return () => {
-    if (unsubUiCustomization) unsubUiCustomization();
-    if (unsubCopywriting) unsubCopywriting();
-    if (unsubTexts) unsubTexts();
+    active = false;
     window.removeEventListener('autogarage_texts_config_updated', listener);
   };
 }

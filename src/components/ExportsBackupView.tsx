@@ -88,6 +88,8 @@ export type ExportsBackupTab = 'exports' | 'facturx' | 'audit' | 'backup';
 
 interface ExportsBackupViewProps {
   vehicles: Vehicle[];
+  fleetRepairs?: RepairTask[];
+  fleetExpenses?: GeneralExpense[];
   suppliers: Supplier[];
   purchases: Purchase[];
   documents: GarageDocument[];
@@ -127,6 +129,8 @@ function formatBytes(bytes: number): string {
 
 export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
   vehicles,
+  fleetRepairs: propFleetRepairs,
+  fleetExpenses: propFleetExpenses,
   suppliers,
   purchases,
   documents,
@@ -219,10 +223,20 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
     return () => window.removeEventListener('autogarage_settings_updated', syncSettings);
   }, [activeGarageId]);
 
+  const hasPreloadedFleetData =
+    propFleetRepairs !== undefined && propFleetExpenses !== undefined;
+
   useEffect(() => {
+    if (hasPreloadedFleetData) {
+      setFleetData({
+        repairs: propFleetRepairs || [],
+        expenses: propFleetExpenses || [],
+      });
+      return;
+    }
     const unsub = subscribeAllFleetExpensesAndRepairs(vehicles, setFleetData);
     return () => unsub();
-  }, [vehicles]);
+  }, [vehicles, hasPreloadedFleetData, propFleetRepairs, propFleetExpenses]);
 
   useEffect(() => {
     const unsubCats = subscribeDynamicExpenseCategories((cats) => {
@@ -716,6 +730,8 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
       garageId: activeGarageId,
       actorEmail: userEmail,
       vehicles,
+      repairs: fleetData.repairs,
+      expenses: fleetData.expenses,
       suppliers,
       purchases,
       documents,
@@ -771,6 +787,8 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
         garageId: activeGarageId,
         actorEmail: userEmail,
         vehicles,
+        repairs: fleetData.repairs,
+        expenses: fleetData.expenses,
         suppliers,
         purchases,
         documents,

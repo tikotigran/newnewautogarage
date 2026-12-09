@@ -48,6 +48,8 @@ import { ThemedSelect } from './ThemedSelect';
 interface AnalyticsViewProps {
   vehicles: Vehicle[];
   purchases?: Purchase[];
+  fleetRepairs?: RepairTask[];
+  fleetExpenses?: GeneralExpense[];
   featureFlags?: FeatureFlagsConfig;
   activeGarageId?: string | null;
   profileType?: AppUserProfileType;
@@ -57,6 +59,8 @@ interface AnalyticsViewProps {
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   vehicles,
   purchases = [],
+  fleetRepairs: propFleetRepairs,
+  fleetExpenses: propFleetExpenses,
   activeGarageId = null,
   profileType,
   onSelectVehicle,
@@ -94,14 +98,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     return () => window.removeEventListener('autogarage_settings_updated', refresh);
   }, [activeGarageId]);
 
+  const hasPreloadedFleetData =
+    propFleetRepairs !== undefined && propFleetExpenses !== undefined;
+
   useEffect(() => {
+    if (hasPreloadedFleetData) {
+      setFleetData({
+        repairs: propFleetRepairs || [],
+        expenses: propFleetExpenses || [],
+      });
+      return;
+    }
     if (vehicles.length === 0) {
       setFleetData({ repairs: [], expenses: [] });
       return;
     }
     const unsub = subscribeAllFleetExpensesAndRepairs(vehicles, setFleetData);
     return () => unsub();
-  }, [vehicles]);
+  }, [vehicles, hasPreloadedFleetData, propFleetRepairs, propFleetExpenses]);
 
   useEffect(() => {
     const unsub = subscribeDynamicExpenseCategories((cats) => {

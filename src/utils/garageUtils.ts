@@ -218,4 +218,24 @@ export function resolveSinglePrimaryGarageId(
   return currentActiveGarageId || DEFAULT_GARAGE_ID;
 }
 
+export function doesRecordBelongToGarage(
+  recordGarageId: string | null | undefined,
+  targetGarageId: string,
+  defaultGarageId: string = DEFAULT_GARAGE_ID
+): boolean {
+  const normalized = typeof recordGarageId === 'string' ? recordGarageId.trim() : '';
+  if (normalized) {
+    return normalized === targetGarageId;
+  }
+  return targetGarageId === defaultGarageId;
+}
+
+export function chunkArray<T>(items: T[], chunkSize: number): T[][] {
+  const safeSize = Math.max(1, Math.floor(chunkSize));
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += safeSize) {
+    out.push(items.slice(i, i + safeSize));
+  }
+  return out;
+}
 

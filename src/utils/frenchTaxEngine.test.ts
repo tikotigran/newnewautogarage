@@ -620,7 +620,92 @@ describe('SuperAdmin Tax Defaults (/settings/tax_defaults) Firestore schema alig
       assert.equal(parsed.versementLiberatoireRate, 1.0);
     }
   });
+
+  it('preserves SARL/SAS/EURL legalStatus, taxRegime, and TVA regimes even when profileType is micro_entrepreneur', async () => {
+    const { normalizeFrenchTaxConfig, getLegalStatusShortLabel } = await import('./frenchTaxEngine');
+    const sarlSettings: Partial<GarageSettings> = {
+      profileType: 'micro_entrepreneur',
+      entityType: 'morale',
+      legalStatus: 'sarl',
+      taxRegime: 'sarl',
+      frenchTaxConfig: createDefaultFrenchTaxConfig('sarl', {
+        isRateMode: 'progressive_15_25',
+        reducedIsEligible: true,
+        vatRegime: 'tva_marge',
+        vatRatePercent: 20,
+      }),
+    };
+
+    const normalized = normalizeFrenchTaxConfig(sarlSettings);
+    assert.equal(normalized.legalStatus, 'sarl');
+    assert.equal(normalized.businessTaxRegime, 'sarl');
+    assert.equal(normalized.vatRegime, 'tva_marge');
+    assert.equal(normalized.vatRatePercent, 20);
+    assert.equal(getLegalStatusShortLabel(normalized.legalStatus, normalized.businessTaxRegime), 'SARL');
+
+    const dealSettings = resolveEffectiveSettingsForDeal({
+      vehicle: { purchaseStatus: 'micro' },
+      garageSettings: sarlSettings,
+    });
+    assert.equal(dealSettings.legalStatus, 'sarl');
+    assert.equal(dealSettings.taxRegime, 'sarl');
+
+    const snap = buildTransactionTaxSnapshot({
+      salePrice: 12000,
+      purchasePrice: 9000,
+      repairCostTotal: 0,
+      generalExpensesTotal: 0,
+      settings: dealSettings,
+    });
+    assert.equal(snap.legalStatus, 'sarl');
+    assert.equal(snap.taxRegime, 'sarl');
+    assert.equal(snap.vatRegime, 'tva_marge');
+    assert.equal(snap.vatAmount, 500);
+
+    const resolved = getResolvedVehicleSaleSnapshot({
+      vehicle: {
+        id: 'veh-sarl-1',
+        userId: 'u1',
+        make: 'Audi',
+        model: 'A3',
+        trim: 'S line',
+        year: 2021,
+        mileage: 40000,
+        vin: 'WAUZZZ0000000001',
+        purchaseDate: '2026-01-10',
+        purchasePrice: 9000,
+        targetSalePrice: 12000,
+        status: 'sold',
+        photos: [],
+        documents: [],
+        repairCostTotal: 0,
+        generalExpensesTotal: 0,
+        totalExpenses: 0,
+        totalInvested: 9000,
+        netProfit: 3000,
+        marginPercentage: 25,
+        createdAt: '2026-01-10T10:00:00Z',
+        updatedAt: '2026-02-10T10:00:00Z',
+        buyerInfo: {
+          fullName: 'Claire Martin',
+          address: 'Lyon',
+          phone: '0600000000',
+          email: 'claire@test.fr',
+          salePrice: 12000,
+          saleDate: '2026-02-10',
+          sellerProfileType: 'micro_entrepreneur',
+          vatRegime: 'tva_marge',
+          taxSnapshot: snap,
+        },
+      },
+      garageSettings: sarlSettings,
+    });
+    assert.equal(resolved.legalStatus, 'sarl');
+    assert.equal(resolved.vatAmount, 500);
+    assert.equal(resolved.isHistoricalSnapshot, true);
+  });
 });
+
 
 
 

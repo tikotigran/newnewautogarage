@@ -51,13 +51,16 @@ import {
   isTeamAccessRecordActive,
   isValidEmployeeEmail,
   isValidEmployeePassword,
+  TeamWorkspaceMirrorSnapshot,
   normalizeEmail,
   normalizeTeamPermissions,
   resolveTeamRecordOwnerUid,
+  sanitizeMirrorForLocalStorage,
   verifyTeamPassword,
 } from '../utils/teamAccess';
 
-const GARAGE_DOCUMENTS_COLLECTION = 'garage_documents';
+const WARRANTIES_COLLECTION = 'warranties';
+const REMINDERS_COLLECTION = 'reminders';
 const TEAM_ACCESS_COLLECTION = 'team_access';
 const TEAM_MEMBERS_COLLECTION = 'team_members';
 const TEAM_NOTIFICATIONS_COLLECTION = 'team_notifications';
@@ -121,24 +124,8 @@ function createTeamAccessError(code: string, message: string): Error & { code: s
   return err;
 }
 
-export interface TeamWorkspaceMirrorSnapshot {
-  ownerUid: string;
-  updatedAt: string;
-  activeGarageId?: string | null;
-  vehicles: Vehicle[];
-  repairs: RepairTask[];
-  expenses: GeneralExpense[];
-  garages: GarageWorkspace[];
-  suppliers: Supplier[];
-  purchases: Purchase[];
-  clients: Client[];
-  billingDocuments: BillingDocument[];
-  billingCatalog: BillingCatalogItem[];
-  warranties: WarrantyRecord[];
-  reminders: ReminderRecord[];
-  documents: GarageDocument[];
-  settingsByGarageId: Record<string, GarageSettings>;
-}
+export type { TeamWorkspaceMirrorSnapshot };
+export { sanitizeMirrorForLocalStorage };
 
 export type TeamPendingSyncOp =
   | { kind: 'vehicle_upsert'; id: string; payload: Vehicle; timestamp: string }
@@ -212,7 +199,12 @@ function setLocalTeamDirectory(list: TeamMemberRecord[]): void {
 }
 
 function toFirestoreSubTeamMemberDoc(member: TeamMemberRecord) {
-  return stripUndefined(buildTeamMemberSubcollectionPayload(member));
+  const payload = buildTeamMemberSubcollectionPayload(member);
+  const { passwordHash: _omitted, ...safePayload } = payload as typeof payload & {
+    passwordHash?: string;
+  };
+  void _omitted;
+  return stripUndefined(safePayload);
 }
 
 function toFirestoreEmailTeamAccessDoc(member: TeamMemberRecord) {
@@ -324,7 +316,7 @@ function normalizeTeamMemberSnapshot(
     email,
     displayName,
     role: 'employee',
-    passwordHash: raw.passwordHash || '',
+    passwordHash: '',
     employeeFirebaseUid,
     blocked,
     permissions: normalizeTeamPermissions(raw.permissions),
@@ -956,7 +948,7 @@ export function subscribeEmployeeAccessForSession(
     onUpdate(refreshed);
   };
 
-  // 1. Live Firestore listener on team_access/{normalizedEmail} & users/{ownerUid}/team_members/{memberId}
+  // 1. Live Firestore listener on team_access/{normalizedEmail} (never read team_members from employee client)
   if (firebaseUid && firebaseUid !== currentSession.ownerUid) {
     const cleanEmail = normalizeEmail(currentSession.employeeEmail || '');
     if (cleanEmail) {
@@ -997,50 +989,6 @@ export function subscribeEmployeeAccessForSession(
         }
       );
       unsubs.push(unsubEmailAccess);
-    }
-
-    if (currentSession.memberId && currentSession.ownerUid) {
-      let hadSubMemberDoc = false;
-      const unsubSubMember = onSnapshot(
-        ownerTeamMemberDocRef(currentSession.ownerUid, currentSession.memberId),
-        (snap) => {
-          if (!snap.exists()) {
-            if (hadSubMemberDoc) {
-              clearActiveTeamSession();
-              onRevoked('deleted');
-            }
-            return;
-          }
-          hadSubMemberDoc = true;
-          const member = snap.data() as TeamMemberRecord & {
-            ownerUserId?: string;
-            status?: string;
-            name?: string;
-          };
-          if (!isTeamAccessRecordActive(member)) {
-            clearActiveTeamSession();
-            onRevoked('blocked');
-            return;
-          }
-          const nextOwnerUid = resolveRecordOwnerUid(member) || currentSession.ownerUid;
-          const nextPermissions = normalizeTeamPermissions(member.permissions);
-          const nextName = String(
-            member.name || member.displayName || currentSession.employeeName
-          ).trim();
-          const nextGarageId = member.garageId || currentSession.garageId;
-          applyUpdatedSession({
-            ...currentSession,
-            ownerUid: nextOwnerUid,
-            garageId: nextGarageId,
-            employeeName: nextName,
-            permissions: nextPermissions,
-          });
-        },
-        (err) => {
-          console.warn('subscribeEmployeeAccessForSession member listener warning:', err);
-        }
-      );
-      unsubs.push(unsubSubMember);
     }
   }
 
@@ -1203,7 +1151,8 @@ export async function authenticateTeamEmployee(
 
 export function persistTeamWorkspaceMirror(snapshot: TeamWorkspaceMirrorSnapshot): void {
   if (!snapshot.ownerUid) return;
-  safeWriteJson(`${TEAM_WORKSPACE_MIRROR_PREFIX}${snapshot.ownerUid}`, snapshot);
+  const lightweight = sanitizeMirrorForLocalStorage(snapshot);
+  safeWriteJson(`${TEAM_WORKSPACE_MIRROR_PREFIX}${snapshot.ownerUid}`, lightweight);
 }
 
 export function getTeamWorkspaceMirror(ownerUid: string): TeamWorkspaceMirrorSnapshot | null {
@@ -1338,58 +1287,23 @@ export async function syncPendingEmployeeChangesToCloud(ownerUid: string): Promi
           { merge: true }
         );
       } else if (op.kind === 'warranty_upsert') {
-        const w = { ...op.payload, userId: ownerUid };
-        await setDoc(
-          doc(db, GARAGE_DOCUMENTS_COLLECTION, op.id),
-          stripUndefined({
-            id: w.id,
-            userId: ownerUid,
-            garageId: w.garageId || DEFAULT_GARAGE_ID,
-            title: `Garantie N° ${w.docNumber}`.slice(0, 160),
-            category: 'contrats',
-            bindingType: w.vehicleId ? 'vehicle' : 'client',
-            vehicleId: w.vehicleId,
-            clientName: w.buyerName || 'Client',
-            fileName: `Garantie_${w.docNumber}.html`,
-            mimeType: 'text/html',
-            fileSize: 120,
-            fileUrl: `data:text/html;charset=utf-8,${encodeURIComponent(w.docNumber)}`,
-            documentDate: w.startDate,
-            createdAt: w.createdAt,
-            updatedAt: w.updatedAt,
-            recordKind: 'warranty',
-            warrantyData: w,
-          }),
-          { merge: true }
-        );
+        const w = stripUndefined({
+          ...op.payload,
+          id: op.id,
+          userId: ownerUid,
+          garageId: op.payload.garageId || DEFAULT_GARAGE_ID,
+        });
+        await setDoc(doc(db, WARRANTIES_COLLECTION, op.id), w, { merge: true });
       } else if (op.kind === 'reminder_upsert') {
-        const r = { ...op.payload, userId: ownerUid };
-        await setDoc(
-          doc(db, GARAGE_DOCUMENTS_COLLECTION, op.id),
-          stripUndefined({
-            id: r.id,
-            userId: ownerUid,
-            garageId: r.garageId || DEFAULT_GARAGE_ID,
-            title: r.text.slice(0, 160),
-            category: 'documents_administratifs',
-            bindingType: r.vehicleId ? 'vehicle' : 'client',
-            vehicleId: r.vehicleId,
-            vehicleLabel: r.vehicleLabel,
-            clientName: r.vehicleId ? undefined : 'Rappel général',
-            fileName: `Rappel_${r.id}.txt`,
-            mimeType: 'text/plain',
-            fileSize: Math.max(1, r.text.length),
-            fileUrl: `data:text/plain;charset=utf-8,${encodeURIComponent(r.text)}`,
-            documentDate: r.date,
-            createdAt: r.createdAt,
-            updatedAt: r.updatedAt,
-            recordKind: 'reminder',
-            reminderData: r,
-          }),
-          { merge: true }
-        );
+        const r = stripUndefined({
+          ...op.payload,
+          id: op.id,
+          userId: ownerUid,
+          garageId: op.payload.garageId || DEFAULT_GARAGE_ID,
+        });
+        await setDoc(doc(db, REMINDERS_COLLECTION, op.id), r, { merge: true });
       } else if (op.kind === 'reminder_delete') {
-        await deleteDoc(doc(db, GARAGE_DOCUMENTS_COLLECTION, op.id));
+        await deleteDoc(doc(db, REMINDERS_COLLECTION, op.id));
       } else if (op.kind === 'notification_create') {
         await setDoc(
           doc(db, TEAM_NOTIFICATIONS_COLLECTION, op.id),

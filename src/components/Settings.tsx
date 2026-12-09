@@ -52,13 +52,17 @@ import {
   FrenchTaxConfiguration,
   GarageSettings,
   GeneralExpense,
+  IsRateMode,
+  LegalStatus,
   Purchase,
   RepairTask,
   SellerProfileEntry,
   StatusProfileData,
   SubscriptionPlan,
+  TaxRegime,
   TaxSettingsAuditEntry,
   UserProfile,
+  VatRegime,
   Vehicle,
   VoDeskStatusItem,
 } from '../types/garage';
@@ -109,9 +113,13 @@ import {
   subscribeCerfaTemplatesCalibration,
 } from '../services/adminService';
 import {
+  calculateCorporateIS,
+  calculateFrenchVat,
   calculateMicroEntrepriseTaxes,
   calculateVehicleProfitBeforeTaxes,
+  getLegalStatusShortLabel,
   getTodayIsoDate,
+  mapLegalStatusToTaxRegime,
   normalizeFrenchTaxConfig,
   roundCurrency,
 } from '../utils/frenchTaxEngine';
@@ -389,21 +397,41 @@ export const Settings: React.FC<SettingsProps> = ({
       hasProfileEditsRef.current = false;
       const current = getGarageSettings(targetGarageId);
       const globalDefaults = getSuperAdminTaxDefaults();
-      const normalizedTaxConfig = normalizeFrenchTaxConfig(
-        {
-          ...current,
-          profileType: 'micro_entrepreneur',
-          legalStatus: 'micro_entreprise',
-          taxRegime: 'micro',
-        },
-        globalDefaults
-      );
-      const resolvedRate = roundCurrency(
-        normalizedTaxConfig.socialContributionRate +
-          (normalizedTaxConfig.versementLiberatoireEnabled
-            ? normalizedTaxConfig.versementLiberatoireRate
-            : 0)
-      );
+      const currentProCandidate =
+        current.profileType === 'particulier' ||
+        current.legalStatus === 'particulier' ||
+        current.taxRegime === 'none'
+          ? {
+              ...current,
+              profileType: 'micro_entrepreneur' as const,
+              legalStatus: undefined,
+              taxRegime: undefined,
+            }
+          : {
+              ...current,
+              profileType: 'micro_entrepreneur' as const,
+            };
+      const normalizedTaxConfig = normalizeFrenchTaxConfig(currentProCandidate, globalDefaults);
+      const resolvedRate =
+        normalizedTaxConfig.businessTaxRegime === 'micro'
+          ? roundCurrency(
+              normalizedTaxConfig.socialContributionRate +
+                (normalizedTaxConfig.versementLiberatoireEnabled
+                  ? normalizedTaxConfig.versementLiberatoireRate
+                  : 0)
+            )
+          : normalizedTaxConfig.businessTaxRegime === 'custom'
+          ? normalizedTaxConfig.corporateTaxCustomRate
+          : normalizedTaxConfig.isRateMode === 'custom'
+          ? normalizedTaxConfig.corporateTaxCustomRate
+          : normalizedTaxConfig.isRateMode === 'standard_25' || !normalizedTaxConfig.reducedIsEligible
+          ? normalizedTaxConfig.corporateTaxRateStandard
+          : normalizedTaxConfig.corporateTaxRateReduced;
+      const resolvedEntityType: 'morale' | 'physique' =
+        normalizedTaxConfig.legalStatus === 'micro_entreprise' ||
+        normalizedTaxConfig.legalStatus === 'ei'
+          ? 'physique'
+          : 'morale';
       const bizList = ensureBusinessProfiles(current);
       const persList = ensurePersonalProfiles(current);
       const synced = syncSellerProfileArraysToSettings(
@@ -413,17 +441,17 @@ export const Settings: React.FC<SettingsProps> = ({
           defaultCerfaTemplate: 'cerfa_15776_02',
           garageId: targetGarageId,
           theme,
+          profileType: 'micro_entrepreneur',
+          entityType: resolvedEntityType,
+          legalStatus: normalizedTaxConfig.legalStatus,
+          taxRegime: normalizedTaxConfig.businessTaxRegime,
           defaultMarginPercent: current.defaultMarginPercent ?? 20,
           currency: current.currency || 'EUR',
           brandPrimaryColor: current.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR,
           brandSecondaryColor: current.brandSecondaryColor || DEFAULT_BRAND_SECONDARY_COLOR,
           voDeskStatuses: normalizeVoDeskStatuses(current.voDeskStatuses, lang),
           taxRatePercent: resolvedRate,
-          frenchTaxConfig: {
-            ...normalizedTaxConfig,
-            legalStatus: 'micro_entreprise',
-            businessTaxRegime: 'micro',
-          },
+          frenchTaxConfig: normalizedTaxConfig,
           isCalculationHistory: current.isCalculationHistory || [],
           taxAuditHistory: current.taxAuditHistory || [],
         },
@@ -445,21 +473,41 @@ export const Settings: React.FC<SettingsProps> = ({
       if (userId) {
         fetchGarageSettingsFromCloud(userId, targetGarageId).then((cloudSettings) => {
           if (isCancelled || hasProfileEditsRef.current) return;
-          const cloudTaxConfig = normalizeFrenchTaxConfig(
-            {
-              ...cloudSettings,
-              profileType: 'micro_entrepreneur',
-              legalStatus: 'micro_entreprise',
-              taxRegime: 'micro',
-            },
-            globalDefaults
-          );
-          const cloudRate = roundCurrency(
-            cloudTaxConfig.socialContributionRate +
-              (cloudTaxConfig.versementLiberatoireEnabled
-                ? cloudTaxConfig.versementLiberatoireRate
-                : 0)
-          );
+          const cloudProCandidate =
+            cloudSettings.profileType === 'particulier' ||
+            cloudSettings.legalStatus === 'particulier' ||
+            cloudSettings.taxRegime === 'none'
+              ? {
+                  ...cloudSettings,
+                  profileType: 'micro_entrepreneur' as const,
+                  legalStatus: undefined,
+                  taxRegime: undefined,
+                }
+              : {
+                  ...cloudSettings,
+                  profileType: 'micro_entrepreneur' as const,
+                };
+          const cloudTaxConfig = normalizeFrenchTaxConfig(cloudProCandidate, globalDefaults);
+          const cloudRate =
+            cloudTaxConfig.businessTaxRegime === 'micro'
+              ? roundCurrency(
+                  cloudTaxConfig.socialContributionRate +
+                    (cloudTaxConfig.versementLiberatoireEnabled
+                      ? cloudTaxConfig.versementLiberatoireRate
+                      : 0)
+                )
+              : cloudTaxConfig.businessTaxRegime === 'custom'
+              ? cloudTaxConfig.corporateTaxCustomRate
+              : cloudTaxConfig.isRateMode === 'custom'
+              ? cloudTaxConfig.corporateTaxCustomRate
+              : cloudTaxConfig.isRateMode === 'standard_25' || !cloudTaxConfig.reducedIsEligible
+              ? cloudTaxConfig.corporateTaxRateStandard
+              : cloudTaxConfig.corporateTaxRateReduced;
+          const cloudEntityType: 'morale' | 'physique' =
+            cloudTaxConfig.legalStatus === 'micro_entreprise' ||
+            cloudTaxConfig.legalStatus === 'ei'
+              ? 'physique'
+              : 'morale';
           const cloudBizList = ensureBusinessProfiles(cloudSettings);
           const cloudPersList = ensurePersonalProfiles(cloudSettings);
           setSettings((prev) =>
@@ -469,6 +517,10 @@ export const Settings: React.FC<SettingsProps> = ({
                 ...cloudSettings,
                 defaultCerfaTemplate: 'cerfa_15776_02',
                 theme,
+                profileType: 'micro_entrepreneur',
+                entityType: cloudEntityType,
+                legalStatus: cloudTaxConfig.legalStatus,
+                taxRegime: cloudTaxConfig.businessTaxRegime,
                 defaultMarginPercent:
                   cloudSettings.defaultMarginPercent ?? prev.defaultMarginPercent ?? 20,
                 currency: cloudSettings.currency || prev.currency || 'EUR',
@@ -485,11 +537,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   lang
                 ),
                 taxRatePercent: cloudRate,
-                frenchTaxConfig: {
-                  ...cloudTaxConfig,
-                  legalStatus: 'micro_entreprise',
-                  businessTaxRegime: 'micro',
-                },
+                frenchTaxConfig: cloudTaxConfig,
                 isCalculationHistory:
                   cloudSettings.isCalculationHistory || prev.isCalculationHistory || [],
                 taxAuditHistory: cloudSettings.taxAuditHistory || prev.taxAuditHistory || [],
@@ -526,6 +574,13 @@ export const Settings: React.FC<SettingsProps> = ({
       null,
     [businessProfilesList, selectedBusinessId]
   );
+  const taxConfig: FrenchTaxConfiguration = normalizeFrenchTaxConfig(settings);
+  const resolvedVatPreview = calculateFrenchVat({
+    salePrice: 10000,
+    purchasePrice: 8000,
+    vatRegime: taxConfig.vatRegime,
+    vatRatePercent: taxConfig.vatRatePercent,
+  });
   const activeBusinessFields: StatusProfileData = activeBusinessProfile || {
     name: settings.name || '',
     siret: settings.siret || '',
@@ -540,15 +595,13 @@ export const Settings: React.FC<SettingsProps> = ({
     email: settings.email || '',
     vatNumber: settings.vatNumber || '',
     iban: settings.iban || '',
-    legalForm: settings.legalForm || 'Micro-entrepreneur',
-    tvaMention: settings.tvaMention || 'TVA non applicable, art. 293 B du CGI',
+    legalForm:
+      settings.legalForm ||
+      getLegalStatusShortLabel(taxConfig.legalStatus, taxConfig.businessTaxRegime),
+    tvaMention:
+      settings.tvaMention ??
+      (taxConfig.businessTaxRegime === 'none' ? '' : resolvedVatPreview.legalMention),
   };
-  const taxConfig: FrenchTaxConfiguration = normalizeFrenchTaxConfig({
-    ...settings,
-    profileType: 'micro_entrepreneur',
-    legalStatus: 'micro_entreprise',
-    taxRegime: 'micro',
-  });
 
   // Live CSV journal calculations for Tab 3
   const salesJournalResult = useMemo(
@@ -786,37 +839,105 @@ export const Settings: React.FC<SettingsProps> = ({
     extraSettingsPatch?: Partial<GarageSettings>
   ) => {
     hasProfileEditsRef.current = true;
+    const nextLegalStatus: LegalStatus =
+      patch.legalStatus ?? extraSettingsPatch?.legalStatus ?? taxConfig.legalStatus;
+    const nextBusinessRegime: TaxRegime =
+      patch.businessTaxRegime ??
+      extraSettingsPatch?.taxRegime ??
+      (patch.legalStatus ? mapLegalStatusToTaxRegime(patch.legalStatus) : taxConfig.businessTaxRegime);
+
+    const switchedToCorporateFromMicro =
+      taxConfig.businessTaxRegime === 'micro' &&
+      (nextBusinessRegime === 'sarl' ||
+        nextBusinessRegime === 'sas' ||
+        nextBusinessRegime === 'custom');
+
+    const nextVatRegime: VatRegime =
+      patch.vatRegime ??
+      (nextBusinessRegime === 'micro' || nextBusinessRegime === 'none'
+        ? 'franchise_base'
+        : switchedToCorporateFromMicro && taxConfig.vatRegime === 'franchise_base'
+        ? 'tva_marge'
+        : taxConfig.vatRegime);
+    const nextVatRatePercent =
+      patch.vatRatePercent ??
+      (nextVatRegime === 'franchise_base'
+        ? 0
+        : switchedToCorporateFromMicro && taxConfig.vatRatePercent === 0
+        ? 20
+        : taxConfig.vatRatePercent);
+
+    const nextEntityType: 'morale' | 'physique' =
+      nextLegalStatus === 'micro_entreprise' ||
+      nextLegalStatus === 'ei' ||
+      nextLegalStatus === 'particulier'
+        ? 'physique'
+        : 'morale';
+
     const nextConfig = normalizeFrenchTaxConfig({
       ...settings,
       ...extraSettingsPatch,
-      profileType: 'micro_entrepreneur',
-      entityType: 'physique',
-      legalStatus: 'micro_entreprise',
-      taxRegime: 'micro',
+      profileType: nextLegalStatus === 'particulier' || nextBusinessRegime === 'none'
+        ? 'particulier'
+        : 'micro_entrepreneur',
+      entityType: nextEntityType,
+      legalStatus: nextLegalStatus,
+      taxRegime: nextBusinessRegime,
       frenchTaxConfig: {
         ...taxConfig,
         ...patch,
-        legalStatus: 'micro_entreprise',
-        businessTaxRegime: 'micro',
+        legalStatus: nextLegalStatus,
+        businessTaxRegime: nextBusinessRegime,
+        vatRegime: nextVatRegime,
+        vatRatePercent: nextVatRatePercent,
         effectiveDates: {
           ...taxConfig.effectiveDates,
           ...(patch.effectiveDates || {}),
         },
       },
     });
-    const syncedRate = roundCurrency(
-      nextConfig.socialContributionRate +
-        (nextConfig.versementLiberatoireEnabled ? nextConfig.versementLiberatoireRate : 0)
-    );
+    const syncedRate =
+      nextConfig.businessTaxRegime === 'micro'
+        ? roundCurrency(
+            nextConfig.socialContributionRate +
+              (nextConfig.versementLiberatoireEnabled ? nextConfig.versementLiberatoireRate : 0)
+          )
+        : nextConfig.businessTaxRegime === 'none'
+        ? 0
+        : nextConfig.businessTaxRegime === 'custom'
+        ? nextConfig.corporateTaxCustomRate
+        : nextConfig.isRateMode === 'custom'
+        ? nextConfig.corporateTaxCustomRate
+        : nextConfig.isRateMode === 'standard_25' || !nextConfig.reducedIsEligible
+        ? nextConfig.corporateTaxRateStandard
+        : nextConfig.corporateTaxRateReduced;
+
+    const syncedVat = calculateFrenchVat({
+      salePrice: 10000,
+      purchasePrice: 8000,
+      vatRegime: nextConfig.vatRegime,
+      vatRatePercent: nextConfig.vatRatePercent,
+    });
+    const nextLegalForm =
+      nextConfig.businessTaxRegime === 'none'
+        ? ''
+        : getLegalStatusShortLabel(nextConfig.legalStatus, nextConfig.businessTaxRegime);
+    const nextTvaMention =
+      nextConfig.businessTaxRegime === 'none' ? '' : syncedVat.legalMention;
 
     setSettings((prev) => ({
       ...prev,
       ...extraSettingsPatch,
-      profileType: 'micro_entrepreneur',
-      entityType: 'physique',
-      legalStatus: 'micro_entreprise',
-      taxRegime: 'micro',
+      profileType:
+        nextConfig.legalStatus === 'particulier' || nextConfig.businessTaxRegime === 'none'
+          ? 'particulier'
+          : 'micro_entrepreneur',
+      entityType: nextEntityType,
+      legalStatus: nextConfig.legalStatus,
+      taxRegime: nextConfig.businessTaxRegime,
       taxRatePercent: syncedRate,
+      legalForm: nextLegalForm,
+      tvaMention: nextTvaMention,
       frenchTaxConfig: nextConfig,
     }));
   };
@@ -824,15 +945,27 @@ export const Settings: React.FC<SettingsProps> = ({
   const handleSaveSettings = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const targetBizId = activeBusinessProfile?.id || 'biz_default';
+    const currentTaxConfig = normalizeFrenchTaxConfig(settings);
+    const activeEntityType: 'morale' | 'physique' =
+      currentTaxConfig.legalStatus === 'micro_entreprise' ||
+      currentTaxConfig.legalStatus === 'ei' ||
+      currentTaxConfig.legalStatus === 'particulier'
+        ? 'physique'
+        : 'morale';
+    const activeProfileSlotType =
+      currentTaxConfig.legalStatus === 'particulier' ||
+      currentTaxConfig.businessTaxRegime === 'none'
+        ? 'particulier'
+        : 'micro_entrepreneur';
 
     if (displayTab === 'company') {
       const validationErrors = validateGarageSettings({
         ...settings,
         ...activeBusinessFields,
-        profileType: 'micro_entrepreneur',
-        entityType: 'physique',
-        legalStatus: 'micro_entreprise',
-        taxRegime: 'micro',
+        profileType: activeProfileSlotType,
+        entityType: activeEntityType,
+        legalStatus: currentTaxConfig.legalStatus,
+        taxRegime: currentTaxConfig.businessTaxRegime,
       });
       setErrors(validationErrors);
       if (Object.keys(validationErrors).length > 0) {
@@ -892,22 +1025,29 @@ export const Settings: React.FC<SettingsProps> = ({
 
     const normalizedTax = normalizeFrenchTaxConfig({
       ...settings,
-      profileType: 'micro_entrepreneur',
-      entityType: 'physique',
-      legalStatus: 'micro_entreprise',
-      taxRegime: 'micro',
-      frenchTaxConfig: {
-        ...taxConfig,
-        legalStatus: 'micro_entreprise',
-        businessTaxRegime: 'micro',
-        vatRegime: 'franchise_base',
-        vatRatePercent: 0,
-      },
+      profileType: activeProfileSlotType,
+      entityType: activeEntityType,
+      legalStatus: currentTaxConfig.legalStatus,
+      taxRegime: currentTaxConfig.businessTaxRegime,
+      frenchTaxConfig: currentTaxConfig,
     });
-    const resolvedTaxRate = roundCurrency(
-      normalizedTax.socialContributionRate +
-        (normalizedTax.versementLiberatoireEnabled ? normalizedTax.versementLiberatoireRate : 0)
-    );
+    const resolvedTaxRate =
+      normalizedTax.businessTaxRegime === 'micro'
+        ? roundCurrency(
+            normalizedTax.socialContributionRate +
+              (normalizedTax.versementLiberatoireEnabled
+                ? normalizedTax.versementLiberatoireRate
+                : 0)
+          )
+        : normalizedTax.businessTaxRegime === 'none'
+        ? 0
+        : normalizedTax.businessTaxRegime === 'custom'
+        ? normalizedTax.corporateTaxCustomRate
+        : normalizedTax.isRateMode === 'custom'
+        ? normalizedTax.corporateTaxCustomRate
+        : normalizedTax.isRateMode === 'standard_25' || !normalizedTax.reducedIsEligible
+        ? normalizedTax.corporateTaxRateStandard
+        : normalizedTax.corporateTaxRateReduced;
 
     const prevSettings = getGarageSettings(targetGarageId);
     const prevTaxConfig = normalizeFrenchTaxConfig(prevSettings);
@@ -922,6 +1062,11 @@ export const Settings: React.FC<SettingsProps> = ({
         'versementLiberatoireRate',
         'microBicAbattementPercent',
         'microBicIncomeTaxRate',
+        'isRateMode',
+        'reducedIsEligible',
+        'corporateTaxCustomRate',
+        'vatRegime',
+        'vatRatePercent',
       ]
     );
 
@@ -943,13 +1088,31 @@ export const Settings: React.FC<SettingsProps> = ({
           ].slice(0, 100)
         : settings.taxAuditHistory || [];
 
+    const computedVatSummary = calculateFrenchVat({
+      salePrice: 10000,
+      purchasePrice: 8000,
+      vatRegime: normalizedTax.vatRegime,
+      vatRatePercent: normalizedTax.vatRatePercent,
+    });
+    const resolvedLegalFormLabel = getLegalStatusShortLabel(
+      normalizedTax.legalStatus,
+      normalizedTax.businessTaxRegime
+    );
+    const resolvedTvaMention =
+      normalizedTax.businessTaxRegime === 'none'
+        ? ''
+        : computedVatSummary.legalMention;
+
     const cleanedBizEntry: Partial<SellerProfileEntry> = {
       ...activeBusinessFields,
       id: targetBizId,
       isDefault: activeBusinessProfile ? activeBusinessProfile.isDefault : true,
       siret: (activeBusinessFields.siret || '').trim(),
-      legalForm: activeBusinessFields.legalForm || 'Micro-entrepreneur',
-      tvaMention: 'TVA non applicable, art. 293 B du CGI',
+      legalForm:
+        normalizedTax.businessTaxRegime === 'none'
+          ? ''
+          : resolvedLegalFormLabel,
+      tvaMention: resolvedTvaMention,
       postalCode: (activeBusinessFields.postalCode || '').replace(/\s+/g, ''),
       country: (activeBusinessFields.country || '').trim(),
       vatNumber: (activeBusinessFields.vatNumber || '').trim().toUpperCase(),
@@ -967,6 +1130,12 @@ export const Settings: React.FC<SettingsProps> = ({
         ...settings,
         garageId: targetGarageId,
         defaultCerfaTemplate: 'cerfa_15776_02',
+        profileType: activeProfileSlotType,
+        entityType: activeEntityType,
+        legalStatus: normalizedTax.legalStatus,
+        taxRegime: normalizedTax.businessTaxRegime,
+        legalForm: resolvedLegalFormLabel,
+        tvaMention: resolvedTvaMention,
         taxRatePercent: resolvedTaxRate,
         frenchTaxConfig: normalizedTax,
         taxAuditHistory: nextAuditHistory,
@@ -1885,13 +2054,45 @@ export const Settings: React.FC<SettingsProps> = ({
     turnover: simSale,
     config: taxConfig,
   });
-  const simNetAfterTaxes = roundCurrency(
-    simPnl.profitBeforeTaxes - simMicro.totalSocialAndVlAmount
-  );
+  const simVat = calculateFrenchVat({
+    salePrice: simSale,
+    purchasePrice: simPurchase,
+    vatRegime: taxConfig.vatRegime,
+    vatRatePercent: taxConfig.vatRatePercent,
+  });
+  const simCorporateIs = calculateCorporateIS({
+    annualTaxableProfit: Math.max(0, simPnl.profitBeforeTaxes),
+    config: taxConfig,
+  });
+  const simNetAfterTaxes =
+    taxConfig.businessTaxRegime === 'micro'
+      ? roundCurrency(simPnl.profitBeforeTaxes - simMicro.totalSocialAndVlAmount)
+      : taxConfig.businessTaxRegime === 'sarl' ||
+        taxConfig.businessTaxRegime === 'sas' ||
+        taxConfig.businessTaxRegime === 'custom'
+      ? roundCurrency(simPnl.profitBeforeTaxes - simCorporateIs.totalIsTax)
+      : simPnl.profitBeforeTaxes;
   const combinedMicroRate = roundCurrency(
     taxConfig.socialContributionRate +
       (taxConfig.versementLiberatoireEnabled ? taxConfig.versementLiberatoireRate : 0)
   );
+  const activeLegalStatusLabel = getLegalStatusShortLabel(
+    taxConfig.legalStatus,
+    taxConfig.businessTaxRegime
+  );
+  const activeTaxHeaderBadge =
+    taxConfig.businessTaxRegime === 'micro'
+      ? `${activeLegalStatusLabel} (${combinedMicroRate}%)`
+      : taxConfig.businessTaxRegime === 'none'
+      ? `${activeLegalStatusLabel} (0%)`
+      : `${activeLegalStatusLabel} · ${
+          calculateFrenchVat({
+            salePrice: simSale,
+            purchasePrice: simPurchase,
+            vatRegime: taxConfig.vatRegime,
+            vatRatePercent: taxConfig.vatRatePercent,
+          }).regimeShortLabel
+        }`;
 
   const tabBar = (
     <div
@@ -4407,7 +4608,7 @@ export const Settings: React.FC<SettingsProps> = ({
               </p>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-bold text-amber-300">
-              {`${t('profileBadgeMicro')} (${combinedMicroRate}%)`}
+              {activeTaxHeaderBadge}
             </span>
           </div>
 
@@ -4418,10 +4619,10 @@ export const Settings: React.FC<SettingsProps> = ({
                 <Coins className="w-3.5 h-3.5" />
                 <span>
                   {L(
-                    'Paramètres fiscaux Pro (URSSAF), Marge & Devise',
-                    'Налоги URSSAF (проф. сделки), целевая маржа и валюта',
-                    'Բիզնես հարկային դրույքներ (URSSAF), մարժա և արժույթ',
-                    'ბიზნეს გადასახადები (URSSAF), მარჟა და ვალუტა'
+                    'Régime juridique, Fiscalité (URSSAF / IS / TVA), Marge & Devise',
+                    'Юридический статус, налоги (URSSAF / IS / TVA), маржа и валюта',
+                    'Իրավական կարգավիճակ, հարկեր (URSSAF / IS / TVA), մարժա և արժույթ',
+                    'იურიდიული სტატუსი, გადასახადები (URSSAF / IS / TVA), მარჟა და ვალუტა'
                   )}
                 </span>
               </h4>
@@ -4479,131 +4680,326 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label htmlFor="settings-urssaf-rate" className={labelClass}>
-                    {L('Cotisations URSSAF (%)', 'Соцвзносы URSSAF (%)', 'URSSAF (%)', 'URSSAF (%)')}
-                  </label>
-                  <input
-                    id="settings-urssaf-rate"
-                    data-testid="settings-urssaf-rate-input"
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.1"
-                    {...getNoAutofillProps('settings-urssaf-rate', 'standard')}
-                    value={taxConfig.socialContributionRate}
-                    onChange={(e) =>
-                      updateTaxConfig({
-                        socialContributionRate: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
-                    className={`${inputClass} tabular-nums font-bold`}
-                  />
-                </div>
-
-                <div>
-                  <span className={labelClass}>
-                    {L('Versement libératoire', 'Налог VL (Versement libératoire)', 'VL հարկ', 'VL გადასახადი')}
-                  </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      data-testid="settings-vl-yes"
-                      onClick={() => updateTaxConfig({ versementLiberatoireEnabled: true })}
-                      className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                        taxConfig.versementLiberatoireEnabled
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
-                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
-                      }`}
-                    >
-                      {L('Oui', 'Да', 'Այո', 'დიახ')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="settings-vl-no"
-                      onClick={() => updateTaxConfig({ versementLiberatoireEnabled: false })}
-                      className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                        !taxConfig.versementLiberatoireEnabled
-                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
-                          : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
-                      }`}
-                    >
-                      {L('Non', 'Нет', 'Ոչ', 'არა')}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="settings-vl-rate" className={labelClass}>
-                    {L('Taux VL (%)', 'Ставка VL (%)', 'VL (%)', 'VL (%)')}
-                  </label>
-                  <input
-                    id="settings-vl-rate"
-                    data-testid="settings-vl-rate-input"
-                    type="number"
-                    min={0}
-                    max={50}
-                    step="0.1"
-                    disabled={!taxConfig.versementLiberatoireEnabled}
-                    {...getNoAutofillProps('settings-vl-rate', 'standard')}
-                    value={taxConfig.versementLiberatoireRate}
-                    onChange={(e) =>
-                      updateTaxConfig({
-                        versementLiberatoireRate: Math.max(0, Number(e.target.value) || 0),
-                      })
-                    }
-                    className={`${inputClass} tabular-nums font-bold disabled:opacity-45`}
-                  />
-                </div>
+            {/* Legal Status, Tax Regime & VAT Regime Selectors */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
+              <div>
+                <label htmlFor="settings-legal-status" className={labelClass}>
+                  {L('Statut juridique', 'Юридический статус', 'Իրավական կարգավիճակ', 'იურიდიული სტატუსი')}
+                </label>
+                <ThemedSelect<LegalStatus>
+                  id="settings-legal-status"
+                  testId="settings-legal-status-select"
+                  ariaLabel={L('Statut juridique', 'Юридический статус', 'Իրավական կարգավիճակ', 'იურიდიული სტატუსი')}
+                  value={taxConfig.legalStatus}
+                  onChange={(val) =>
+                    updateTaxConfig({
+                      legalStatus: val,
+                      businessTaxRegime: mapLegalStatusToTaxRegime(val),
+                    })
+                  }
+                  options={[
+                    { value: 'micro_entreprise', label: 'Micro-entreprise (Auto-entrepreneur)' },
+                    { value: 'ei', label: 'EI (Entreprise Individuelle)' },
+                    { value: 'sarl', label: 'SARL' },
+                    { value: 'sas', label: 'SAS' },
+                    { value: 'eurl', label: 'EURL' },
+                    { value: 'sasu', label: 'SASU' },
+                    { value: 'other', label: L('Autre société', 'Другая форма юрлица', 'Այլ', 'სხვა') },
+                    { value: 'particulier', label: L('Particulier', 'Частное лицо', 'Ֆիզ. անձ', 'ფიზ. პირი') },
+                  ]}
+                  triggerClassName={inputClass}
+                />
               </div>
 
-              {!taxConfig.versementLiberatoireEnabled && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
-                  <div>
-                    <label htmlFor="settings-micro-abattement" className={labelClass}>
-                      {L('Abattement Micro-BIC (%)', 'Вычет Micro-BIC (%)', 'Micro-BIC (%)', 'Micro-BIC (%)')}
-                    </label>
-                    <input
-                      id="settings-micro-abattement"
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="1"
-                      {...getNoAutofillProps('settings-micro-abattement', 'standard')}
-                      value={taxConfig.microBicAbattementPercent}
-                      onChange={(e) =>
-                        updateTaxConfig({
-                          microBicAbattementPercent: Math.min(
-                            100,
-                            Math.max(0, Number(e.target.value) || 0)
-                          ),
-                        })
-                      }
-                      className={`${inputClass} tabular-nums font-bold`}
-                    />
+              <div>
+                <label htmlFor="settings-tax-regime" className={labelClass}>
+                  {L('Régime fiscal', 'Налоговый режим', 'Հարկային ռեժիմ', 'საგადასახადო რეჟიმი')}
+                </label>
+                <ThemedSelect<TaxRegime>
+                  id="settings-tax-regime"
+                  testId="settings-tax-regime-select"
+                  ariaLabel={L('Régime fiscal', 'Налоговый режим', 'Հարկային ռեժիմ', 'საგადასახადო რეჟიმი')}
+                  value={taxConfig.businessTaxRegime}
+                  onChange={(val) => updateTaxConfig({ businessTaxRegime: val })}
+                  options={[
+                    { value: 'micro', label: L('Micro-BIC (URSSAF sur CA)', 'Micro-BIC (URSSAF с оборота)', 'Micro-BIC', 'Micro-BIC') },
+                    { value: 'sarl', label: L('IS Société (SARL / EURL)', 'Корп. налог IS (SARL / EURL)', 'IS (SARL)', 'IS (SARL)') },
+                    { value: 'sas', label: L('IS Société (SAS / SASU)', 'Корп. налог IS (SAS / SASU)', 'IS (SAS)', 'IS (SAS)') },
+                    { value: 'custom', label: L('Taux personnalisé', 'Своя ставка налога', 'Անհատական', 'ინდივიდუალური') },
+                    { value: 'none', label: L('Sans fiscalité pro (0%)', 'Без проф. налогов (0%)', 'Առանց հարկի', 'გადასახადის გარეშე') },
+                  ]}
+                  triggerClassName={inputClass}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="settings-vat-regime" className={labelClass}>
+                  {L('Régime de TVA', 'Режим НДС (TVA)', 'ԱԱՀ ռեժիմ (TVA)', 'დღგ რეჟიმი (TVA)')}
+                </label>
+                <ThemedSelect<VatRegime>
+                  id="settings-vat-regime"
+                  testId="settings-vat-regime-select"
+                  ariaLabel={L('Régime de TVA', 'Режим НДС (TVA)', 'ԱԱՀ ռեժիմ (TVA)', 'დღგ რეჟიმი (TVA)')}
+                  value={taxConfig.vatRegime}
+                  onChange={(val) =>
+                    updateTaxConfig({
+                      vatRegime: val,
+                      vatRatePercent: val === 'franchise_base' ? 0 : taxConfig.vatRatePercent || 20,
+                    })
+                  }
+                  disabled={
+                    taxConfig.businessTaxRegime === 'micro' ||
+                    taxConfig.businessTaxRegime === 'none'
+                  }
+                  options={[
+                    { value: 'franchise_base', label: 'Franchise en base (Art. 293 B · 0%)' },
+                    { value: 'tva_marge', label: 'TVA sur la marge (Art. 297 A)' },
+                    { value: 'tva_total', label: 'TVA sur prix total (TTC)' },
+                    { value: 'custom', label: L('TVA personnalisée', 'Другая ставка TVA', 'Այլ TVA', 'სხვა TVA') },
+                  ]}
+                  triggerClassName={inputClass}
+                />
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3.5">
+              {taxConfig.businessTaxRegime === 'micro' && (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label htmlFor="settings-urssaf-rate" className={labelClass}>
+                        {L('Cotisations URSSAF (%)', 'Соцвзносы URSSAF (%)', 'URSSAF (%)', 'URSSAF (%)')}
+                      </label>
+                      <input
+                        id="settings-urssaf-rate"
+                        data-testid="settings-urssaf-rate-input"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.1"
+                        {...getNoAutofillProps('settings-urssaf-rate', 'standard')}
+                        value={taxConfig.socialContributionRate}
+                        onChange={(e) =>
+                          updateTaxConfig({
+                            socialContributionRate: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className={`${inputClass} tabular-nums font-bold`}
+                      />
+                    </div>
+
+                    <div>
+                      <span className={labelClass}>
+                        {L('Versement libératoire', 'Налог VL (Versement libératoire)', 'VL հարկ', 'VL გადასახადი')}
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-testid="settings-vl-yes"
+                          onClick={() => updateTaxConfig({ versementLiberatoireEnabled: true })}
+                          className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                            taxConfig.versementLiberatoireEnabled
+                              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                              : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                          }`}
+                        >
+                          {L('Oui', 'Да', 'Այո', 'დიახ')}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="settings-vl-no"
+                          onClick={() => updateTaxConfig({ versementLiberatoireEnabled: false })}
+                          className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                            !taxConfig.versementLiberatoireEnabled
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                              : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                          }`}
+                        >
+                          {L('Non', 'Нет', 'Ոչ', 'არა')}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="settings-vl-rate" className={labelClass}>
+                        {L('Taux VL (%)', 'Ставка VL (%)', 'VL (%)', 'VL (%)')}
+                      </label>
+                      <input
+                        id="settings-vl-rate"
+                        data-testid="settings-vl-rate-input"
+                        type="number"
+                        min={0}
+                        max={50}
+                        step="0.1"
+                        disabled={!taxConfig.versementLiberatoireEnabled}
+                        {...getNoAutofillProps('settings-vl-rate', 'standard')}
+                        value={taxConfig.versementLiberatoireRate}
+                        onChange={(e) =>
+                          updateTaxConfig({
+                            versementLiberatoireRate: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className={`${inputClass} tabular-nums font-bold disabled:opacity-45`}
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label htmlFor="settings-micro-ir-rate" className={labelClass}>
-                      {L('Taux IR estimé (%)', 'Ставка IR (%)', 'IR (%)', 'IR (%)')}
-                    </label>
-                    <input
-                      id="settings-micro-ir-rate"
-                      type="number"
-                      min={0}
-                      max={60}
-                      step="0.5"
-                      {...getNoAutofillProps('settings-micro-ir-rate', 'standard')}
-                      value={taxConfig.microBicIncomeTaxRate}
-                      onChange={(e) =>
-                        updateTaxConfig({
-                          microBicIncomeTaxRate: Math.max(0, Number(e.target.value) || 0),
-                        })
-                      }
-                      className={`${inputClass} tabular-nums font-bold`}
-                    />
+
+                  {!taxConfig.versementLiberatoireEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+                      <div>
+                        <label htmlFor="settings-micro-abattement" className={labelClass}>
+                          {L('Abattement Micro-BIC (%)', 'Вычет Micro-BIC (%)', 'Micro-BIC (%)', 'Micro-BIC (%)')}
+                        </label>
+                        <input
+                          id="settings-micro-abattement"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="1"
+                          {...getNoAutofillProps('settings-micro-abattement', 'standard')}
+                          value={taxConfig.microBicAbattementPercent}
+                          onChange={(e) =>
+                            updateTaxConfig({
+                              microBicAbattementPercent: Math.min(
+                                100,
+                                Math.max(0, Number(e.target.value) || 0)
+                              ),
+                            })
+                          }
+                          className={`${inputClass} tabular-nums font-bold`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="settings-micro-ir-rate" className={labelClass}>
+                          {L('Taux IR estimé (%)', 'Ставка IR (%)', 'IR (%)', 'IR (%)')}
+                        </label>
+                        <input
+                          id="settings-micro-ir-rate"
+                          type="number"
+                          min={0}
+                          max={60}
+                          step="0.5"
+                          {...getNoAutofillProps('settings-micro-ir-rate', 'standard')}
+                          value={taxConfig.microBicIncomeTaxRate}
+                          onChange={(e) =>
+                            updateTaxConfig({
+                              microBicIncomeTaxRate: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className={`${inputClass} tabular-nums font-bold`}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {(taxConfig.businessTaxRegime === 'sarl' ||
+                taxConfig.businessTaxRegime === 'sas' ||
+                taxConfig.businessTaxRegime === 'custom') && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label htmlFor="settings-vat-rate" className={labelClass}>
+                        {L('Taux de TVA (%)', 'Ставка НДС (%)', 'TVA (%)', 'TVA (%)')}
+                      </label>
+                      <input
+                        id="settings-vat-rate"
+                        data-testid="settings-vat-rate-input"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.5"
+                        disabled={taxConfig.vatRegime === 'franchise_base'}
+                        {...getNoAutofillProps('settings-vat-rate', 'standard')}
+                        value={taxConfig.vatRatePercent}
+                        onChange={(e) =>
+                          updateTaxConfig({
+                            vatRatePercent: Math.max(0, Number(e.target.value) || 0),
+                          })
+                        }
+                        className={`${inputClass} tabular-nums font-bold disabled:opacity-45`}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="settings-is-mode" className={labelClass}>
+                        {L("Mode d'imposition (IS)", 'Режим корпоративного налога IS', 'IS ռեժիմ', 'IS რეჟიმი')}
+                      </label>
+                      <ThemedSelect<IsRateMode>
+                        id="settings-is-mode"
+                        testId="settings-is-mode-select"
+                        ariaLabel={L("Mode d'imposition (IS)", 'Режим IS', 'IS ռեժիմ', 'IS რეჟიმი')}
+                        value={taxConfig.isRateMode}
+                        onChange={(val) => updateTaxConfig({ isRateMode: val })}
+                        options={[
+                          { value: 'progressive_15_25', label: 'IS Progressif (15% ≤ 42 500 € / 25%)' },
+                          { value: 'reduced_15', label: 'Taux réduit PME (15%)' },
+                          { value: 'standard_25', label: 'Taux normal (25%)' },
+                          { value: 'custom', label: L('Taux personnalisé', 'Своя ставка', 'Անհատական', 'სხვა') },
+                        ]}
+                        triggerClassName={inputClass}
+                      />
+                    </div>
+
+                    {taxConfig.isRateMode === 'custom' || taxConfig.businessTaxRegime === 'custom' ? (
+                      <div>
+                        <label htmlFor="settings-custom-is-rate" className={labelClass}>
+                          {L('Taux IS personnalisé (%)', 'Ставка налога (%)', 'Հարկի դրույք (%)', 'განაკვეთი (%)')}
+                        </label>
+                        <input
+                          id="settings-custom-is-rate"
+                          data-testid="settings-custom-is-rate-input"
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.5"
+                          {...getNoAutofillProps('settings-custom-is-rate', 'standard')}
+                          value={taxConfig.corporateTaxCustomRate}
+                          onChange={(e) =>
+                            updateTaxConfig({
+                              corporateTaxCustomRate: Math.max(0, Number(e.target.value) || 0),
+                            })
+                          }
+                          className={`${inputClass} tabular-nums font-bold`}
+                        />
+                      </div>
+                    ) : (
+                      <div>
+                        <span className={labelClass}>
+                          {L('Éligible taux réduit 15%', 'Льготная ставка IS 15%', 'IS 15% արտոնություն', '15% შეღავათი')}
+                        </span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => updateTaxConfig({ reducedIsEligible: true })}
+                            className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              taxConfig.reducedIsEligible
+                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {L('Oui', 'Да', 'Այո', 'დიახ')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateTaxConfig({ reducedIsEligible: false })}
+                            className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                              !taxConfig.reducedIsEligible
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                                : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-white'
+                            }`}
+                          >
+                            {L('Non', 'Нет', 'Ոչ', 'არა')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
+
+                  <p className="text-[11px] text-slate-400 bg-slate-950 px-3 py-2 rounded-lg border border-slate-800">
+                    {simVat.legalMention}
+                  </p>
                 </div>
               )}
 
@@ -4616,10 +5012,10 @@ export const Settings: React.FC<SettingsProps> = ({
                   <Calculator className="w-3.5 h-3.5 text-amber-400" />
                   <span>
                     {L(
-                      'Simulateur rapide Micro-entreprise',
-                      'Быстрый симулятор проф. сделки',
-                      'Գործարքի սիմուլյատոր',
-                      'გარიგების სიმულატორი'
+                      `Simulateur rapide (${activeLegalStatusLabel})`,
+                      `Быстрый симулятор (${activeLegalStatusLabel})`,
+                      `Սիմուլյատոր (${activeLegalStatusLabel})`,
+                      `სიმულატორი (${activeLegalStatusLabel})`
                     )}
                   </span>
                 </div>
@@ -4668,9 +5064,17 @@ export const Settings: React.FC<SettingsProps> = ({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300 bg-slate-950 px-3 py-2 rounded-lg border border-slate-800 tabular-nums">
-                  <span data-testid="sim-urssaf-amount">
-                    URSSAF: {simMicro.urssafAmount.toLocaleString(intlLocale)} €
-                  </span>
+                  {taxConfig.businessTaxRegime === 'micro' ? (
+                    <span data-testid="sim-urssaf-amount">
+                      URSSAF: {simMicro.urssafAmount.toLocaleString(intlLocale)} €
+                    </span>
+                  ) : taxConfig.businessTaxRegime === 'none' ? (
+                    <span data-testid="sim-urssaf-amount">Taxes: 0 €</span>
+                  ) : (
+                    <span data-testid="sim-urssaf-amount">
+                      TVA: {simVat.vatAmount.toLocaleString(intlLocale)} € · IS: {simCorporateIs.totalIsTax.toLocaleString(intlLocale)} €
+                    </span>
+                  )}
                   <span
                     data-testid="sim-net-after-tax"
                     className={`font-bold ${
@@ -4787,7 +5191,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span className="text-slate-200 font-semibold truncate">{resolvedEmail}</span>
                 <span className="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-bold uppercase text-amber-300 shrink-0">
-                  {userRole === 'superadmin' ? 'SUPERADMIN' : settings.legalStatus || 'micro_entreprise'}
+                  {userRole === 'superadmin' ? 'SUPERADMIN' : activeLegalStatusLabel}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">

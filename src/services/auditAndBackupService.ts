@@ -37,6 +37,8 @@ import {
 } from './garageService';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { computeBackupCounts, serializeFullBackupV2 } from '../utils/exportBackup';
+import { resolveAuditOwnerUid } from '../utils/teamAccess';
+import { getActiveTeamSession } from './teamService';
 
 const LOCAL_ACTIVITY_LOGS_KEY = 'autogarage_activity_logs_store';
 const LOCAL_CHANGE_LOGS_KEY = 'autogarage_change_logs_store';
@@ -187,6 +189,7 @@ export function subscribeBackupSnapshots(
 
 export async function logUserActivity(input: {
   userId: string;
+  ownerUid?: string;
   garageId?: string | null;
   actorEmail?: string | null;
   action: UserActivityAction;
@@ -195,9 +198,16 @@ export async function logUserActivity(input: {
   targetLabel: string;
   details?: string;
 }): Promise<UserActivityLog> {
+  const activeEmployeeOwnerUid = getActiveTeamSession()?.ownerUid;
+  const resolvedOwnerUid = resolveAuditOwnerUid({
+    explicitUserId: input.ownerUid || input.userId,
+    activeEmployeeOwnerUid,
+    authUid: auth.currentUser?.uid,
+  });
+
   const entry: UserActivityLog = stripUndefined({
     id: generateId('act'),
-    userId: auth.currentUser?.uid || input.userId || 'garage_pro_dealer',
+    userId: resolvedOwnerUid,
     garageId: input.garageId || DEFAULT_GARAGE_ID,
     actorEmail: resolveActorEmail(input.actorEmail).slice(0, 160),
     action: input.action,
@@ -226,6 +236,7 @@ export async function logUserActivity(input: {
 
 export async function logEntityChange(input: {
   userId: string;
+  ownerUid?: string;
   garageId?: string | null;
   actorEmail?: string | null;
   operation: ChangeLogOperation;
@@ -234,9 +245,16 @@ export async function logEntityChange(input: {
   entityLabel: string;
   changes: ChangeLogFieldDiff[];
 }): Promise<ChangeLogEntry> {
+  const activeEmployeeOwnerUid = getActiveTeamSession()?.ownerUid;
+  const resolvedOwnerUid = resolveAuditOwnerUid({
+    explicitUserId: input.ownerUid || input.userId,
+    activeEmployeeOwnerUid,
+    authUid: auth.currentUser?.uid,
+  });
+
   const entry: ChangeLogEntry = stripUndefined({
     id: generateId('chg'),
-    userId: auth.currentUser?.uid || input.userId || 'garage_pro_dealer',
+    userId: resolvedOwnerUid,
     garageId: input.garageId || DEFAULT_GARAGE_ID,
     actorEmail: resolveActorEmail(input.actorEmail).slice(0, 160),
     operation: input.operation,
@@ -292,7 +310,11 @@ export async function removeVehicleSaleHistory(
   if (!auth.currentUser) return;
 
   try {
-    const uid = auth.currentUser.uid || userId;
+    const uid = resolveAuditOwnerUid({
+      explicitUserId: userId,
+      activeEmployeeOwnerUid: getActiveTeamSession()?.ownerUid,
+      authUid: auth.currentUser.uid,
+    });
     const [actSnap, chgSnap] = await Promise.all([
       getDocs(query(collection(db, 'user_activity_logs'), where('userId', '==', uid))),
       getDocs(query(collection(db, 'change_logs'), where('userId', '==', uid))),
@@ -355,13 +377,18 @@ export async function buildFullGarageBackupV2(params: {
   garageId?: string | null;
   actorEmail?: string | null;
   vehicles: Vehicle[];
+  repairs?: RepairTask[];
+  expenses?: GeneralExpense[];
   suppliers: Supplier[];
   purchases: Purchase[];
   documents: GarageDocument[];
   documentHistory: DocumentHistoryEvent[];
   settings?: GarageSettings;
 }): Promise<FullGarageBackupV2> {
-  const { repairs, expenses } = await gatherFleetRepairsAndExpenses(params.vehicles);
+  const { repairs, expenses } =
+    params.repairs !== undefined && params.expenses !== undefined
+      ? { repairs: params.repairs, expenses: params.expenses }
+      : await gatherFleetRepairsAndExpenses(params.vehicles);
   const resolvedSettings =
     params.settings || getGarageSettings(params.garageId || DEFAULT_GARAGE_ID);
 
@@ -383,6 +410,7 @@ export async function buildFullGarageBackupV2(params: {
 
 export async function createRestorePoint(params: {
   userId: string;
+  ownerUid?: string;
   garageId?: string | null;
   label: string;
   actorEmail?: string | null;
@@ -402,9 +430,15 @@ export async function createRestorePoint(params: {
           })),
         }).slice(0, 840_000);
 
+  const resolvedOwnerUid = resolveAuditOwnerUid({
+    explicitUserId: params.ownerUid || params.userId,
+    activeEmployeeOwnerUid: getActiveTeamSession()?.ownerUid,
+    authUid: auth.currentUser?.uid,
+  });
+
   const snapshot: BackupSnapshotRecord = stripUndefined({
     id: generateId('bkp'),
-    userId: auth.currentUser?.uid || params.userId || 'garage_pro_dealer',
+    userId: resolvedOwnerUid,
     garageId: params.garageId || DEFAULT_GARAGE_ID,
     label: (params.label || `Snapshot ${new Date().toISOString().slice(0, 10)}`).slice(0, 160),
     actorEmail: resolveActorEmail(params.actorEmail).slice(0, 160),
@@ -484,11 +518,16 @@ export async function restoreFullGarageBackupV2(
   options: {
     mode: BackupRestoreMode;
     userId: string;
+    ownerUid?: string;
     garageId?: string | null;
     actorEmail?: string | null;
   }
 ): Promise<void> {
-  const effectiveUid = auth.currentUser?.uid || options.userId || 'garage_pro_dealer';
+  const effectiveUid = resolveAuditOwnerUid({
+    explicitUserId: options.ownerUid || options.userId,
+    activeEmployeeOwnerUid: getActiveTeamSession()?.ownerUid,
+    authUid: auth.currentUser?.uid,
+  });
   const targetGarageId = options.garageId || payload.garageId || DEFAULT_GARAGE_ID;
 
   const normalizedVehicles = (payload.vehicles || []).map((v) => ({
@@ -625,7 +664,8 @@ export async function restoreFullGarageBackupV2(
 
   await saveGarageSettings(
     { ...DEFAULT_GARAGE_SETTINGS, ...payload.settings, garageId: targetGarageId },
-    effectiveUid
+    effectiveUid,
+    targetGarageId
   );
 
   if (auth.currentUser) {

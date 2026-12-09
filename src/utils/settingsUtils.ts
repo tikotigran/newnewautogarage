@@ -14,10 +14,12 @@ import {
 } from './analytics';
 import { calculateSaleTaxReport, getRealizedSalePrice, roundToTwo } from './finance';
 import {
+  getLegalStatusShortLabel,
   normalizeFrenchTaxConfig,
   resolveDealSellerProfileType,
   resolveEffectiveSettingsForDeal,
 } from './frenchTaxEngine';
+import { buildFacturXInvoiceNumber } from './exportBackup';
 import { Language, pickLocalized } from './i18nUtils';
 
 export interface ValidationResult {
@@ -402,7 +404,7 @@ export function buildSalesJournalCsv(params: {
       (!v.buyerInfo?.sellerProfileType ||
         (dealProfile === 'particulier'
           ? existingSnap?.taxRegime === 'none' || existingSnap?.legalStatus === 'particulier'
-          : existingSnap?.taxRegime === 'micro' || existingSnap?.legalStatus === 'micro_entreprise'));
+          : existingSnap?.taxRegime !== 'none' && existingSnap?.legalStatus !== 'particulier'));
 
     const report = calculateSaleTaxReport({
       salePrice: realized,
@@ -421,9 +423,7 @@ export function buildSalesJournalCsv(params: {
     totalGrossProfit = roundToTwo(totalGrossProfit + report.grossMargin);
     totalNetProfit = roundToTwo(totalNetProfit + report.netProfitAfterTax);
 
-    const saleYear = v.buyerInfo?.saleDate?.slice(0, 4) || String(v.year || new Date().getFullYear());
-    const suffix = (v.vin || v.id || '001').replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase();
-    const invoiceRef = `FAC-${saleYear}-${suffix || '001'}`;
+    const invoiceRef = buildFacturXInvoiceNumber(v);
 
     return [
       v.buyerInfo?.saleDate || '',
@@ -431,7 +431,9 @@ export function buildSalesJournalCsv(params: {
       `${v.make} ${v.model} ${v.trim || ''}`.trim(),
       v.registrationNumber || '',
       v.vin || '',
-      dealProfile === 'particulier' ? 'Particulier' : 'Micro-entreprise (Pro)',
+      dealProfile === 'particulier'
+        ? 'Particulier'
+        : `${getLegalStatusShortLabel(dealTaxConfig.legalStatus, dealTaxConfig.businessTaxRegime)} (Pro)`,
       v.buyerInfo?.fullName || '',
       report.salePrice,
       report.purchasePrice,

@@ -190,7 +190,7 @@ export function generateSalesInvoicePDF(
 
   const resolvedSeller = resolveSellerProfileForVehicle({ vehicle, garageSettings });
   const sellerProfile = resolvedSeller.profile;
-  const invoiceNumber = `FAC-${vehicle.year}-${vehicle.vin.slice(-5) || '001'}`;
+  const invoiceNumber = buildFacturXInvoiceNumber(vehicle);
   const sellerStreetPart = [
     sellerProfile.streetNumber ?? garageSettings.streetNumber,
     sellerProfile.streetExtension ?? garageSettings.streetExtension,
@@ -233,10 +233,7 @@ export function generateSalesInvoicePDF(
   const isParticulierSeller = resolvedSeller.isPersonal || dealProfile === 'particulier';
   const isMicroDealSeller =
     !isParticulierSeller &&
-    dealProfile === 'micro_entrepreneur' &&
-    (vehicle.purchaseStatus === 'micro' ||
-      vehicle.buyerInfo?.sellerProfileType === 'micro_entrepreneur' ||
-      dealSettings.taxRegime === 'micro');
+    dealSettings.taxRegime === 'micro';
   const formattedPhysiqueSellerName = [
     sellerProfile.firstName ?? garageSettings.firstName,
     sellerProfile.lastName ?? garageSettings.lastName,
@@ -344,12 +341,25 @@ export function generateSalesInvoicePDF(
   doc.setFont('helvetica', 'bold');
   doc.text('N° Immat / VIN :', 20, 111);
   doc.setFont('helvetica', 'normal');
-  doc.text(`${vehicle.vin}`, 58, 111);
+  doc.text(
+    [vehicle.registrationNumber?.trim(), vehicle.vin?.trim()].filter(Boolean).join(' / ') || '—',
+    58,
+    111,
+    { maxWidth: 55 }
+  );
 
   doc.setFont('helvetica', 'bold');
   doc.text('Mise en circulation :', 20, 119);
   doc.setFont('helvetica', 'normal');
-  doc.text(`${vehicle.year}`, 58, 119);
+  doc.text(
+    vehicle.firstRegistrationDate?.trim()
+      ? formatFrenchDate(vehicle.firstRegistrationDate)
+      : vehicle.year
+      ? String(vehicle.year)
+      : '—',
+    58,
+    119
+  );
 
   doc.setFont('helvetica', 'bold');
   doc.text('Kilométrage certifié :', 115, 103);
@@ -364,7 +374,12 @@ export function generateSalesInvoicePDF(
   doc.setFont('helvetica', 'bold');
   doc.text('Genre / Énergie :', 115, 119);
   doc.setFont('helvetica', 'normal');
-  doc.text('VP (Voiture Particulière) / Essence-Diesel', 155, 119);
+  doc.text(
+    [vehicle.nationalGenre?.trim(), vehicle.fuelType?.trim()].filter(Boolean).join(' / ') || '—',
+    155,
+    119,
+    { maxWidth: 40 }
+  );
 
   // Financial Table
   doc.setFont('helvetica', 'bold');
@@ -392,7 +407,7 @@ export function generateSalesInvoicePDF(
   doc.text('Contrôle technique valide remis et certificat de situation administrative vierge', 20, 166);
 
   const isCorporateVatSeller =
-    !vehicle.buyerInfo?.sellerProfileType &&
+    !isParticulierSeller &&
     (dealSettings.taxRegime === 'sarl' ||
       dealSettings.taxRegime === 'sas' ||
       dealSettings.taxRegime === 'custom');
@@ -1048,14 +1063,37 @@ function generateFallbackCerfaPDF(
   doc.rect(14, 42, 182, 40);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
-  doc.text(`(A) Numéro d’immatriculation : ${vehicle.vin}`, 18, 50);
-  doc.text(`(E) Numéro d’identification (VIN) : ${vehicle.vin}`, 18, 58);
+  doc.text(`(A) Numéro d’immatriculation : ${vehicle.registrationNumber?.trim() || '—'}`, 18, 50);
+  doc.text(`(E) Numéro d’identification (VIN) : ${vehicle.vin?.trim() || '—'}`, 18, 58);
   doc.text(`(D.1) Marque : ${vehicle.make.toUpperCase()}`, 18, 66);
-  doc.text(`(D.3) Dénomination : ${vehicle.model} - ${vehicle.trim || ''}`, 18, 74);
-  doc.text(`(B) 1ère immatriculation : 01/01/${vehicle.year}`, 115, 50);
-  doc.text(`(J.1) Genre national : VP`, 115, 58);
+  doc.text(
+    `(D.3) Dénomination : ${[vehicle.commercialDesignation?.trim() || vehicle.model, vehicle.trim?.trim()]
+      .filter(Boolean)
+      .join(' - ')}`,
+    18,
+    74,
+    { maxWidth: 92 }
+  );
+  doc.text(
+    `(B) 1ère immatriculation : ${
+      vehicle.firstRegistrationDate?.trim()
+        ? formatFrenchDate(vehicle.firstRegistrationDate)
+        : vehicle.year
+        ? String(vehicle.year)
+        : '—'
+    }`,
+    115,
+    50
+  );
+  doc.text(`(J.1) Genre national : ${vehicle.nationalGenre?.trim() || '—'}`, 115, 58);
   doc.text(`Kilométrage inscrit au compteur : ${vehicle.mileage.toLocaleString('fr-FR')} km`, 115, 66);
-  doc.text(`Certificat d’immatriculation présent : OUI [X]`, 115, 74);
+  doc.text(
+    `Certificat d’immatriculation présent : ${
+      vehicle.hasRegistrationCertificate === false ? 'NON [X]' : 'OUI [X]'
+    }`,
+    115,
+    74
+  );
 
   // Section 2
   const fallbackSeller = resolveSellerProfileForVehicle({ vehicle, garageSettings });

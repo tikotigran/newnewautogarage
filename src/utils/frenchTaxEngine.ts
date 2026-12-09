@@ -128,6 +128,45 @@ export function resolveEffectiveSettingsForDeal(params: {
   }
 
   if (resolvedPerVehicleProfile === 'micro_entrepreneur') {
+    const explicitBaseRegime =
+      base.taxRegime && base.taxRegime !== 'none'
+        ? base.taxRegime
+        : base.frenchTaxConfig?.businessTaxRegime &&
+          base.frenchTaxConfig.businessTaxRegime !== 'none'
+        ? base.frenchTaxConfig.businessTaxRegime
+        : undefined;
+    const explicitBaseLegal =
+      base.legalStatus && base.legalStatus !== 'particulier'
+        ? base.legalStatus
+        : base.frenchTaxConfig?.legalStatus &&
+          base.frenchTaxConfig.legalStatus !== 'particulier'
+        ? base.frenchTaxConfig.legalStatus
+        : undefined;
+
+    const isBaseCorporateOrCustom =
+      explicitBaseRegime === 'sarl' ||
+      explicitBaseRegime === 'sas' ||
+      explicitBaseRegime === 'custom' ||
+      explicitBaseLegal === 'sarl' ||
+      explicitBaseLegal === 'sas' ||
+      explicitBaseLegal === 'eurl' ||
+      explicitBaseLegal === 'sasu' ||
+      explicitBaseLegal === 'ei' ||
+      explicitBaseLegal === 'other';
+
+    if (isBaseCorporateOrCustom) {
+      const resolvedLegalStatus =
+        explicitBaseLegal || mapTaxRegimeToLegalStatus(explicitBaseRegime || 'sarl', 'morale');
+      const resolvedTaxRegime =
+        explicitBaseRegime || mapLegalStatusToTaxRegime(resolvedLegalStatus);
+      return {
+        ...base,
+        profileType: 'micro_entrepreneur',
+        legalStatus: resolvedLegalStatus,
+        taxRegime: resolvedTaxRegime,
+      };
+    }
+
     return {
       ...base,
       ...buildProfileSettingsPatch('micro_entrepreneur', base),
@@ -170,8 +209,27 @@ export function mapTaxRegimeToLegalStatus(
   if (taxRegime === 'micro') return 'micro_entreprise';
   if (taxRegime === 'sas') return 'sas';
   if (taxRegime === 'sarl') return 'sarl';
+  if (entityType === 'morale') return 'sarl';
   if (entityType === 'physique') return 'micro_entreprise';
   return 'micro_entreprise';
+}
+
+export function getLegalStatusShortLabel(
+  legalStatus?: LegalStatus,
+  taxRegime?: TaxRegime
+): string {
+  if (legalStatus === 'particulier' || taxRegime === 'none') return 'Particulier';
+  if (legalStatus === 'sarl') return 'SARL';
+  if (legalStatus === 'sas') return 'SAS';
+  if (legalStatus === 'eurl') return 'EURL';
+  if (legalStatus === 'sasu') return 'SASU';
+  if (legalStatus === 'ei') return 'EI';
+  if (legalStatus === 'other') return 'Société / Autre';
+  if (legalStatus === 'micro_entreprise') return 'Micro-entrepreneur';
+  if (taxRegime === 'sarl') return 'SARL';
+  if (taxRegime === 'sas') return 'SAS';
+  if (taxRegime === 'custom') return 'Société (Réel)';
+  return 'Micro-entrepreneur';
 }
 
 export function createDefaultFrenchTaxConfig(
@@ -324,33 +382,58 @@ export function normalizeFrenchTaxConfig(
     });
   }
 
-  const isExplicitMicro =
-    settings?.profileType === 'micro_entrepreneur' ||
-    settings?.legalStatus === 'micro_entreprise' ||
-    settings?.taxRegime === 'micro';
+  const rawSettingsLegalStatus =
+    settings?.legalStatus && settings.legalStatus !== 'particulier'
+      ? settings.legalStatus
+      : undefined;
+  const rawSettingsTaxRegime =
+    settings?.taxRegime && settings.taxRegime !== 'none'
+      ? settings.taxRegime
+      : undefined;
+  const rawExistingLegalStatus =
+    existing?.legalStatus && existing.legalStatus !== 'particulier'
+      ? existing.legalStatus
+      : undefined;
+  const rawExistingTaxRegime =
+    existing?.businessTaxRegime && existing.businessTaxRegime !== 'none'
+      ? existing.businessTaxRegime
+      : undefined;
 
-  const inferredLegalStatus: LegalStatus = isExplicitMicro
-    ? 'micro_entreprise'
-    : existing?.legalStatus && existing.legalStatus !== 'particulier'
-    ? existing.legalStatus
-    : settings?.legalStatus ||
-      mapTaxRegimeToLegalStatus(settings?.taxRegime, settings?.entityType) ||
-      globalDefaults?.legalStatus ||
-      'sarl';
+  const explicitNonParticulierTarget =
+    rawSettingsLegalStatus ||
+    rawExistingLegalStatus ||
+    (rawSettingsTaxRegime
+      ? mapTaxRegimeToLegalStatus(rawSettingsTaxRegime, settings?.entityType)
+      : undefined) ||
+    (rawExistingTaxRegime
+      ? mapTaxRegimeToLegalStatus(rawExistingTaxRegime, settings?.entityType)
+      : undefined);
+
+  const isFallbackMicroFromProfile =
+    !explicitNonParticulierTarget && settings?.profileType === 'micro_entrepreneur';
+
+  const inferredLegalStatus: LegalStatus =
+    rawSettingsLegalStatus ||
+    (rawSettingsTaxRegime &&
+    (!rawExistingLegalStatus ||
+      (rawSettingsTaxRegime === 'micro' && rawExistingLegalStatus === 'micro_entreprise'))
+      ? mapTaxRegimeToLegalStatus(rawSettingsTaxRegime, settings?.entityType)
+      : undefined) ||
+    rawExistingLegalStatus ||
+    (rawExistingTaxRegime
+      ? mapTaxRegimeToLegalStatus(rawExistingTaxRegime, settings?.entityType)
+      : undefined) ||
+    (isFallbackMicroFromProfile ? 'micro_entreprise' : undefined) ||
+    globalDefaults?.legalStatus ||
+    'sarl';
 
   const base = createDefaultFrenchTaxConfig(inferredLegalStatus, globalDefaults || undefined);
 
   if (existing) {
-    const resolvedLegalStatus = isExplicitMicro
-      ? 'micro_entreprise'
-      : existing.legalStatus && existing.legalStatus !== 'particulier'
-      ? existing.legalStatus
-      : inferredLegalStatus;
-    const businessTaxRegime = isExplicitMicro
-      ? 'micro'
-      : existing.businessTaxRegime && existing.businessTaxRegime !== 'none'
-      ? existing.businessTaxRegime
-      : settings?.taxRegime || base.businessTaxRegime;
+    const resolvedLegalStatus =
+      rawSettingsLegalStatus || rawExistingLegalStatus || inferredLegalStatus;
+    const businessTaxRegime =
+      rawSettingsTaxRegime || rawExistingTaxRegime || base.businessTaxRegime;
 
     if (businessTaxRegime === 'none' || resolvedLegalStatus === 'particulier') {
       return createDefaultFrenchTaxConfig('particulier', {
@@ -358,8 +441,7 @@ export function normalizeFrenchTaxConfig(
       });
     }
 
-    const isVatExemptProfile =
-      businessTaxRegime === 'micro' || resolvedLegalStatus === 'micro_entreprise';
+    const isVatExemptProfile = businessTaxRegime === 'micro';
 
     const existingWasParticulier =
       existing.legalStatus === 'particulier' || existing.businessTaxRegime === 'none';
@@ -941,7 +1023,7 @@ export function getResolvedVehicleSaleSnapshot(params: {
     const snapMatchesExplicitProfile =
       explicitDealProfile === 'particulier'
         ? existingSnap.taxRegime === 'none' || existingSnap.legalStatus === 'particulier'
-        : existingSnap.taxRegime === 'micro' || existingSnap.legalStatus === 'micro_entreprise';
+        : existingSnap.taxRegime !== 'none' && existingSnap.legalStatus !== 'particulier';
     if (snapMatchesExplicitProfile) {
       return existingSnap;
     }

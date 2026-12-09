@@ -363,5 +363,26 @@ describe('exportBackup utilities', () => {
     assert.ok(!persXml.includes('11122233300011'));
     assert.ok(!persXml.includes('schemeID="0002"'));
   });
+
+  it('never leaks VIN tail in invoice numbers and preserves SARL/SAS VAT when Pro slot is selected', () => {
+    const invNumber = buildFacturXInvoiceNumber(SOLD_VEHICLE);
+    assert.match(invNumber, /^FAC-2026-\d{4}$/);
+    assert.ok(!invNumber.includes(SOLD_VEHICLE.vin.slice(-5)));
+
+    const sarlProVehicle: Vehicle = {
+      ...SOLD_VEHICLE,
+      purchaseStatus: 'micro',
+      buyerInfo: {
+        ...SOLD_VEHICLE.buyerInfo!,
+        sellerProfileType: 'micro_entrepreneur',
+        vatRegime: 'tva_marge',
+        vatRatePercent: 20,
+      },
+    };
+    const xml = buildFacturXXml(sarlProVehicle, SAMPLE_SETTINGS);
+    assert.ok(xml.includes('<ram:CategoryCode>AE</ram:CategoryCode>'));
+    assert.ok(!xml.includes('293 B'));
+  });
 });
+
 

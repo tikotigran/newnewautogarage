@@ -18,9 +18,11 @@ import {
   isValidEmployeePassword,
   normalizeEmail,
   normalizeTeamPermissions,
+  resolveAuditOwnerUid,
   resolveExpenseAuthorLabel,
   resolveTeamNotificationText,
   resolveTeamRecordOwnerUid,
+  sanitizeMirrorForLocalStorage,
   verifyTeamPassword,
 } from './teamAccess';
 import { sortInventoryVehicles, sortInventoryVehiclesByColumn } from './inventoryUtils';
@@ -375,6 +377,133 @@ async function run() {
   assert.equal(subPayload.email, 'worker@garage.fr');
   assert.equal(subPayload.status, 'active');
   assert.equal(subPayload.employeeUid, 'emp_uid_99');
+
+  // 10. resolveAuditOwnerUid preserves explicit owner UID over employee auth UID
+  assert.equal(
+    resolveAuditOwnerUid({
+      explicitUserId: 'owner_uid_1',
+      activeEmployeeOwnerUid: 'owner_uid_2',
+      authUid: 'emp_auth_uid',
+    }),
+    'owner_uid_1'
+  );
+  assert.equal(
+    resolveAuditOwnerUid({
+      explicitUserId: 'garage_pro_dealer',
+      activeEmployeeOwnerUid: 'owner_uid_2',
+      authUid: 'emp_auth_uid',
+    }),
+    'owner_uid_2'
+  );
+  assert.equal(
+    resolveAuditOwnerUid({
+      explicitUserId: '',
+      activeEmployeeOwnerUid: '',
+      authUid: 'owner_auth_uid',
+    }),
+    'owner_auth_uid'
+  );
+
+  // 11. sanitizeMirrorForLocalStorage strips heavy base64/data URIs without losing business data
+  const hugeDataUri = `data:image/png;base64,${'A'.repeat(4000)}`;
+  const sanitizedMirror = sanitizeMirrorForLocalStorage({
+    ownerUid: 'owner_1',
+    updatedAt: '2026-12-09T10:00:00Z',
+    activeGarageId: 'default',
+    vehicles: [
+      {
+        id: 'veh_1',
+        userId: 'owner_1',
+        make: 'Peugeot',
+        model: '308',
+        trim: 'GT',
+        year: 2021,
+        mileage: 45000,
+        vin: 'VF30001',
+        purchaseDate: '2026-10-01',
+        purchasePrice: 12000,
+        targetSalePrice: 15900,
+        status: 'for_sale',
+        photos: [hugeDataUri, 'https://cdn.example.fr/car.jpg'],
+        documents: [
+          { id: 'd1', name: 'CG.pdf', url: hugeDataUri, date: '2026-10-01', type: 'CG' },
+          { id: 'd2', name: 'CT.pdf', url: 'https://cdn.example.fr/ct.pdf', date: '2026-10-01', type: 'CT' },
+        ],
+        repairCostTotal: 0,
+        generalExpensesTotal: 0,
+        totalExpenses: 0,
+        totalInvested: 12000,
+        netProfit: 0,
+        marginPercentage: 0,
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-01T00:00:00Z',
+      },
+    ],
+    repairs: [],
+    expenses: [
+      {
+        id: 'exp_1',
+        vehicleId: 'veh_1',
+        userId: 'owner_1',
+        category: 'fuel',
+        description: 'Gazole',
+        amount: 60,
+        date: '2026-10-02',
+        receiptUrl: hugeDataUri,
+        createdAt: '2026-10-02T00:00:00Z',
+        updatedAt: '2026-10-02T00:00:00Z',
+      },
+    ],
+    garages: [],
+    suppliers: [],
+    purchases: [],
+    clients: [],
+    billingDocuments: [],
+    billingCatalog: [],
+    warranties: [],
+    reminders: [],
+    documents: [
+      {
+        id: 'gdoc_1',
+        userId: 'owner_1',
+        title: 'Facture',
+        category: 'facture_vente',
+        bindingType: 'vehicle',
+        fileName: 'facture.pdf',
+        fileUrl: hugeDataUri,
+        fileSize: 50000,
+        mimeType: 'application/pdf',
+        documentDate: '2026-10-01',
+        createdAt: '2026-10-01T00:00:00Z',
+        updatedAt: '2026-10-01T00:00:00Z',
+      },
+    ],
+    settingsByGarageId: {
+      default: {
+        name: 'Garage Test',
+        siret: '123',
+        streetNumber: '1',
+        streetName: 'Rue',
+        postalCode: '75001',
+        city: 'Paris',
+        phone: '0102030405',
+        email: 'a@b.fr',
+        logoDataUrl: hugeDataUri,
+        signatureDataUrl: hugeDataUri,
+      },
+    },
+  });
+
+  assert.deepEqual(sanitizedMirror.vehicles[0].photos, ['https://cdn.example.fr/car.jpg']);
+  assert.equal(sanitizedMirror.vehicles[0].documents[0].url, '#');
+  assert.equal(sanitizedMirror.vehicles[0].documents[1].url, 'https://cdn.example.fr/ct.pdf');
+  assert.equal(sanitizedMirror.vehicles[0].purchasePrice, 12000);
+  assert.equal(sanitizedMirror.expenses[0].receiptUrl, undefined);
+  assert.equal(sanitizedMirror.expenses[0].amount, 60);
+  assert.equal(sanitizedMirror.documents[0].fileUrl, '');
+  assert.equal(sanitizedMirror.settingsByGarageId.default.logoDataUrl, undefined);
+  assert.equal(sanitizedMirror.settingsByGarageId.default.signatureDataUrl, undefined);
+  assert.equal(sanitizedMirror.settingsByGarageId.default.name, 'Garage Test');
 
   console.log('teamAccess tests passed!');
 }

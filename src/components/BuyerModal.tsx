@@ -25,6 +25,7 @@ import {
   GarageSettings,
   PurchasePaymentMethod,
   SupplierIdentityDocType,
+  VatRegime,
 } from '../types/garage';
 import type { CreateClientInput } from '../services/garageService';
 import {
@@ -37,9 +38,11 @@ import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
 import { getIdentityDocTypeLabel } from '../utils/policeBook';
 import { formatEuro } from '../utils/finance';
 import {
-  buildProfileSettingsPatch,
   buildTransactionTaxSnapshot,
   FRENCH_TAX_DEFAULTS,
+  getLegalStatusShortLabel,
+  normalizeFrenchTaxConfig,
+  resolveEffectiveSettingsForDeal,
   resolveUserProfileType,
 } from '../utils/frenchTaxEngine';
 import { getGarageSettings } from '../services/garageService';
@@ -195,10 +198,32 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
     );
   });
   const isParticulierSeller = sellerProfileType === 'particulier';
-  const effectiveSettings: GarageSettings = {
-    ...resolvedSettings,
-    ...buildProfileSettingsPatch(sellerProfileType, resolvedSettings),
-  };
+  const effectiveSettings = resolveEffectiveSettingsForDeal({
+    vehicle: {
+      purchaseStatus: isParticulierSeller ? 'particulier' : 'micro',
+      buyerInfo: {
+        ...(vehicle?.buyerInfo || ({} as BuyerInfo)),
+        sellerProfileType,
+      },
+    },
+    garageSettings: resolvedSettings,
+  });
+  const effectiveTaxConfig = normalizeFrenchTaxConfig(effectiveSettings);
+  const isVatExemptSeller =
+    isParticulierSeller ||
+    effectiveTaxConfig.businessTaxRegime === 'micro' ||
+    effectiveTaxConfig.businessTaxRegime === 'none';
+
+  const [dealVatRegime, setDealVatRegime] = useState<VatRegime>(() =>
+    isVatExemptSeller
+      ? 'franchise_base'
+      : vehicle?.buyerInfo?.vatRegime || effectiveTaxConfig.vatRegime || 'tva_marge'
+  );
+  const [dealVatRate, setDealVatRate] = useState<number>(() =>
+    isVatExemptSeller
+      ? 0
+      : vehicle?.buyerInfo?.vatRatePercent ?? effectiveTaxConfig.vatRatePercent ?? 20
+  );
 
   // Step 1: Vehicle technical details (Cerfa 15776*02 LE VÉHICULE)
   const [make, setMake] = useState(initialWizard.make);
@@ -304,6 +329,31 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
             nextSellerProfile === 'particulier' ? 'particulier' : 'micro',
             latestSettings
           )
+      );
+      const resetSettings = resolveEffectiveSettingsForDeal({
+        vehicle: {
+          purchaseStatus: nextSellerProfile === 'particulier' ? 'particulier' : 'micro',
+          buyerInfo: {
+            ...(vehicle.buyerInfo || ({} as BuyerInfo)),
+            sellerProfileType: nextSellerProfile,
+          },
+        },
+        garageSettings: latestSettings,
+      });
+      const resetTaxCfg = normalizeFrenchTaxConfig(resetSettings);
+      const resetExempt =
+        nextSellerProfile === 'particulier' ||
+        resetTaxCfg.businessTaxRegime === 'micro' ||
+        resetTaxCfg.businessTaxRegime === 'none';
+      setDealVatRegime(
+        resetExempt
+          ? 'franchise_base'
+          : vehicle.buyerInfo?.vatRegime || resetTaxCfg.vatRegime || 'tva_marge'
+      );
+      setDealVatRate(
+        resetExempt
+          ? 0
+          : vehicle.buyerInfo?.vatRatePercent ?? resetTaxCfg.vatRatePercent ?? 20
       );
       setMake(resetState.make);
       setTypeVariantVersion(resetState.typeVariantVersion);
@@ -591,7 +641,19 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       const shouldKeepExistingSnapshot =
         Boolean(existingSnapshot?.isHistoricalSnapshot) &&
         existingSnapshotProfile === sellerProfileType &&
-        Number(existingSnapshot?.salePrice) === Number(salePrice);
+        Number(existingSnapshot?.salePrice) === Number(salePrice) &&
+        (isVatExemptSeller ||
+          (existingSnapshot?.vatRegime === dealVatRegime &&
+            Number(existingSnapshot?.vatRatePercent) === Number(dealVatRate)));
+
+      const resolvedDealVatRegime: VatRegime = isVatExemptSeller
+        ? 'franchise_base'
+        : dealVatRegime;
+      const resolvedDealVatRate = isVatExemptSeller
+        ? 0
+        : resolvedDealVatRegime === 'franchise_base'
+        ? 0
+        : Math.max(0, Number(dealVatRate) || 0);
 
       const frozenSnapshot =
         shouldKeepExistingSnapshot && existingSnapshot
@@ -602,8 +664,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               repairCostTotal: vehicle.repairCostTotal || 0,
               generalExpensesTotal: vehicle.generalExpensesTotal || 0,
               settings: effectiveSettings,
-              vatRegimeOverride: 'franchise_base',
-              vatRateOverride: 0,
+              vatRegimeOverride: resolvedDealVatRegime,
+              vatRateOverride: resolvedDealVatRate,
             });
 
       let finalClientId: string | undefined =
@@ -1285,80 +1347,152 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     )}
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    {isParticulierSeller
-                      ? L(
+                    {(() => {
+                      if (isParticulierSeller) {
+                        return L(
                           'Vente privée (0 € taxes)',
                           'Частная продажа (0 € налогов)',
                           'Մասնավոր վաճառք (0 € հարկ)',
                           'კერძო გაყიდვა (0 € გადასახადი)'
-                        )
-                      : L(
-                          'Fiscalité Micro-entrepreneur appliquée',
-                          'Применяются налоги Micro-entrepreneur',
-                          'Կիրառվում են Micro-entrepreneur հարկեր',
-                          'მოქმედებს Micro-entrepreneur გადასახადები'
-                        )}
+                        );
+                      }
+                      const proLbl = getLegalStatusShortLabel(
+                        effectiveTaxConfig.legalStatus,
+                        effectiveTaxConfig.businessTaxRegime
+                      );
+                      return L(
+                        `Fiscalité ${proLbl} appliquée`,
+                        `Применяется режим ${proLbl}`,
+                        `Կիրառվում է ${proLbl} հարկում`,
+                        `მოქმედებს ${proLbl} რეჟიმი`
+                      );
+                    })()}
                   </span>
                 </div>
-                <div
-                  className="grid grid-cols-2 gap-2"
-                  role="group"
-                  aria-label={L('Statut du vendeur', 'Статус продавца', 'Վաճառողի կարգավիճակ', 'გამყიდველის სტატუსი')}
-                >
-                  <button
-                    type="button"
-                    data-testid="buyer-modal-seller-micro"
-                    aria-pressed={sellerProfileType === 'micro_entrepreneur'}
-                    onClick={() => {
-                      setSellerProfileType('micro_entrepreneur');
-                      setSellerProfileId(resolveDefaultSellerProfileId('micro', resolvedSettings));
-                    }}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
-                      sellerProfileType === 'micro_entrepreneur'
-                        ? 'bg-amber-500/15 border-amber-500/50 text-amber-200 shadow-sm'
-                        : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
-                  >
-                    <Building2
-                      className={`w-4 h-4 shrink-0 ${
-                        sellerProfileType === 'micro_entrepreneur' ? 'text-amber-400' : 'text-slate-500'
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold leading-tight">Micro-entrepreneur</div>
-                      <div className="text-[10px] opacity-75 truncate">
-                        {L('URSSAF + VL sur CA', 'URSSAF + VL с оборота', 'URSSAF + VL շրջանառությունից', 'URSSAF + VL ბრუნვიდან')}
-                      </div>
-                    </div>
-                  </button>
+                {(() => {
+                  const proDealSettings = resolveEffectiveSettingsForDeal({
+                    vehicle: { purchaseStatus: 'micro' },
+                    garageSettings: resolvedSettings,
+                  });
+                  const proDealCfg = normalizeFrenchTaxConfig(proDealSettings);
+                  const proStatusLabel = getLegalStatusShortLabel(
+                    proDealCfg.legalStatus,
+                    proDealCfg.businessTaxRegime
+                  );
+                  const proSubLabel =
+                    proDealCfg.businessTaxRegime === 'micro'
+                      ? L('URSSAF + VL sur CA', 'URSSAF + VL с оборота', 'URSSAF + VL շրջանառությունից', 'URSSAF + VL ბრუნვიდან')
+                      : proDealCfg.businessTaxRegime === 'sarl' || proDealCfg.businessTaxRegime === 'sas'
+                      ? L('IS Société + TVA', 'Корп. IS + НДС (TVA)', 'IS + TVA', 'IS + TVA')
+                      : L('Régime réel Pro', 'Профессиональный режим', 'Բիզնես ռեժիմ', 'ბიზნეს რეჟიმი');
 
-                  <button
-                    type="button"
-                    data-testid="buyer-modal-seller-particulier"
-                    aria-pressed={sellerProfileType === 'particulier'}
-                    onClick={() => {
-                      setSellerProfileType('particulier');
-                      setSellerProfileId(resolveDefaultSellerProfileId('particulier', resolvedSettings));
-                    }}
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
-                      sellerProfileType === 'particulier'
-                        ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 shadow-sm'
-                        : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                    }`}
-                  >
-                    <User
-                      className={`w-4 h-4 shrink-0 ${
-                        sellerProfileType === 'particulier' ? 'text-emerald-400' : 'text-slate-500'
-                      }`}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold leading-tight">Particulier</div>
-                      <div className="text-[10px] opacity-75 truncate">
-                        {L('0 € taxes · Vente privée', '0 € налогов · Физлицо', '0 € հարկ · Անհատ', '0 € გადასახადი · კერძო')}
-                      </div>
+                  return (
+                    <div
+                      className="grid grid-cols-2 gap-2"
+                      role="group"
+                      aria-label={L('Statut du vendeur', 'Статус продавца', 'Վաճառողի կարգավիճակ', 'გამყიდველის სტატუსი')}
+                    >
+                      <button
+                        type="button"
+                        data-testid="buyer-modal-seller-micro"
+                        aria-pressed={sellerProfileType === 'micro_entrepreneur'}
+                        onClick={() => {
+                          setSellerProfileType('micro_entrepreneur');
+                          setSellerProfileId(resolveDefaultSellerProfileId('micro', resolvedSettings));
+                          if (proDealCfg.businessTaxRegime !== 'micro' && proDealCfg.businessTaxRegime !== 'none') {
+                            setDealVatRegime(proDealCfg.vatRegime || 'tva_marge');
+                            setDealVatRate(proDealCfg.vatRatePercent ?? 20);
+                          }
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
+                          sellerProfileType === 'micro_entrepreneur'
+                            ? 'bg-amber-500/15 border-amber-500/50 text-amber-200 shadow-sm'
+                            : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                        }`}
+                      >
+                        <Building2
+                          className={`w-4 h-4 shrink-0 ${
+                            sellerProfileType === 'micro_entrepreneur' ? 'text-amber-400' : 'text-slate-500'
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold leading-tight">{proStatusLabel}</div>
+                          <div className="text-[10px] opacity-75 truncate">{proSubLabel}</div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        data-testid="buyer-modal-seller-particulier"
+                        aria-pressed={sellerProfileType === 'particulier'}
+                        onClick={() => {
+                          setSellerProfileType('particulier');
+                          setSellerProfileId(resolveDefaultSellerProfileId('particulier', resolvedSettings));
+                          setDealVatRegime('franchise_base');
+                          setDealVatRate(0);
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
+                          sellerProfileType === 'particulier'
+                            ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-200 shadow-sm'
+                            : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                        }`}
+                      >
+                        <User
+                          className={`w-4 h-4 shrink-0 ${
+                            sellerProfileType === 'particulier' ? 'text-emerald-400' : 'text-slate-500'
+                          }`}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold leading-tight">Particulier</div>
+                          <div className="text-[10px] opacity-75 truncate">
+                            {L('0 € taxes · Vente privée', '0 € налогов · Физлицо', '0 € հարկ · Անհատ', '0 € გადასახადი · კერძო')}
+                          </div>
+                        </div>
+                      </button>
                     </div>
-                  </button>
-                </div>
+                  );
+                })()}
+
+                {!isVatExemptSeller && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 block mb-1">
+                        {L('Régime TVA de la vente', 'Режим НДС (TVA) сделки', 'ԱԱՀ ռեժիմ', 'დღგ რეჟიმი')}
+                      </label>
+                      <ThemedSelect<VatRegime>
+                        testId="buyer-modal-vat-regime"
+                        ariaLabel={L('Régime TVA de la vente', 'Режим НДС сделки', 'ԱԱՀ ռեժիմ', 'დღგ რეჟიმი')}
+                        value={dealVatRegime}
+                        onChange={(val) => {
+                          setDealVatRegime(val);
+                          setDealVatRate(val === 'franchise_base' ? 0 : dealVatRate || effectiveTaxConfig.vatRatePercent || 20);
+                        }}
+                        options={[
+                          { value: 'tva_marge', label: 'TVA sur la marge (Art. 297 A)' },
+                          { value: 'tva_total', label: 'TVA sur prix total (TTC)' },
+                          { value: 'franchise_base', label: 'Franchise en base (0%)' },
+                          { value: 'custom', label: L('TVA personnalisée', 'Другая ставка', 'Այլ', 'სხვა') },
+                        ]}
+                        triggerClassName="w-full h-8 px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-400 block mb-1">
+                        {L('Taux TVA (%)', 'Ставка TVA (%)', 'TVA (%)', 'TVA (%)')}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.5"
+                        disabled={dealVatRegime === 'franchise_base'}
+                        value={dealVatRegime === 'franchise_base' ? 0 : dealVatRate}
+                        onChange={(e) => setDealVatRate(Math.max(0, Number(e.target.value) || 0))}
+                        className="w-full h-8 px-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white font-bold tabular-nums disabled:opacity-45"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="pt-2 border-t border-slate-800">
                   <SellerProfileSelector

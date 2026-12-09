@@ -86,10 +86,16 @@ import {
   subscribeClients,
   addClient,
 } from './services/garageService';
-import { buildProfileSettingsPatch, buildTransactionTaxSnapshot, resolveUserProfileType } from './utils/frenchTaxEngine';
+import {
+  buildProfileSettingsPatch,
+  buildTransactionTaxSnapshot,
+  normalizeFrenchTaxConfig,
+  resolveEffectiveSettingsForDeal,
+  resolveUserProfileType,
+} from './utils/frenchTaxEngine';
 import {
   ensureAndGetUserProfile,
-  subscribeCerfaTemplatesCalibration,
+  ensureCerfaCalibrationHydrated,
   subscribeFeatureFlags,
   subscribeSubscriptionPlans,
   subscribeSystemThemeConfig,
@@ -132,7 +138,8 @@ import {
 } from './utils/suppliers';
 import { filterClientsByGarage } from './utils/clients';
 import {
-  subscribeGarageDocumentsBundle,
+  migrateLegacyWarrantiesAndReminders,
+  subscribeDocuments,
   subscribeDocumentHistory,
   seedDemoDocuments,
   deleteGarageDocument,
@@ -152,6 +159,8 @@ import {
   seedDemoBillingData,
 } from './services/billingService';
 import { filterBillingByGarage } from './utils/billing';
+import { subscribeWarranties } from './services/warrantyService';
+import { subscribeReminders } from './services/remindersService';
 import { filterWarrantiesByGarage } from './utils/warranty';
 import { filterRemindersByGarage } from './utils/reminders';
 import {
@@ -167,7 +176,10 @@ import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Menu, Moon,
 import { useI18n } from './i18n/I18nContext';
 import { pickLocalized } from './utils/i18nUtils';
 import { buildSoldRevertUpdate, resolvePendingVehicleSelection } from './utils/vehicleFormUtils';
-import { computeVehicleInventoryFinancials } from './utils/inventoryUtils';
+import {
+  computeVehicleInventoryFinancials,
+  countActiveStockVehicles,
+} from './utils/inventoryUtils';
 import {
   getQuickCreateEligibleVehicles,
   QuickCreateVehicleAction,
@@ -573,7 +585,7 @@ export default function App() {
     };
   }, []);
 
-  // Subscribe to global system theme config, feature flags, subscription plans, and Cerfa field calibration
+  // Subscribe to global system theme config, feature flags, subscription plans, and hydrate Cerfa field calibration once
   useEffect(() => {
     const unsubTheme = subscribeSystemThemeConfig((cfg) => {
       setSystemConfig(cfg);
@@ -584,12 +596,11 @@ export default function App() {
     const unsubPlans = subscribeSubscriptionPlans((plans) => {
       setSubscriptionPlans(plans);
     });
-    const unsubCerfa = subscribeCerfaTemplatesCalibration(() => {});
+    void ensureCerfaCalibrationHydrated();
     return () => {
       unsubTheme();
       unsubFlags();
       unsubPlans();
-      unsubCerfa();
     };
   }, []);
 
@@ -736,6 +747,7 @@ export default function App() {
         setUserProfile(profile);
         setAuthReady(true);
         void syncPendingEmployeeChangesToCloud(currentUser.uid);
+        void migrateLegacyWarrantiesAndReminders(currentUser.uid);
         return;
       }
 
@@ -952,13 +964,25 @@ export default function App() {
     if (!authReady || !isAuthenticatedWorkspace || !activeGarageId || isDemoMode || isAdminMode) {
       return;
     }
+    if (isEmployee && !canViewOwnerFinances) {
+      return;
+    }
     if (!effectiveUserId || effectiveUserId === 'garage_pro_dealer') return;
     fetchGarageSettingsFromCloud(effectiveUserId, activeGarageId)
       .then(() => {
         setSettingsVersion((n) => n + 1);
       })
       .catch(() => {});
-  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId, activeGarageId]);
+  }, [
+    authReady,
+    isAuthenticatedWorkspace,
+    isDemoMode,
+    isAdminMode,
+    isEmployee,
+    canViewOwnerFinances,
+    effectiveUserId,
+    activeGarageId,
+  ]);
 
   // Sync activeGarageId with garageService for per-garage Cerfa & Settings isolation
   const handleSelectGarage = (garageId: string | null) => {
@@ -1107,6 +1131,12 @@ export default function App() {
       setSelectedVehicle(null);
       return;
     }
+    if (isEmployee && !canViewOwnerFinances && Boolean(user)) {
+      setVehicles([]);
+      setVehiclesLoadError(null);
+      setSelectedVehicle(null);
+      return;
+    }
 
     setVehiclesLoadError(null);
     const isQuotaErr = (err: unknown): boolean => {
@@ -1137,7 +1167,16 @@ export default function App() {
     );
 
     return () => unsubscribe();
-  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
+  }, [
+    authReady,
+    isAuthenticatedWorkspace,
+    isDemoMode,
+    isAdminMode,
+    isEmployee,
+    canViewOwnerFinances,
+    user,
+    effectiveUserId,
+  ]);
 
   const fleetVehicleIdsKey = useMemo(
     () => vehicles.map((v) => v.id).sort().join(','),
@@ -1161,7 +1200,7 @@ export default function App() {
     return () => unsub();
   }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, fleetVehicleIdsKey]);
 
-  // Subscribe to real-time core operational collections
+  // Subscribe to real-time core operational collections (RBAC-guarded per permission)
   useEffect(() => {
     if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode) {
       setSuppliers([]);
@@ -1180,38 +1219,55 @@ export default function App() {
         setFirestoreQuotaExceeded(true);
       }
     };
-    const unsubSuppliers = subscribeSuppliers(effectiveUserId, setSuppliers, handleQuotaErr);
-    const unsubPurchases = subscribePurchases(effectiveUserId, setPurchases, handleQuotaErr);
-    const unsubClients = subscribeClients(effectiveUserId, setClients, handleQuotaErr);
-    const unsubBillingDocs = subscribeBillingDocuments(
-      effectiveUserId,
-      setBillingDocuments,
-      handleQuotaErr
-    );
-    const unsubBillingCatalog = subscribeBillingCatalog(
-      effectiveUserId,
-      setBillingCatalog,
-      handleQuotaErr
-    );
-    const unsubGarageDocsBundle = subscribeGarageDocumentsBundle(effectiveUserId, {
-      onDocuments: setDocuments,
-      onWarranties: setWarranties,
-      onReminders: setReminders,
-      onError: handleQuotaErr,
-    });
-    return () => {
-      unsubSuppliers();
-      unsubPurchases();
-      unsubClients();
-      unsubBillingDocs();
-      unsubBillingCatalog();
-      unsubGarageDocsBundle();
-    };
-  }, [authReady, isAuthenticatedWorkspace, isDemoMode, isAdminMode, effectiveUserId]);
 
-  // Lazy-subscribe to document_history only when viewing documents, exports, or a vehicle detail
+    const unsubs: Array<() => void> = [];
+
+    if (canViewOwnerFinances) {
+      unsubs.push(subscribeSuppliers(effectiveUserId, setSuppliers, handleQuotaErr));
+      unsubs.push(subscribePurchases(effectiveUserId, setPurchases, handleQuotaErr));
+      unsubs.push(subscribeBillingDocuments(effectiveUserId, setBillingDocuments, handleQuotaErr));
+      unsubs.push(subscribeBillingCatalog(effectiveUserId, setBillingCatalog, handleQuotaErr));
+      unsubs.push(subscribeDocuments(effectiveUserId, setDocuments, handleQuotaErr));
+    } else {
+      setSuppliers([]);
+      setPurchases([]);
+      setBillingDocuments([]);
+      setBillingCatalog([]);
+      setDocuments([]);
+    }
+
+    unsubs.push(subscribeClients(effectiveUserId, setClients, handleQuotaErr));
+
+    if (canViewOwnerFinances || teamPermissions.canCreateDocsAndWarranty) {
+      unsubs.push(subscribeWarranties(effectiveUserId, setWarranties, handleQuotaErr));
+    } else {
+      setWarranties([]);
+    }
+
+    if (canViewOwnerFinances || teamPermissions.canUseChecklistAndReminders) {
+      unsubs.push(subscribeReminders(effectiveUserId, setReminders, handleQuotaErr));
+    } else {
+      setReminders([]);
+    }
+
+    return () => {
+      unsubs.forEach((fn) => fn());
+    };
+  }, [
+    authReady,
+    isAuthenticatedWorkspace,
+    isDemoMode,
+    isAdminMode,
+    effectiveUserId,
+    canViewOwnerFinances,
+    teamPermissions.canCreateDocsAndWarranty,
+    teamPermissions.canUseChecklistAndReminders,
+  ]);
+
+  // Lazy-subscribe to document_history only when viewing documents, exports, or a vehicle detail (finance-authorized only)
   const needsDocumentHistory =
-    activeView === 'documents' || activeView === 'exports' || Boolean(selectedVehicle);
+    canViewOwnerFinances &&
+    (activeView === 'documents' || activeView === 'exports' || Boolean(selectedVehicle));
   useEffect(() => {
     if (!authReady || (!isAuthenticatedWorkspace && !isDemoMode) || isAdminMode || !needsDocumentHistory) {
       setDocumentHistory([]);
@@ -1318,6 +1374,11 @@ export default function App() {
   const soldGarageVehiclesCount = useMemo(
     () => garageVehicles.filter((v) => v.status === 'sold').length,
     [garageVehicles]
+  );
+
+  const activeStockVehiclesCount = useMemo(
+    () => countActiveStockVehicles(vehicles),
+    [vehicles]
   );
 
   const quickPickerVehicles = useMemo(() => {
@@ -1855,22 +1916,28 @@ export default function App() {
       buyerInfo.sellerProfileId ||
       vehicleUpdates?.sellerProfileId ||
       targetVehicle.sellerProfileId;
-    const effectiveSaleSettings = {
-      ...settingsForGarage,
-      ...buildProfileSettingsPatch(sellerProfile, settingsForGarage),
-    };
+    const effectiveSaleSettings = resolveEffectiveSettingsForDeal({
+      vehicle: {
+        purchaseStatus: sellerProfile === 'particulier' ? 'particulier' : 'micro',
+        buyerInfo: {
+          ...buyerInfo,
+          sellerProfileType: sellerProfile,
+        },
+      },
+      garageSettings: settingsForGarage,
+    });
+    const effectiveSaleTaxConfig = normalizeFrenchTaxConfig(effectiveSaleSettings);
     const isVatExemptSeller =
       sellerProfile === 'particulier' ||
-      sellerProfile === 'micro_entrepreneur' ||
-      effectiveSaleSettings.taxRegime === 'micro' ||
-      effectiveSaleSettings.taxRegime === 'none';
+      effectiveSaleTaxConfig.businessTaxRegime === 'micro' ||
+      effectiveSaleTaxConfig.businessTaxRegime === 'none';
 
     const submittedSnap = buyerInfo.taxSnapshot;
     const submittedSnapMatchesSeller =
       Boolean(submittedSnap?.isHistoricalSnapshot) &&
       (sellerProfile === 'particulier'
         ? submittedSnap?.taxRegime === 'none' || submittedSnap?.legalStatus === 'particulier'
-        : submittedSnap?.taxRegime === 'micro' || submittedSnap?.legalStatus === 'micro_entreprise');
+        : submittedSnap?.taxRegime !== 'none' && submittedSnap?.legalStatus !== 'particulier');
 
     const enrichedBuyerInfo: BuyerInfo = submittedSnapMatchesSeller
       ? {
@@ -1884,10 +1951,10 @@ export default function App() {
           sellerProfileId: resolvedSellerProfileId,
           vatRegime: isVatExemptSeller
             ? 'franchise_base'
-            : buyerInfo.vatRegime || effectiveSaleSettings.frenchTaxConfig?.vatRegime || 'tva_marge',
+            : buyerInfo.vatRegime || effectiveSaleTaxConfig.vatRegime || 'tva_marge',
           vatRatePercent: isVatExemptSeller
             ? 0
-            : buyerInfo.vatRatePercent ?? effectiveSaleSettings.frenchTaxConfig?.vatRatePercent ?? 20,
+            : buyerInfo.vatRatePercent ?? effectiveSaleTaxConfig.vatRatePercent ?? 20,
           taxSnapshot: buildTransactionTaxSnapshot({
             salePrice: Number(buyerInfo.salePrice) || 0,
             purchasePrice: Number(targetVehicle.purchasePrice) || 0,
@@ -2093,7 +2160,7 @@ export default function App() {
       if (
         !isEmployee &&
         !planCapabilities.isUnlimitedVehicles &&
-        vehicles.length >= planCapabilities.vehicleLimit
+        activeStockVehiclesCount >= planCapabilities.vehicleLimit
       ) {
         const curName = currentPlanObj?.name || 'Starter';
         const nextName = upgradePlanObj?.name || 'Pro';
@@ -2376,7 +2443,7 @@ export default function App() {
       if (
         !isEmployee &&
         !planCapabilities.isUnlimitedVehicles &&
-        vehicles.length >= planCapabilities.vehicleLimit
+        activeStockVehiclesCount >= planCapabilities.vehicleLimit
       ) {
         handleOpenUpgradePlan();
         return;
@@ -2776,6 +2843,8 @@ export default function App() {
             <AnalyticsView
               vehicles={activeGarageId ? garageVehicles : vehicles}
               purchases={garagePurchases}
+              fleetRepairs={fleetRepairs}
+              fleetExpenses={fleetExpenses}
               featureFlags={effectiveFeatureFlags}
               activeGarageId={activeGarageId}
               profileType={activeProfileType}
@@ -2998,6 +3067,8 @@ export default function App() {
             canViewOwnerFinances ? (
             <ExportsBackupView
               vehicles={activeGarageId ? garageVehicles : vehicles}
+              fleetRepairs={fleetRepairs}
+              fleetExpenses={fleetExpenses}
               suppliers={garageSuppliers}
               purchases={garagePurchases}
               documents={garageDocuments}
@@ -3023,7 +3094,7 @@ export default function App() {
               userId={effectiveUserId}
               userProfile={userProfile}
               subscriptionPlans={subscriptionPlans}
-              allVehiclesCount={vehicles.length}
+              allVehiclesCount={activeStockVehiclesCount}
               activeGarageId={activeGarageId}
               vehicles={activeGarageId ? garageVehicles : vehicles}
               repairs={fleetRepairs}
@@ -3164,7 +3235,7 @@ export default function App() {
                 if (
                   !isEmployee &&
                   !planCapabilities.isUnlimitedVehicles &&
-                  vehicles.length >= planCapabilities.vehicleLimit
+                  activeStockVehiclesCount >= planCapabilities.vehicleLimit
                 ) {
                   handleOpenUpgradePlan();
                   return;
@@ -3184,7 +3255,7 @@ export default function App() {
               isSeeding={isSeeding}
               featureFlags={effectiveFeatureFlags}
               vehicleLimit={planCapabilities.isUnlimitedVehicles ? 9999 : planCapabilities.vehicleLimit}
-              totalOwnedVehiclesCount={vehicles.length}
+              totalOwnedVehiclesCount={activeStockVehiclesCount}
               currentPlanName={currentPlanObj?.name}
               upgradePlanName={upgradePlanObj?.name}
               onOpenUpgradePlan={handleOpenUpgradePlan}
@@ -3219,7 +3290,7 @@ export default function App() {
           if (
             !isEmployee &&
             !planCapabilities.isUnlimitedVehicles &&
-            vehicles.length >= planCapabilities.vehicleLimit
+            activeStockVehiclesCount >= planCapabilities.vehicleLimit
           ) {
             handleOpenUpgradePlan();
             return;

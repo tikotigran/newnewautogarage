@@ -6,6 +6,7 @@ import {
   computeInventoryStatusCounts,
   computeInventorySummaryTotals,
   computeVehicleInventoryFinancials,
+  countActiveStockVehicles,
   filterVehiclesByInventoryScope,
   formatListTrimSubtitle,
   formatMileageKm,
@@ -355,6 +356,8 @@ test('computeActiveInventoryStatusCounts excludes sold vehicles from all and cat
     repair: 1,
     for_sale: 1,
   });
+  assert.equal(countActiveStockVehicles(fleet), 3);
+  assert.equal(countActiveStockVehicles([createVehicle({ id: 's', status: 'sold' })]), 0);
 });
 
 test('formatVehicleDisplayName combines make and model without repeating duplicate brand or words', () => {

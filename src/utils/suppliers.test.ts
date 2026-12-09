@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSyncedExpenseFromPurchase,
   buildSyncedRepairTaskFromPurchase,
   buildVehiclePayloadFromPurchase,
   computeChannelProfitability,
@@ -16,6 +17,7 @@ import {
   parseMakeModelFromPurchaseDescription,
   shouldCreateVehicleForPurchase,
   shouldShowVehicleDocumentsForPurchase,
+  shouldSyncExpenseForPurchase,
   shouldSyncRepairForPurchase,
   SUPPLIER_TYPES,
   validatePurchaseInput,
@@ -382,6 +384,26 @@ test('supplier purchase sync helpers determine vehicle auto-creation, repair syn
   assert.equal(vehiclePayload.supplierId, 'sup_auction');
   assert.equal(vehiclePayload.documents.length, 2);
   assert.equal(vehiclePayload.documents[1].type, 'INVOICE');
+
+  const syncedExpense = buildSyncedExpenseFromPurchase({
+    purchaseId: 'pur_parts_1',
+    garageId: 'garage_default',
+    supplierName: 'Oscaro Pro',
+    category: 'parts',
+    description: 'Kit distribution + pompe à eau',
+    amount: 425.5,
+    date: '2026-10-19',
+    invoiceNumber: 'FAC-771',
+    invoiceProofUrl: 'https://example.com/inv.pdf',
+  });
+  assert.equal(syncedExpense.supplierPurchaseId, 'pur_parts_1');
+  assert.equal(syncedExpense.category, 'parts_labor');
+  assert.equal(syncedExpense.amount, 425.5);
+  assert.equal(syncedExpense.date, '2026-10-19');
+  assert.equal(syncedExpense.receiptUrl, 'https://example.com/inv.pdf');
+  assert.ok(syncedExpense.description.includes('FAC-771'));
+  assert.equal(shouldSyncExpenseForPurchase('parts', 'veh_1'), true);
+  assert.equal(shouldSyncExpenseForPurchase('vehicle', 'veh_1'), false);
 
   const repairTask = buildSyncedRepairTaskFromPurchase({
     purchaseId: 'pur_parts_1',

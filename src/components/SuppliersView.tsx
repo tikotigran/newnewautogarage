@@ -51,6 +51,7 @@ import {
 import { deletePurchase, deleteSupplier } from '../services/supplierService';
 import {
   getGarageSettings,
+  removeGeneralExpensesBySupplierPurchaseId,
   removeRepairTasksBySupplierPurchaseId,
 } from '../services/garageService';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
@@ -390,10 +391,14 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
   const handleDeletePurchase = async (purchaseId: string) => {
     const targetPurchase = purchases.find((p) => p.id === purchaseId);
+    const candidateVehicleIds = targetPurchase?.vehicleId
+      ? [targetPurchase.vehicleId]
+      : undefined;
     await deletePurchase(purchaseId);
-    await removeRepairTasksBySupplierPurchaseId(purchaseId, {
-      candidateVehicleIds: targetPurchase?.vehicleId ? [targetPurchase.vehicleId] : undefined,
-    });
+    await Promise.all([
+      removeGeneralExpensesBySupplierPurchaseId(purchaseId, { candidateVehicleIds }),
+      removeRepairTasksBySupplierPurchaseId(purchaseId, { candidateVehicleIds }),
+    ]);
     setConfirmDeletePurchaseId(null);
   };
 

@@ -827,10 +827,10 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     }`}
                   >
                     {L(
-                      'Vente personnelle',
-                      'Личная продажа',
-                      'Անձնական վաճառք',
-                      'პირადი გაყიდვა'
+                      'Particulier',
+                      'Частное лицо',
+                      'Անհատ',
+                      'ფიზიკური პირი'
                     )}
                   </button>
                 </div>

@@ -345,6 +345,8 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     }
 
     const wasNewWarranty = !draft.id;
+    const existingWarranty = draft.id ? warranties.find((w) => w.id === draft.id) : undefined;
+    const employeeSession = isEmployeeSession(activeTeamSession) ? activeTeamSession : null;
     setIsSaving(true);
     try {
       const saved = await saveWarrantyRecord({
@@ -370,6 +372,12 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
         mileageLimitKm: Math.max(0, Number(draft.mileageLimitKm) || 0),
         coveredComponents: draft.coveredComponents,
         conditionsText: draft.conditionsText,
+        createdAt: existingWarranty?.createdAt,
+        createdByRole: existingWarranty?.createdByRole ?? (employeeSession ? 'employee' : 'owner'),
+        createdByUserId:
+          existingWarranty?.createdByUserId ?? (employeeSession ? employeeSession.memberId : userId),
+        createdByName: existingWarranty?.createdByName ?? employeeSession?.employeeName,
+        createdByEmail: existingWarranty?.createdByEmail ?? employeeSession?.employeeEmail,
       });
       if (isEmployeeSession(activeTeamSession)) {
         if (!auth.currentUser) {

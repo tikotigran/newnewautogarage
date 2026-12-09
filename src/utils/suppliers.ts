@@ -1,5 +1,6 @@
 import {
   FrenchTaxConfiguration,
+  GeneralExpense,
   Purchase,
   PurchaseCategory,
   PurchaseDocument,
@@ -602,7 +603,7 @@ export function shouldCreateVehicleForPurchase(
   return category === 'vehicle' && !vehicleId?.trim();
 }
 
-export function shouldSyncRepairForPurchase(
+export function shouldSyncExpenseForPurchase(
   category: PurchaseCategory,
   vehicleId?: string
 ): boolean {
@@ -613,6 +614,14 @@ export function shouldSyncRepairForPurchase(
       category === 'transport' ||
       category === 'other')
   );
+}
+
+/** @deprecated Use shouldSyncExpenseForPurchase (repairs checklist stays price-free). */
+export function shouldSyncRepairForPurchase(
+  category: PurchaseCategory,
+  vehicleId?: string
+): boolean {
+  return shouldSyncExpenseForPurchase(category, vehicleId);
 }
 
 export function shouldShowVehicleDocumentsForPurchase(
@@ -720,6 +729,45 @@ export function buildVehiclePayloadFromPurchase(params: {
     totalInvested: price,
     netProfit: 0,
     marginPercentage: 0,
+  };
+}
+
+export function buildSyncedExpenseFromPurchase(params: {
+  purchaseId: string;
+  garageId?: string;
+  supplierName: string;
+  category: PurchaseCategory;
+  description: string;
+  amount: number;
+  date: string;
+  invoiceNumber?: string;
+  invoiceProofUrl?: string;
+}): Omit<GeneralExpense, 'id' | 'vehicleId' | 'userId' | 'createdAt' | 'updatedAt'> {
+  const amount = roundToTwo(Math.max(0, Number(params.amount) || 0));
+  const baseDesc = params.description.trim() || params.supplierName.trim() || 'Fournisseur';
+  const invoiceTag = params.invoiceNumber?.trim() ? ` · ${params.invoiceNumber.trim()}` : '';
+  const supplierName = params.supplierName.trim();
+  const supplierTag =
+    supplierName && !baseDesc.toLowerCase().includes(supplierName.toLowerCase())
+      ? ` (${supplierName})`
+      : '';
+  const description = `${baseDesc}${invoiceTag}${supplierTag}`.slice(0, 220);
+
+  const mappedCategory =
+    params.category === 'transport'
+      ? 'transport'
+      : params.category === 'parts' || params.category === 'repair'
+      ? 'parts_labor'
+      : 'other';
+
+  return {
+    ...(params.garageId ? { garageId: params.garageId } : {}),
+    category: mappedCategory,
+    description,
+    amount,
+    date: params.date?.trim() || new Date().toISOString().split('T')[0],
+    receiptUrl: params.invoiceProofUrl?.trim() || undefined,
+    supplierPurchaseId: params.purchaseId,
   };
 }
 

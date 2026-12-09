@@ -18,6 +18,7 @@ interface ThemedSelectProps<T extends string = string> {
   menuClassName?: string;
   testId?: string;
   stopPropagation?: boolean;
+  disabled?: boolean;
 }
 
 export function ThemedSelect<T extends string = string>({
@@ -30,6 +31,7 @@ export function ThemedSelect<T extends string = string>({
   menuClassName = '',
   testId,
   stopPropagation = false,
+  disabled = false,
 }: ThemedSelectProps<T>) {
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState<number>(() =>
@@ -144,23 +146,26 @@ export function ThemedSelect<T extends string = string>({
         aria-expanded={open}
         aria-label={ariaLabel}
         data-testid={testId}
+        disabled={disabled}
         onClick={(e) => {
           if (stopPropagation) e.stopPropagation();
+          if (disabled) return;
           setOpen((prev) => !prev);
         }}
-        className={`inline-flex items-center justify-between gap-2 text-left transition cursor-pointer focus:outline-none focus:ring-1 focus:ring-[var(--primary)] ${triggerClassName}`}
+        className={`inline-flex items-center justify-between gap-2 text-left transition ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} focus:outline-none focus:ring-1 focus:ring-[var(--primary)] ${triggerClassName}`}
       >
         <span className="truncate">
           {selectedOption?.triggerLabel ?? selectedOption?.label ?? ''}
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 shrink-0 opacity-80 transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
+            open && !disabled ? 'rotate-180' : ''
           }`}
         />
       </button>
 
       {open &&
+        !disabled &&
         typeof document !== 'undefined' &&
         createPortal(
           <div

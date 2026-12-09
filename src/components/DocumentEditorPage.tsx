@@ -182,6 +182,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
   initialDoc,
   existingDocs,
   catalogItems,
+  vehicles = [],
   clients,
   garageSettings,
   userId,
@@ -254,6 +255,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       ? String(initialDoc.vehicleMileage)
       : ''
   );
+  const [selectedStockVehicleId, setSelectedStockVehicleId] = useState<string>('');
   const [showVehiclePanel, setShowVehiclePanel] = useState<boolean>(true);
 
   // Client state
@@ -398,11 +400,26 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
 
   // Handlers
   const handleClearVehicle = () => {
+    setSelectedStockVehicleId('');
     setVehicleMake('');
     setVehicleModel('');
     setVehiclePlate('');
     setVehicleVin('');
     setVehicleMileage('');
+  };
+
+  const handleSelectStockVehicle = (vehicleId: string) => {
+    setSelectedStockVehicleId(vehicleId);
+    if (!vehicleId) return;
+    const chosen = vehicles.find((v) => v.id === vehicleId);
+    if (!chosen) return;
+    setVehicleMake(chosen.make || '');
+    setVehicleModel(chosen.model || '');
+    setVehiclePlate((chosen.registrationNumber || '').toUpperCase());
+    setVehicleVin((chosen.vin || '').toUpperCase());
+    setVehicleMileage(
+      chosen.mileage !== undefined && chosen.mileage !== null ? String(chosen.mileage) : ''
+    );
   };
 
   const handlePickExistingClient = (c: Client) => {
@@ -987,6 +1004,48 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
 
             {showVehiclePanel && (
               <div className="p-4 space-y-3">
+                {vehicles.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
+                      {L(
+                        'Choisir un véhicule du parc (pré-remplissage)',
+                        'Выбрать авто из наличия (автозаполнение)',
+                        'Ընտրել ավտոմեքենա պարկից (ավտոլրացում)',
+                        'აირჩიეთ ავტომობილი პარკიდან (ავტოშევსება)'
+                      )}
+                    </label>
+                    <ThemedSelect
+                      testId="billing-stock-vehicle-select"
+                      ariaLabel={L(
+                        'Choisir un véhicule du parc',
+                        'Выбрать авто из наличия',
+                        'Ընտրել ավտոմեքենա պարկից',
+                        'აირჩიეთ ავტომობილი პარკიდან'
+                      )}
+                      value={selectedStockVehicleId}
+                      onChange={handleSelectStockVehicle}
+                      options={[
+                        {
+                          value: '',
+                          label: L(
+                            'Saisie manuelle ou sélectionner un véhicule...',
+                            'Ввод вручную или выберите автомобиль...',
+                            'Ձեռքով մուտքագրում կամ ընտրեք մեքենան...',
+                            'ხელით შეყვანა ან აირჩიეთ ავტომობილი...'
+                          ),
+                        },
+                        ...vehicles.map((v) => ({
+                          value: v.id,
+                          label: `${v.make} ${v.model}${v.year ? ` (${v.year})` : ''}${
+                            v.registrationNumber ? ` · ${v.registrationNumber}` : ''
+                          }`,
+                        })),
+                      ]}
+                      triggerClassName="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-semibold text-[var(--foreground)]"
+                    />
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">

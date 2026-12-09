@@ -282,6 +282,19 @@ export function computeActiveInventoryStatusCounts(
   return counts;
 }
 
+/**
+ * Counts vehicles currently in active stock (excludes sold vehicles for subscription plan quotas).
+ */
+export function countActiveStockVehicles(
+  vehicles: ReadonlyArray<Pick<Vehicle, 'status'>>
+): number {
+  let count = 0;
+  for (const v of vehicles) {
+    if (v.status !== 'sold') count += 1;
+  }
+  return count;
+}
+
 export function computeInventoryStatusCounts(
   vehicles: ReadonlyArray<Pick<Vehicle, 'status'>>
 ): InventoryStatusCounts {

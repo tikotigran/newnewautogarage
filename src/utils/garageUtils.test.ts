@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   buildGarageUpdatePayload,
   canDeleteGarage,
+  chunkArray,
   computeGarageCardStats,
   computeHeaderAnalyticsMetrics,
   DEFAULT_GARAGE_ID,
+  doesRecordBelongToGarage,
   filterVehiclesByGarage,
   hasOpenGarageWorkspace,
   removeGarageFromList,
@@ -257,6 +259,20 @@ test('resolveSinglePrimaryGarageId selects existing active garage or falls back 
   assert.equal(resolveSinglePrimaryGarageId([g1, g2], 'unknown_id'), 'garage_primary');
   assert.equal(resolveSinglePrimaryGarageId([g1, g2], 'garage_secondary'), 'garage_secondary');
   assert.equal(resolveSinglePrimaryGarageId([], null), DEFAULT_GARAGE_ID);
+});
+
+test('doesRecordBelongToGarage matches explicit garageId and maps untagged legacy records to default garage', () => {
+  assert.equal(doesRecordBelongToGarage(undefined, DEFAULT_GARAGE_ID), true);
+  assert.equal(doesRecordBelongToGarage('', DEFAULT_GARAGE_ID), true);
+  assert.equal(doesRecordBelongToGarage(undefined, 'garage_2'), false);
+  assert.equal(doesRecordBelongToGarage('garage_2', 'garage_2'), true);
+  assert.equal(doesRecordBelongToGarage('garage_2', DEFAULT_GARAGE_ID), false);
+});
+
+test('chunkArray splits arrays into bounded Firestore batch chunks without dropping elements', () => {
+  assert.deepEqual(chunkArray([], 400), []);
+  assert.deepEqual(chunkArray([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  assert.deepEqual(chunkArray(['a', 'b'], 0), [['a'], ['b']]);
 });
 
 

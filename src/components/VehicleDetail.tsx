@@ -117,6 +117,7 @@ import { Cerfa15776Modal } from './Cerfa15776Modal';
 import { useI18n } from '../i18n/I18nContext';
 import { getIntlLocale, pickLocalized } from '../utils/i18nUtils';
 import {
+  getLegalStatusShortLabel,
   resolveDealSellerProfileType,
   resolveEffectiveSettingsForDeal,
   resolveUserProfileType,
@@ -507,7 +508,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     (!vehicle.buyerInfo?.sellerProfileType ||
       (isParticulier
         ? existingSnap?.taxRegime === 'none' || existingSnap?.legalStatus === 'particulier'
-        : existingSnap?.taxRegime === 'micro' || existingSnap?.legalStatus === 'micro_entreprise')) &&
+        : existingSnap?.taxRegime !== 'none' && existingSnap?.legalStatus !== 'particulier')) &&
     Math.round(((existingSnap?.repairCostTotal || 0) + Number.EPSILON) * 100) / 100 === fin.repairCostTotal &&
     Math.round(((existingSnap?.generalExpensesTotal || 0) + Number.EPSILON) * 100) / 100 === fin.generalExpensesTotal;
 
@@ -1197,11 +1198,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       </span>
                     </div>
 
-                    {/* Separated VAT (TVA) breakdown (archived corporate/VAT snapshots only) */}
-                    {saleReport.isHistoricalSnapshot &&
-                      (saleReport.taxRegime === 'sarl' ||
-                        saleReport.taxRegime === 'sas' ||
-                        saleReport.vatAmount > 0) && (
+                    {/* Separated VAT (TVA) breakdown (corporate / custom VAT deals) */}
+                    {(saleReport.taxRegime === 'sarl' ||
+                      saleReport.taxRegime === 'sas' ||
+                      saleReport.taxRegime === 'custom' ||
+                      saleReport.vatAmount > 0) && (
                         <div
                           data-testid="sale-report-vat-row"
                           className="flex flex-wrap items-center justify-between gap-2 text-[var(--muted-foreground)] bg-[var(--surface-muted)]/60 rounded-lg px-2.5 py-1.5 border border-[var(--border)]"
@@ -1297,17 +1298,25 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           </div>
                         )}
                       </>
-                    ) : saleReport.isHistoricalSnapshot && (saleReport.taxRegime === 'sarl' || saleReport.taxRegime === 'sas') ? (
+                    ) : saleReport.taxRegime === 'sarl' || saleReport.taxRegime === 'sas' ? (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--muted-foreground)]">
                         <span>
                           - {t('saleReportTax', { regime: saleReport.taxLabel })}
                         </span>
                         <span className="text-[11px] font-semibold text-amber-400">
                           {pickLocalized(lang, {
-                            fr: 'Archive fiscale société (calcul IS annuel)',
-                            ru: 'Архивный расчёт по прошлому режиму компании',
-                            hy: 'Պատմական կորպորատիվ հարկային գրառում',
-                            ka: 'ისტორიული კორպორატიული საგადასახადო ჩანაწერი',
+                            fr: saleReport.isHistoricalSnapshot
+                              ? 'Archive fiscale société (calcul IS annuel)'
+                              : 'Impôt sur les sociétés (calcul IS annuel sur bilan)',
+                            ru: saleReport.isHistoricalSnapshot
+                              ? 'Архивный расчёт по прошлому режиму компании'
+                              : 'Налог на прибыль (IS — годовой расчёт компании)',
+                            hy: saleReport.isHistoricalSnapshot
+                              ? 'Պատմական կորպորատիվ հարկային գրառում'
+                              : 'Շահութահարկ (IS — տարեկան հաշվարկ)',
+                            ka: saleReport.isHistoricalSnapshot
+                              ? 'ისტორიული კორպორატიული საგადასახადო ჩანაწერი'
+                              : 'მოგების გადასახადი (IS — წლიური გაანგარიშება)',
                           })}
                         </span>
                       </div>
@@ -3559,7 +3568,13 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
                       }`}
                     >
-                      {isParticulier ? 'Particulier (0 €)' : 'Micro-entrepreneur'}
+                      {isParticulier
+                        ? 'Particulier (0 €)'
+                        : getLegalStatusShortLabel(
+                            vehicle.buyerInfo?.taxSnapshot?.legalStatus ||
+                              dealEffectiveSettings.legalStatus,
+                            saleReport?.taxRegime || dealEffectiveSettings.taxRegime
+                          )}
                     </span>
                   </div>
                   {(!vehicle.buyerInfo.isCompany && (vehicle.buyerInfo.sex || vehicle.buyerInfo.birthDate)) ? (

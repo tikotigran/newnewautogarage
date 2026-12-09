@@ -95,7 +95,12 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
       label: L('+ Dépenses', '+ Расходы', '+ Ծախսեր', '+ ხარჯები'),
       icon: <Receipt className="w-4 h-4" />,
       accentClass: 'text-rose-400 bg-rose-500/10',
-      visible: true,
+      visible:
+        canViewOwnerFinances ||
+        !teamPermissions ||
+        teamPermissions.canUseChecklistAndReminders ||
+        teamPermissions.canEditAndSellVehicles ||
+        teamPermissions.canAddVehicles,
     },
     {
       id: 'facturx',

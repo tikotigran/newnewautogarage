@@ -1,10 +1,21 @@
 import {
   ActiveTeamSession,
+  BillingCatalogItem,
+  BillingDocument,
+  Client,
+  GarageDocument,
+  GarageSettings,
+  GarageWorkspace,
   GeneralExpense,
+  Purchase,
+  ReminderRecord,
   RepairTask,
+  Supplier,
   TeamActionNotification,
   TeamMemberRecord,
   TeamPermissions,
+  Vehicle,
+  WarrantyRecord,
 } from '../types/garage';
 import { Language, pickLocalized } from './i18nUtils';
 
@@ -417,6 +428,31 @@ export function canSessionSeeOwnerFinances(session?: ActiveTeamSession | null): 
   return Boolean(session.permissions?.canViewOwnerFinances);
 }
 
+/**
+ * Resolves the authoritative garage owner UID for audit logs, restore points, and
+ * cross-collection writes so employee actions under Firebase Auth never overwrite
+ * an explicit owner userId with the employee's own auth.uid.
+ */
+export function resolveAuditOwnerUid(params: {
+  explicitUserId?: string | null;
+  activeEmployeeOwnerUid?: string | null;
+  authUid?: string | null;
+}): string {
+  const explicit = String(params.explicitUserId || '').trim();
+  if (explicit && explicit !== 'garage_pro_dealer') {
+    return explicit;
+  }
+  const empOwner = String(params.activeEmployeeOwnerUid || '').trim();
+  if (empOwner) {
+    return empOwner;
+  }
+  const authUid = String(params.authUid || '').trim();
+  if (authUid) {
+    return authUid;
+  }
+  return explicit || 'garage_pro_dealer';
+}
+
 export function getEffectiveTeamPermissions(
   session?: ActiveTeamSession | null
 ): TeamPermissions {
@@ -824,4 +860,94 @@ export function formatAuthErrorMessage(
       }),
   };
 }
+
+export interface TeamWorkspaceMirrorSnapshot {
+  ownerUid: string;
+  updatedAt: string;
+  activeGarageId?: string | null;
+  vehicles: Vehicle[];
+  repairs: RepairTask[];
+  expenses: GeneralExpense[];
+  garages: GarageWorkspace[];
+  suppliers: Supplier[];
+  purchases: Purchase[];
+  clients: Client[];
+  billingDocuments: BillingDocument[];
+  billingCatalog: BillingCatalogItem[];
+  warranties: WarrantyRecord[];
+  reminders: ReminderRecord[];
+  documents: GarageDocument[];
+  settingsByGarageId: Record<string, GarageSettings>;
+}
+
+const MAX_MIRROR_URL_LENGTH = 2048;
+
+function stripHeavyMirrorUrl(value?: string): string {
+  if (!value || typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('data:') || trimmed.length > MAX_MIRROR_URL_LENGTH) {
+    return '';
+  }
+  return trimmed;
+}
+
+/**
+ * Strips heavy data: URIs and oversized base64 blobs before persisting the
+ * workspace mirror to localStorage (~5MB browser quota protection).
+ */
+export function sanitizeMirrorForLocalStorage(
+  snapshot: TeamWorkspaceMirrorSnapshot
+): TeamWorkspaceMirrorSnapshot {
+  const sanitizedSettings: Record<string, GarageSettings> = {};
+  if (snapshot.settingsByGarageId) {
+    for (const [gId, s] of Object.entries(snapshot.settingsByGarageId)) {
+      const cleanLogo = stripHeavyMirrorUrl(s.logoDataUrl);
+      const cleanSig = stripHeavyMirrorUrl(s.signatureDataUrl);
+      sanitizedSettings[gId] = {
+        ...s,
+        ...(cleanLogo ? { logoDataUrl: cleanLogo } : { logoDataUrl: undefined }),
+        ...(cleanSig ? { signatureDataUrl: cleanSig } : { signatureDataUrl: undefined }),
+      };
+    }
+  }
+
+  return {
+    ...snapshot,
+    vehicles: (snapshot.vehicles || []).map((v) => ({
+      ...v,
+      photos: (v.photos || []).map(stripHeavyMirrorUrl).filter(Boolean),
+      documents: (v.documents || []).map((d) => ({
+        ...d,
+        url: stripHeavyMirrorUrl(d.url) || '#',
+      })),
+    })),
+    expenses: (snapshot.expenses || []).map((e) => {
+      const cleanReceipt = stripHeavyMirrorUrl(e.receiptUrl);
+      return {
+        ...e,
+        receiptUrl: cleanReceipt || undefined,
+      };
+    }),
+    purchases: (snapshot.purchases || []).map((p) => {
+      const cleanProof = stripHeavyMirrorUrl(p.invoiceProofUrl);
+      return {
+        ...p,
+        invoiceProofUrl: cleanProof || undefined,
+        vehicleDocuments: Array.isArray(p.vehicleDocuments)
+          ? p.vehicleDocuments.map((d) => ({
+              ...d,
+              url: stripHeavyMirrorUrl(d.url) || '#',
+            }))
+          : p.vehicleDocuments,
+      };
+    }),
+    documents: (snapshot.documents || []).map((docItem) => ({
+      ...docItem,
+      fileUrl: stripHeavyMirrorUrl(docItem.fileUrl),
+    })),
+    settingsByGarageId: sanitizedSettings,
+  };
+}
+
 

@@ -11,6 +11,7 @@ import {
   limit,
   getDocs,
   getDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
 import {
@@ -37,7 +38,12 @@ import {
   resolveEffectiveSettingsForDeal,
   resolveUserProfileType,
 } from '../utils/frenchTaxEngine';
-import { buildGarageUpdatePayload, DEFAULT_GARAGE_ID } from '../utils/garageUtils';
+import {
+  buildGarageUpdatePayload,
+  chunkArray,
+  DEFAULT_GARAGE_ID,
+  doesRecordBelongToGarage,
+} from '../utils/garageUtils';
 import { normalizeCerfaTemplateId } from '../utils/cerfaConfig';
 import {
   buildSoldRevertUpdate,
@@ -45,6 +51,8 @@ import {
   stripSaleFieldsFromLocalVehicle,
 } from '../utils/vehicleFormUtils';
 import { logEntityChange, logUserActivity, removeVehicleSaleHistory } from './auditAndBackupService';
+import { getActiveTeamSession } from './teamService';
+import { canSessionSeeOwnerFinances } from '../utils/teamAccess';
 import {
   applyProfileSlotToSettings,
   EMPTY_PARTICULIER_PROFILE,
@@ -173,28 +181,53 @@ function hydrateGarageSettings(raw: Partial<GarageSettings>, targetId: string): 
   };
 
   // Preserve Business tax configuration regardless of whether legacy workspace had profileType='particulier'
+  const rawLegalStatus =
+    raw.legalStatus && raw.legalStatus !== 'particulier'
+      ? raw.legalStatus
+      : raw.frenchTaxConfig?.legalStatus && raw.frenchTaxConfig.legalStatus !== 'particulier'
+      ? raw.frenchTaxConfig.legalStatus
+      : undefined;
+  const rawTaxRegime =
+    raw.taxRegime && raw.taxRegime !== 'none'
+      ? raw.taxRegime
+      : raw.frenchTaxConfig?.businessTaxRegime && raw.frenchTaxConfig.businessTaxRegime !== 'none'
+      ? raw.frenchTaxConfig.businessTaxRegime
+      : undefined;
+
   const isCorporateRegime =
-    raw.taxRegime === 'sarl' || raw.taxRegime === 'sas' || raw.taxRegime === 'custom';
-  const businessTaxRegime: TaxRegime = isCorporateRegime ? raw.taxRegime! : 'micro';
+    rawTaxRegime === 'sarl' ||
+    rawTaxRegime === 'sas' ||
+    rawTaxRegime === 'custom' ||
+    rawLegalStatus === 'sarl' ||
+    rawLegalStatus === 'sas' ||
+    rawLegalStatus === 'eurl' ||
+    rawLegalStatus === 'sasu' ||
+    rawLegalStatus === 'other';
+  const businessTaxRegime: TaxRegime =
+    rawTaxRegime || (isCorporateRegime ? (rawLegalStatus === 'sas' || rawLegalStatus === 'sasu' ? 'sas' : 'sarl') : 'micro');
+  const resolvedBusinessLegalStatus: LegalStatus =
+    rawLegalStatus || mapTaxRegimeToLegalStatus(businessTaxRegime, raw.entityType);
+  const resolvedEntityType: 'morale' | 'physique' =
+    resolvedBusinessLegalStatus === 'micro_entreprise' || resolvedBusinessLegalStatus === 'ei'
+      ? 'physique'
+      : 'morale';
+
   const normalizedBusinessTaxConfig = normalizeFrenchTaxConfig({
     ...mergedBase,
     profileType: 'micro_entrepreneur',
-    legalStatus: isCorporateRegime
-      ? mergedBase.legalStatus === 'particulier'
-        ? mapTaxRegimeToLegalStatus(businessTaxRegime, 'morale')
-        : mergedBase.legalStatus
-      : 'micro_entreprise',
+    entityType: resolvedEntityType,
+    legalStatus: resolvedBusinessLegalStatus,
     taxRegime: businessTaxRegime,
     frenchTaxConfig:
       raw.frenchTaxConfig && raw.frenchTaxConfig.businessTaxRegime !== 'none'
         ? {
             ...raw.frenchTaxConfig,
-            legalStatus: isCorporateRegime
-              ? raw.frenchTaxConfig.legalStatus
-              : 'micro_entreprise',
+            legalStatus: resolvedBusinessLegalStatus,
             businessTaxRegime,
           }
-        : createDefaultFrenchTaxConfig('micro_entreprise'),
+        : createDefaultFrenchTaxConfig(resolvedBusinessLegalStatus, {
+            businessTaxRegime,
+          }),
   });
 
   const resolvedTaxRate =
@@ -214,9 +247,9 @@ function hydrateGarageSettings(raw: Partial<GarageSettings>, targetId: string): 
     ...mergedBase,
     defaultCerfaTemplate: normalizeCerfaTemplateId(mergedBase.defaultCerfaTemplate),
     profileType: 'micro_entrepreneur',
-    entityType: 'physique',
+    entityType: resolvedEntityType,
     legalStatus: normalizedBusinessTaxConfig.legalStatus,
-    taxRegime: businessTaxRegime,
+    taxRegime: normalizedBusinessTaxConfig.businessTaxRegime,
     taxRatePercent: resolvedTaxRate,
     frenchTaxConfig: normalizedBusinessTaxConfig,
     brandPrimaryColor:
@@ -370,20 +403,48 @@ export async function saveGarageSettings(
     existingLocal = null;
   }
 
-  const isCorporateRegime =
-    settings.taxRegime === 'sarl' ||
-    settings.taxRegime === 'sas' ||
-    settings.taxRegime === 'custom';
-  const resolvedRegime: TaxRegime = isCorporateRegime ? settings.taxRegime! : 'micro';
-  const resolvedLegalStatus: LegalStatus = isCorporateRegime
-    ? settings.legalStatus && settings.legalStatus !== 'particulier'
+  const rawTaxRegime =
+    settings.taxRegime && settings.taxRegime !== 'none'
+      ? settings.taxRegime
+      : settings.frenchTaxConfig?.businessTaxRegime &&
+        settings.frenchTaxConfig.businessTaxRegime !== 'none'
+      ? settings.frenchTaxConfig.businessTaxRegime
+      : undefined;
+  const rawLegalStatus =
+    settings.legalStatus && settings.legalStatus !== 'particulier'
       ? settings.legalStatus
-      : mapTaxRegimeToLegalStatus(resolvedRegime, 'morale')
-    : 'micro_entreprise';
+      : settings.frenchTaxConfig?.legalStatus &&
+        settings.frenchTaxConfig.legalStatus !== 'particulier'
+      ? settings.frenchTaxConfig.legalStatus
+      : undefined;
+
+  const isCorporateOrCustom =
+    rawTaxRegime === 'sarl' ||
+    rawTaxRegime === 'sas' ||
+    rawTaxRegime === 'custom' ||
+    rawLegalStatus === 'sarl' ||
+    rawLegalStatus === 'sas' ||
+    rawLegalStatus === 'eurl' ||
+    rawLegalStatus === 'sasu' ||
+    rawLegalStatus === 'other';
+  const resolvedRegime: TaxRegime =
+    rawTaxRegime ||
+    (isCorporateOrCustom
+      ? rawLegalStatus === 'sas' || rawLegalStatus === 'sasu'
+        ? 'sas'
+        : 'sarl'
+      : 'micro');
+  const resolvedLegalStatus: LegalStatus =
+    rawLegalStatus || mapTaxRegimeToLegalStatus(resolvedRegime, settings.entityType || 'morale');
+  const resolvedEntityType: 'morale' | 'physique' =
+    resolvedLegalStatus === 'micro_entreprise' || resolvedLegalStatus === 'ei'
+      ? 'physique'
+      : 'morale';
 
   const normalizedTaxConfig = normalizeFrenchTaxConfig({
     ...settings,
     profileType: 'micro_entrepreneur',
+    entityType: resolvedEntityType,
     legalStatus: resolvedLegalStatus,
     taxRegime: resolvedRegime,
   });
@@ -426,7 +487,7 @@ export async function saveGarageSettings(
           : DEFAULT_BRAND_SECONDARY_COLOR,
       voDeskStatuses: normalizeVoDeskStatuses(settings.voDeskStatuses),
       profileType: 'micro_entrepreneur',
-      entityType: 'physique',
+      entityType: resolvedEntityType,
       legalStatus: resolvedLegalStatus,
       taxRegime: resolvedRegime,
       taxRatePercent: resolvedRate,
@@ -468,7 +529,7 @@ export async function saveGarageSettings(
               ...g,
               name: syncedGarageName || g.name,
               profileType: 'micro_entrepreneur' as const,
-              entityType: 'physique' as const,
+              entityType: resolvedEntityType,
               legalStatus: resolvedLegalStatus,
               city: scopedSettings.city || '',
               siret: scopedSettings.siret || '',
@@ -494,7 +555,7 @@ export async function saveGarageSettings(
             userId,
             name: persistedGarageName,
             profileType: 'micro_entrepreneur',
-            entityType: 'physique',
+            entityType: resolvedEntityType,
             legalStatus: resolvedLegalStatus,
             city: scopedSettings.city || '',
             siret: scopedSettings.siret || '',
@@ -928,7 +989,29 @@ export async function updateGarage(
 export async function deleteGarage(userId: string, garageId: string): Promise<void> {
   pendingDeletedGarageIds.add(garageId);
 
-  // 1. Immediately purge local caches synchronously so no subsequent local fallback or listener can resurrect it
+  const filterScopedLocalStore = <T extends { garageId?: string }>(
+    storageKey: string,
+    eventName?: string
+  ): void => {
+    try {
+      const current = getLocalStore<T>(storageKey);
+      if (current.length > 0) {
+        const filtered = current.filter(
+          (item) => !doesRecordBelongToGarage(item.garageId, garageId, DEFAULT_GARAGE_ID)
+        );
+        if (filtered.length !== current.length) {
+          setLocalStore(storageKey, filtered);
+        }
+      }
+      if (eventName) {
+        window.dispatchEvent(new Event(eventName));
+      }
+    } catch {
+      // ignore local storage cleanup errors
+    }
+  };
+
+  // 1. Immediately purge local caches synchronously across all garage-scoped stores
   const remainingLocalGarages = getLocalStore<GarageWorkspace>(LOCAL_GARAGES_KEY).filter(
     (g) => g.id !== garageId
   );
@@ -937,9 +1020,7 @@ export async function deleteGarage(userId: string, garageId: string): Promise<vo
   const allLocalVehicles = getLocalStore<Vehicle>(LOCAL_STORAGE_KEY);
   const deletedLocalVehicleIds = new Set<string>();
   const remainingLocalVehicles = allLocalVehicles.filter((v) => {
-    const belongsToGarage = v.garageId
-      ? v.garageId === garageId
-      : garageId === DEFAULT_GARAGE_ID;
+    const belongsToGarage = doesRecordBelongToGarage(v.garageId, garageId, DEFAULT_GARAGE_ID);
     if (belongsToGarage) {
       deletedLocalVehicleIds.add(v.id);
       return false;
@@ -948,13 +1029,70 @@ export async function deleteGarage(userId: string, garageId: string): Promise<vo
   });
   if (deletedLocalVehicleIds.size > 0) {
     setLocalStore(LOCAL_STORAGE_KEY, remainingLocalVehicles);
-    setLocalStore(
-      LOCAL_REPAIRS_KEY,
-      getLocalStore<RepairTask>(LOCAL_REPAIRS_KEY).filter((r) => !deletedLocalVehicleIds.has(r.vehicleId))
-    );
-    setLocalStore(
-      LOCAL_EXPENSES_KEY,
-      getLocalStore<GeneralExpense>(LOCAL_EXPENSES_KEY).filter((e) => !deletedLocalVehicleIds.has(e.vehicleId))
+  }
+
+  setLocalStore(
+    LOCAL_REPAIRS_KEY,
+    getLocalStore<RepairTask>(LOCAL_REPAIRS_KEY).filter((r) => !deletedLocalVehicleIds.has(r.vehicleId))
+  );
+  setLocalStore(
+    LOCAL_EXPENSES_KEY,
+    getLocalStore<GeneralExpense>(LOCAL_EXPENSES_KEY).filter(
+      (e) =>
+        !deletedLocalVehicleIds.has(e.vehicleId) &&
+        !(Boolean(e.garageId) && e.garageId === garageId)
+    )
+  );
+
+  filterScopedLocalStore<Client>(LOCAL_CLIENTS_KEY, 'autogarage_clients_updated');
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_suppliers_store',
+    'autogarage_suppliers_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_purchases_store',
+    'autogarage_suppliers_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_documents_store',
+    'autogarage_documents_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_document_history_store',
+    'autogarage_documents_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_billing_docs_store',
+    'autogarage_billing_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_billing_catalog_store',
+    'autogarage_billing_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_warranties_store',
+    'autogarage_warranties_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_reminders_store',
+    'autogarage_reminders_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_activity_logs_store',
+    'autogarage_audit_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_change_logs_store',
+    'autogarage_audit_updated'
+  );
+  filterScopedLocalStore<{ garageId?: string }>(
+    'autogarage_backup_snapshots_store',
+    'autogarage_audit_updated'
+  );
+  if (userId) {
+    filterScopedLocalStore<{ garageId?: string }>(
+      `autogarage_team_notifications_v1_${userId}`,
+      'autogarage_team_updated'
     );
   }
 
@@ -972,42 +1110,86 @@ export async function deleteGarage(userId: string, garageId: string): Promise<vo
   }
   window.dispatchEvent(new Event('autogarage_settings_updated'));
 
-  // 2. Delete vehicles, scoped settings, and garage document in Firestore (in parallel)
+  // 2. Chunk-delete all scoped collections, subcollections, settings, and garage doc in Firestore
   if (auth.currentUser) {
     try {
-      const vehCleanupPromise = (async () => {
-        const vehSnap = await getDocs(
-          query(collection(db, 'vehicles'), where('userId', '==', userId))
-        );
-        const matchingIds: string[] = [];
-        vehSnap.forEach((vDoc) => {
-          const vData = vDoc.data() as Vehicle;
-          const belongsToGarage = vData.garageId
-            ? vData.garageId === garageId
-            : garageId === DEFAULT_GARAGE_ID;
-          if (belongsToGarage) {
-            matchingIds.push(vDoc.id);
-          }
-        });
-        if (matchingIds.length > 0) {
-          await Promise.all(matchingIds.map((vid) => deleteVehicle(vid)));
+      const refsToDelete: Array<ReturnType<typeof doc>> = [];
+
+      // Collect vehicles belonging to this garage + their repairs/expenses subcollections first
+      const vehSnap = await getDocs(
+        query(collection(db, 'vehicles'), where('userId', '==', userId))
+      );
+      const matchingVehicleDocs = vehSnap.docs.filter((vDoc) => {
+        const vData = vDoc.data() as { garageId?: string };
+        return doesRecordBelongToGarage(vData.garageId, garageId, DEFAULT_GARAGE_ID);
+      });
+
+      await Promise.all(
+        matchingVehicleDocs.map(async (vDoc) => {
+          const [repairsSnap, expensesSnap] = await Promise.all([
+            getDocs(collection(db, 'vehicles', vDoc.id, 'repairs')),
+            getDocs(collection(db, 'vehicles', vDoc.id, 'expenses')),
+          ]);
+          repairsSnap.forEach((rDoc) => refsToDelete.push(rDoc.ref));
+          expensesSnap.forEach((eDoc) => refsToDelete.push(eDoc.ref));
+          refsToDelete.push(vDoc.ref);
+        })
+      );
+
+      // Collect userId-owned scoped top-level collections
+      const userIdCollections = [
+        'suppliers',
+        'purchases',
+        'clients',
+        'garage_documents',
+        'billing_documents',
+        'billing_catalog',
+        'document_history',
+        'change_logs',
+        'user_activity_logs',
+        'backup_snapshots',
+        'warranties',
+        'reminders',
+      ] as const;
+
+      await Promise.all(
+        userIdCollections.map(async (colName) => {
+          const snap = await getDocs(
+            query(collection(db, colName), where('userId', '==', userId))
+          );
+          snap.forEach((d) => {
+            const data = d.data() as { garageId?: string };
+            if (doesRecordBelongToGarage(data.garageId, garageId, DEFAULT_GARAGE_ID)) {
+              refsToDelete.push(d.ref);
+            }
+          });
+        })
+      );
+
+      // Collect ownerUid-scoped team notifications for this garage
+      const notifSnap = await getDocs(
+        query(collection(db, 'team_notifications'), where('ownerUid', '==', userId))
+      );
+      notifSnap.forEach((d) => {
+        const data = d.data() as { garageId?: string };
+        if (doesRecordBelongToGarage(data.garageId, garageId, DEFAULT_GARAGE_ID)) {
+          refsToDelete.push(d.ref);
         }
-      })();
+      });
 
-      const settingsCleanupPromise = userId
-        ? deleteDoc(doc(db, 'settings', `${userId}_${garageId}`)).catch(() => undefined)
-        : Promise.resolve();
+      // Collect scoped settings doc and the garage workspace doc itself
+      if (userId) {
+        refsToDelete.push(doc(db, 'settings', `${userId}_${garageId}`));
+      }
+      refsToDelete.push(doc(db, 'garages', garageId));
 
-      const garageDocCleanupPromise = (async () => {
-        const garagesSnap = await getDocs(
-          query(collection(db, 'garages'), where('userId', '==', userId))
-        );
-        if (garagesSnap.docs.some((d) => d.id === garageId)) {
-          await deleteDoc(doc(db, 'garages', garageId));
-        }
-      })();
+      const batches = chunkArray(refsToDelete, 400);
+      for (const refChunk of batches) {
+        const batch = writeBatch(db);
+        refChunk.forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
 
-      await Promise.all([vehCleanupPromise, settingsCleanupPromise, garageDocCleanupPromise]);
       setTimeout(() => {
         pendingDeletedGarageIds.delete(garageId);
       }, 15000);
@@ -1357,6 +1539,11 @@ export function subscribeRepairs(
   onError?: (err: unknown) => void
 ) {
   if (auth.currentUser) {
+    const session = getActiveTeamSession();
+    if (session && !canSessionSeeOwnerFinances(session)) {
+      onData([]);
+      return () => {};
+    }
     const path = `vehicles/${vehicleId}/repairs`;
     const q = query(collection(db, 'vehicles', vehicleId, 'repairs'), limit(200));
 
@@ -1626,8 +1813,28 @@ export function subscribeExpenses(
   onError?: (err: unknown) => void
 ) {
   if (auth.currentUser) {
+    const session = getActiveTeamSession();
+    const canSeeOwnerFinances = canSessionSeeOwnerFinances(session);
     const path = `vehicles/${vehicleId}/expenses`;
-    const q = query(collection(db, 'vehicles', vehicleId, 'expenses'), limit(200));
+    let q = query(collection(db, 'vehicles', vehicleId, 'expenses'), limit(200));
+
+    if (session && !canSeeOwnerFinances) {
+      const perms = session.permissions;
+      const hasAnyExpensePerm =
+        perms.canUseChecklistAndReminders ||
+        perms.canEditAndSellVehicles ||
+        perms.canAddVehicles;
+      if (!hasAnyExpensePerm) {
+        onData([]);
+        return () => {};
+      }
+      q = query(
+        collection(db, 'vehicles', vehicleId, 'expenses'),
+        where('createdByRole', '==', 'employee'),
+        where('createdByUserId', '==', session.memberId),
+        limit(200)
+      );
+    }
 
     return onSnapshot(
       q,
@@ -1663,67 +1870,194 @@ export function subscribeExpenses(
   return () => window.removeEventListener('autogarage_store_updated', listener);
 }
 
+interface FleetCacheEntry {
+  sessionKey: string;
+  repairsByVehicle: Map<string, RepairTask[]>;
+  expensesByVehicle: Map<string, GeneralExpense[]>;
+  inflightByVehicle: Map<string, Promise<void>>;
+}
+
+const fleetSubcollectionCache: FleetCacheEntry = {
+  sessionKey: '',
+  repairsByVehicle: new Map(),
+  expensesByVehicle: new Map(),
+  inflightByVehicle: new Map(),
+};
+
+const activeFleetSubscribers = new Set<{
+  getVehicleIds: () => string[];
+  emit: () => void;
+}>();
+
+let fleetTargetedListenerAttached = false;
+
+function getCurrentFleetSessionKey(): string {
+  const session = getActiveTeamSession();
+  const canSeeOwnerFinances = canSessionSeeOwnerFinances(session);
+  if (!session) return 'owner';
+  return canSeeOwnerFinances ? 'team_owner_finance' : `emp:${session.memberId}`;
+}
+
+function resetFleetCacheIfSessionChanged(sessionKey: string): void {
+  if (fleetSubcollectionCache.sessionKey !== sessionKey) {
+    fleetSubcollectionCache.sessionKey = sessionKey;
+    fleetSubcollectionCache.repairsByVehicle.clear();
+    fleetSubcollectionCache.expensesByVehicle.clear();
+    fleetSubcollectionCache.inflightByVehicle.clear();
+  }
+}
+
+export function getCachedFleetExpensesAndRepairs(
+  vehicles: Vehicle[]
+): { repairs: RepairTask[]; expenses: GeneralExpense[] } {
+  const repairs: RepairTask[] = [];
+  const expenses: GeneralExpense[] = [];
+  for (const v of vehicles) {
+    const r = fleetSubcollectionCache.repairsByVehicle.get(v.id);
+    if (r) repairs.push(...r);
+    const e = fleetSubcollectionCache.expensesByVehicle.get(v.id);
+    if (e) expenses.push(...e);
+  }
+  return { repairs, expenses };
+}
+
+async function fetchSingleVehicleSubcollections(
+  vehicleId: string,
+  forceRefresh = false
+): Promise<void> {
+  const session = getActiveTeamSession();
+  const canSeeOwnerFinances = canSessionSeeOwnerFinances(session);
+  const sessionKey = getCurrentFleetSessionKey();
+  resetFleetCacheIfSessionChanged(sessionKey);
+
+  if (
+    !forceRefresh &&
+    fleetSubcollectionCache.repairsByVehicle.has(vehicleId) &&
+    fleetSubcollectionCache.expensesByVehicle.has(vehicleId)
+  ) {
+    return;
+  }
+
+  const existingInflight = fleetSubcollectionCache.inflightByVehicle.get(vehicleId);
+  if (existingInflight && !forceRefresh) {
+    return existingInflight;
+  }
+
+  const promise = (async () => {
+    const expenseQuery =
+      session && !canSeeOwnerFinances
+        ? query(
+            collection(db, 'vehicles', vehicleId, 'expenses'),
+            where('createdByRole', '==', 'employee'),
+            where('createdByUserId', '==', session.memberId),
+            limit(100)
+          )
+        : query(collection(db, 'vehicles', vehicleId, 'expenses'), limit(100));
+
+    const [rSnap, eSnap] = await Promise.all([
+      canSeeOwnerFinances
+        ? getDocs(query(collection(db, 'vehicles', vehicleId, 'repairs'), limit(100)))
+        : Promise.resolve(null),
+      getDocs(expenseQuery),
+    ]);
+
+    const vRepairs: RepairTask[] = [];
+    const vExpenses: GeneralExpense[] = [];
+    rSnap?.forEach((docSnap) => {
+      vRepairs.push({ ...(docSnap.data() as RepairTask), id: docSnap.id });
+    });
+    eSnap.forEach((docSnap) => {
+      vExpenses.push({ ...(docSnap.data() as GeneralExpense), id: docSnap.id });
+    });
+    fleetSubcollectionCache.repairsByVehicle.set(vehicleId, vRepairs);
+    fleetSubcollectionCache.expensesByVehicle.set(vehicleId, vExpenses);
+  })().finally(() => {
+    fleetSubcollectionCache.inflightByVehicle.delete(vehicleId);
+  });
+
+  fleetSubcollectionCache.inflightByVehicle.set(vehicleId, promise);
+  return promise;
+}
+
+function ensureFleetTargetedListener(): void {
+  if (fleetTargetedListenerAttached || typeof window === 'undefined') return;
+  fleetTargetedListenerAttached = true;
+  window.addEventListener('autogarage_vehicle_subcollection_updated', (ev: Event) => {
+    const customEv = ev as CustomEvent<{ vehicleId?: string }>;
+    const targetVehicleId = customEv?.detail?.vehicleId;
+    if (!targetVehicleId || !auth.currentUser) return;
+    fetchSingleVehicleSubcollections(targetVehicleId, true)
+      .then(() => {
+        activeFleetSubscribers.forEach((sub) => {
+          if (sub.getVehicleIds().includes(targetVehicleId)) {
+            sub.emit();
+          }
+        });
+      })
+      .catch((err) =>
+        console.warn('subscribeAllFleetExpensesAndRepairs targeted warning:', err)
+      );
+  });
+}
+
 /**
  * Subscribe to ALL repairs and general expenses across the entire fleet for Analytics
+ * (module-cached + deduplicated per vehicle so only newly added vehicles query Firestore).
  */
 export function subscribeAllFleetExpensesAndRepairs(
   vehicles: Vehicle[],
   onData: (data: { repairs: RepairTask[]; expenses: GeneralExpense[] }) => void
 ): () => void {
   if (auth.currentUser) {
+    const session = getActiveTeamSession();
+    const canSeeOwnerFinances = canSessionSeeOwnerFinances(session);
+    const hasAnyExpensePerm =
+      !session ||
+      canSeeOwnerFinances ||
+      session.permissions.canUseChecklistAndReminders ||
+      session.permissions.canEditAndSellVehicles ||
+      session.permissions.canAddVehicles;
+
+    if (!hasAnyExpensePerm) {
+      onData({ repairs: [], expenses: [] });
+      return () => {};
+    }
+
+    resetFleetCacheIfSessionChanged(getCurrentFleetSessionKey());
+    ensureFleetTargetedListener();
+
     let active = true;
-    const repairsByVehicle = new Map<string, RepairTask[]>();
-    const expensesByVehicle = new Map<string, GeneralExpense[]>();
+    const vehicleIds = vehicles.map((v) => v.id);
 
     const emitState = () => {
       if (!active) return;
-      const repairs: RepairTask[] = [];
-      const expenses: GeneralExpense[] = [];
-      repairsByVehicle.forEach((items) => repairs.push(...items));
-      expensesByVehicle.forEach((items) => expenses.push(...items));
-      onData({ repairs, expenses });
+      onData(getCachedFleetExpensesAndRepairs(vehicles));
     };
 
-    const loadVehicleSubcollections = async (vehicleId: string) => {
-      const [rSnap, eSnap] = await Promise.all([
-        getDocs(query(collection(db, 'vehicles', vehicleId, 'repairs'), limit(100))),
-        getDocs(query(collection(db, 'vehicles', vehicleId, 'expenses'), limit(100))),
-      ]);
-      const vRepairs: RepairTask[] = [];
-      const vExpenses: GeneralExpense[] = [];
-      rSnap.forEach((docSnap) => {
-        vRepairs.push({ ...(docSnap.data() as RepairTask), id: docSnap.id });
-      });
-      eSnap.forEach((docSnap) => {
-        vExpenses.push({ ...(docSnap.data() as GeneralExpense), id: docSnap.id });
-      });
-      repairsByVehicle.set(vehicleId, vRepairs);
-      expensesByVehicle.set(vehicleId, vExpenses);
+    const subEntry = {
+      getVehicleIds: () => vehicleIds,
+      emit: emitState,
     };
+    activeFleetSubscribers.add(subEntry);
 
-    const loadAll = async () => {
-      try {
-        await Promise.all(vehicles.map((v) => loadVehicleSubcollections(v.id)));
-        emitState();
-      } catch (err) {
-        console.warn('subscribeAllFleetExpensesAndRepairs warning:', err);
-      }
-    };
-    void loadAll();
+    // Emit any cached vehicles immediately without waiting on network
+    emitState();
 
-    const targetedListener = (ev: Event) => {
-      const customEv = ev as CustomEvent<{ vehicleId?: string }>;
-      const targetVehicleId = customEv?.detail?.vehicleId;
-      if (targetVehicleId) {
-        loadVehicleSubcollections(targetVehicleId)
-          .then(() => emitState())
-          .catch((err) => console.warn('subscribeAllFleetExpensesAndRepairs targeted warning:', err));
-      }
-    };
-    window.addEventListener('autogarage_vehicle_subcollection_updated', targetedListener);
+    const missingIds = vehicleIds.filter(
+      (id) =>
+        !fleetSubcollectionCache.repairsByVehicle.has(id) ||
+        !fleetSubcollectionCache.expensesByVehicle.has(id)
+    );
+
+    if (missingIds.length > 0) {
+      Promise.all(missingIds.map((id) => fetchSingleVehicleSubcollections(id)))
+        .then(() => emitState())
+        .catch((err) => console.warn('subscribeAllFleetExpensesAndRepairs warning:', err));
+    }
+
     return () => {
       active = false;
-      window.removeEventListener('autogarage_vehicle_subcollection_updated', targetedListener);
+      activeFleetSubscribers.delete(subEntry);
     };
   }
 
@@ -1840,6 +2174,115 @@ export async function deleteGeneralExpense(vehicleId: string, expenseId: string)
 }
 
 /**
+ * Upsert a GeneralExpense linked to a Supplier Purchase (`supplierPurchaseId`) so edits do not duplicate expenses.
+ */
+export async function upsertGeneralExpenseBySupplierPurchaseId(
+  vehicleId: string,
+  userId: string,
+  expenseInput: Omit<
+    GeneralExpense,
+    'id' | 'vehicleId' | 'userId' | 'createdAt' | 'updatedAt'
+  > & { supplierPurchaseId: string }
+): Promise<string> {
+  if (!auth.currentUser) {
+    const list = getLocalStore<GeneralExpense>(LOCAL_EXPENSES_KEY);
+    const existing = list.find(
+      (e) =>
+        e.vehicleId === vehicleId &&
+        e.supplierPurchaseId === expenseInput.supplierPurchaseId
+    );
+    if (existing) {
+      await updateGeneralExpense(vehicleId, existing.id, expenseInput);
+      return existing.id;
+    }
+    return addGeneralExpense(vehicleId, userId, expenseInput);
+  }
+
+  try {
+    const q = query(
+      collection(db, 'vehicles', vehicleId, 'expenses'),
+      where('supplierPurchaseId', '==', expenseInput.supplierPurchaseId)
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const primary = snap.docs[0];
+      await updateGeneralExpense(vehicleId, primary.id, expenseInput);
+      for (const extra of snap.docs.slice(1)) {
+        await deleteDoc(doc(db, 'vehicles', vehicleId, 'expenses', extra.id));
+      }
+      return primary.id;
+    }
+    return addGeneralExpense(vehicleId, userId, expenseInput);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `vehicles/${vehicleId}/expenses`);
+    return '';
+  }
+}
+
+/**
+ * Remove any synced GeneralExpense(s) referencing `supplierPurchaseId` across vehicles (optionally skipping one vehicle).
+ */
+export async function removeGeneralExpensesBySupplierPurchaseId(
+  supplierPurchaseId: string,
+  options?: { exceptVehicleId?: string; candidateVehicleIds?: string[] }
+): Promise<void> {
+  if (!supplierPurchaseId) return;
+  const exceptId = options?.exceptVehicleId;
+
+  if (!auth.currentUser) {
+    const list = getLocalStore<GeneralExpense>(LOCAL_EXPENSES_KEY);
+    const affectedVehicleIds = new Set<string>();
+    const remaining = list.filter((e) => {
+      if (e.supplierPurchaseId === supplierPurchaseId && e.vehicleId !== exceptId) {
+        affectedVehicleIds.add(e.vehicleId);
+        return false;
+      }
+      return true;
+    });
+    if (affectedVehicleIds.size > 0) {
+      setLocalStore(LOCAL_EXPENSES_KEY, remaining);
+      for (const vId of affectedVehicleIds) {
+        await recalculateAndSyncVehicleById(vId);
+      }
+    }
+    return;
+  }
+
+  try {
+    const candidateIds = new Set<string>(
+      (options?.candidateVehicleIds || []).filter((id) => Boolean(id) && id !== exceptId)
+    );
+    if (candidateIds.size === 0 && auth.currentUser) {
+      const vehiclesSnap = await getDocs(
+        query(collection(db, 'vehicles'), where('userId', '==', auth.currentUser.uid))
+      );
+      vehiclesSnap.forEach((d) => {
+        if (d.id !== exceptId) candidateIds.add(d.id);
+      });
+    }
+
+    await Promise.all(
+      Array.from(candidateIds).map(async (vId) => {
+        const snap = await getDocs(
+          query(
+            collection(db, 'vehicles', vId, 'expenses'),
+            where('supplierPurchaseId', '==', supplierPurchaseId)
+          )
+        );
+        if (!snap.empty) {
+          await Promise.all(
+            snap.docs.map((d) => deleteDoc(doc(db, 'vehicles', vId, 'expenses', d.id)))
+          );
+          await recalculateAndSyncVehicleById(vId);
+        }
+      })
+    );
+  } catch (err) {
+    console.warn('removeGeneralExpensesBySupplierPurchaseId warning:', err);
+  }
+}
+
+/**
  * Recalculate & Sync Vehicle Financials directly from stored subcollections / local arrays
  */
 export async function recalculateAndSyncVehicleById(vehicleId: string): Promise<void> {
@@ -1908,7 +2351,7 @@ export async function syncVehicleFinancials(
       !vehicle.buyerInfo.sellerProfileType ||
       (dealProfile === 'particulier'
         ? frozenSnap?.taxRegime === 'none' || frozenSnap?.legalStatus === 'particulier'
-        : frozenSnap?.taxRegime === 'micro' || frozenSnap?.legalStatus === 'micro_entreprise');
+        : frozenSnap?.taxRegime !== 'none' && frozenSnap?.legalStatus !== 'particulier');
     const snapMatchesCosts =
       frozenSnap?.isHistoricalSnapshot &&
       snapMatchesProfile &&

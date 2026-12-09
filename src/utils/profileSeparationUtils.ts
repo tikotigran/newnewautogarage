@@ -69,11 +69,7 @@ export function pickStatusProfileFields(
   const isParticulier = profileType === 'particulier';
 
   const rawTva = src.tvaMention ?? base.tvaMention ?? '';
-  const cleanedTva = isParticulier
-    ? ''
-    : rawTva && !rawTva.includes('297 A')
-    ? rawTva
-    : EMPTY_PRO_PROFILE.tvaMention;
+  const cleanedTva = isParticulier ? '' : rawTva || EMPTY_PRO_PROFILE.tvaMention;
 
   return {
     name: src.name ?? base.name,
@@ -458,12 +454,16 @@ export function syncSellerProfileArraysToSettings(
     settings.legalStatus && settings.legalStatus !== 'particulier'
       ? settings.legalStatus
       : 'micro_entreprise';
+  const resolvedEntityType: 'morale' | 'physique' =
+    preservedLegalStatus === 'micro_entreprise' || preservedLegalStatus === 'ei'
+      ? 'physique'
+      : 'morale';
 
   return {
     ...settings,
     ...nextProProfile,
     profileType: 'micro_entrepreneur',
-    entityType: 'physique',
+    entityType: resolvedEntityType,
     legalStatus: preservedLegalStatus,
     taxRegime: preservedBusinessRegime,
     proProfile: nextProProfile,
