@@ -42,6 +42,9 @@ import {
   Search,
   ListFilter,
   Users,
+  Copy,
+  ExternalLink,
+  Store,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -164,6 +167,16 @@ import {
 } from '../utils/voStatusUtils';
 import { processLogoImageFile } from '../utils/imageHelpers';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
+import {
+  checkPublicSlugAvailability,
+  syncAllGaragePublicListings,
+} from '../services/publicShowroomService';
+import {
+  isValidPublicSlug,
+  resolveShowroomSettingsFromGarage,
+  slugifyGarageSlug,
+} from '../utils/publicShowroomUtils';
+import { PublicShowroomSettings } from '../types/garage';
 
 export type SettingsTab =
   | 'company'
@@ -201,6 +214,8 @@ interface SettingsProps {
   variant?: 'modal' | 'page';
   activeTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
+  onOpenPublicShowroom?: (slug: string) => void;
+  onOpenGlobalMarketplace?: () => void;
 }
 
 const STREET_TYPES = [
@@ -277,6 +292,8 @@ export const Settings: React.FC<SettingsProps> = ({
   variant = 'modal',
   activeTab: controlledActiveTab,
   onTabChange,
+  onOpenPublicShowroom,
+  onOpenGlobalMarketplace,
 }) => {
   const { lang, t } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
@@ -369,6 +386,19 @@ export const Settings: React.FC<SettingsProps> = ({
   } | null>(null);
   const bulkTplFileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Public Showroom & Global Marketplace state
+  const previousSavedSlugRef = useRef<string>('');
+  const [slugCheckStatus, setSlugCheckStatus] = useState<{
+    state: 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
+    checkedSlug: string;
+  }>({ state: 'idle', checkedSlug: '' });
+  const [isSyncingShowroom, setIsSyncingShowroom] = useState(false);
+  const [showroomFeedback, setShowroomFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [showroomCopied, setShowroomCopied] = useState(false);
+
   useEffect(() => {
     const unsubTemplates = subscribeExpenseTemplates(userId, lang, (templates) => {
       setAccountExpenseTemplates(templates);
@@ -459,6 +489,9 @@ export const Settings: React.FC<SettingsProps> = ({
         persList
       );
       setSettings(synced);
+      previousSavedSlugRef.current = synced.publicShowroom?.slug || '';
+      setSlugCheckStatus({ state: 'idle', checkedSlug: synced.publicShowroom?.slug || '' });
+      setShowroomFeedback(null);
       const defBiz = bizList.find((b) => b.isDefault) || bizList[0];
       setSelectedBusinessId(defBiz?.id || 'biz_default');
       setEditingPersonalDraft(null);
@@ -546,6 +579,9 @@ export const Settings: React.FC<SettingsProps> = ({
               cloudPersList
             )
           );
+          if (cloudSettings.publicShowroom?.slug) {
+            previousSavedSlugRef.current = cloudSettings.publicShowroom.slug;
+          }
           const defCloudBiz = cloudBizList.find((b) => b.isDefault) || cloudBizList[0];
           if (defCloudBiz?.id) setSelectedBusinessId(defCloudBiz.id);
         });
@@ -831,6 +867,145 @@ export const Settings: React.FC<SettingsProps> = ({
     if (onSettingsSaved) onSettingsSaved(merged);
     if (feedbackText) {
       setStatusMessage({ type: 'success', text: feedbackText });
+    }
+  };
+
+  const currentShowroom: PublicShowroomSettings = useMemo(
+    () => resolveShowroomSettingsFromGarage(settings, targetGarageId),
+    [settings, targetGarageId]
+  );
+
+  const updateShowroomField = (patch: Partial<PublicShowroomSettings>) => {
+    hasProfileEditsRef.current = true;
+    setShowroomFeedback(null);
+    setSettings((prev) => {
+      const base = resolveShowroomSettingsFromGarage(prev, targetGarageId);
+      return {
+        ...prev,
+        publicShowroom: {
+          ...base,
+          ...patch,
+        },
+      };
+    });
+  };
+
+  const handleCheckSlugAvailability = async (slugToCheck?: string) => {
+    const candidate = slugifyGarageSlug(slugToCheck ?? currentShowroom.slug);
+    if (!isValidPublicSlug(candidate)) {
+      setSlugCheckStatus({ state: 'invalid', checkedSlug: candidate });
+      return false;
+    }
+    setSlugCheckStatus({ state: 'checking', checkedSlug: candidate });
+    const res = await checkPublicSlugAvailability(candidate, targetGarageId, resolvedUserId);
+    if (res.available) {
+      setSlugCheckStatus({ state: 'available', checkedSlug: res.normalizedSlug });
+      return true;
+    }
+    setSlugCheckStatus({
+      state: res.reason === 'invalid' ? 'invalid' : 'taken',
+      checkedSlug: res.normalizedSlug,
+    });
+    return false;
+  };
+
+  const handleSaveAndSyncShowroom = async () => {
+    if (isSyncingShowroom) return;
+    setShowroomFeedback(null);
+    const cleanedSlug = slugifyGarageSlug(
+      currentShowroom.slug || currentShowroom.title || activeBusinessFields.name || targetGarageId
+    );
+    const normalizedShowroom: PublicShowroomSettings = {
+      ...currentShowroom,
+      slug: cleanedSlug,
+      title: (currentShowroom.title || activeBusinessFields.name || 'Garage').trim(),
+      city: (currentShowroom.city || activeBusinessFields.city || '').trim(),
+      postalCode: (currentShowroom.postalCode || activeBusinessFields.postalCode || '').trim(),
+      phone: (currentShowroom.phone || activeBusinessFields.phone || '').trim(),
+      whatsapp: (currentShowroom.whatsapp || currentShowroom.phone || activeBusinessFields.phone || '').trim(),
+      email: (currentShowroom.email || activeBusinessFields.email || '').trim(),
+      accentColor: currentShowroom.accentColor || settings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR,
+    };
+
+    if (!isValidPublicSlug(cleanedSlug)) {
+      setSlugCheckStatus({ state: 'invalid', checkedSlug: cleanedSlug });
+      setShowroomFeedback({
+        type: 'error',
+        text: L(
+          'Slug invalide (utilisez au moins 2 lettres/chiffres, ex. mon-garage-lyon).',
+          'Некорректный URL-адрес (используйте минимум 2 латинских символа/цифры, например mon-garage-lyon).',
+          'Անվավեր URL-հասցե (օգտագործեք առնվազն 2 լատինատառ կամ թվանշան)։',
+          'არასწორი URL მისამართი (გამოიყენეთ მინიმუმ 2 ლათინური სიმბოლო/ციფრი).'
+        ),
+      });
+      return;
+    }
+
+    setIsSyncingShowroom(true);
+    try {
+      const slugCheck = await checkPublicSlugAvailability(cleanedSlug, targetGarageId, resolvedUserId);
+      if (!slugCheck.available) {
+        setSlugCheckStatus({
+          state: slugCheck.reason === 'invalid' ? 'invalid' : 'taken',
+          checkedSlug: slugCheck.normalizedSlug,
+        });
+        setShowroomFeedback({
+          type: 'error',
+          text: L(
+            'Ce lien de vitrine est déjà utilisé par un autre garage. Choisissez un autre slug.',
+            'Этот адрес витрины уже занят другим гаражом. Выберите другой адрес.',
+            'Այս հղումն արդեն զբաղված է այլ ավտոսրահի կողմից։',
+            'ეს მისამართი უკვე დაკავებულია სხვა გარაჟის მიერ.'
+          ),
+        });
+        return;
+      }
+
+      setSlugCheckStatus({ state: 'available', checkedSlug: cleanedSlug });
+      const nextSettings: GarageSettings = {
+        ...settings,
+        garageId: targetGarageId,
+        theme,
+        publicShowroom: normalizedShowroom,
+      };
+      setSettings(nextSettings);
+      await saveGarageSettings(nextSettings, userId, targetGarageId);
+      const syncResult = await syncAllGaragePublicListings({
+        vehicles,
+        settings: nextSettings,
+        ownerId: resolvedUserId,
+        garageId: targetGarageId,
+        previousSlug: previousSavedSlugRef.current,
+      });
+      previousSavedSlugRef.current = cleanedSlug;
+      if (onSettingsSaved) onSettingsSaved(nextSettings);
+
+      setShowroomFeedback({
+        type: 'success',
+        text: normalizedShowroom.enabled
+          ? L(
+              `Vitrine publique synchronisée (/v/${cleanedSlug}) · ${syncResult.syncedCount} véhicule(s) publié(s).`,
+              `Публичная витрина сохранена (/v/${cleanedSlug}) · опубликовано авто: ${syncResult.syncedCount}.`,
+              `Հանրային ցուցափեղկը համաժամեցված է (/v/${cleanedSlug}) · հրապարակված՝ ${syncResult.syncedCount} մեքենա։`,
+              `საჯარო ვიტრინა შენახულია (/v/${cleanedSlug}) · გამოქვეყნებულია: ${syncResult.syncedCount} ავტო.`
+            )
+          : L(
+              'Vitrine désactivée et annonces retirées du catalogue public.',
+              'Витрина выключена, объявления сняты с публикации.',
+              'Ցուցափեղկը անջատված է, հայտարարությունները հանված են։',
+              'ვიტრინა გამორთულია და განცხადებები მოხსნილია.'
+            ),
+      });
+    } catch (err) {
+      setShowroomFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : L('Erreur de synchronisation.', 'Ошибка синхронизации.', 'Համաժամեցման սխալ։', 'სინქრონიზაციის შეცდომა.'),
+      });
+    } finally {
+      setIsSyncingShowroom(false);
     }
   };
 
@@ -1158,6 +1333,20 @@ export const Settings: React.FC<SettingsProps> = ({
 
     setSettings(scopedUpdatedSettings);
     await saveGarageSettings(scopedUpdatedSettings, userId, targetGarageId);
+    if (
+      scopedUpdatedSettings.publicShowroom?.slug &&
+      isValidPublicSlug(scopedUpdatedSettings.publicShowroom.slug)
+    ) {
+      void syncAllGaragePublicListings({
+        vehicles,
+        settings: scopedUpdatedSettings,
+        ownerId: resolvedUserId,
+        garageId: targetGarageId,
+        previousSlug: previousSavedSlugRef.current,
+      }).then(() => {
+        previousSavedSlugRef.current = scopedUpdatedSettings.publicShowroom?.slug || '';
+      }).catch(() => {});
+    }
 
     const diffs = computeEntityFieldDiffs(
       prevSettings as unknown as Record<string, unknown>,
@@ -3009,6 +3198,434 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
               </div>
             )}
+          </div>
+
+          {/* Section 3: Public Showroom & Global Marketplace */}
+          <div
+            data-testid="settings-public-showroom-section"
+            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Store className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="text-sm font-bold text-[var(--foreground)]">
+                    {L(
+                      'Vitrine publique & Catalogue en ligne',
+                      'Публичная витрина и каталог продаж',
+                      'Հանրային ցուցափեղկ և վաճառքի կատալոգ',
+                      'საჯარო ვიტრინა და გაყიდვების კატალოგი'
+                    )}
+                  </h4>
+                  <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                    {L(
+                      'Activez votre site vitrine (/v/votre-garage) et diffusez vos véhicules publiés sur le portail global sans exposer vos prix d’achat, marges ou VIN.',
+                      'Включите персональный сайт-витрину (/v/ваш-гараж) и размещайте выбранные авто на общем портале продаж без цены покупки, маржи и VIN.',
+                      'Միացրեք Ձեր անձնական ցուցափեղկը (/v/սրահ) և հրապարակեք մեքենաները ընդհանուր կատալոգում՝ առանց գաղտնի տվյալների։',
+                      'ჩართეთ თქვენი საჯარო ვიტრინა (/v/გარაჟი) და გამოაქვეყნეთ ავტომობილები საერთო პორტალზე კონფიდენციალური ფინანსების გარეშე.'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenGlobalMarketplace && (
+                  <button
+                    type="button"
+                    data-testid="settings-open-catalogue-btn"
+                    onClick={onOpenGlobalMarketplace}
+                    className="h-8 px-3 rounded-xl text-xs font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Globe className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>{L('Catalogue global', 'Общий портал /catalogue', 'Ընդհանուր կատալոգ', 'საერთო კატალოგი')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Enable & Global Marketplace toggles */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-[var(--foreground)] block">
+                    {L(
+                      'Activer la vitrine publique du garage',
+                      'Включить персональную витрину гаража',
+                      'Միացնել ավտոսրահի հանրային ցուցափեղկը',
+                      'გარაჟის საჯარო ვიტრინის ჩართვა'
+                    )}
+                  </span>
+                  <span className="text-[11px] text-[var(--muted-foreground)] block mt-0.5">
+                    {L(
+                      'Accessible sans connexion via votre lien unique.',
+                      'Доступна клиентам без авторизации по прямой ссылке.',
+                      'Հասանելի է գնորդներին առանց մուտքի՝ ուղիղ հղումով։',
+                      'ხელმისაწვდომია მომხმარებლებისთვის ავტორიზაციის გარეშე.'
+                    )}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  data-testid="settings-showroom-enabled-toggle"
+                  checked={currentShowroom.enabled}
+                  onChange={(e) => updateShowroomField({ enabled: e.target.checked })}
+                  className="w-4 h-4 rounded border-[var(--border)] text-emerald-500 shrink-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] cursor-pointer">
+                <div className="min-w-0">
+                  <span className="text-xs font-bold text-[var(--foreground)] block">
+                    {L(
+                      'Publier aussi sur le portail global (/catalogue)',
+                      'Показывать на общем портале (/catalogue)',
+                      'Հրապարակել նաև ընդհանուր կատալոգում (/catalogue)',
+                      'გამოქვეყნება საერთო კატალოგში (/catalogue)'
+                    )}
+                  </span>
+                  <span className="text-[11px] text-[var(--muted-foreground)] block mt-0.5">
+                    {L(
+                      'Regroupe vos annonces avec celles des autres garages.',
+                      'Ваши объявления видны в общем поиске всех гаражей.',
+                      'Ձեր հայտարարությունները տեսանելի կլինեն ընդհանուր որոնման մեջ։',
+                      'თქვენი განცხადებები გამოჩნდება ყველა გარაჟის საერთო კატალოგში.'
+                    )}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  data-testid="settings-showroom-marketplace-toggle"
+                  checked={currentShowroom.showInGlobalMarketplace}
+                  onChange={(e) => updateShowroomField({ showInGlobalMarketplace: e.target.checked })}
+                  className="w-4 h-4 rounded border-[var(--border)] text-emerald-500 shrink-0"
+                />
+              </label>
+            </div>
+
+            {/* Slug + Live Link + Availability Check */}
+            <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="settings-showroom-slug" className="text-xs font-bold text-[var(--foreground)]">
+                  {L(
+                    'Adresse unique de la vitrine (Slug URL)',
+                    'Уникальный адрес витрины (Slug URL)',
+                    'Ցուցափեղկի եզակի հղում (Slug URL)',
+                    'ვიტრინის უნიკალური მისამართი (Slug URL)'
+                  )}
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="settings-showroom-autoslug-btn"
+                    onClick={() => {
+                      const generated = slugifyGarageSlug(
+                        currentShowroom.title || activeBusinessFields.name || targetGarageId
+                      );
+                      updateShowroomField({ slug: generated });
+                      void handleCheckSlugAvailability(generated);
+                    }}
+                    className="h-7 px-2.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
+                  >
+                    {L('Générer depuis le nom', 'Из названия', 'Ստեղծել անունից', 'სახელიდან გენერირება')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="settings-showroom-checkslug-btn"
+                    onClick={() => void handleCheckSlugAvailability()}
+                    className="h-7 px-2.5 rounded-lg text-[11px] font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--primary)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                  >
+                    {L('Vérifier disponibilité', 'Проверить адрес', 'Ստուգել հասանելիությունը', 'შემოწმება')}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex-1 min-w-[220px] flex items-center rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+                  <span className="px-3 py-2 text-xs font-mono text-[var(--muted-foreground)] bg-[var(--surface-muted)] border-r border-[var(--border)] shrink-0">
+                    /v/
+                  </span>
+                  <input
+                    id="settings-showroom-slug"
+                    data-testid="settings-showroom-slug-input"
+                    type="text"
+                    {...getNoAutofillProps('settings-showroom-slug', 'standard')}
+                    value={currentShowroom.slug}
+                    onChange={(e) => {
+                      const cleaned = e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+                      updateShowroomField({ slug: cleaned });
+                    }}
+                    onBlur={() => {
+                      const normalized = slugifyGarageSlug(currentShowroom.slug);
+                      if (normalized !== currentShowroom.slug) {
+                        updateShowroomField({ slug: normalized });
+                      }
+                    }}
+                    placeholder="mon-garage-lyon"
+                    className="w-full px-3 py-2 text-xs font-mono bg-transparent text-[var(--foreground)] focus:outline-none"
+                  />
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="settings-showroom-copylink-btn"
+                  onClick={() => {
+                    const slug = slugifyGarageSlug(currentShowroom.slug);
+                    if (!slug) return;
+                    const fullUrl =
+                      typeof window !== 'undefined'
+                        ? `${window.location.origin}/v/${slug}`
+                        : `/v/${slug}`;
+                    void navigator.clipboard?.writeText(fullUrl).catch(() => {});
+                    setShowroomCopied(true);
+                    window.setTimeout(() => setShowroomCopied(false), 2000);
+                  }}
+                  className="h-9 px-3 rounded-xl text-xs font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>
+                    {showroomCopied
+                      ? L('Copié', 'Скопировано', 'Պատճենված է', 'დაკოპირდა')
+                      : L('Copier', 'Копировать', 'Պատճենել', 'კოპირება')}
+                  </span>
+                </button>
+
+                {onOpenPublicShowroom && isValidPublicSlug(slugifyGarageSlug(currentShowroom.slug)) && (
+                  <button
+                    type="button"
+                    data-testid="settings-showroom-open-btn"
+                    onClick={() => onOpenPublicShowroom(slugifyGarageSlug(currentShowroom.slug))}
+                    className="h-9 px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>{L('Ouvrir la vitrine', 'Открыть витрину', 'Բացել ցուցափեղկը', 'ვიტრინის გახსნა')}</span>
+                  </button>
+                )}
+              </div>
+
+              {slugCheckStatus.state !== 'idle' && (
+                <p
+                  data-testid="settings-showroom-slug-status"
+                  className={`text-[11px] font-semibold ${
+                    slugCheckStatus.state === 'available'
+                      ? 'text-emerald-500'
+                      : slugCheckStatus.state === 'checking'
+                      ? 'text-[var(--muted-foreground)]'
+                      : 'text-red-500'
+                  }`}
+                >
+                  {slugCheckStatus.state === 'checking' &&
+                    L('Vérification...', 'Проверка доступности...', 'Ստուգվում է...', 'მოწმდება...')}
+                  {slugCheckStatus.state === 'available' &&
+                    L(
+                      `Disponible : /v/${slugCheckStatus.checkedSlug}`,
+                      `Адрес свободен: /v/${slugCheckStatus.checkedSlug}`,
+                      `Հասանելի է՝ /v/${slugCheckStatus.checkedSlug}`,
+                      `თავისუფალია: /v/${slugCheckStatus.checkedSlug}`
+                    )}
+                  {slugCheckStatus.state === 'taken' &&
+                    L(
+                      'Ce slug est déjà pris par un autre garage.',
+                      'Этот адрес уже занят другим гаражом.',
+                      'Այս հասցեն արդեն զբաղված է։',
+                      'ეს მისამართი უკვე დაკავებულია.'
+                    )}
+                  {slugCheckStatus.state === 'invalid' &&
+                    L(
+                      'Slug invalide (lettres minuscules, chiffres et tirets uniquement, min 2 caractères).',
+                      'Недопустимый адрес (латинские буквы, цифры и дефис, минимум 2 символа).',
+                      'Անվավեր հղում (լատինատառ, թվեր և գծիկ, առնվազն 2 նշան)։',
+                      'არასწორი ფორმატი (მხოლოდ ლათინური ასოები, ციფრები და ტირე, მინ. 2 სიმბოლო).'
+                    )}
+                </p>
+              )}
+            </div>
+
+            {/* Public Showroom Contact Info */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--foreground)]">
+                  {L(
+                    'Coordonnées publiques affichées aux acheteurs',
+                    'Публичные контакты для покупателей',
+                    'Գնորդներին տեսանելի կոնտակտներ',
+                    'მყიდველებისთვის ხილული კონტაქტები'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  data-testid="settings-showroom-prefill-btn"
+                  onClick={() =>
+                    updateShowroomField({
+                      title: activeBusinessFields.name || settings.name || '',
+                      city: activeBusinessFields.city || settings.city || '',
+                      postalCode: activeBusinessFields.postalCode || settings.postalCode || '',
+                      phone: activeBusinessFields.phone || settings.phone || '',
+                      whatsapp: activeBusinessFields.phone || settings.phone || '',
+                      email: activeBusinessFields.email || settings.email || '',
+                    })
+                  }
+                  className="text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                >
+                  {L(
+                    'Copier depuis la fiche entreprise',
+                    'Заполнить из данных компании',
+                    'Լրացնել ընկերության տվյալներից',
+                    'კომპანიის მონაცემებიდან შევსება'
+                  )}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="settings-showroom-title" className={labelClass}>
+                    {L('Nom affiché sur la vitrine', 'Название на витрине', 'Ցուցափեղկի անվանում', 'ვიტრინის დასახელება')}
+                  </label>
+                  <input
+                    id="settings-showroom-title"
+                    data-testid="settings-showroom-title-input"
+                    type="text"
+                    {...getNoAutofillProps('settings-showroom-title', 'standard')}
+                    value={currentShowroom.title}
+                    onChange={(e) => updateShowroomField({ title: e.target.value })}
+                    placeholder="Garage Prestige Lyon"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="settings-showroom-city" className={labelClass}>
+                    {L('Ville', 'Город', 'Քաղաք', 'ქალაქი')}
+                  </label>
+                  <input
+                    id="settings-showroom-city"
+                    data-testid="settings-showroom-city-input"
+                    type="text"
+                    {...getNoAutofillProps('settings-showroom-city', 'standard')}
+                    value={currentShowroom.city}
+                    onChange={(e) => updateShowroomField({ city: e.target.value })}
+                    placeholder="Lyon"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="settings-showroom-postal" className={labelClass}>
+                    {L('Code postal', 'Почтовый индекс', 'Փոստային ինդեքս', 'საფოსტო კოდი')}
+                  </label>
+                  <input
+                    id="settings-showroom-postal"
+                    data-testid="settings-showroom-postal-input"
+                    type="text"
+                    {...getNoAutofillProps('settings-showroom-postal', 'standard')}
+                    value={currentShowroom.postalCode}
+                    onChange={(e) => updateShowroomField({ postalCode: e.target.value })}
+                    placeholder="69007"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="settings-showroom-phone" className={labelClass}>
+                    {L('Téléphone public', 'Телефон', 'Հեռախոս', 'ტელეფონი')}
+                  </label>
+                  <input
+                    id="settings-showroom-phone"
+                    data-testid="settings-showroom-phone-input"
+                    type="tel"
+                    {...getNoAutofillProps('settings-showroom-phone', 'standard')}
+                    value={currentShowroom.phone}
+                    onChange={(e) => updateShowroomField({ phone: e.target.value })}
+                    placeholder="+33 6 12 34 56 78"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="settings-showroom-whatsapp" className={labelClass}>
+                    WhatsApp
+                  </label>
+                  <input
+                    id="settings-showroom-whatsapp"
+                    data-testid="settings-showroom-whatsapp-input"
+                    type="tel"
+                    {...getNoAutofillProps('settings-showroom-whatsapp', 'standard')}
+                    value={currentShowroom.whatsapp}
+                    onChange={(e) => updateShowroomField({ whatsapp: e.target.value })}
+                    placeholder="+33 6 12 34 56 78"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="settings-showroom-email" className={labelClass}>
+                    {L('E-mail de contact', 'Публичный e-mail', 'Կոնտակտային էլ․ փոստ', 'საკონტაქტო ელფოსტა')}
+                  </label>
+                  <input
+                    id="settings-showroom-email"
+                    data-testid="settings-showroom-email-input"
+                    type="email"
+                    {...getNoAutofillProps('settings-showroom-email', 'standard')}
+                    value={currentShowroom.email}
+                    onChange={(e) => updateShowroomField({ email: e.target.value })}
+                    placeholder="contact@mon-garage.fr"
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="settings-showroom-desc" className={labelClass}>
+                  {L('Présentation du garage', 'Описание гаража для покупателей', 'Նկարագրություն գնորդների համար', 'გარაჟის აღწერა მყიდველებისთვის')}
+                </label>
+                <textarea
+                  id="settings-showroom-desc"
+                  data-testid="settings-showroom-desc-input"
+                  rows={2}
+                  value={currentShowroom.description}
+                  onChange={(e) => updateShowroomField({ description: e.target.value })}
+                  placeholder={L(
+                    'Véhicules révisés, garantis, livraison possible dans toute la France.',
+                    'Проверенные авто с гарантией, оформление на месте, доставка.',
+                    'Ստուգված մեքենաներ երաշխիքով, փաստաթղթավորում տեղում։',
+                    'შემოწმებული ავტომობილები გარანტიით.'
+                  )}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+
+            {showroomFeedback && (
+              <div
+                data-testid="settings-showroom-feedback"
+                className={`p-3 rounded-xl text-xs font-semibold border ${
+                  showroomFeedback.type === 'success'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
+                    : 'bg-red-500/10 border-red-500/30 text-red-500'
+                }`}
+              >
+                {showroomFeedback.text}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="settings-save-showroom-btn"
+                disabled={isSyncingShowroom}
+                onClick={() => void handleSaveAndSyncShowroom()}
+                className="h-9 px-5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>
+                  {isSyncingShowroom
+                    ? L('Synchronisation...', 'Сохранение...', 'Պահպանվում է...', 'ინახება...')
+                    : L(
+                        'Enregistrer et synchroniser la vitrine',
+                        'Сохранить и обновить витрину',
+                        'Պահպանել և թարմացնել ցուցափեղկը',
+                        'ვიტრინის შენახვა და სინქრონიზაცია'
+                      )}
+                </span>
+              </button>
+            </div>
           </div>
         </form>
       )}

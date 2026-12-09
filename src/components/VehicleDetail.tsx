@@ -36,6 +36,8 @@ import {
   Search,
   X,
   Award,
+  Store,
+  Globe,
 } from 'lucide-react';
 import {
   ActiveTeamSession,
@@ -151,6 +153,8 @@ import {
   resolveVehicleStatusBadge,
 } from '../utils/voStatusUtils';
 import { SensitiveAmount } from './SensitiveAmount';
+import { syncVehicleToPublicListing } from '../services/publicShowroomService';
+import { isValidPublicSlug, resolveShowroomSettingsFromGarage } from '../utils/publicShowroomUtils';
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -178,6 +182,8 @@ interface VehicleDetailProps {
     tab: 'overview' | 'repairs' | 'expenses' | 'documents';
     nonce: number;
   } | null;
+  onOpenPublicShowroom?: (slug: string) => void;
+  onOpenShowroomSettings?: () => void;
 }
 
 export const VehicleDetail: React.FC<VehicleDetailProps> = ({
@@ -203,6 +209,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   teamPermissions = DEFAULT_TEAM_PERMISSIONS,
   canViewOwnerFinances = true,
   requestedTab,
+  onOpenPublicShowroom,
+  onOpenShowroomSettings,
 }) => {
   const { t, lang, getTextStyle } = useI18n();
   const isEmployee = isEmployeeSession(activeTeamSession);
@@ -275,6 +283,26 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     setSpecAbsenceReason(vehicle.absenceReason || '');
     setSpecError(null);
   }, [vehicle]);
+
+  // Public Showroom listing editor state
+  const [pubPowerHp, setPubPowerHp] = useState<string>(
+    vehicle.powerHp ? String(vehicle.powerHp) : ''
+  );
+  const [pubColor, setPubColor] = useState<string>(vehicle.color || '');
+  const [pubDescription, setPubDescription] = useState<string>(vehicle.publicDescription || '');
+  const [pubTargetPrice, setPubTargetPrice] = useState<string>(
+    vehicle.targetSalePrice ? String(vehicle.targetSalePrice) : ''
+  );
+  const [isSavingPublic, setIsSavingPublic] = useState(false);
+  const [pubFeedback, setPubFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPubPowerHp(vehicle.powerHp ? String(vehicle.powerHp) : '');
+    setPubColor(vehicle.color || '');
+    setPubDescription(vehicle.publicDescription || '');
+    setPubTargetPrice(vehicle.targetSalePrice ? String(vehicle.targetSalePrice) : '');
+    setPubFeedback(null);
+  }, [vehicle.id, vehicle.powerHp, vehicle.color, vehicle.publicDescription, vehicle.targetSalePrice]);
 
   useEffect(() => {
     setActivePhotoIndex(0);
@@ -2252,6 +2280,350 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Public Showroom & Global Marketplace Card */}
+            {(() => {
+              const showroomCfg = resolveShowroomSettingsFromGarage(
+                garageSettings,
+                resolvedGarageId || 'garage_default'
+              );
+              const showroomReady =
+                showroomCfg.enabled && isValidPublicSlug(showroomCfg.slug);
+              const isPublished = !isSold && Boolean(vehicle.publishedToPublic);
+
+              const handleTogglePublicListing = async () => {
+                if (!canEditAndSell || isSold || isSavingPublic) return;
+                setIsSavingPublic(true);
+                setPubFeedback(null);
+                try {
+                  const nextPublished = !Boolean(vehicle.publishedToPublic);
+                  const parsedPrice = Number(pubTargetPrice);
+                  const parsedPower = Number(pubPowerHp);
+                  const updates: Partial<Vehicle> = {
+                    publishedToPublic: nextPublished,
+                    ...(Number.isFinite(parsedPrice) && parsedPrice > 0
+                      ? { targetSalePrice: parsedPrice }
+                      : {}),
+                    ...(Number.isFinite(parsedPower) && parsedPower > 0
+                      ? { powerHp: Math.round(parsedPower) }
+                      : {}),
+                    ...(pubColor.trim() ? { color: pubColor.trim() } : {}),
+                    ...(pubDescription.trim()
+                      ? { publicDescription: pubDescription.trim() }
+                      : {}),
+                  };
+                  await updateVehicle(vehicle.id, updates);
+                  const updatedVeh: Vehicle = { ...vehicle, ...updates };
+                  await syncVehicleToPublicListing({
+                    vehicle: updatedVeh,
+                    settings: garageSettings,
+                    ownerId: vehicle.userId || userId,
+                    garageId: resolvedGarageId,
+                  });
+                  setPubFeedback(
+                    nextPublished
+                      ? showroomReady
+                        ? pickLocalized(lang, {
+                            fr: `Publié sur /v/${showroomCfg.slug}.`,
+                            ru: `Опубликовано на /v/${showroomCfg.slug}.`,
+                            hy: `Հրապարակված է /v/${showroomCfg.slug} էջում։`,
+                            ka: `გამოქვეყნებულია /v/${showroomCfg.slug}-ზე.`,
+                          })
+                        : pickLocalized(lang, {
+                            fr: 'Marqué pour publication (activez la vitrine dans Paramètres).',
+                            ru: 'Отмечено к публикации (включите витрину в Настройках).',
+                            hy: 'Նշված է հրապարակման համար (միացրեք ցուցափեղկը Կարգավորումներում)։',
+                            ka: 'მონიშნულია გამოსაქვეყნებლად (ჩართეთ ვიტრინა პარამეტრებში).',
+                          })
+                      : pickLocalized(lang, {
+                          fr: 'Retiré de la vitrine publique.',
+                          ru: 'Снято с публикации.',
+                          hy: 'Հանված է հանրային ցուցափեղկից։',
+                          ka: 'მოხსნილია საჯარო ვიტრინიდან.',
+                        })
+                  );
+                } finally {
+                  setIsSavingPublic(false);
+                }
+              };
+
+              const handleSavePublicSpecs = async (e: React.FormEvent) => {
+                e.preventDefault();
+                if (!canEditAndSell || isSold || isSavingPublic) return;
+                setIsSavingPublic(true);
+                setPubFeedback(null);
+                try {
+                  const parsedPrice = Number(pubTargetPrice);
+                  const parsedPower = Number(pubPowerHp);
+                  const updates: Partial<Vehicle> = {
+                    targetSalePrice:
+                      Number.isFinite(parsedPrice) && parsedPrice >= 0
+                        ? parsedPrice
+                        : vehicle.targetSalePrice,
+                    powerHp:
+                      Number.isFinite(parsedPower) && parsedPower > 0
+                        ? Math.round(parsedPower)
+                        : undefined,
+                    color: pubColor.trim(),
+                    publicDescription: pubDescription.trim(),
+                  };
+                  await updateVehicle(vehicle.id, updates);
+                  if (vehicle.publishedToPublic) {
+                    await syncVehicleToPublicListing({
+                      vehicle: { ...vehicle, ...updates },
+                      settings: garageSettings,
+                      ownerId: vehicle.userId || userId,
+                      garageId: resolvedGarageId,
+                    });
+                  }
+                  setPubFeedback(
+                    pickLocalized(lang, {
+                      fr: 'Infos publiques enregistrées.',
+                      ru: 'Публичные данные объявления сохранены.',
+                      hy: 'Հանրային տվյալները պահպանված են։',
+                      ka: 'საჯარო მონაცემები შენახულია.',
+                    })
+                  );
+                } finally {
+                  setIsSavingPublic(false);
+                }
+              };
+
+              return (
+                <div
+                  data-testid="vehicle-public-showroom-card"
+                  className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                      <Store className="w-4 h-4 text-emerald-500 shrink-0" />
+                      <span>
+                        {pickLocalized(lang, {
+                          fr: 'Vitrine publique',
+                          ru: 'Публичная витрина',
+                          hy: 'Հանրային ցուցափեղկ',
+                          ka: 'საჯარო ვიტრინა',
+                        })}
+                      </span>
+                    </h3>
+
+                    {!isSold && canEditAndSell && (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isPublished}
+                        data-testid="vehicle-publish-public-toggle"
+                        disabled={isSavingPublic}
+                        onClick={() => void handleTogglePublicListing()}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer disabled:opacity-60 ${
+                          isPublished
+                            ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40'
+                            : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+                        }`}
+                      >
+                        {isPublished
+                          ? pickLocalized(lang, {
+                              fr: 'Publié',
+                              ru: 'Опубликовано',
+                              hy: 'Հրապարակված է',
+                              ka: 'გამოქვეყნებულია',
+                            })
+                          : pickLocalized(lang, {
+                              fr: 'Publier sur la vitrine',
+                              ru: 'Опубликовать на витрине',
+                              hy: 'Հրապարակել ցուցափեղկում',
+                              ka: 'ვიტრინაზე გამოქვეყნება',
+                            })}
+                      </button>
+                    )}
+                  </div>
+
+                  {isSold ? (
+                    <p className="text-xs text-[var(--muted-foreground)] bg-[var(--surface-muted)] rounded-xl p-2.5 border border-[var(--border)]">
+                      {pickLocalized(lang, {
+                        fr: 'Véhicule vendu — automatiquement retiré de la vitrine publique et du catalogue.',
+                        ru: 'Автомобиль продан — автоматически снят с витрины и из каталога.',
+                        hy: 'Մեքենան վաճառված է և ավտոմատ հանված է ցուցափեղկից։',
+                        ka: 'ავტომობილი გაყიდულია და ავტომატურად მოიხსნა ვიტრინიდან.',
+                      })}
+                    </p>
+                  ) : (
+                    <>
+                      {!showroomReady && (
+                        <div className="text-[11px] text-amber-500 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                          <span>
+                            {pickLocalized(lang, {
+                              fr: 'Activez votre vitrine dans Paramètres → Entreprise pour rendre le lien public accessible.',
+                              ru: 'Включите витрину в Настройки → Компания, чтобы открыть публичный доступ.',
+                              hy: 'Միացրեք ցուցափեղկը Կարգավորումներում՝ հղումը բացելու համար։',
+                              ka: 'ჩართეთ ვიტრინა პარამეტრებში, რათა საჯარო ბმული გაიხსნას.',
+                            })}
+                          </span>
+                          {onOpenShowroomSettings && (
+                            <button
+                              type="button"
+                              onClick={onOpenShowroomSettings}
+                              className="font-bold underline shrink-0 cursor-pointer"
+                            >
+                              {pickLocalized(lang, {
+                                fr: 'Paramètres',
+                                ru: 'Настроить',
+                                hy: 'Կարգավորել',
+                                ka: 'პარამეტრები',
+                              })}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {canEditAndSell && (
+                        <form
+                          onSubmit={handleSavePublicSpecs}
+                          className="space-y-2.5 text-xs"
+                        >
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <label
+                                htmlFor="vehicle-pub-price"
+                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
+                              >
+                                {pickLocalized(lang, {
+                                  fr: 'Prix affiché (€)',
+                                  ru: 'Цена (€)',
+                                  hy: 'Գին (€)',
+                                  ka: 'ფასი (€)',
+                                })}
+                              </label>
+                              <input
+                                id="vehicle-pub-price"
+                                data-testid="vehicle-pub-price-input"
+                                type="number"
+                                min={0}
+                                value={pubTargetPrice}
+                                onChange={(e) => setPubTargetPrice(e.target.value)}
+                                className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="vehicle-pub-power"
+                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
+                              >
+                                {pickLocalized(lang, {
+                                  fr: 'Puissance (ch)',
+                                  ru: 'Мощность (л.с.)',
+                                  hy: 'Հզորություն (ձ.ու.)',
+                                  ka: 'სიმძლავრე (ცხ.ძ.)',
+                                })}
+                              </label>
+                              <input
+                                id="vehicle-pub-power"
+                                data-testid="vehicle-pub-power-input"
+                                type="number"
+                                min={0}
+                                placeholder="130"
+                                value={pubPowerHp}
+                                onChange={(e) => setPubPowerHp(e.target.value)}
+                                className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="vehicle-pub-color"
+                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
+                              >
+                                {pickLocalized(lang, {
+                                  fr: 'Couleur',
+                                  ru: 'Цвет',
+                                  hy: 'Գույն',
+                                  ka: 'ფერი',
+                                })}
+                              </label>
+                              <input
+                                id="vehicle-pub-color"
+                                data-testid="vehicle-pub-color-input"
+                                type="text"
+                                placeholder="Gris"
+                                value={pubColor}
+                                onChange={(e) => setPubColor(e.target.value)}
+                                className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)]"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label
+                              htmlFor="vehicle-pub-desc"
+                              className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
+                            >
+                              {pickLocalized(lang, {
+                                fr: 'Description pour les acheteurs',
+                                ru: 'Описание для покупателей (витрина)',
+                                hy: 'Նկարագրություն գնորդների համար',
+                                ka: 'აღწერა მყიდველებისთვის',
+                              })}
+                            </label>
+                            <textarea
+                              id="vehicle-pub-desc"
+                              data-testid="vehicle-pub-desc-input"
+                              rows={2}
+                              value={pubDescription}
+                              onChange={(e) => setPubDescription(e.target.value)}
+                              placeholder={pickLocalized(lang, {
+                                fr: 'Options, historique entretien, garantie incluse...',
+                                ru: 'Комплектация, история обслуживания, гарантия...',
+                                hy: 'Կոմպլեկտացիա, սպասարկման պատմություն...',
+                                ka: 'კომპლექტაცია, სერვისის ისტორია...',
+                              })}
+                              className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)]"
+                            />
+                          </div>
+
+                          {pubFeedback && (
+                            <p
+                              data-testid="vehicle-pub-feedback"
+                              className="text-[11px] font-semibold text-emerald-500"
+                            >
+                              {pubFeedback}
+                            </p>
+                          )}
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                            {showroomReady && onOpenPublicShowroom ? (
+                              <button
+                                type="button"
+                                data-testid="vehicle-pub-open-showroom-btn"
+                                onClick={() => onOpenPublicShowroom(showroomCfg.slug)}
+                                className="text-[11px] font-semibold text-emerald-500 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              >
+                                <Globe className="w-3 h-3" />
+                                <span>/v/{showroomCfg.slug}</span>
+                              </button>
+                            ) : (
+                              <span />
+                            )}
+
+                            <button
+                              type="submit"
+                              data-testid="vehicle-pub-save-btn"
+                              disabled={isSavingPublic}
+                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--surface-muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] transition cursor-pointer disabled:opacity-60"
+                            >
+                              {pickLocalized(lang, {
+                                fr: 'Enregistrer',
+                                ru: 'Сохранить',
+                                hy: 'Պահպանել',
+                                ka: 'შენახვა',
+                              })}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Unified Purchase Regime (Pro / Particulier — synced with ЧАСТ. badge & Livre de police) & Payment Method */}
             {canSeeOwnerFinances && (() => {

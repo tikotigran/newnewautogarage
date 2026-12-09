@@ -67,6 +67,18 @@ select option:checked {
   color: var(--foreground) !important;
 }
 
+.public-storefront-root select {
+  color-scheme: light;
+  background-color: #fafaf9 !important;
+  color: #0f172a !important;
+}
+
+.public-storefront-root select option,
+.public-storefront-root select optgroup {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;

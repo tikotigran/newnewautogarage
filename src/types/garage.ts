@@ -243,6 +243,7 @@ export interface GarageSettings {
   hideSensitivePrices?: boolean;
   billingRates?: BillingLaborRates;
   expenseTemplates?: ExpenseTemplateItem[];
+  publicShowroom?: PublicShowroomSettings;
 }
 
 export type SaleChannelId = 'leboncoin' | 'direct' | 'referral' | 'other';
@@ -329,6 +330,10 @@ export interface Vehicle {
   createdByUserId?: string;
   createdByName?: string;
   createdByEmail?: string;
+  publishedToPublic?: boolean;
+  publicDescription?: string;
+  powerHp?: number;
+  color?: string;
   isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -1263,3 +1268,65 @@ export interface TeamActionNotification {
   read?: boolean;
   createdAt: string;
 }
+
+// --- Public Garage Showroom (/v/:slug) & Global Marketplace (/catalogue) ---
+
+export interface PublicShowroomSettings {
+  enabled: boolean;
+  slug: string;
+  showInGlobalMarketplace: boolean;
+  title: string;
+  description: string;
+  city: string;
+  postalCode: string;
+  phone: string;
+  email: string;
+  whatsapp: string;
+  accentColor?: string;
+}
+
+export interface PublicGarageProfile {
+  garageId: string;
+  ownerId: string;
+  slug: string;
+  enabled: boolean;
+  showInGlobalMarketplace: boolean;
+  title: string;
+  description?: string;
+  city?: string;
+  postalCode?: string;
+  phone?: string;
+  email?: string;
+  whatsapp?: string;
+  logoUrl?: string;
+  accentColor?: string;
+  updatedAt: string;
+}
+
+export interface PublicVehicleListing {
+  garageId: string;
+  garageSlug: string;
+  garageTitle: string;
+  garageCity?: string;
+  garagePostalCode?: string;
+  garagePhone?: string;
+  garageWhatsapp?: string;
+  garageEmail?: string;
+  showInGlobalMarketplace: boolean;
+  vehicleId: string;
+  brand: string;
+  model: string;
+  commercialDesignation?: string;
+  year: number;
+  mileage: number;
+  fuelType?: string;
+  transmission?: string;
+  powerHp?: number;
+  color?: string;
+  sellingPrice: number;
+  description?: string;
+  photos: string[];
+  status: string;
+  updatedAt: string;
+}
+

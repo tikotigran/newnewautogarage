@@ -28,6 +28,9 @@ import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
 import { LandingPage } from './components/landing/LandingPage';
 import { isLandingUrl } from './utils/landingUtils';
+import { PublicGarageShowroom } from './components/public/PublicGarageShowroom';
+import { GlobalMarketplacePage } from './components/public/GlobalMarketplacePage';
+import { parsePublicRoute, PublicRouteMatch } from './utils/publicShowroomUtils';
 import {
   ActiveTeamSession,
   AppUserProfileType,
@@ -271,7 +274,10 @@ export default function App() {
   const isEmployee = isEmployeeSession(activeTeamSession);
 
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => isAdminUrl());
-  const [isLandingMode, setIsLandingMode] = useState<boolean>(() => isLandingUrl());
+  const [publicRoute, setPublicRoute] = useState<PublicRouteMatch>(() => parsePublicRoute());
+  const [isLandingMode, setIsLandingMode] = useState<boolean>(() =>
+    parsePublicRoute() ? false : isLandingUrl()
+  );
   const [user, setUser] = useState<User | null>(null);
   const [isDemoMode, setIsDemoMode] = useState<boolean>(
     () =>
@@ -529,7 +535,7 @@ export default function App() {
     }
     setIsAdminMode(safeView === 'admin');
     setActiveView(safeView);
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && !parsePublicRoute()) {
       const targetPath =
         safeView === 'admin'
           ? `${window.location.origin}/?view=admin`
@@ -546,6 +552,26 @@ export default function App() {
       }
     }
   };
+
+  const handleNavigatePublicRoute = useCallback((nextPath: string) => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', nextPath);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    const parsed = parsePublicRoute(nextPath, '');
+    setPublicRoute(parsed);
+    if (parsed) {
+      setIsLandingMode(false);
+      setIsAdminMode(false);
+    }
+  }, []);
+
+  const handleReturnFromPublicRoute = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', '/');
+    }
+    setPublicRoute(null);
+  }, []);
 
   const handleOpenUpgradePlan = () => {
     if (isEmployee) return;
@@ -565,6 +591,14 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
+      const nextPublic = parsePublicRoute();
+      if (nextPublic) {
+        setPublicRoute(nextPublic);
+        setIsLandingMode(false);
+        setIsAdminMode(false);
+        return;
+      }
+      setPublicRoute(null);
       if (isLandingUrl()) {
         setIsLandingMode(true);
         setIsAdminMode(false);
@@ -1999,6 +2033,7 @@ export default function App() {
       purchaseStatus: sellerProfile === 'particulier' ? 'particulier' : 'micro',
       sellerProfileId: resolvedSellerProfileId,
       status: 'sold',
+      publishedToPublic: false,
       buyerInfo: enrichedBuyerInfo,
       totalInvested: computedTotalInvested,
       netProfit,
@@ -2316,6 +2351,27 @@ export default function App() {
     setPendingSelectedVehicleId(null);
     setSelectedVehicle(null);
   };
+
+  if (publicRoute?.kind === 'showroom') {
+    return (
+      <PublicGarageShowroom
+        slug={publicRoute.slug}
+        onNavigateMarketplace={() => handleNavigatePublicRoute('/catalogue')}
+        onNavigateWorkspace={handleReturnFromPublicRoute}
+        canReturnToWorkspace={isAuthenticatedWorkspace || isDemoMode}
+      />
+    );
+  }
+
+  if (publicRoute?.kind === 'marketplace') {
+    return (
+      <GlobalMarketplacePage
+        onOpenGarageShowroom={(slug) => handleNavigatePublicRoute(`/v/${slug}`)}
+        onNavigateWorkspace={handleReturnFromPublicRoute}
+        canReturnToWorkspace={isAuthenticatedWorkspace || isDemoMode}
+      />
+    );
+  }
 
   const authLoading = !authReady;
 
@@ -3164,6 +3220,8 @@ export default function App() {
               onSettingsSaved={() => {
                 setSettingsVersion((n) => n + 1);
               }}
+              onOpenPublicShowroom={(slug) => handleNavigatePublicRoute(`/v/${slug}`)}
+              onOpenGlobalMarketplace={() => handleNavigatePublicRoute('/catalogue')}
             />
           ) : effectiveFeatureFlags.multiGarage && !activeGarageId && !isEmployee ? (
             <GarageSelector
@@ -3261,6 +3319,12 @@ export default function App() {
               activeTeamSession={activeTeamSession}
               teamPermissions={teamPermissions}
               canViewOwnerFinances={canViewOwnerFinances}
+              onOpenPublicShowroom={(slug) => handleNavigatePublicRoute(`/v/${slug}`)}
+              onOpenShowroomSettings={() => {
+                setSelectedVehicle(null);
+                setActiveSettingsTab('company');
+                handleSetActiveView('settings');
+              }}
             />
           ) : (
             <VehicleList

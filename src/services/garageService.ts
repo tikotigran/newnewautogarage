@@ -71,6 +71,10 @@ import {
   normalizeVoDeskStatuses,
 } from '../utils/voStatusUtils';
 import { normalizeExpenseTemplates } from '../utils/expenseTemplatesUtils';
+import {
+  removePublicListing,
+  syncVehicleToPublicListing,
+} from './publicShowroomService';
 
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -1356,8 +1360,13 @@ export async function updateVehicle(
     cleanUpdates.mileage = Math.max(0, Number(cleanUpdates.mileage) || 0);
   }
 
+  if (cleanUpdates.status === 'sold') {
+    cleanUpdates.publishedToPublic = false;
+  }
+
   if (!auth.currentUser) {
     const list = getLocalStore<Vehicle>(LOCAL_STORAGE_KEY);
+    let updatedVehicleForSync: Vehicle | null = null;
     const updated = list.map((v) => {
       if (v.id !== vehicleId) return v;
       const isRevertingFromSold =
@@ -1377,14 +1386,31 @@ export async function updateVehicle(
       if (isRevertingFromSold || explicitClearBuyerInfo) {
         next = stripSaleFieldsFromLocalVehicle(next);
       }
+      if (next.status === 'sold') {
+        next.publishedToPublic = false;
+      }
 
       if (cleanUpdates.purchasePrice !== undefined && cleanUpdates.totalInvested === undefined) {
         const exp = Math.max(0, Number(next.totalExpenses) || 0);
         next.totalInvested = Math.round(((Number(cleanUpdates.purchasePrice) || 0) + exp + Number.EPSILON) * 100) / 100;
       }
-      return { ...next, updatedAt: new Date().toISOString() };
+      updatedVehicleForSync = { ...next, updatedAt: new Date().toISOString() };
+      return updatedVehicleForSync;
     });
     setLocalStore(LOCAL_STORAGE_KEY, updated);
+    if (updatedVehicleForSync) {
+      const targetVehicle = updatedVehicleForSync as Vehicle;
+      if (targetVehicle.status === 'sold' || !targetVehicle.publishedToPublic) {
+        await removePublicListing(vehicleId).catch(() => {});
+      } else {
+        const currentSettings = getGarageSettings(targetVehicle.garageId);
+        await syncVehicleToPublicListing({
+          vehicle: targetVehicle,
+          settings: currentSettings,
+          garageId: targetVehicle.garageId,
+        }).catch(() => {});
+      }
+    }
     return;
   }
 
@@ -1394,14 +1420,26 @@ export async function updateVehicle(
       updatedAt: new Date().toISOString(),
     });
     let shouldDeleteBuyerInfo = explicitClearBuyerInfo;
+    let existingSnapshotData: Vehicle | null = null;
     const needsExistingDoc =
       payload.purchasePrice !== undefined ||
-      (cleanUpdates.status !== undefined && cleanUpdates.status !== 'sold');
+      (cleanUpdates.status !== undefined && cleanUpdates.status !== 'sold') ||
+      cleanUpdates.publishedToPublic !== undefined ||
+      cleanUpdates.status === 'sold' ||
+      cleanUpdates.targetSalePrice !== undefined ||
+      cleanUpdates.mileage !== undefined ||
+      cleanUpdates.photos !== undefined ||
+      cleanUpdates.make !== undefined ||
+      cleanUpdates.model !== undefined ||
+      cleanUpdates.publicDescription !== undefined ||
+      cleanUpdates.powerHp !== undefined ||
+      cleanUpdates.color !== undefined;
 
     if (needsExistingDoc) {
       const snap = await getDoc(doc(db, 'vehicles', vehicleId));
       if (snap.exists()) {
         const existingData = normalizeVehicleRecord(snap.data() as Vehicle, snap.id);
+        existingSnapshotData = existingData;
         const isRevertingFromSold =
           existingData.status === 'sold' &&
           cleanUpdates.status !== undefined &&
@@ -1424,6 +1462,10 @@ export async function updateVehicle(
       }
     }
 
+    if (cleanUpdates.status === 'sold') {
+      payload.publishedToPublic = false;
+    }
+
     if (shouldDeleteBuyerInfo) {
       payload.buyerInfo = deleteField();
       for (const legacyField of LEGACY_SALE_FIELDS) {
@@ -1432,6 +1474,26 @@ export async function updateVehicle(
     }
 
     await updateDoc(doc(db, 'vehicles', vehicleId), payload);
+
+    if (cleanUpdates.status === 'sold' || cleanUpdates.publishedToPublic === false) {
+      await removePublicListing(vehicleId).catch(() => {});
+    } else if (existingSnapshotData) {
+      const mergedVehicle: Vehicle = {
+        ...existingSnapshotData,
+        ...(cleanUpdates as Partial<Vehicle>),
+      };
+      if (mergedVehicle.status === 'sold' || !mergedVehicle.publishedToPublic) {
+        await removePublicListing(vehicleId).catch(() => {});
+      } else {
+        const currentSettings = getGarageSettings(mergedVehicle.garageId);
+        await syncVehicleToPublicListing({
+          vehicle: mergedVehicle,
+          settings: currentSettings,
+          ownerId: mergedVehicle.userId,
+          garageId: mergedVehicle.garageId,
+        }).catch(() => {});
+      }
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1503,6 +1565,7 @@ export async function deleteVehicle(vehicleId: string): Promise<void> {
   const path = `vehicles/${vehicleId}`;
 
   if (!auth.currentUser) {
+    await removePublicListing(vehicleId).catch(() => {});
     const list = getLocalStore<Vehicle>(LOCAL_STORAGE_KEY).filter((v) => v.id !== vehicleId);
     setLocalStore(LOCAL_STORAGE_KEY, list);
     const repairs = getLocalStore<RepairTask>(LOCAL_REPAIRS_KEY).filter((r) => r.vehicleId !== vehicleId);
@@ -1513,6 +1576,8 @@ export async function deleteVehicle(vehicleId: string): Promise<void> {
   }
 
   try {
+    // Remove public listing BEFORE deleting the private vehicle doc (so Firestore rules ownership checks succeed cleanly)
+    await removePublicListing(vehicleId).catch(() => {});
     // Delete repairs subcollection
     const repairsSnap = await getDocs(collection(db, 'vehicles', vehicleId, 'repairs'));
     for (const rDoc of repairsSnap.docs) {
