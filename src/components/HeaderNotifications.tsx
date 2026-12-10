@@ -4,15 +4,23 @@ import {
   Award,
   Bell,
   BellRing,
+  CarFront,
   CheckCheck,
+  ExternalLink,
+  Mail,
+  MessageSquare,
+  Phone,
   Receipt,
+  Trash2,
   UserCheck,
+  X,
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
-import { pickLocalized } from '../utils/i18nUtils';
+import { getIntlLocale, pickLocalized } from '../utils/i18nUtils';
 import {
   BillingDocument,
   GarageDocument,
+  PublicInquiryRecord,
   ReminderRecord,
   TeamActionNotification,
   Vehicle,
@@ -31,8 +39,12 @@ interface HeaderNotificationsProps {
   billingDocuments?: BillingDocument[];
   documents?: GarageDocument[];
   teamNotifications?: TeamActionNotification[];
+  publicInquiries?: PublicInquiryRecord[];
   isEmployee?: boolean;
   onMarkTeamNotificationsRead?: (ids: string[]) => Promise<void> | void;
+  onMarkPublicInquiriesRead?: (ids: string[]) => Promise<void> | void;
+  onDeletePublicInquiry?: (id: string) => Promise<void> | void;
+  onOpenPublicListingUrl?: (url: string) => void;
   onSelectVehicleId?: (vehicleId: string) => void;
   onOpenReminders?: (reminderDate?: string) => void;
   onOpenWarranty?: () => void;
@@ -48,8 +60,12 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   billingDocuments = [],
   documents = [],
   teamNotifications = [],
+  publicInquiries = [],
   isEmployee = false,
   onMarkTeamNotificationsRead,
+  onMarkPublicInquiriesRead,
+  onDeletePublicInquiry,
+  onOpenPublicListingUrl,
   onSelectVehicleId,
   onOpenReminders,
   onOpenWarranty,
@@ -57,8 +73,10 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
 }) => {
   const { lang } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
+  const intlLocale = getIntlLocale(lang);
 
   const [isOpen, setIsOpen] = useState(false);
+  const [selectedInquiry, setSelectedInquiry] = useState<PublicInquiryRecord | null>(null);
   const [readIds, setReadIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(READ_STORAGE_KEY);
@@ -75,15 +93,19 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen && !selectedInquiry) return;
     const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (isOpen && containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsOpen(false);
+        if (selectedInquiry) {
+          setSelectedInquiry(null);
+        } else {
+          setIsOpen(false);
+        }
       }
     };
     document.addEventListener('mousedown', handlePointerDown);
@@ -92,7 +114,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, selectedInquiry]);
 
   const notifications = useMemo(
     () =>
@@ -103,10 +125,21 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         billingDocuments,
         documents,
         teamNotifications: isEmployee ? [] : teamNotifications,
+        publicInquiries: isEmployee ? [] : publicInquiries,
         isEmployee,
         lang,
       }),
-    [vehicles, reminders, warranties, billingDocuments, documents, teamNotifications, isEmployee, lang]
+    [
+      vehicles,
+      reminders,
+      warranties,
+      billingDocuments,
+      documents,
+      teamNotifications,
+      publicInquiries,
+      isEmployee,
+      lang,
+    ]
   );
 
   const readSet = useMemo(() => new Set(readIds), [readIds]);
@@ -133,6 +166,12 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
     if (teamIdsToMark.length > 0) {
       void onMarkTeamNotificationsRead?.(teamIdsToMark);
     }
+    const inquiryIdsToMark = notifications
+      .filter((n) => n.publicInquiryId && !n.isReadFromCloud)
+      .map((n) => n.publicInquiryId!);
+    if (inquiryIdsToMark.length > 0) {
+      void onMarkPublicInquiriesRead?.(inquiryIdsToMark);
+    }
   };
 
   const handleItemClick = (item: WorkspaceNotificationItem) => {
@@ -142,7 +181,17 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
     if (item.teamNotificationId && !item.isReadFromCloud) {
       void onMarkTeamNotificationsRead?.([item.teamNotificationId]);
     }
+    if (item.publicInquiryId && !item.isReadFromCloud) {
+      void onMarkPublicInquiriesRead?.([item.publicInquiryId]);
+    }
     setIsOpen(false);
+
+    if (item.kind === 'public_inquiry') {
+      if (item.inquiryRecord) {
+        setSelectedInquiry(item.inquiryRecord);
+      }
+      return;
+    }
 
     if (item.kind === 'team_employee_action') {
       if (item.billingDocId && onOpenBilling) {
@@ -177,6 +226,13 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   };
 
   const renderKindIcon = (kind: WorkspaceNotificationItem['kind']) => {
+    if (kind === 'public_inquiry') {
+      return (
+        <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0 border border-emerald-500/25">
+          <MessageSquare className="w-3.5 h-3.5" />
+        </span>
+      );
+    }
     if (kind === 'team_employee_action') {
       return (
         <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/25">
@@ -315,7 +371,13 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
                       <div className="flex items-center justify-between gap-1.5">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {item.badgeLabel && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 border border-sky-500/30 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 border ${
+                                item.kind === 'public_inquiry'
+                                  ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                                  : 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                              }`}
+                            >
                               {item.badgeLabel}
                             </span>
                           )}
@@ -339,6 +401,177 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {selectedInquiry && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="public-inquiry-detail-modal"
+          className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedInquiry(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                  <MessageSquare className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-[var(--foreground)] truncate">
+                    {selectedInquiry.firstName} {selectedInquiry.lastName}
+                  </h3>
+                  <p className="text-[11px] text-[var(--muted-foreground)] truncate">
+                    {selectedInquiry.createdAt
+                      ? new Date(selectedInquiry.createdAt).toLocaleString(intlLocale, {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })
+                      : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label={L('Fermer', 'Закрыть', 'Փակել', 'დახურვა')}
+                onClick={() => setSelectedInquiry(null)}
+                className="w-8 h-8 rounded-lg hover:bg-[var(--surface-muted)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {/* Vehicle inquired about */}
+              <div
+                data-testid="public-inquiry-modal-vehicle"
+                className="flex items-center gap-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)]"
+              >
+                <div className="w-16 h-12 rounded-lg overflow-hidden bg-[var(--surface-muted)] shrink-0">
+                  {selectedInquiry.vehiclePhoto ? (
+                    <img
+                      src={selectedInquiry.vehiclePhoto}
+                      alt={selectedInquiry.vehicleTitle}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-[var(--muted-foreground)]">
+                      <CarFront className="w-5 h-5" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-bold text-[var(--foreground)] truncate">
+                    {selectedInquiry.vehicleTitle || `${selectedInquiry.brand} ${selectedInquiry.model}`}
+                  </p>
+                  <p className="text-[11px] text-[var(--muted-foreground)] tabular-nums mt-0.5">
+                    {selectedInquiry.year} · {selectedInquiry.mileage.toLocaleString(intlLocale)} km
+                    {selectedInquiry.sellingPrice > 0
+                      ? ` · ${selectedInquiry.sellingPrice.toLocaleString(intlLocale)} €`
+                      : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedInquiry.vehicleUrl && onOpenPublicListingUrl && (
+                    <button
+                      type="button"
+                      data-testid="public-inquiry-open-listing-btn"
+                      onClick={() => {
+                        const url = selectedInquiry.vehicleUrl;
+                        setSelectedInquiry(null);
+                        onOpenPublicListingUrl(url);
+                      }}
+                      className="h-8 px-2.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border)] text-[11px] font-semibold text-[var(--foreground)] inline-flex items-center gap-1 transition cursor-pointer"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>{L('Annonce', 'Объявление', 'Հայտարարություն', 'განცხადება')}</span>
+                    </button>
+                  )}
+                  {selectedInquiry.vehicleId && onSelectVehicleId && (
+                    <button
+                      type="button"
+                      data-testid="public-inquiry-open-vehicle-btn"
+                      onClick={() => {
+                        const vId = selectedInquiry.vehicleId!;
+                        setSelectedInquiry(null);
+                        onSelectVehicleId(vId);
+                      }}
+                      className="h-8 px-2.5 rounded-lg bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 text-[11px] font-semibold text-[var(--primary)] transition cursor-pointer"
+                    >
+                      {L('Dossier', 'Карточка', 'Քարտ', 'ბარათი')}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Client contact channels */}
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={`tel:${selectedInquiry.phone.replace(/\s+/g, '')}`}
+                  data-testid="public-inquiry-modal-phone"
+                  className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>{selectedInquiry.phone}</span>
+                </a>
+                {selectedInquiry.email && (
+                  <a
+                    href={`mailto:${selectedInquiry.email}`}
+                    data-testid="public-inquiry-modal-email"
+                    className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)] hover:bg-[var(--surface-muted)] text-[var(--foreground)] text-xs font-semibold transition"
+                  >
+                    <Mail className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+                    <span>{selectedInquiry.email}</span>
+                  </a>
+                )}
+              </div>
+
+              {/* Client Message */}
+              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
+                  {L('Message du client', 'Сообщение покупателя', 'Հաճախորդի հաղորդագրությունը', 'მყიდველის შეტყობინება')}
+                </p>
+                <p
+                  data-testid="public-inquiry-modal-message"
+                  className="text-xs sm:text-sm text-[var(--foreground)] whitespace-pre-line leading-relaxed"
+                >
+                  {selectedInquiry.message}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-[var(--border)] bg-[var(--background)]/50 flex items-center justify-between gap-2">
+              {onDeletePublicInquiry ? (
+                <button
+                  type="button"
+                  data-testid="public-inquiry-delete-btn"
+                  onClick={() => {
+                    const id = selectedInquiry.id;
+                    setSelectedInquiry(null);
+                    void onDeletePublicInquiry(id);
+                  }}
+                  className="h-9 px-3 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10 inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedInquiry(null)}
+                className="h-9 px-4 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--border)] text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
+              >
+                {L('Fermer', 'Закрыть', 'Փակել', 'დახურვა')}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

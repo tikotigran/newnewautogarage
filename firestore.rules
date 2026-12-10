@@ -1509,6 +1509,8 @@ service cloud.firestore {
                'updatedAt'
              ]) &&
              data.keys().hasOnly([
+               'id',
+               'source',
                'garageId',
                'garageSlug',
                'garageTitle',
@@ -1534,6 +1536,8 @@ service cloud.firestore {
                'status',
                'updatedAt'
              ]) &&
+             (!('id' in data) || (data.id is string && data.id == listingId && isValidId(data.id))) &&
+             (!('source' in data) || data.source in ['inventory', 'standalone']) &&
              data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
              data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
              data.garageTitle is string && data.garageTitle.size() > 0 && data.garageTitle.size() <= 120 &&
@@ -1543,7 +1547,8 @@ service cloud.firestore {
              (!('garageWhatsapp' in data) || (data.garageWhatsapp is string && data.garageWhatsapp.size() <= 40)) &&
              (!('garageEmail' in data) || (data.garageEmail is string && data.garageEmail.size() <= 160)) &&
              data.showInGlobalMarketplace is bool &&
-             data.vehicleId is string && data.vehicleId == listingId && isValidId(data.vehicleId) &&
+             ((('source' in data) && data.source == 'standalone' && data.vehicleId == null) ||
+              (data.vehicleId is string && data.vehicleId == listingId && isValidId(data.vehicleId))) &&
              data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
              data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
              (!('commercialDesignation' in data) || (data.commercialDesignation is string && data.commercialDesignation.size() <= 120)) &&
@@ -1561,10 +1566,90 @@ service cloud.firestore {
              data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50;
     }
 
+    function isValidPublicInquiry(data, inquiryId) {
+      return data.keys().hasAll([
+               'id',
+               'garageId',
+               'ownerId',
+               'garageSlug',
+               'garageTitle',
+               'listingId',
+               'vehicleId',
+               'brand',
+               'model',
+               'year',
+               'mileage',
+               'sellingPrice',
+               'vehicleTitle',
+               'vehicleUrl',
+               'firstName',
+               'lastName',
+               'phone',
+               'message',
+               'read',
+               'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'garageId',
+               'ownerId',
+               'garageSlug',
+               'garageTitle',
+               'listingId',
+               'vehicleId',
+               'brand',
+               'model',
+               'year',
+               'mileage',
+               'sellingPrice',
+               'vehicleTitle',
+               'vehiclePhoto',
+               'vehicleUrl',
+               'firstName',
+               'lastName',
+               'phone',
+               'email',
+               'message',
+               'read',
+               'createdAt'
+             ]) &&
+             data.id is string && data.id == inquiryId && isValidId(data.id) &&
+             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
+             data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
+             data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
+             data.garageTitle is string && data.garageTitle.size() > 0 && data.garageTitle.size() <= 120 &&
+             data.listingId is string && isValidId(data.listingId) &&
+             (data.vehicleId == null || (data.vehicleId is string && isValidId(data.vehicleId))) &&
+             data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
+             data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
+             data.year is number && data.year >= 1900 && data.year <= 2100 &&
+             data.mileage is number && data.mileage >= 0 &&
+             data.sellingPrice is number && data.sellingPrice >= 0 &&
+             data.vehicleTitle is string && data.vehicleTitle.size() > 0 && data.vehicleTitle.size() <= 180 &&
+             (!('vehiclePhoto' in data) || (data.vehiclePhoto is string && data.vehiclePhoto.size() <= 400000)) &&
+             data.vehicleUrl is string && data.vehicleUrl.size() > 0 && data.vehicleUrl.size() <= 300 &&
+             data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 80 &&
+             data.lastName is string && data.lastName.size() > 0 && data.lastName.size() <= 80 &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
+             data.read is bool && data.read == false &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50;
+    }
+
     function ownsPublicGarage(slug) {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/public_garages/$(slug)) &&
         get(/databases/$(database)/documents/public_garages/$(slug)).data.ownerId == request.auth.uid;
+    }
+
+    function canManagePublicGarageListings(slug) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/public_garages/$(slug)) && (
+          get(/databases/$(database)/documents/public_garages/$(slug)).data.ownerId == request.auth.uid ||
+          (isActiveEmployeeOf(get(/databases/$(database)/documents/public_garages/$(slug)).data.ownerId) &&
+           employeePermissions().canEditAndSellVehicles == true)
+        );
     }
 
     match /public_garages/{slug} {
@@ -1587,22 +1672,55 @@ service cloud.firestore {
       allow read: if true;
       allow create: if isSignedIn() && isValidId(listingId) && isValidPublicListing(incoming(), listingId) && (
         isSuperAdmin() ||
-        (ownsPublicGarage(incoming().garageSlug) &&
+        (canManagePublicGarageListings(incoming().garageSlug) &&
          get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId)
       );
       allow update: if isSignedIn() && isValidId(listingId) && isValidPublicListing(incoming(), listingId) && (
         isSuperAdmin() ||
-        (ownsPublicGarage(existing().garageSlug) &&
-         ownsPublicGarage(incoming().garageSlug) &&
+        (canManagePublicGarageListings(incoming().garageSlug) &&
          get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
          incoming().garageId == existing().garageId &&
-         incoming().vehicleId == existing().vehicleId)
+         incoming().vehicleId == existing().vehicleId &&
+         (canManagePublicGarageListings(existing().garageSlug) ||
+          (existing().vehicleId is string &&
+           exists(/databases/$(database)/documents/vehicles/$(listingId)) &&
+           ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId))))
       );
       allow delete: if isSignedIn() && isValidId(listingId) && (
         isSuperAdmin() ||
-        ownsPublicGarage(existing().garageSlug) ||
-        (exists(/databases/$(database)/documents/vehicles/$(listingId)) &&
-         get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId == request.auth.uid)
+        canManagePublicGarageListings(existing().garageSlug) ||
+        (existing().vehicleId is string &&
+         exists(/databases/$(database)/documents/vehicles/$(listingId)) &&
+         ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId))
+      );
+    }
+
+    match /public_inquiries/{inquiryId} {
+      allow get: if isSignedIn() && isValidId(inquiryId) && (
+        isSuperAdmin() ||
+        (resource != null && existing().ownerId == request.auth.uid)
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isValidId(inquiryId) &&
+        isValidPublicInquiry(incoming(), inquiryId) &&
+        exists(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)) &&
+        get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.ownerId == incoming().ownerId &&
+        get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
+        exists(/databases/$(database)/documents/public_listings/$(incoming().listingId));
+      allow update: if isSignedIn() && isValidId(inquiryId) && (
+        isSuperAdmin() ||
+        (resource != null &&
+         existing().ownerId == request.auth.uid &&
+         incoming().ownerId == existing().ownerId &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+         incoming().read is bool)
+      );
+      allow delete: if isSignedIn() && isValidId(inquiryId) && (
+        isSuperAdmin() ||
+        (resource != null && existing().ownerId == request.auth.uid)
       );
     }
   }

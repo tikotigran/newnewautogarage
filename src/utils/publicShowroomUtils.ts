@@ -1,12 +1,15 @@
 import {
   GarageSettings,
   PublicGarageProfile,
+  PublicInquiryRecord,
   PublicShowroomSettings,
   PublicVehicleListing,
   Vehicle,
 } from '../types/garage';
 
 export const PUBLIC_LISTING_ALLOWED_KEYS = [
+  'id',
+  'source',
   'garageId',
   'garageSlug',
   'garageTitle',
@@ -71,7 +74,9 @@ export const FORBIDDEN_PUBLIC_LISTING_KEYS = [
 
 export type PublicRouteMatch =
   | { kind: 'showroom'; slug: string }
+  | { kind: 'showroom_car'; slug: string; listingId: string }
   | { kind: 'marketplace' }
+  | { kind: 'marketplace_car'; listingId: string }
   | null;
 
 export type PublicListingSortOrder = 'newest' | 'price_asc' | 'price_desc' | 'mileage_asc' | 'year_desc';
@@ -88,6 +93,14 @@ export interface PublicListingFilters {
 }
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export function getPublicListingId(
+  listing: Pick<PublicVehicleListing, 'id' | 'vehicleId'> | null | undefined
+): string {
+  if (!listing) return '';
+  return (listing.id || listing.vehicleId || '').trim();
+}
 
 export function slugifyGarageSlug(raw: string): string {
   const normalized = (raw || '')
@@ -107,6 +120,14 @@ export function isValidPublicSlug(slug: string): boolean {
   return s.length >= 2 && s.length <= 80 && SLUG_REGEX.test(s);
 }
 
+function safeDecodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export function parsePublicRoute(pathname?: string, search?: string): PublicRouteMatch {
   const resolvedPath =
     pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
@@ -116,35 +137,68 @@ export function parsePublicRoute(pathname?: string, search?: string): PublicRout
   const normalizedPath = resolvedPath.replace(/\/+$/, '') || '/';
   const params = new URLSearchParams(resolvedSearch);
 
+  const marketplaceCarMatch = normalizedPath.match(/^\/(?:catalogue|marketplace)\/car\/([^/]+)$/);
+  if (marketplaceCarMatch && marketplaceCarMatch[1]) {
+    const listingId = safeDecodeSegment(marketplaceCarMatch[1]).trim();
+    if (listingId) {
+      return { kind: 'marketplace_car', listingId };
+    }
+  }
+
+  const showroomCarMatch = normalizedPath.match(/^\/v\/([^/]+)\/car\/([^/]+)$/);
+  if (showroomCarMatch && showroomCarMatch[1] && showroomCarMatch[2]) {
+    const decodedSlug = safeDecodeSegment(showroomCarMatch[1]);
+    const cleanedSlug = slugifyGarageSlug(decodedSlug);
+    const listingId = safeDecodeSegment(showroomCarMatch[2]).trim();
+    if (listingId) {
+      return {
+        kind: 'showroom_car',
+        slug: cleanedSlug || decodedSlug.toLowerCase(),
+        listingId,
+      };
+    }
+  }
+
+  const carParam = (params.get('car') || '').trim();
+
   if (normalizedPath === '/catalogue' || normalizedPath === '/marketplace') {
-    return { kind: 'marketplace' };
+    return carParam
+      ? { kind: 'marketplace_car', listingId: carParam }
+      : { kind: 'marketplace' };
   }
   const viewParam = params.get('view') || params.get('mode');
   if (viewParam === 'catalogue' || viewParam === 'marketplace') {
-    return { kind: 'marketplace' };
+    return carParam
+      ? { kind: 'marketplace_car', listingId: carParam }
+      : { kind: 'marketplace' };
   }
 
   const showroomParam = params.get('showroom');
   if (showroomParam) {
     const cleaned = slugifyGarageSlug(showroomParam);
     if (isValidPublicSlug(cleaned)) {
-      return { kind: 'showroom', slug: cleaned };
+      return carParam
+        ? { kind: 'showroom_car', slug: cleaned, listingId: carParam }
+        : { kind: 'showroom', slug: cleaned };
     }
   }
 
   const vMatch = normalizedPath.match(/^\/v\/([^/]+)$/);
   if (vMatch && vMatch[1]) {
-    let decoded = vMatch[1];
-    try {
-      decoded = decodeURIComponent(decoded);
-    } catch {
-      // keep raw
-    }
+    const decoded = safeDecodeSegment(vMatch[1]);
     const cleaned = slugifyGarageSlug(decoded);
     return { kind: 'showroom', slug: cleaned || decoded.toLowerCase() };
   }
 
   return null;
+}
+
+export function buildPublicCarPath(origin: 'showroom' | 'marketplace', slug: string, listingId: string): string {
+  const safeListingId = encodeURIComponent(listingId.trim());
+  if (origin === 'showroom' && slug) {
+    return `/v/${encodeURIComponent(slugifyGarageSlug(slug) || slug)}/car/${safeListingId}`;
+  }
+  return `/catalogue/car/${safeListingId}`;
 }
 
 export function sanitizePublicPhotos(photos?: unknown[]): string[] {
@@ -201,7 +255,7 @@ export function buildPublicGaragePayload(params: {
   updatedAt?: string;
 }): PublicGarageProfile {
   const slug = slugifyGarageSlug(params.showroom.slug);
-  const title = (params.showroom.title || 'Garage').trim().slice(0, 120);
+  const title = (params.showroom.title || 'Garage').trim().slice(0, 120) || 'Garage';
   const logoUrl =
     typeof params.logoUrl === 'string' && params.logoUrl.trim().length <= 420_000
       ? params.logoUrl.trim()
@@ -244,13 +298,43 @@ export function shouldVehicleBePublished(
   return true;
 }
 
+export function getEligibleGarageVehiclesForShowroom(
+  vehicles: Vehicle[],
+  targetGarageId?: string | null,
+  existingListings: Pick<PublicVehicleListing, 'id' | 'vehicleId' | 'source'>[] = []
+): Vehicle[] {
+  const publishedVehicleIds = new Set<string>();
+  for (const item of existingListings) {
+    if (item.source !== 'standalone' && item.vehicleId) {
+      publishedVehicleIds.add(item.vehicleId);
+    }
+  }
+
+  return vehicles.filter((v) => {
+    if (targetGarageId && v.garageId && v.garageId !== targetGarageId) {
+      return false;
+    }
+    if (v.status === 'sold') {
+      return false;
+    }
+    if (v.publishedToPublic || publishedVehicleIds.has(v.id)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 export function buildPublicListingPayload(params: {
   vehicle: Vehicle;
   garage: PublicGarageProfile;
   updatedAt?: string;
 }): PublicVehicleListing {
   const { vehicle, garage } = params;
-  const sellingPrice = Math.max(0, Math.round((Number(vehicle.targetSalePrice) || 0) * 100) / 100);
+  const rawPrice = Number(vehicle.targetSalePrice);
+  const sellingPrice =
+    Number.isFinite(rawPrice) && rawPrice >= 0
+      ? Math.round(rawPrice * 100) / 100
+      : 0;
   const safeStatus =
     typeof vehicle.status === 'string' && vehicle.status !== 'sold' && /^[a-zA-Z0-9_-]+$/.test(vehicle.status)
       ? vehicle.status.slice(0, 64)
@@ -266,23 +350,41 @@ export function buildPublicListingPayload(params: {
 
   const rawPowerHp = Number(vehicle.powerHp);
   const powerHp = Number.isFinite(rawPowerHp) && rawPowerHp > 0 ? Math.min(5000, Math.round(rawPowerHp)) : undefined;
+  const vehicleId = String(vehicle.id).trim().slice(0, 128);
+  const rawYear = Number(vehicle.year);
+  const safeYear =
+    Number.isFinite(rawYear) && rawYear > 0
+      ? Math.min(2100, Math.max(1900, Math.round(rawYear)))
+      : new Date().getFullYear();
+  const rawMileage = Number(vehicle.mileage);
+  const safeMileage =
+    Number.isFinite(rawMileage) && rawMileage >= 0
+      ? Math.round(rawMileage)
+      : 0;
+  const safeBrand = String(vehicle.make || '').trim().slice(0, 80) || 'Véhicule';
+  const safeModel =
+    String(vehicle.model || vehicle.commercialDesignation || '').trim().slice(0, 80) ||
+    'Modèle';
+  const safeGarageTitle = String(garage.title || 'Garage').trim().slice(0, 120) || 'Garage';
 
   const listing: PublicVehicleListing = {
+    id: vehicleId,
+    source: 'inventory',
     garageId: String(garage.garageId).trim().slice(0, 128),
     garageSlug: slugifyGarageSlug(garage.slug),
-    garageTitle: String(garage.title || 'Garage').trim().slice(0, 120),
+    garageTitle: safeGarageTitle,
     garageCity: (garage.city || '').trim().slice(0, 100),
     garagePostalCode: (garage.postalCode || '').trim().slice(0, 20),
     garagePhone: (garage.phone || '').trim().slice(0, 40),
     garageWhatsapp: (garage.whatsapp || '').trim().slice(0, 40),
     garageEmail: (garage.email || '').trim().slice(0, 160),
     showInGlobalMarketplace: Boolean(garage.enabled && garage.showInGlobalMarketplace),
-    vehicleId: String(vehicle.id).trim().slice(0, 128),
-    brand: String(vehicle.make || '').trim().slice(0, 80),
-    model: String(vehicle.model || '').trim().slice(0, 80),
+    vehicleId,
+    brand: safeBrand,
+    model: safeModel,
     commercialDesignation,
-    year: Math.min(2100, Math.max(1900, Math.round(Number(vehicle.year) || new Date().getFullYear()))),
-    mileage: Math.max(0, Math.round(Number(vehicle.mileage) || 0)),
+    year: safeYear,
+    mileage: safeMileage,
     fuelType: String(vehicle.fuelType || '').trim().slice(0, 60),
     transmission: String(vehicle.gearbox || '').trim().slice(0, 60),
     ...(powerHp !== undefined ? { powerHp } : {}),
@@ -296,6 +398,187 @@ export function buildPublicListingPayload(params: {
 
   return listing;
 }
+
+export interface StandaloneListingInput {
+  brand: string;
+  model: string;
+  commercialDesignation?: string;
+  year: number | string;
+  mileage: number | string;
+  fuelType?: string;
+  transmission?: string;
+  powerHp?: number | string;
+  color?: string;
+  sellingPrice: number | string;
+  description?: string;
+  photos?: string[];
+  showInGlobalMarketplace?: boolean;
+}
+
+export interface StandaloneListingValidationErrors {
+  brand?: boolean;
+  model?: boolean;
+  year?: boolean;
+  mileage?: boolean;
+  sellingPrice?: boolean;
+}
+
+export function validateStandaloneListingInput(
+  input: StandaloneListingInput
+): StandaloneListingValidationErrors {
+  const errors: StandaloneListingValidationErrors = {};
+  if (!(input.brand || '').trim()) errors.brand = true;
+  if (!(input.model || '').trim()) errors.model = true;
+  const yearNum = Number(input.year);
+  if (!Number.isFinite(yearNum) || yearNum < 1900 || yearNum > 2100) {
+    errors.year = true;
+  }
+  const mileageNum = Number(input.mileage);
+  if (input.mileage === '' || !Number.isFinite(mileageNum) || mileageNum < 0) {
+    errors.mileage = true;
+  }
+  const priceNum = Number(input.sellingPrice);
+  if (input.sellingPrice === '' || !Number.isFinite(priceNum) || priceNum < 0) {
+    errors.sellingPrice = true;
+  }
+  return errors;
+}
+
+export function buildStandalonePublicListingPayload(params: {
+  listingId: string;
+  input: StandaloneListingInput;
+  garage: PublicGarageProfile;
+  updatedAt?: string;
+}): PublicVehicleListing {
+  const { listingId, input, garage } = params;
+  const safeId = SAFE_ID_REGEX.test(listingId.trim())
+    ? listingId.trim()
+    : `standalone_${Date.now()}`;
+  const rawPowerHp = Number(input.powerHp);
+  const powerHp =
+    Number.isFinite(rawPowerHp) && rawPowerHp > 0
+      ? Math.min(5000, Math.round(rawPowerHp))
+      : undefined;
+
+  return {
+    id: safeId,
+    source: 'standalone',
+    garageId: String(garage.garageId).trim().slice(0, 128),
+    garageSlug: slugifyGarageSlug(garage.slug),
+    garageTitle: String(garage.title || 'Garage').trim().slice(0, 120),
+    garageCity: (garage.city || '').trim().slice(0, 100),
+    garagePostalCode: (garage.postalCode || '').trim().slice(0, 20),
+    garagePhone: (garage.phone || '').trim().slice(0, 40),
+    garageWhatsapp: (garage.whatsapp || '').trim().slice(0, 40),
+    garageEmail: (garage.email || '').trim().slice(0, 160),
+    showInGlobalMarketplace: Boolean(
+      garage.enabled && (input.showInGlobalMarketplace ?? garage.showInGlobalMarketplace)
+    ),
+    vehicleId: null,
+    brand: String(input.brand || '').trim().slice(0, 80),
+    model: String(input.model || '').trim().slice(0, 80),
+    commercialDesignation: String(input.commercialDesignation || '').trim().slice(0, 120),
+    year: Math.min(2100, Math.max(1900, Math.round(Number(input.year) || new Date().getFullYear()))),
+    mileage: Math.max(0, Math.round(Number(input.mileage) || 0)),
+    fuelType: String(input.fuelType || '').trim().slice(0, 60),
+    transmission: String(input.transmission || '').trim().slice(0, 60),
+    ...(powerHp !== undefined ? { powerHp } : {}),
+    color: String(input.color || '').trim().slice(0, 60),
+    sellingPrice: Math.max(0, Math.round((Number(input.sellingPrice) || 0) * 100) / 100),
+    description: String(input.description || '').trim().slice(0, 3000),
+    photos: sanitizePublicPhotos(input.photos),
+    status: 'for_sale',
+    updatedAt: params.updatedAt || new Date().toISOString(),
+  };
+}
+
+export interface PublicInquiryInput {
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email?: string;
+  message: string;
+}
+
+export interface PublicInquiryValidationErrors {
+  firstName?: boolean;
+  lastName?: boolean;
+  phone?: boolean;
+  email?: boolean;
+  message?: boolean;
+}
+
+const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+export function validatePublicInquiryInput(
+  input: PublicInquiryInput
+): PublicInquiryValidationErrors {
+  const errors: PublicInquiryValidationErrors = {};
+  if (!(input.firstName || '').trim()) errors.firstName = true;
+  if (!(input.lastName || '').trim()) errors.lastName = true;
+  const phoneDigits = (input.phone || '').replace(/\D/g, '');
+  if (!(input.phone || '').trim() || phoneDigits.length < 6) {
+    errors.phone = true;
+  }
+  const emailTrimmed = (input.email || '').trim();
+  if (emailTrimmed && (!SIMPLE_EMAIL_REGEX.test(emailTrimmed) || emailTrimmed.length > 160)) {
+    errors.email = true;
+  }
+  if (!(input.message || '').trim()) errors.message = true;
+  return errors;
+}
+
+export function buildPublicInquiryPayload(params: {
+  id: string;
+  listing: PublicVehicleListing;
+  ownerId: string;
+  input: PublicInquiryInput;
+  vehicleUrl: string;
+  createdAt?: string;
+}): PublicInquiryRecord {
+  const { id, listing, ownerId, input, vehicleUrl } = params;
+  const safeId = SAFE_ID_REGEX.test(id.trim()) ? id.trim() : `inq_${Date.now()}`;
+  const listingId = getPublicListingId(listing);
+  const rawPhoto = (listing.photos?.[0] || '').trim();
+  const safePhoto = rawPhoto && rawPhoto.length <= 380_000 ? rawPhoto : '';
+  const vehicleTitle = [
+    listing.brand,
+    listing.model,
+    listing.commercialDesignation ? `· ${listing.commercialDesignation}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .trim()
+    .slice(0, 180);
+
+  return {
+    id: safeId,
+    garageId: String(listing.garageId).trim().slice(0, 128),
+    ownerId: String(ownerId).trim().slice(0, 128),
+    garageSlug: slugifyGarageSlug(listing.garageSlug),
+    garageTitle: String(listing.garageTitle || 'Garage').trim().slice(0, 120),
+    listingId: String(listingId).trim().slice(0, 128),
+    vehicleId: listing.vehicleId ? String(listing.vehicleId).trim().slice(0, 128) : null,
+    brand: String(listing.brand || '').trim().slice(0, 80),
+    model: String(listing.model || '').trim().slice(0, 80),
+    year: Math.min(2100, Math.max(1900, Math.round(Number(listing.year) || new Date().getFullYear()))),
+    mileage: Math.max(0, Math.round(Number(listing.mileage) || 0)),
+    sellingPrice: Math.max(0, Math.round((Number(listing.sellingPrice) || 0) * 100) / 100),
+    vehicleTitle: vehicleTitle || `${listing.brand} ${listing.model}`.trim(),
+    ...(safePhoto ? { vehiclePhoto: safePhoto } : {}),
+    vehicleUrl: String(vehicleUrl || buildPublicCarPath('showroom', listing.garageSlug, listingId))
+      .trim()
+      .slice(0, 300),
+    firstName: input.firstName.trim().slice(0, 80),
+    lastName: input.lastName.trim().slice(0, 80),
+    phone: input.phone.trim().slice(0, 40),
+    ...(input.email?.trim() ? { email: input.email.trim().slice(0, 160) } : {}),
+    message: input.message.trim().slice(0, 2000),
+    read: false,
+    createdAt: params.createdAt || new Date().toISOString(),
+  };
+}
+
 
 export function normalizeWhatsappHref(phone?: string): string | null {
   const digits = (phone || '').replace(/[^\d+]/g, '');
@@ -316,16 +599,29 @@ export function filterPublicListings(
   const cityOrDept = (filters.cityOrDept || '').trim().toLowerCase();
   const fuelFilter = (filters.fuelType || '').trim().toLowerCase();
   const txFilter = (filters.transmission || '').trim().toLowerCase();
-  const minPrice = filters.minPrice != null && filters.minPrice > 0 ? filters.minPrice : null;
-  const maxPrice = filters.maxPrice != null && filters.maxPrice > 0 ? filters.maxPrice : null;
-  const minYear = filters.minYear != null && filters.minYear > 1900 ? filters.minYear : null;
+  const minPrice =
+    filters.minPrice != null && Number.isFinite(filters.minPrice) && filters.minPrice > 0
+      ? filters.minPrice
+      : null;
+  const maxPrice =
+    filters.maxPrice != null && Number.isFinite(filters.maxPrice) && filters.maxPrice > 0
+      ? filters.maxPrice
+      : null;
+  const minYear =
+    filters.minYear != null && Number.isFinite(filters.minYear) && filters.minYear > 1900
+      ? filters.minYear
+      : null;
 
   return listings.filter((item) => {
+    const brand = (item.brand || '').toLowerCase();
+    const sellingPrice = Number.isFinite(Number(item.sellingPrice)) ? Number(item.sellingPrice) : 0;
+    const year = Number.isFinite(Number(item.year)) ? Number(item.year) : 0;
+
     if (searchTerm) {
-      const hay = `${item.brand} ${item.model} ${item.commercialDesignation || ''} ${item.garageTitle} ${item.garageCity || ''} ${item.description || ''}`.toLowerCase();
+      const hay = `${item.brand || ''} ${item.model || ''} ${item.commercialDesignation || ''} ${item.garageTitle || ''} ${item.garageCity || ''} ${item.description || ''}`.toLowerCase();
       if (!hay.includes(searchTerm)) return false;
     }
-    if (brandFilter && brandFilter !== 'all' && item.brand.toLowerCase() !== brandFilter) {
+    if (brandFilter && brandFilter !== 'all' && brand !== brandFilter) {
       return false;
     }
     if (cityOrDept) {
@@ -341,13 +637,13 @@ export function filterPublicListings(
     if (txFilter && txFilter !== 'all' && (item.transmission || '').toLowerCase() !== txFilter) {
       return false;
     }
-    if (minPrice !== null && item.sellingPrice < minPrice) {
+    if (minPrice !== null && sellingPrice < minPrice) {
       return false;
     }
-    if (maxPrice !== null && item.sellingPrice > maxPrice) {
+    if (maxPrice !== null && sellingPrice > maxPrice) {
       return false;
     }
-    if (minYear !== null && item.year < minYear) {
+    if (minYear !== null && year < minYear) {
       return false;
     }
     return true;

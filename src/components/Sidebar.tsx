@@ -25,6 +25,8 @@ import {
   Award,
   BellRing,
   Globe,
+  ListFilter,
+  Store,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -42,7 +44,7 @@ import { DEFAULT_TEAM_PERMISSIONS, isEmployeeSession } from '../utils/teamAccess
 import { useI18n } from '../i18n/I18nContext';
 import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
-import type { SettingsTab } from './Settings';
+import { resolveDisplayTab, type SettingsTab } from './Settings';
 import { BrandLogo } from './BrandLogo';
 
 export type SidebarNavTarget =
@@ -57,6 +59,7 @@ export type SidebarNavTarget =
   | 'documents'
   | 'police_book'
   | 'exports'
+  | 'showroom'
   | 'settings'
   | 'admin'
   | 'landing';
@@ -79,6 +82,7 @@ interface SidebarProps {
     | 'documents'
     | 'police_book'
     | 'exports'
+    | 'showroom'
     | 'settings'
     | 'admin';
   onNavigate: (target: SidebarNavTarget) => void;
@@ -344,6 +348,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
       visible: hasOpenedGarage && featureFlags.exportsBackup && canSeeOwnerFinances,
     },
     {
+      id: 'showroom',
+      label: pickLocalized(lang, {
+        fr: 'Site Vitrine',
+        ru: 'Сайт-витрина',
+        hy: 'Ցուցափեղկ կայք',
+        ka: 'ვიტრინა საიტი',
+      }),
+      icon: <Store className="w-4 h-4 shrink-0" />,
+      active: activeView === 'showroom',
+      visible: hasOpenedGarage && (!isEmployee || Boolean(perms.canEditAndSellVehicles)),
+    },
+    {
       id: 'admin',
       label: t('navSuperAdmin'),
       icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
@@ -374,6 +390,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const handleItemClick = (target: SidebarNavTarget, isMobileDrawer: boolean) => {
     if (
       (isEmployee && (target === 'settings' || target === 'admin' || target === 'landing')) ||
+      (isEmployee && target === 'showroom' && !perms.canEditAndSellVehicles) ||
       (!isSuperAdmin && target === 'landing')
     ) {
       onNavigate('inventory');
@@ -405,12 +422,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ka: 'ანგარიშიდან გასვლა',
     });
 
-    // Keep the full left sidebar navigation (Parc Automobile, Véhicules vendus, etc.) intact on Settings
-    const isSettingsMode = false;
+    // Switch left sidebar into dedicated Settings Navigation mode when Settings view is active
+    const isSettingsMode = activeView === 'settings' && !isEmployee;
+    const normalizedSettingsTab = resolveDisplayTab(activeSettingsTab);
 
     const backToAppLabel = pickLocalized(lang, {
       fr: 'Retour à l’application',
-      ru: 'Вернуться в приложение',
+      ru: 'Назад в приложение',
       hy: 'Վերադառնալ հավելված',
       ka: 'აპლიკაციაში დაბრუნება',
     });
@@ -425,84 +443,105 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }[];
     }[] = [
       {
-        id: 'garage-docs',
+        id: 'garage-vitrine',
         label: pickLocalized(lang, {
-          fr: 'GARAGE & DOCUMENTS',
-          ru: 'ГАРАЖ И ДОКУМЕНТЫ',
-          hy: 'ԱՎՏՈՍՐԱՀ ԵՎ ՓԱՍՏԱԹՂԹԵՐ',
-          ka: 'გარაჟი და დოკუმენტები',
+          fr: 'GARAGE & PROFILS',
+          ru: 'ГАРАЖ И ПРОФИЛИ',
+          hy: 'ԱՎՏՈՍՐԱՀ ԵՎ ՊՐՈՖԻԼՆԵՐ',
+          ka: 'გარაჟი და პროფილები',
         }),
         items: [
           {
             id: 'company',
             label: pickLocalized(lang, {
-              fr: 'Profil & Statut',
-              ru: 'Профиль и статус',
-              hy: 'Պրոֆիլ և կարգավիճակ',
-              ka: 'პროფილი და სტატუსი',
+              fr: 'Entreprise & Profils',
+              ru: 'Компания и профили',
+              hy: 'Ընկերություն և պրոֆիլներ',
+              ka: 'კომպանիა და პროფილები',
             }),
             icon: <Building2 className="w-4 h-4 shrink-0" />,
           },
           {
-            id: 'templates',
+            id: 'branding',
             label: pickLocalized(lang, {
-              fr: 'Modèles & Cerfa',
-              ru: 'Бланки и Настройки Cerfa',
-              hy: 'Ձևաթղթեր և Cerfa',
-              ka: 'ბლანკები და Cerfa',
+              fr: 'Couleurs, Marque & VO',
+              ru: 'Цвета, бренд и статусы VO',
+              hy: 'Գույներ, բրենդ և VO',
+              ka: 'ფერები, ბრենდი და VO',
             }),
-            icon: <FileText className="w-4 h-4 shrink-0" />,
+            icon: <Palette className="w-4 h-4 shrink-0" />,
           },
           {
-            id: 'finance',
+            id: 'templates',
             label: pickLocalized(lang, {
-              fr: 'Finances & Cotisations',
-              ru: 'Финансы и Налоги',
-              hy: 'Ֆինանսներ և հարկեր',
-              ka: 'ფინანსები და გადასახადები',
+              fr: 'Modèles de frais',
+              ru: 'Шаблоны расходов',
+              hy: 'Ծախսերի շաբլոններ',
+              ka: 'ხარჯების შაბლონები',
+            }),
+            icon: <ListFilter className="w-4 h-4 shrink-0" />,
+          },
+        ],
+      },
+      {
+        id: 'finance-backup',
+        label: pickLocalized(lang, {
+          fr: 'COMPTABILITÉ & TAXES',
+          ru: 'УЧЁТ И НАЛОГИ',
+          hy: 'ՀԱՇՎԱՊԱՀՈՒԹՅՈՒՆ ԵՎ ՀԱՐԿԵՐ',
+          ka: 'ბუღალტერია და გადასახადები',
+        }),
+        items: [
+          {
+            id: 'accounting',
+            label: pickLocalized(lang, {
+              fr: 'Comptabilité & Export',
+              ru: 'Учёт и экспорт',
+              hy: 'Հաշվապահություն և արտահանում',
+              ka: 'ბუღალტერია და ექსპორტი',
+            }),
+            icon: <Receipt className="w-4 h-4 shrink-0" />,
+          },
+          {
+            id: 'taxes_backup',
+            label: pickLocalized(lang, {
+              fr: 'Taxes & Sauvegarde',
+              ru: 'Налоги и бэкап',
+              hy: 'Հարկեր և պահուստավորում',
+              ka: 'გადასახადები და ასლი',
             }),
             icon: <Coins className="w-4 h-4 shrink-0" />,
           },
         ],
       },
       {
-        id: 'app',
+        id: 'team-subscription',
         label: pickLocalized(lang, {
-          fr: 'APPLICATION',
-          ru: 'ПРИЛОЖЕНИЕ',
-          hy: 'ՀԱՎԵԼՎԱԾ',
-          ka: 'აპლიკაცია',
+          fr: 'ÉQUIPE & ABONNEMENT',
+          ru: 'КОМАНДА И ТАРИФ',
+          hy: 'ԹԻՄ ԵՎ ՍԱԿԱԳԻՆ',
+          ka: 'გუნდი და ტარიფი',
         }),
         items: [
           {
-            id: 'appearance',
+            id: 'team',
             label: pickLocalized(lang, {
-              fr: 'Apparence',
-              ru: 'Внешний вид',
-              hy: 'Արտաքին տեսք',
-              ka: 'გარეგნობა',
+              fr: 'Équipe & Accès',
+              ru: 'Команда / Доступ',
+              hy: 'Թիմ / Մուտք',
+              ka: 'გუნდი / წვდომა',
             }),
-            icon: <Palette className="w-4 h-4 shrink-0" />,
+            icon: <Users className="w-4 h-4 shrink-0" />,
           },
           {
             id: 'subscription',
             label: pickLocalized(lang, {
               fr: 'Abonnement & Forfait',
-              ru: 'Тариф и подписка',
+              ru: 'Подписка и тариф',
               hy: 'Սակագին և բաժանորդագրություն',
               ka: 'ტარიფი და გამოწერა',
             }),
             icon: <Crown className="w-4 h-4 shrink-0" />,
-          },
-          {
-            id: 'security',
-            label: pickLocalized(lang, {
-              fr: 'Sécurité & Compte',
-              ru: 'Безопасность и Аккаунт',
-              hy: 'Անվտանգություն և հաշիվ',
-              ka: 'უსაფრთხოება და ანგარიში',
-            }),
-            icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
           },
         ],
       },
@@ -654,9 +693,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onExitSettings?.();
                     if (isMobileDrawer) onCloseMobile();
                   }}
-                  className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-2 text-[13px] font-medium text-[var(--ag-header-text)] ${backHoverClass} rounded-xl cursor-pointer transition text-left`}
+                  className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-2 text-xs font-bold text-[var(--ag-header-text)] bg-[var(--surface-muted)]/60 ${backHoverClass} border border-[var(--border)]/70 rounded-xl cursor-pointer transition text-left`}
                 >
-                  <ArrowLeft className="w-4 h-4 shrink-0 text-[var(--muted-foreground)]" />
+                  <ArrowLeft className="w-4 h-4 shrink-0 text-[var(--primary)]" />
                   <span className="truncate">{backToAppLabel}</span>
                 </button>
 
@@ -931,7 +970,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 )}
 
                 {group.items.map((item) => {
-                  const active = activeSettingsTab === item.id;
+                  const active = normalizedSettingsTab === item.id;
                   return (
                     <button
                       key={item.id}

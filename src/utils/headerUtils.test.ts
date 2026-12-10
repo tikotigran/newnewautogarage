@@ -8,6 +8,7 @@ import {
 } from './headerUtils';
 import type {
   BillingDocument,
+  PublicInquiryRecord,
   ReminderRecord,
   Vehicle,
   WarrantyRecord,
@@ -227,4 +228,54 @@ test('buildWorkspaceNotifications emits only reminders, expiring CT/warranty, an
 
   const readSet = new Set<string>(['rem-r-due']);
   assert.equal(countUnreadNotifications(notifications, readSet), 3);
+});
+
+test('buildWorkspaceNotifications includes public showroom inquiries for owner with vehicle metadata and hides them from employees', () => {
+  const inquiries: PublicInquiryRecord[] = [
+    {
+      id: 'inq_1',
+      garageId: 'g1',
+      ownerId: 'u1',
+      garageSlug: 'garage-prestige-lyon',
+      garageTitle: 'Garage Prestige Lyon',
+      listingId: 'standalone_bmw',
+      vehicleId: null,
+      brand: 'BMW',
+      model: 'Série 3',
+      year: 2020,
+      mileage: 76400,
+      sellingPrice: 26400,
+      vehicleTitle: 'BMW Série 3 · 320d M Sport',
+      vehicleUrl: '/v/garage-prestige-lyon/car/standalone_bmw',
+      firstName: 'Claire',
+      lastName: 'Moreau',
+      phone: '06 12 34 56 78',
+      email: 'claire@example.fr',
+      message: 'Je souhaite voir la voiture demain matin.',
+      read: false,
+      createdAt: '2026-12-10T10:30:00.000Z',
+    },
+  ];
+
+  const ownerItems = buildWorkspaceNotifications({
+    vehicles: [],
+    publicInquiries: inquiries,
+    isEmployee: false,
+    lang: 'ru',
+  });
+
+  assert.equal(ownerItems.length, 1);
+  assert.equal(ownerItems[0].kind, 'public_inquiry');
+  assert.match(ownerItems[0].title, /Claire Moreau/);
+  assert.match(ownerItems[0].title, /BMW Série 3/);
+  assert.match(ownerItems[0].description, /06 12 34 56 78/);
+  assert.equal(countUnreadNotifications(ownerItems, new Set()), 1);
+
+  const employeeItems = buildWorkspaceNotifications({
+    vehicles: [],
+    publicInquiries: inquiries,
+    isEmployee: true,
+    lang: 'ru',
+  });
+  assert.equal(employeeItems.length, 0);
 });

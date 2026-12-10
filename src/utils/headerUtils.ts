@@ -1,6 +1,7 @@
 import {
   BillingDocument,
   GarageDocument,
+  PublicInquiryRecord,
   ReminderRecord,
   TeamActionNotification,
   Vehicle,
@@ -33,6 +34,7 @@ export function getHeaderLanguageOption(lang: Language): HeaderLanguageOption {
 }
 
 export type WorkspaceNotificationKind =
+  | 'public_inquiry'
   | 'team_employee_action'
   | 'reminder_due'
   | 'ct_expiring'
@@ -46,6 +48,8 @@ export interface WorkspaceNotificationItem {
   description: string;
   badgeLabel?: string;
   teamNotificationId?: string;
+  publicInquiryId?: string;
+  inquiryRecord?: PublicInquiryRecord;
   isReadFromCloud?: boolean;
   vehicleId?: string;
   reminderDate?: string;
@@ -105,6 +109,7 @@ export function buildWorkspaceNotifications(params: {
   billingDocuments?: BillingDocument[];
   documents?: GarageDocument[];
   teamNotifications?: TeamActionNotification[];
+  publicInquiries?: PublicInquiryRecord[];
   isEmployee?: boolean;
   lang: Language;
   todayIso?: string;
@@ -117,6 +122,7 @@ export function buildWorkspaceNotifications(params: {
     billingDocuments = [],
     documents = [],
     teamNotifications = [],
+    publicInquiries = [],
     isEmployee = false,
     lang,
     todayIso = getTodayIsoDate(),
@@ -135,6 +141,44 @@ export function buildWorkspaceNotifications(params: {
     seenIds.add(item.id);
     items.push(item);
   };
+
+  // -1. Public Showroom Client Inquiries (Visible ONLY to Owner)
+  if (!isEmployee && publicInquiries.length > 0) {
+    const inquiryBadge = pickLocalized(lang, {
+      fr: 'Demande',
+      ru: 'Заявка',
+      hy: 'Հարցում',
+      ka: 'მოთხოვნა',
+    });
+    for (const inq of publicInquiries) {
+      const priceText =
+        inq.sellingPrice > 0 ? `${Math.round(inq.sellingPrice).toLocaleString('fr-FR')} €` : '';
+      const vehicleSummary = [
+        `${inq.brand} ${inq.model}`.trim(),
+        inq.year ? String(inq.year) : '',
+        priceText,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const senderName = `${inq.firstName} ${inq.lastName}`.trim();
+      const snippet = inq.message.trim().slice(0, 90);
+      const descriptionParts = [inq.phone, snippet].filter(Boolean).join(' — ');
+
+      pushUnique({
+        id: `inq-${inq.id}`,
+        kind: 'public_inquiry',
+        title: `${senderName}${vehicleSummary ? ` · ${vehicleSummary}` : ''}`,
+        description: descriptionParts,
+        badgeLabel: inquiryBadge,
+        publicInquiryId: inq.id,
+        inquiryRecord: inq,
+        isReadFromCloud: Boolean(inq.read),
+        vehicleId: inq.vehicleId || undefined,
+        timestampMs: toTimestampMs(inq.createdAt),
+        priority: inq.read ? 6 : 0,
+      });
+    }
+  }
 
   // 0. Employee Action Notifications (Visible ONLY to Owner, NEVER to Employee)
   if (!isEmployee && teamNotifications.length > 0) {
@@ -348,7 +392,10 @@ export function buildWorkspaceNotifications(params: {
 
   items.sort((a, b) => {
     if (a.priority !== b.priority) return a.priority - b.priority;
-    if (a.kind === 'team_employee_action' && b.kind === 'team_employee_action') {
+    if (
+      (a.kind === 'team_employee_action' || a.kind === 'public_inquiry') &&
+      (b.kind === 'team_employee_action' || b.kind === 'public_inquiry')
+    ) {
       return b.timestampMs - a.timestampMs;
     }
     return a.timestampMs - b.timestampMs;

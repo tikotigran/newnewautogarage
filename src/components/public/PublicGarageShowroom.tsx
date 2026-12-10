@@ -3,9 +3,7 @@ import {
   CarFront,
   Globe,
   Loader2,
-  Mail,
   MapPin,
-  MessageCircle,
   Phone,
   Search,
   SlidersHorizontal,
@@ -18,16 +16,16 @@ import {
 } from '../../services/publicShowroomService';
 import {
   filterPublicListings,
-  normalizeWhatsappHref,
+  getPublicListingId,
   PublicListingSortOrder,
   sortPublicListings,
 } from '../../utils/publicShowroomUtils';
 import { useI18n } from '../../i18n/I18nContext';
 import { getIntlLocale, Language, pickLocalized } from '../../utils/i18nUtils';
-import { PublicVehicleModal } from './PublicVehicleModal';
 
 interface PublicGarageShowroomProps {
   slug: string;
+  onSelectVehicle: (listing: PublicVehicleListing) => void;
   onNavigateMarketplace: () => void;
   onNavigateWorkspace?: () => void;
   canReturnToWorkspace?: boolean;
@@ -42,6 +40,7 @@ const PUBLIC_LANGS: { id: Language; label: string }[] = [
 
 export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   slug,
+  onSelectVehicle,
   onNavigateMarketplace,
   onNavigateWorkspace,
   canReturnToWorkspace = false,
@@ -53,7 +52,6 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   const [loading, setLoading] = useState(true);
   const [garage, setGarage] = useState<PublicGarageProfile | null>(null);
   const [listings, setListings] = useState<PublicVehicleListing[]>([]);
-  const [selectedListing, setSelectedListing] = useState<PublicVehicleListing | null>(null);
   const [failedCards, setFailedCards] = useState<Record<string, boolean>>({});
 
   // Filters & sorting
@@ -103,18 +101,18 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   );
 
   const visibleListings = useMemo(() => {
+    const parsedMaxPrice = maxPrice.trim() !== '' ? Number(maxPrice) : null;
     const filtered = filterPublicListings(listings, {
       search,
       brand: brandFilter,
       fuelType: fuelFilter,
       transmission: txFilter,
-      maxPrice: maxPrice ? Number(maxPrice) : null,
+      maxPrice: parsedMaxPrice !== null && Number.isFinite(parsedMaxPrice) && parsedMaxPrice > 0 ? parsedMaxPrice : null,
     });
     return sortPublicListings(filtered, sortBy);
   }, [listings, search, brandFilter, fuelFilter, txFilter, maxPrice, sortBy]);
 
   const accentColor = garage?.accentColor || '#1E3A5F';
-  const whatsappHref = normalizeWhatsappHref(garage?.whatsapp || garage?.phone);
 
   return (
     <div
@@ -264,9 +262,9 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                 )}
               </div>
 
-              {/* Direct Seller Contacts */}
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {garage.phone && (
+              {/* Direct Garage Phone Contact ONLY (WhatsApp and Write/Email are on individual vehicle pages) */}
+              {garage.phone && (
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <a
                     href={`tel:${garage.phone.replace(/\s+/g, '')}`}
                     data-testid="showroom-hero-call-btn"
@@ -276,32 +274,8 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                     <Phone className="w-4 h-4" />
                     <span>{garage.phone}</span>
                   </a>
-                )}
-
-                {whatsappHref && (
-                  <a
-                    href={whatsappHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="showroom-hero-whatsapp-btn"
-                    className="h-11 px-4 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white inline-flex items-center gap-2 transition whitespace-nowrap"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>WhatsApp</span>
-                  </a>
-                )}
-
-                {garage.email && (
-                  <a
-                    href={`mailto:${garage.email}`}
-                    data-testid="showroom-hero-email-btn"
-                    className="h-11 px-4 rounded-xl text-sm font-semibold border border-stone-300 bg-white hover:bg-stone-50 text-slate-800 inline-flex items-center gap-2 transition whitespace-nowrap"
-                  >
-                    <Mail className="w-4 h-4 text-slate-500" />
-                    <span>{L('E-mail', 'Написать', 'Էլ․ փոստ', 'ელფოსტა')}</span>
-                  </a>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </section>
 
@@ -434,11 +408,12 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
             >
               {visibleListings.map((item) => {
+                const listingId = getPublicListingId(item);
                 const thumb = item.photos?.[0];
-                const isBroken = !thumb || failedCards[item.vehicleId];
+                const isBroken = !thumb || failedCards[listingId];
                 const specsSummary = [
                   item.year,
-                  `${item.mileage.toLocaleString(intlLocale)} km`,
+                  `${(item.mileage ?? 0).toLocaleString(intlLocale)} km`,
                   item.fuelType,
                   item.transmission,
                 ]
@@ -447,9 +422,9 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
 
                 return (
                   <article
-                    key={item.vehicleId}
-                    data-testid={`showroom-vehicle-card-${item.vehicleId}`}
-                    onClick={() => setSelectedListing(item)}
+                    key={listingId}
+                    data-testid={`showroom-vehicle-card-${listingId}`}
+                    onClick={() => onSelectVehicle(item)}
                     className="group bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-stone-300 transition flex flex-col cursor-pointer"
                   >
                     <div className="relative aspect-[4/3] w-full bg-stone-100 overflow-hidden">
@@ -459,7 +434,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                           alt={`${item.brand} ${item.model}`}
                           referrerPolicy="no-referrer"
                           onError={() =>
-                            setFailedCards((prev) => ({ ...prev, [item.vehicleId]: true }))
+                            setFailedCards((prev) => ({ ...prev, [listingId]: true }))
                           }
                           className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
                         />
@@ -480,7 +455,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                             {item.brand} {item.model}
                           </h2>
                           <span className="text-lg font-extrabold text-slate-950 tabular-nums shrink-0">
-                            {item.sellingPrice > 0
+                            {(item.sellingPrice ?? 0) > 0
                               ? `${item.sellingPrice.toLocaleString(intlLocale)} €`
                               : '—'}
                           </span>
@@ -501,7 +476,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                         <span style={{ color: accentColor }}>
                           {L('Voir la fiche', 'Подробнее', 'Մանրամասն', 'დეტალურად')} →
                         </span>
-                        {item.powerHp && (
+                        {Boolean(item.powerHp && item.powerHp > 0) && (
                           <span className="text-slate-400 font-medium tabular-nums">
                             {item.powerHp} ch
                           </span>
@@ -536,13 +511,6 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
           </button>
         </div>
       </footer>
-
-      <PublicVehicleModal
-        listing={selectedListing}
-        accentColor={accentColor}
-        showGarageLink={false}
-        onClose={() => setSelectedListing(null)}
-      />
     </div>
   );
 };

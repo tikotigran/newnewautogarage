@@ -36,8 +36,7 @@ import {
   Search,
   X,
   Award,
-  Store,
-  Globe,
+  MoreVertical,
 } from 'lucide-react';
 import {
   ActiveTeamSession,
@@ -104,6 +103,7 @@ import {
   updateVehicle,
   cancelVehicleSale,
   getGarageSettings,
+  fetchGarageSettingsFromCloud,
 } from '../services/garageService';
 import { subscribeDynamicExpenseCategories } from '../services/adminService';
 import {
@@ -153,8 +153,6 @@ import {
   resolveVehicleStatusBadge,
 } from '../utils/voStatusUtils';
 import { SensitiveAmount } from './SensitiveAmount';
-import { syncVehicleToPublicListing } from '../services/publicShowroomService';
-import { isValidPublicSlug, resolveShowroomSettingsFromGarage } from '../utils/publicShowroomUtils';
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -182,8 +180,6 @@ interface VehicleDetailProps {
     tab: 'overview' | 'repairs' | 'expenses' | 'documents';
     nonce: number;
   } | null;
-  onOpenPublicShowroom?: (slug: string) => void;
-  onOpenShowroomSettings?: () => void;
 }
 
 export const VehicleDetail: React.FC<VehicleDetailProps> = ({
@@ -209,8 +205,6 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   teamPermissions = DEFAULT_TEAM_PERMISSIONS,
   canViewOwnerFinances = true,
   requestedTab,
-  onOpenPublicShowroom,
-  onOpenShowroomSettings,
 }) => {
   const { t, lang, getTextStyle } = useI18n();
   const isEmployee = isEmployeeSession(activeTeamSession);
@@ -235,6 +229,33 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   const [isLoadingSubdata, setIsLoadingSubdata] = useState(true);
   const [showCerfaWizard, setShowCerfaWizard] = useState(false);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const moreActionsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreActionsOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (
+        moreActionsMenuRef.current &&
+        !moreActionsMenuRef.current.contains(e.target as Node)
+      ) {
+        setMoreActionsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMoreActionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreActionsOpen]);
 
   // Vehicle documents vault state
   const [docCategoryFilter, setDocCategoryFilter] = useState<'all' | GarageDocumentCategory>('all');
@@ -283,26 +304,6 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     setSpecAbsenceReason(vehicle.absenceReason || '');
     setSpecError(null);
   }, [vehicle]);
-
-  // Public Showroom listing editor state
-  const [pubPowerHp, setPubPowerHp] = useState<string>(
-    vehicle.powerHp ? String(vehicle.powerHp) : ''
-  );
-  const [pubColor, setPubColor] = useState<string>(vehicle.color || '');
-  const [pubDescription, setPubDescription] = useState<string>(vehicle.publicDescription || '');
-  const [pubTargetPrice, setPubTargetPrice] = useState<string>(
-    vehicle.targetSalePrice ? String(vehicle.targetSalePrice) : ''
-  );
-  const [isSavingPublic, setIsSavingPublic] = useState(false);
-  const [pubFeedback, setPubFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    setPubPowerHp(vehicle.powerHp ? String(vehicle.powerHp) : '');
-    setPubColor(vehicle.color || '');
-    setPubDescription(vehicle.publicDescription || '');
-    setPubTargetPrice(vehicle.targetSalePrice ? String(vehicle.targetSalePrice) : '');
-    setPubFeedback(null);
-  }, [vehicle.id, vehicle.powerHp, vehicle.color, vehicle.publicDescription, vehicle.targetSalePrice]);
 
   useEffect(() => {
     setActivePhotoIndex(0);
@@ -499,12 +500,17 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
   useEffect(() => {
     setGarageSettings(getGarageSettings(resolvedGarageId));
+    if (userId) {
+      void fetchGarageSettingsFromCloud(userId, resolvedGarageId).then((cloudSettings) => {
+        setGarageSettings(cloudSettings);
+      });
+    }
     const onSettingsUpdated = () => {
       setGarageSettings(getGarageSettings(resolvedGarageId));
     };
     window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
     return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
-  }, [resolvedGarageId]);
+  }, [resolvedGarageId, userId]);
 
   const hideSensitivePrices = canSeeOwnerFinances
     ? Boolean(garageSettings.hideSensitivePrices)
@@ -815,6 +821,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     (k) => t(k)
   );
 
+  const showWarrantyItem = Boolean(onOpenWarranty && canCreateDocsOrWarranty);
+  const showReminderItem = Boolean(onOpenReminder && canUseChecklistOrReminders);
+  const showDeleteItem = Boolean(canDelete);
+  const hasMoreActions = showWarrantyItem || showReminderItem || showDeleteItem;
+
   return (
     <div className="space-y-[var(--ag-section-gap)]">
       {/* Top Breadcrumb & Actions Bar */}
@@ -825,56 +836,62 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
         <div className="flex items-center gap-3 min-w-0 flex-1">
           <button
             onClick={onBack}
-            className="p-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0"
+            className="p-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0 cursor-pointer"
             title={t('backToFleet')}
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-[var(--foreground)] tracking-tight">
-                {vehicle.make} {vehicle.model}
-              </h1>
-              <span className="text-xs font-bold px-2 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)] tabular-nums">
-                {vehicle.year}
-              </span>
-            </div>
-            <p className="text-xs text-[var(--muted-foreground)] flex flex-wrap items-center gap-2 mt-0.5 font-mono tabular-nums">
+            <h1 className="text-xl sm:text-2xl font-black text-[var(--foreground)] tracking-tight truncate">
+              {vehicle.make} {vehicle.model}
+            </h1>
+            <div
+              data-testid="vehicle-header-meta"
+              className="flex flex-wrap items-center gap-2 mt-1 text-xs"
+            >
               {vehicle.registrationNumber && (
                 <>
-                  <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-500 border border-blue-500/30 font-bold">
+                  <span
+                    data-testid="vehicle-header-plate-badge"
+                    className="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] font-mono font-bold tracking-wide"
+                  >
                     {vehicle.registrationNumber}
                   </span>
-                  <span>·</span>
+                  <span className="text-[var(--muted-foreground)]/60" aria-hidden="true">
+                    ·
+                  </span>
                 </>
               )}
-              <span>{vehicle.mileage.toLocaleString(getIntlLocale(lang))} km</span>
-            </p>
+              <span className="text-[var(--muted-foreground)] font-medium tabular-nums">
+                {vehicle.year}
+              </span>
+              <span className="text-[var(--muted-foreground)]/60" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-[var(--muted-foreground)] font-medium tabular-nums">
+                {vehicle.mileage.toLocaleString(getIntlLocale(lang))} km
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Action Buttons: Status selector, Edit, Sell, Delete */}
+        {/* Action Buttons: Status selector, Primary Sale Action, Edit, More Menu */}
         <div
           data-testid="vehicle-detail-actions"
-          className="flex flex-wrap items-center gap-2"
+          className="flex flex-wrap items-center gap-2 shrink-0"
         >
-          {/* Dynamic Lifecycle Status Selector */}
+          {/* Dynamic Lifecycle Status Selector (compact, no label) */}
           {canEditAndSell ? (
-            <div className="flex items-center bg-[var(--background)] p-1 rounded-[var(--ag-button-radius)] border border-[var(--border)] shrink-0">
-              <span className="text-[11px] text-[var(--muted-foreground)] px-2 font-medium whitespace-nowrap">
-                {t('statusLabel')}
-              </span>
-              <ThemedSelect<VehicleStatus>
-                testId="vehicle-detail-status-select"
-                ariaLabel={t('statusLabel')}
-                value={vehicle.status}
-                onChange={(val) => handleStatusChange(val)}
-                options={statusOptions}
-                triggerClassName="text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 border border-[var(--border)] whitespace-nowrap"
-              />
-            </div>
+            <ThemedSelect<VehicleStatus>
+              testId="vehicle-detail-status-select"
+              ariaLabel={t('statusLabel')}
+              value={vehicle.status}
+              onChange={(val) => handleStatusChange(val)}
+              options={statusOptions}
+              triggerClassName="h-9 text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] rounded-[var(--ag-button-radius)] px-3 py-1.5 border border-[var(--border)] whitespace-nowrap transition cursor-pointer"
+            />
           ) : (
-            <span className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] whitespace-nowrap shrink-0">
+            <span className="h-9 inline-flex items-center px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] whitespace-nowrap shrink-0">
               {statusBadge.label}
             </span>
           )}
@@ -885,7 +902,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 type="button"
                 data-testid="vehicle-record-sale-btn"
                 onClick={() => onOpenSellModal(vehicle)}
-                className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                className="h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span style={getTextStyle('recordSaleBtn')}>{t('recordSaleBtn')}</span>
@@ -897,7 +914,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <button
                   type="button"
                   onClick={() => generateSalesInvoicePDF(vehicle, garageSettings)}
-                  className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   <span style={getTextStyle('invoicePdfBtn')}>{t('invoicePdfBtn')}</span>
@@ -908,7 +925,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   type="button"
                   data-testid="vehicle-cancel-sale-btn"
                   onClick={handleCancelSaleClick}
-                  className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>{cancelSaleBtnLabel}</span>
@@ -917,52 +934,110 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </>
           )}
 
-          {onOpenWarranty && canCreateDocsOrWarranty && (
-            <button
-              type="button"
-              data-testid="vehicle-open-warranty-btn"
-              onClick={() => onOpenWarranty(vehicle)}
-              className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 text-[var(--primary)] border border-[var(--primary)]/40 transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Award className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('navWarranty')}</span>
-            </button>
-          )}
-
-          {onOpenReminder && canUseChecklistOrReminders && (
-            <button
-              type="button"
-              data-testid="vehicle-open-reminder-btn"
-              onClick={() => onOpenReminder(vehicle)}
-              className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)]/45 transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <BellRing className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
-              <span>{t('navReminders')}</span>
-            </button>
-          )}
-
           {canEditAndSell && (
             <button
+              type="button"
+              data-testid="vehicle-edit-btn"
               onClick={() => onOpenEdit(vehicle)}
-              className="p-2 text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0"
+              className="h-9 w-9 inline-flex items-center justify-center text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0 cursor-pointer"
               title={t('editVehicleTitle')}
+              aria-label={t('editVehicleTitle')}
             >
               <Edit className="w-4 h-4" />
             </button>
           )}
 
-          {canDelete && (
-            <button
-              onClick={() => {
-                if (confirm(t('confirmDelete', { make: vehicle.make, model: vehicle.model }))) {
-                  onDeleteVehicle(vehicle.id);
-                }
-              }}
-              className="p-2 text-red-500 hover:text-red-400 bg-red-500/10 hover:bg-red-500/20 rounded-[var(--ag-button-radius)] transition border border-red-500/30 shrink-0"
-              title={t('deleteVehicleTitle')}
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+          {hasMoreActions && (
+            <div ref={moreActionsMenuRef} className="relative shrink-0">
+              <button
+                type="button"
+                data-testid="vehicle-more-actions-btn"
+                aria-haspopup="menu"
+                aria-expanded={moreActionsOpen}
+                aria-label={pickLocalized(lang, {
+                  fr: 'Plus d’actions',
+                  ru: 'Ещё',
+                  hy: 'Ավելին',
+                  ka: 'მეტი',
+                })}
+                title={pickLocalized(lang, {
+                  fr: 'Plus d’actions',
+                  ru: 'Ещё',
+                  hy: 'Ավելին',
+                  ka: 'მეტი',
+                })}
+                onClick={() => setMoreActionsOpen((prev) => !prev)}
+                className={`h-9 w-9 inline-flex items-center justify-center rounded-[var(--ag-button-radius)] border transition cursor-pointer ${
+                  moreActionsOpen
+                    ? 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--primary)]/50'
+                    : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] border-[var(--border)]'
+                }`}
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+
+              {moreActionsOpen && (
+                <div
+                  role="menu"
+                  data-testid="vehicle-more-actions-menu"
+                  className="absolute right-0 mt-1.5 w-52 max-w-[calc(100vw-2rem)] bg-[var(--card)] border border-[var(--border)] rounded-xl shadow-xl py-1.5 z-40"
+                >
+                  {showWarrantyItem && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="vehicle-open-warranty-btn"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        onOpenWarranty?.(vehicle);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Award className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                      <span>{t('navWarranty')}</span>
+                    </button>
+                  )}
+
+                  {showReminderItem && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="vehicle-open-reminder-btn"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        onOpenReminder?.(vehicle);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <BellRing className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                      <span>{t('navReminders')}</span>
+                    </button>
+                  )}
+
+                  {(showWarrantyItem || showReminderItem) && showDeleteItem && (
+                    <div className="my-1 border-t border-[var(--border)]" role="separator" />
+                  )}
+
+                  {showDeleteItem && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      data-testid="vehicle-delete-btn"
+                      onClick={() => {
+                        setMoreActionsOpen(false);
+                        if (confirm(t('confirmDelete', { make: vehicle.make, model: vehicle.model }))) {
+                          onDeleteVehicle(vehicle.id);
+                        }
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-red-500 hover:bg-red-500/10 transition flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4 shrink-0" />
+                      <span>{t('deleteVehicleTitle')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -2280,350 +2355,6 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </div>
               )}
             </div>
-
-            {/* Public Showroom & Global Marketplace Card */}
-            {(() => {
-              const showroomCfg = resolveShowroomSettingsFromGarage(
-                garageSettings,
-                resolvedGarageId || 'garage_default'
-              );
-              const showroomReady =
-                showroomCfg.enabled && isValidPublicSlug(showroomCfg.slug);
-              const isPublished = !isSold && Boolean(vehicle.publishedToPublic);
-
-              const handleTogglePublicListing = async () => {
-                if (!canEditAndSell || isSold || isSavingPublic) return;
-                setIsSavingPublic(true);
-                setPubFeedback(null);
-                try {
-                  const nextPublished = !Boolean(vehicle.publishedToPublic);
-                  const parsedPrice = Number(pubTargetPrice);
-                  const parsedPower = Number(pubPowerHp);
-                  const updates: Partial<Vehicle> = {
-                    publishedToPublic: nextPublished,
-                    ...(Number.isFinite(parsedPrice) && parsedPrice > 0
-                      ? { targetSalePrice: parsedPrice }
-                      : {}),
-                    ...(Number.isFinite(parsedPower) && parsedPower > 0
-                      ? { powerHp: Math.round(parsedPower) }
-                      : {}),
-                    ...(pubColor.trim() ? { color: pubColor.trim() } : {}),
-                    ...(pubDescription.trim()
-                      ? { publicDescription: pubDescription.trim() }
-                      : {}),
-                  };
-                  await updateVehicle(vehicle.id, updates);
-                  const updatedVeh: Vehicle = { ...vehicle, ...updates };
-                  await syncVehicleToPublicListing({
-                    vehicle: updatedVeh,
-                    settings: garageSettings,
-                    ownerId: vehicle.userId || userId,
-                    garageId: resolvedGarageId,
-                  });
-                  setPubFeedback(
-                    nextPublished
-                      ? showroomReady
-                        ? pickLocalized(lang, {
-                            fr: `Publié sur /v/${showroomCfg.slug}.`,
-                            ru: `Опубликовано на /v/${showroomCfg.slug}.`,
-                            hy: `Հրապարակված է /v/${showroomCfg.slug} էջում։`,
-                            ka: `გამოქვეყნებულია /v/${showroomCfg.slug}-ზე.`,
-                          })
-                        : pickLocalized(lang, {
-                            fr: 'Marqué pour publication (activez la vitrine dans Paramètres).',
-                            ru: 'Отмечено к публикации (включите витрину в Настройках).',
-                            hy: 'Նշված է հրապարակման համար (միացրեք ցուցափեղկը Կարգավորումներում)։',
-                            ka: 'მონიშნულია გამოსაქვეყნებლად (ჩართეთ ვიტრინა პარამეტრებში).',
-                          })
-                      : pickLocalized(lang, {
-                          fr: 'Retiré de la vitrine publique.',
-                          ru: 'Снято с публикации.',
-                          hy: 'Հանված է հանրային ցուցափեղկից։',
-                          ka: 'მოხსნილია საჯარო ვიტრინიდან.',
-                        })
-                  );
-                } finally {
-                  setIsSavingPublic(false);
-                }
-              };
-
-              const handleSavePublicSpecs = async (e: React.FormEvent) => {
-                e.preventDefault();
-                if (!canEditAndSell || isSold || isSavingPublic) return;
-                setIsSavingPublic(true);
-                setPubFeedback(null);
-                try {
-                  const parsedPrice = Number(pubTargetPrice);
-                  const parsedPower = Number(pubPowerHp);
-                  const updates: Partial<Vehicle> = {
-                    targetSalePrice:
-                      Number.isFinite(parsedPrice) && parsedPrice >= 0
-                        ? parsedPrice
-                        : vehicle.targetSalePrice,
-                    powerHp:
-                      Number.isFinite(parsedPower) && parsedPower > 0
-                        ? Math.round(parsedPower)
-                        : undefined,
-                    color: pubColor.trim(),
-                    publicDescription: pubDescription.trim(),
-                  };
-                  await updateVehicle(vehicle.id, updates);
-                  if (vehicle.publishedToPublic) {
-                    await syncVehicleToPublicListing({
-                      vehicle: { ...vehicle, ...updates },
-                      settings: garageSettings,
-                      ownerId: vehicle.userId || userId,
-                      garageId: resolvedGarageId,
-                    });
-                  }
-                  setPubFeedback(
-                    pickLocalized(lang, {
-                      fr: 'Infos publiques enregistrées.',
-                      ru: 'Публичные данные объявления сохранены.',
-                      hy: 'Հանրային տվյալները պահպանված են։',
-                      ka: 'საჯარო მონაცემები შენახულია.',
-                    })
-                  );
-                } finally {
-                  setIsSavingPublic(false);
-                }
-              };
-
-              return (
-                <div
-                  data-testid="vehicle-public-showroom-card"
-                  className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
-                      <Store className="w-4 h-4 text-emerald-500 shrink-0" />
-                      <span>
-                        {pickLocalized(lang, {
-                          fr: 'Vitrine publique',
-                          ru: 'Публичная витрина',
-                          hy: 'Հանրային ցուցափեղկ',
-                          ka: 'საჯარო ვიტრინა',
-                        })}
-                      </span>
-                    </h3>
-
-                    {!isSold && canEditAndSell && (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isPublished}
-                        data-testid="vehicle-publish-public-toggle"
-                        disabled={isSavingPublic}
-                        onClick={() => void handleTogglePublicListing()}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer disabled:opacity-60 ${
-                          isPublished
-                            ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40'
-                            : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
-                        }`}
-                      >
-                        {isPublished
-                          ? pickLocalized(lang, {
-                              fr: 'Publié',
-                              ru: 'Опубликовано',
-                              hy: 'Հրապարակված է',
-                              ka: 'გამოქვეყნებულია',
-                            })
-                          : pickLocalized(lang, {
-                              fr: 'Publier sur la vitrine',
-                              ru: 'Опубликовать на витрине',
-                              hy: 'Հրապարակել ցուցափեղկում',
-                              ka: 'ვიტრინაზე გამოქვეყნება',
-                            })}
-                      </button>
-                    )}
-                  </div>
-
-                  {isSold ? (
-                    <p className="text-xs text-[var(--muted-foreground)] bg-[var(--surface-muted)] rounded-xl p-2.5 border border-[var(--border)]">
-                      {pickLocalized(lang, {
-                        fr: 'Véhicule vendu — automatiquement retiré de la vitrine publique et du catalogue.',
-                        ru: 'Автомобиль продан — автоматически снят с витрины и из каталога.',
-                        hy: 'Մեքենան վաճառված է և ավտոմատ հանված է ցուցափեղկից։',
-                        ka: 'ავტომობილი გაყიდულია და ავტომატურად მოიხსნა ვიტრინიდან.',
-                      })}
-                    </p>
-                  ) : (
-                    <>
-                      {!showroomReady && (
-                        <div className="text-[11px] text-amber-500 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 flex items-center justify-between gap-2">
-                          <span>
-                            {pickLocalized(lang, {
-                              fr: 'Activez votre vitrine dans Paramètres → Entreprise pour rendre le lien public accessible.',
-                              ru: 'Включите витрину в Настройки → Компания, чтобы открыть публичный доступ.',
-                              hy: 'Միացրեք ցուցափեղկը Կարգավորումներում՝ հղումը բացելու համար։',
-                              ka: 'ჩართეთ ვიტრინა პარამეტრებში, რათა საჯარო ბმული გაიხსნას.',
-                            })}
-                          </span>
-                          {onOpenShowroomSettings && (
-                            <button
-                              type="button"
-                              onClick={onOpenShowroomSettings}
-                              className="font-bold underline shrink-0 cursor-pointer"
-                            >
-                              {pickLocalized(lang, {
-                                fr: 'Paramètres',
-                                ru: 'Настроить',
-                                hy: 'Կարգավորել',
-                                ka: 'პარამეტრები',
-                              })}
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {canEditAndSell && (
-                        <form
-                          onSubmit={handleSavePublicSpecs}
-                          className="space-y-2.5 text-xs"
-                        >
-                          <div className="grid grid-cols-3 gap-2">
-                            <div>
-                              <label
-                                htmlFor="vehicle-pub-price"
-                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
-                              >
-                                {pickLocalized(lang, {
-                                  fr: 'Prix affiché (€)',
-                                  ru: 'Цена (€)',
-                                  hy: 'Գին (€)',
-                                  ka: 'ფასი (€)',
-                                })}
-                              </label>
-                              <input
-                                id="vehicle-pub-price"
-                                data-testid="vehicle-pub-price-input"
-                                type="number"
-                                min={0}
-                                value={pubTargetPrice}
-                                onChange={(e) => setPubTargetPrice(e.target.value)}
-                                className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] tabular-nums"
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="vehicle-pub-power"
-                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
-                              >
-                                {pickLocalized(lang, {
-                                  fr: 'Puissance (ch)',
-                                  ru: 'Мощность (л.с.)',
-                                  hy: 'Հզորություն (ձ.ու.)',
-                                  ka: 'სიმძლავრე (ცხ.ძ.)',
-                                })}
-                              </label>
-                              <input
-                                id="vehicle-pub-power"
-                                data-testid="vehicle-pub-power-input"
-                                type="number"
-                                min={0}
-                                placeholder="130"
-                                value={pubPowerHp}
-                                onChange={(e) => setPubPowerHp(e.target.value)}
-                                className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] tabular-nums"
-                              />
-                            </div>
-                            <div>
-                              <label
-                                htmlFor="vehicle-pub-color"
-                                className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
-                              >
-                                {pickLocalized(lang, {
-                                  fr: 'Couleur',
-                                  ru: 'Цвет',
-                                  hy: 'Գույն',
-                                  ka: 'ფერი',
-                                })}
-                              </label>
-                              <input
-                                id="vehicle-pub-color"
-                                data-testid="vehicle-pub-color-input"
-                                type="text"
-                                placeholder="Gris"
-                                value={pubColor}
-                                onChange={(e) => setPubColor(e.target.value)}
-                                className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)]"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label
-                              htmlFor="vehicle-pub-desc"
-                              className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
-                            >
-                              {pickLocalized(lang, {
-                                fr: 'Description pour les acheteurs',
-                                ru: 'Описание для покупателей (витрина)',
-                                hy: 'Նկարագրություն գնորդների համար',
-                                ka: 'აღწერა მყიდველებისთვის',
-                              })}
-                            </label>
-                            <textarea
-                              id="vehicle-pub-desc"
-                              data-testid="vehicle-pub-desc-input"
-                              rows={2}
-                              value={pubDescription}
-                              onChange={(e) => setPubDescription(e.target.value)}
-                              placeholder={pickLocalized(lang, {
-                                fr: 'Options, historique entretien, garantie incluse...',
-                                ru: 'Комплектация, история обслуживания, гарантия...',
-                                hy: 'Կոմպլեկտացիա, սպասարկման պատմություն...',
-                                ka: 'კომპლექტაცია, სერვისის ისტორია...',
-                              })}
-                              className="w-full px-2.5 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)]"
-                            />
-                          </div>
-
-                          {pubFeedback && (
-                            <p
-                              data-testid="vehicle-pub-feedback"
-                              className="text-[11px] font-semibold text-emerald-500"
-                            >
-                              {pubFeedback}
-                            </p>
-                          )}
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                            {showroomReady && onOpenPublicShowroom ? (
-                              <button
-                                type="button"
-                                data-testid="vehicle-pub-open-showroom-btn"
-                                onClick={() => onOpenPublicShowroom(showroomCfg.slug)}
-                                className="text-[11px] font-semibold text-emerald-500 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Globe className="w-3 h-3" />
-                                <span>/v/{showroomCfg.slug}</span>
-                              </button>
-                            ) : (
-                              <span />
-                            )}
-
-                            <button
-                              type="submit"
-                              data-testid="vehicle-pub-save-btn"
-                              disabled={isSavingPublic}
-                              className="px-3 py-1.5 rounded-lg text-[11px] font-bold bg-[var(--surface-muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] transition cursor-pointer disabled:opacity-60"
-                            >
-                              {pickLocalized(lang, {
-                                fr: 'Enregistrer',
-                                ru: 'Сохранить',
-                                hy: 'Պահպանել',
-                                ka: 'შენახვა',
-                              })}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-                    </>
-                  )}
-                </div>
-              );
-            })()}
 
             {/* Unified Purchase Regime (Pro / Particulier — synced with ЧАСТ. badge & Livre de police) & Payment Method */}
             {canSeeOwnerFinances && (() => {

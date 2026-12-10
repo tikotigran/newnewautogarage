@@ -5,29 +5,126 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   setDoc,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import {
   GarageSettings,
   PublicGarageProfile,
+  PublicInquiryRecord,
   PublicVehicleListing,
   Vehicle,
 } from '../types/garage';
 import {
   buildPublicGaragePayload,
+  buildPublicInquiryPayload,
   buildPublicListingPayload,
+  buildStandalonePublicListingPayload,
+  getPublicListingId,
   isValidPublicSlug,
+  PublicInquiryInput,
   resolveShowroomSettingsFromGarage,
   shouldVehicleBePublished,
   slugifyGarageSlug,
+  StandaloneListingInput,
+  validatePublicInquiryInput,
+  validateStandaloneListingInput,
 } from '../utils/publicShowroomUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 
 export const LOCAL_PUBLIC_GARAGES_KEY = 'autogarage_public_garages_store';
 export const LOCAL_PUBLIC_LISTINGS_KEY = 'autogarage_public_listings_store';
+export const LOCAL_PUBLIC_INQUIRIES_KEY = 'autogarage_public_inquiries_store';
+
+function withPublicReadTimeout<T>(promise: Promise<T>, ms = 10000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('firestore_read_timeout'));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+function resolveAuthoritativeOwnerId(explicitOwnerId?: string | null): string {
+  const authUid = auth.currentUser?.uid;
+  const clean = (explicitOwnerId || '').trim();
+  if (
+    authUid &&
+    (!clean ||
+      clean === 'garage_pro_dealer' ||
+      clean === 'demo_owner' ||
+      clean === 'demo_owner_2')
+  ) {
+    return authUid;
+  }
+  return clean || authUid || 'garage_pro_dealer';
+}
+
+function sanitizePublicListingForWrite(
+  raw: PublicVehicleListing,
+  profile: PublicGarageProfile
+): PublicVehicleListing {
+  const isStandalone = raw.source === 'standalone' || raw.vehicleId === null;
+  const safeId = (raw.id || raw.vehicleId || '').trim();
+  const rawPrice = Number(raw.sellingPrice);
+  const rawMileage = Number(raw.mileage);
+  const rawYear = Number(raw.year);
+  const rawPower = Number(raw.powerHp);
+  const safeStatus =
+    typeof raw.status === 'string' && raw.status !== 'sold' && /^[a-zA-Z0-9_-]+$/.test(raw.status)
+      ? raw.status.slice(0, 64)
+      : 'for_sale';
+
+  return stripUndefined({
+    id: safeId,
+    source: isStandalone ? 'standalone' : 'inventory',
+    garageId: profile.garageId,
+    garageSlug: profile.slug,
+    garageTitle: profile.title || 'Garage',
+    garageCity: profile.city || '',
+    garagePostalCode: profile.postalCode || '',
+    garagePhone: profile.phone || '',
+    garageWhatsapp: profile.whatsapp || '',
+    garageEmail: profile.email || '',
+    showInGlobalMarketplace: isStandalone
+      ? Boolean(profile.enabled && raw.showInGlobalMarketplace)
+      : Boolean(profile.enabled && profile.showInGlobalMarketplace),
+    vehicleId: isStandalone ? null : (raw.vehicleId || safeId),
+    brand: String(raw.brand || '').trim().slice(0, 80) || 'Véhicule',
+    model: String(raw.model || '').trim().slice(0, 80) || 'Modèle',
+    commercialDesignation: String(raw.commercialDesignation || '').trim().slice(0, 120),
+    year:
+      Number.isFinite(rawYear) && rawYear >= 1900 && rawYear <= 2100
+        ? Math.round(rawYear)
+        : new Date().getFullYear(),
+    mileage: Number.isFinite(rawMileage) && rawMileage >= 0 ? Math.round(rawMileage) : 0,
+    fuelType: String(raw.fuelType || '').trim().slice(0, 60),
+    transmission: String(raw.transmission || '').trim().slice(0, 60),
+    ...(Number.isFinite(rawPower) && rawPower > 0
+      ? { powerHp: Math.min(5000, Math.round(rawPower)) }
+      : {}),
+    color: String(raw.color || '').trim().slice(0, 60),
+    sellingPrice:
+      Number.isFinite(rawPrice) && rawPrice >= 0 ? Math.round(rawPrice * 100) / 100 : 0,
+    description: String(raw.description || '').trim().slice(0, 3000),
+    photos: Array.isArray(raw.photos) ? raw.photos.slice(0, 12) : [],
+    status: safeStatus,
+    updatedAt: profile.updatedAt,
+  });
+}
 
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -125,6 +222,8 @@ const DEMO_PUBLIC_GARAGE_PARIS: PublicGarageProfile = {
 
 const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
   {
+    id: 'demo_pub_peugeot_208',
+    source: 'inventory',
     garageId: DEMO_PUBLIC_GARAGE.garageId,
     garageSlug: DEMO_PUBLIC_GARAGE.slug,
     garageTitle: DEMO_PUBLIC_GARAGE.title,
@@ -155,6 +254,8 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     updatedAt: '2026-12-05T09:15:00.000Z',
   },
   {
+    id: 'demo_pub_bmw_320d',
+    source: 'inventory',
     garageId: DEMO_PUBLIC_GARAGE.garageId,
     garageSlug: DEMO_PUBLIC_GARAGE.slug,
     garageTitle: DEMO_PUBLIC_GARAGE.title,
@@ -184,6 +285,8 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     updatedAt: '2026-12-06T14:20:00.000Z',
   },
   {
+    id: 'demo_pub_toyota_yaris',
+    source: 'inventory',
     garageId: DEMO_PUBLIC_GARAGE_PARIS.garageId,
     garageSlug: DEMO_PUBLIC_GARAGE_PARIS.slug,
     garageTitle: DEMO_PUBLIC_GARAGE_PARIS.title,
@@ -230,7 +333,8 @@ export function seedLocalDemoShowroomIfEmpty(): {
     };
     const nextListings: Record<string, PublicVehicleListing> = {};
     for (const item of DEMO_PUBLIC_LISTINGS) {
-      nextListings[item.vehicleId] = item;
+      const id = getPublicListingId(item);
+      if (id) nextListings[id] = item;
     }
     writeLocalGaragesMap(nextGarages);
     writeLocalListingsMap(nextListings);
@@ -256,7 +360,7 @@ export async function checkPublicSlugAvailability(
   }
 
   try {
-    const snap = await getDoc(doc(db, 'public_garages', normalizedSlug));
+    const snap = await withPublicReadTimeout(getDoc(doc(db, 'public_garages', normalizedSlug)));
     if (snap.exists()) {
       const data = snap.data() as PublicGarageProfile;
       const sameGarage = data.garageId === currentGarageId;
@@ -282,7 +386,7 @@ export async function syncPublicGarageProfile(params: {
   previousSlug?: string;
 }): Promise<PublicGarageProfile | null> {
   const garageId = params.garageId || params.settings.garageId || DEFAULT_GARAGE_ID;
-  const ownerId = params.ownerId || auth.currentUser?.uid || 'garage_pro_dealer';
+  const ownerId = resolveAuthoritativeOwnerId(params.ownerId);
   const showroom = resolveShowroomSettingsFromGarage(params.settings, garageId);
 
   if (!isValidPublicSlug(showroom.slug)) {
@@ -311,22 +415,14 @@ export async function syncPublicGarageProfile(params: {
   const localListings = readLocalListingsMap();
   let listingsMutated = false;
   for (const [id, listing] of Object.entries(localListings)) {
-    if (listing.garageId === garageId) {
-      if (!profile.enabled) {
+    const belongsToGarage =
+      listing.garageId === garageId &&
+      (!prevSlug || listing.garageSlug === prevSlug || listing.garageSlug === profile.slug || garageId !== DEFAULT_GARAGE_ID);
+    if (belongsToGarage) {
+      if (!profile.enabled || listing.status === 'sold') {
         delete localListings[id];
       } else {
-        localListings[id] = {
-          ...listing,
-          garageSlug: profile.slug,
-          garageTitle: profile.title,
-          garageCity: profile.city || '',
-          garagePostalCode: profile.postalCode || '',
-          garagePhone: profile.phone || '',
-          garageWhatsapp: profile.whatsapp || '',
-          garageEmail: profile.email || '',
-          showInGlobalMarketplace: Boolean(profile.enabled && profile.showInGlobalMarketplace),
-          updatedAt: profile.updatedAt,
-        };
+        localListings[id] = sanitizePublicListingForWrite({ ...listing, id: listing.id || id }, profile);
       }
       listingsMutated = true;
     }
@@ -341,38 +437,67 @@ export async function syncPublicGarageProfile(params: {
 
   const targetPath = `public_garages/${profile.slug}`;
   try {
-    // 1) Write new or updated public_garages/{slug} first (required by Firestore security rules for listings)
-    await setDoc(doc(db, 'public_garages', profile.slug), profile);
+    // 1) Ensure public_garages/{slug} exists and matches owner/garageId before writing listings
+    const targetRef = doc(db, 'public_garages', profile.slug);
+    const existingTargetSnap = await getDoc(targetRef);
+    if (existingTargetSnap.exists()) {
+      const existingData = existingTargetSnap.data() as PublicGarageProfile;
+      if (
+        existingData.ownerId === auth.currentUser.uid &&
+        existingData.garageId === profile.garageId
+      ) {
+        await setDoc(targetRef, profile);
+      } else if (existingData.garageId !== profile.garageId) {
+        throw new Error('Ce lien de vitrine (/v/' + profile.slug + ') appartient déjà à un autre garage.');
+      }
+      // If existingData.ownerId !== auth.currentUser.uid but garageId matches (e.g. employee), leave owner profile intact
+    } else {
+      await setDoc(targetRef, {
+        ...profile,
+        ownerId: auth.currentUser.uid,
+      });
+    }
 
-    // 2) If slug changed, migrate existing listings owned by this garage/previousSlug before deleting old doc
-    if (prevSlug && prevSlug !== profile.slug) {
-      const oldListingsSnap = await getDocs(
-        query(collection(db, 'public_listings'), where('garageSlug', '==', prevSlug), limit(150))
+    // 2) Propagate garage profile updates & slug changes to all matching public_listings BEFORE deleting prevSlug
+    const slugsToSync = Array.from(
+      new Set([profile.slug, ...(prevSlug && prevSlug !== profile.slug ? [prevSlug] : [])].filter(isValidPublicSlug))
+    );
+    const seenDocIds = new Set<string>();
+    for (const slugCandidate of slugsToSync) {
+      const listingsSnap = await getDocs(
+        query(collection(db, 'public_listings'), where('garageSlug', '==', slugCandidate), limit(150))
       );
-      for (const lDoc of oldListingsSnap.docs) {
+      for (const lDoc of listingsSnap.docs) {
+        if (seenDocIds.has(lDoc.id)) continue;
+        seenDocIds.add(lDoc.id);
         const lData = lDoc.data() as PublicVehicleListing;
         if (lData.garageId !== garageId) continue;
-        if (!profile.enabled) {
+
+        if (!profile.enabled || lData.status === 'sold') {
           await deleteDoc(doc(db, 'public_listings', lDoc.id)).catch(() => {});
-        } else {
+          continue;
+        }
+
+        const isStandalone = lData.source === 'standalone' || lData.vehicleId === null;
+        if (isStandalone || (prevSlug && prevSlug !== profile.slug)) {
           await setDoc(
             doc(db, 'public_listings', lDoc.id),
-            stripUndefined({
-              ...lData,
-              garageSlug: profile.slug,
-              garageTitle: profile.title,
-              garageCity: profile.city || '',
-              garagePostalCode: profile.postalCode || '',
-              garagePhone: profile.phone || '',
-              garageWhatsapp: profile.whatsapp || '',
-              garageEmail: profile.email || '',
-              showInGlobalMarketplace: Boolean(profile.enabled && profile.showInGlobalMarketplace),
-              updatedAt: profile.updatedAt,
-            })
+            sanitizePublicListingForWrite({ ...lData, id: lDoc.id }, profile)
           );
         }
       }
-      await deleteDoc(doc(db, 'public_garages', prevSlug)).catch(() => {});
+    }
+
+    if (prevSlug && prevSlug !== profile.slug) {
+      const oldGarageRef = doc(db, 'public_garages', prevSlug);
+      const oldGarageSnap = await getDoc(oldGarageRef).catch(() => null);
+      if (
+        oldGarageSnap?.exists() &&
+        oldGarageSnap.data()?.ownerId === auth.currentUser.uid &&
+        oldGarageSnap.data()?.garageId === garageId
+      ) {
+        await deleteDoc(oldGarageRef).catch(() => {});
+      }
     }
 
     return profile;
@@ -397,7 +522,6 @@ export async function removePublicListing(vehicleId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'public_listings', vehicleId));
   } catch (err) {
-    // Ignore not-found or permission issue if doc never existed in public_listings
     const msg = err instanceof Error ? err.message : String(err);
     if (!msg.includes('not-found') && !msg.includes('permission-denied')) {
       handleFirestoreError(err, OperationType.DELETE, path);
@@ -413,7 +537,7 @@ export async function syncVehicleToPublicListing(params: {
 }): Promise<boolean> {
   const { vehicle, settings } = params;
   const garageId = params.garageId || vehicle.garageId || settings.garageId || DEFAULT_GARAGE_ID;
-  const ownerId = params.ownerId || vehicle.userId || auth.currentUser?.uid || 'garage_pro_dealer';
+  const ownerId = resolveAuthoritativeOwnerId(params.ownerId || vehicle.userId);
   const showroom = resolveShowroomSettingsFromGarage(settings, garageId);
   const garageProfile = buildPublicGaragePayload({
     garageId,
@@ -444,13 +568,42 @@ export async function syncVehicleToPublicListing(params: {
 
   const path = `public_listings/${vehicle.id}`;
   try {
-    // Ensure public_garages/{slug} exists & matches owner before writing listing (required by rules)
-    await setDoc(doc(db, 'public_garages', garageProfile.slug), stripUndefined(garageProfile));
+    const garageRef = doc(db, 'public_garages', garageProfile.slug);
+    const existingGarageSnap = await getDoc(garageRef);
+    if (!existingGarageSnap.exists()) {
+      await setDoc(garageRef, {
+        ...stripUndefined(garageProfile),
+        ownerId: auth.currentUser.uid,
+      });
+    } else {
+      const existingData = existingGarageSnap.data() as PublicGarageProfile;
+      if (
+        existingData.ownerId === auth.currentUser.uid &&
+        existingData.garageId === garageProfile.garageId
+      ) {
+        await setDoc(garageRef, stripUndefined(garageProfile));
+      } else if (existingData.garageId !== garageProfile.garageId) {
+        throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
+      }
+      // If existingData.ownerId !== auth.currentUser.uid and same garageId (e.g. employee), skip overwriting public_garages
+    }
+
     await setDoc(doc(db, 'public_listings', vehicle.id), listing);
     return true;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
+}
+
+export interface SyncAllPublicListingsResult {
+  syncedCount: number;
+  removedCount: number;
+  failedCount: number;
+  syncedVehicleIds: string[];
+  failedVehicleIds: string[];
+  errorsByVehicleId: Record<string, string>;
+  profileSynced: boolean;
+  profileError?: string;
 }
 
 export async function syncAllGaragePublicListings(params: {
@@ -459,18 +612,41 @@ export async function syncAllGaragePublicListings(params: {
   ownerId?: string | null;
   garageId?: string | null;
   previousSlug?: string;
-}): Promise<{ syncedCount: number; removedCount: number }> {
+}): Promise<SyncAllPublicListingsResult> {
   const garageId = params.garageId || params.settings.garageId || DEFAULT_GARAGE_ID;
-  const ownerId = params.ownerId || auth.currentUser?.uid || 'garage_pro_dealer';
-  const profile = await syncPublicGarageProfile({
-    garageId,
-    ownerId,
-    settings: params.settings,
-    previousSlug: params.previousSlug,
-  });
+  const ownerId = resolveAuthoritativeOwnerId(params.ownerId);
+
+  let profile: PublicGarageProfile | null = null;
+  let profileSynced = true;
+  let profileError: string | undefined;
+
+  try {
+    profile = await syncPublicGarageProfile({
+      garageId,
+      ownerId,
+      settings: params.settings,
+      previousSlug: params.previousSlug,
+    });
+  } catch (err) {
+    profileSynced = false;
+    profileError = err instanceof Error ? err.message : String(err);
+    const showroom = resolveShowroomSettingsFromGarage(params.settings, garageId);
+    if (isValidPublicSlug(showroom.slug)) {
+      profile = buildPublicGaragePayload({
+        garageId,
+        ownerId,
+        showroom,
+        logoUrl: params.settings.logoDataUrl || '',
+      });
+    }
+  }
 
   let syncedCount = 0;
   let removedCount = 0;
+  let failedCount = 0;
+  const syncedVehicleIds: string[] = [];
+  const failedVehicleIds: string[] = [];
+  const errorsByVehicleId: Record<string, string> = {};
 
   const scopedVehicles = params.vehicles.filter(
     (v) => !v.garageId || v.garageId === garageId
@@ -484,20 +660,42 @@ export async function syncAllGaragePublicListings(params: {
       writeLocalListingsMap(localListings);
 
       if (auth.currentUser) {
+        if (!profileSynced) {
+          failedCount += 1;
+          failedVehicleIds.push(v.id);
+          errorsByVehicleId[v.id] = profileError || 'Erreur de profil vitrine';
+          continue;
+        }
         try {
           await setDoc(doc(db, 'public_listings', v.id), listing);
+          syncedCount += 1;
+          syncedVehicleIds.push(v.id);
         } catch (err) {
-          console.warn('syncAllGaragePublicListings write warning:', v.id, err);
+          console.warn('syncAllGaragePublicListings write error:', v.id, err);
+          failedCount += 1;
+          failedVehicleIds.push(v.id);
+          errorsByVehicleId[v.id] = err instanceof Error ? err.message : String(err);
         }
+      } else {
+        syncedCount += 1;
+        syncedVehicleIds.push(v.id);
       }
-      syncedCount += 1;
     } else if (v.publishedToPublic || readLocalListingsMap()[v.id]) {
       await removePublicListing(v.id);
       removedCount += 1;
     }
   }
 
-  return { syncedCount, removedCount };
+  return {
+    syncedCount,
+    removedCount,
+    failedCount,
+    syncedVehicleIds,
+    failedVehicleIds,
+    errorsByVehicleId,
+    profileSynced,
+    profileError,
+  };
 }
 
 export async function fetchPublicGarageBySlug(rawSlug: string): Promise<PublicGarageProfile | null> {
@@ -505,7 +703,7 @@ export async function fetchPublicGarageBySlug(rawSlug: string): Promise<PublicGa
   if (!isValidPublicSlug(slug)) return null;
 
   try {
-    const snap = await getDoc(doc(db, 'public_garages', slug));
+    const snap = await withPublicReadTimeout(getDoc(doc(db, 'public_garages', slug)));
     if (snap.exists()) {
       const data = snap.data() as PublicGarageProfile;
       return { ...data, slug: snap.id };
@@ -525,6 +723,34 @@ export async function fetchPublicGarageBySlug(rawSlug: string): Promise<PublicGa
   return null;
 }
 
+function normalizeFetchedListing(docId: string, raw: PublicVehicleListing): PublicVehicleListing {
+  const isStandalone = raw.source === 'standalone' || raw.vehicleId === null;
+  const rawPrice = Number(raw.sellingPrice);
+  const rawMileage = Number(raw.mileage);
+  const rawYear = Number(raw.year);
+  const rawPower = Number(raw.powerHp);
+  return {
+    ...raw,
+    id: raw.id || docId,
+    source: isStandalone ? 'standalone' : 'inventory',
+    vehicleId: isStandalone ? null : (raw.vehicleId || docId),
+    brand: String(raw.brand || '').trim(),
+    model: String(raw.model || '').trim(),
+    commercialDesignation: String(raw.commercialDesignation || '').trim(),
+    fuelType: String(raw.fuelType || '').trim(),
+    transmission: String(raw.transmission || '').trim(),
+    color: String(raw.color || '').trim(),
+    description: String(raw.description || '').trim(),
+    sellingPrice: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0,
+    mileage: Number.isFinite(rawMileage) && rawMileage >= 0 ? rawMileage : 0,
+    year: Number.isFinite(rawYear) && rawYear >= 1900 ? rawYear : new Date().getFullYear(),
+    ...(Number.isFinite(rawPower) && rawPower > 0 ? { powerHp: rawPower } : { powerHp: undefined }),
+    photos: Array.isArray(raw.photos)
+      ? raw.photos.filter((p) => typeof p === 'string' && p.trim().length > 0)
+      : [],
+  };
+}
+
 export async function fetchPublicListingsForGarage(rawSlug: string): Promise<PublicVehicleListing[]> {
   const slug = slugifyGarageSlug(rawSlug);
   if (!isValidPublicSlug(slug)) return [];
@@ -532,16 +758,19 @@ export async function fetchPublicListingsForGarage(rawSlug: string): Promise<Pub
   const mergedById = new Map<string, PublicVehicleListing>();
 
   const localListings = readLocalListingsMap();
-  for (const item of Object.values(localListings)) {
+  for (const [key, item] of Object.entries(localListings)) {
     if (item.garageSlug === slug && item.status !== 'sold') {
-      mergedById.set(item.vehicleId, item);
+      const normalized = normalizeFetchedListing(item.id || key, item);
+      const id = getPublicListingId(normalized);
+      if (id) mergedById.set(id, normalized);
     }
   }
 
   if (slug === DEMO_PUBLIC_GARAGE.slug || slug === DEMO_PUBLIC_GARAGE_PARIS.slug) {
     for (const demo of DEMO_PUBLIC_LISTINGS) {
-      if (demo.garageSlug === slug && !mergedById.has(demo.vehicleId)) {
-        mergedById.set(demo.vehicleId, demo);
+      const id = getPublicListingId(demo);
+      if (demo.garageSlug === slug && id && !mergedById.has(id)) {
+        mergedById.set(id, demo);
       }
     }
   }
@@ -552,11 +781,11 @@ export async function fetchPublicListingsForGarage(rawSlug: string): Promise<Pub
       where('garageSlug', '==', slug),
       limit(120)
     );
-    const snap = await getDocs(q);
+    const snap = await withPublicReadTimeout(getDocs(q));
     snap.forEach((d) => {
       const item = d.data() as PublicVehicleListing;
       if (item.status !== 'sold') {
-        mergedById.set(d.id, { ...item, vehicleId: item.vehicleId || d.id });
+        mergedById.set(d.id, normalizeFetchedListing(d.id, item));
       }
     });
   } catch (err) {
@@ -571,14 +800,16 @@ export async function fetchGlobalMarketplaceListings(): Promise<PublicVehicleLis
 
   const localGarages = readLocalGaragesMap();
   const localListings = readLocalListingsMap();
-  for (const item of Object.values(localListings)) {
+  for (const [key, item] of Object.entries(localListings)) {
     const g = localGarages[item.garageSlug];
     if (
       item.status !== 'sold' &&
       item.showInGlobalMarketplace &&
       (!g || (g.enabled && g.showInGlobalMarketplace))
     ) {
-      mergedById.set(item.vehicleId, item);
+      const normalized = normalizeFetchedListing(item.id || key, item);
+      const id = getPublicListingId(normalized);
+      if (id) mergedById.set(id, normalized);
     }
   }
 
@@ -589,12 +820,12 @@ export async function fetchGlobalMarketplaceListings(): Promise<PublicVehicleLis
       where('showInGlobalMarketplace', '==', true),
       limit(150)
     );
-    const snap = await getDocs(q);
+    const snap = await withPublicReadTimeout(getDocs(q));
     snap.forEach((d) => {
       const item = d.data() as PublicVehicleListing;
       if (item.status !== 'sold') {
         hasCloudListings = true;
-        mergedById.set(d.id, { ...item, vehicleId: item.vehicleId || d.id });
+        mergedById.set(d.id, normalizeFetchedListing(d.id, item));
       }
     });
   } catch (err) {
@@ -604,12 +835,401 @@ export async function fetchGlobalMarketplaceListings(): Promise<PublicVehicleLis
   // Show curated demo listings if neither cloud nor local garages have populated listings yet
   if (!hasCloudListings && mergedById.size === 0) {
     const seeded = seedLocalDemoShowroomIfEmpty();
-    for (const item of Object.values(seeded.listings)) {
+    for (const [key, item] of Object.entries(seeded.listings)) {
       if (item.showInGlobalMarketplace && item.status !== 'sold') {
-        mergedById.set(item.vehicleId, item);
+        const normalized = normalizeFetchedListing(item.id || key, item);
+        const id = getPublicListingId(normalized);
+        if (id) mergedById.set(id, normalized);
       }
     }
   }
 
   return Array.from(mergedById.values());
 }
+
+export async function fetchPublicListingById(
+  listingId: string
+): Promise<PublicVehicleListing | null> {
+  const cleanId = (listingId || '').trim();
+  if (!cleanId) return null;
+
+  try {
+    const snap = await withPublicReadTimeout(getDoc(doc(db, 'public_listings', cleanId)));
+    if (snap.exists()) {
+      const data = snap.data() as PublicVehicleListing;
+      if (data.status !== 'sold') {
+        return normalizeFetchedListing(snap.id, data);
+      }
+    }
+  } catch (err) {
+    console.warn('fetchPublicListingById warning:', err);
+  }
+
+  const localListings = readLocalListingsMap();
+  if (localListings[cleanId] && localListings[cleanId].status !== 'sold') {
+    return normalizeFetchedListing(cleanId, localListings[cleanId]);
+  }
+  for (const [key, item] of Object.entries(localListings)) {
+    if ((item.id === cleanId || item.vehicleId === cleanId) && item.status !== 'sold') {
+      return normalizeFetchedListing(item.id || key, item);
+    }
+  }
+
+  const demoMatch = DEMO_PUBLIC_LISTINGS.find(
+    (item) => getPublicListingId(item) === cleanId && item.status !== 'sold'
+  );
+  if (demoMatch) return demoMatch;
+
+  return null;
+}
+
+export interface GaragePublicListingsFetchResult {
+  listings: PublicVehicleListing[];
+  cloudIds: string[];
+  cloudCheckSucceeded: boolean;
+}
+
+export async function fetchAllGaragePublicListingsWithSyncState(
+  garageId: string,
+  garageSlug?: string
+): Promise<GaragePublicListingsFetchResult> {
+  const mergedById = new Map<string, PublicVehicleListing>();
+  const cloudIds = new Set<string>();
+  let cloudCheckSucceeded = false;
+
+  const cleanSlug = slugifyGarageSlug(garageSlug || '');
+  const hasValidSlug = isValidPublicSlug(cleanSlug);
+
+  const localListings = readLocalListingsMap();
+  for (const [key, item] of Object.entries(localListings)) {
+    const matchesSlug = hasValidSlug && item.garageSlug === cleanSlug;
+    const matchesGarage =
+      item.garageId === garageId && (!hasValidSlug || garageId !== DEFAULT_GARAGE_ID);
+    if ((matchesSlug || matchesGarage) && item.status !== 'sold') {
+      const normalized = normalizeFetchedListing(item.id || key, item);
+      const id = getPublicListingId(normalized);
+      if (id) mergedById.set(id, normalized);
+    }
+  }
+
+  if (auth.currentUser) {
+    try {
+      const queries = [];
+      if (hasValidSlug) {
+        queries.push(
+          query(
+            collection(db, 'public_listings'),
+            where('garageSlug', '==', cleanSlug),
+            limit(150)
+          )
+        );
+      }
+      if (garageId && (garageId !== DEFAULT_GARAGE_ID || !hasValidSlug)) {
+        queries.push(
+          query(
+            collection(db, 'public_listings'),
+            where('garageId', '==', garageId),
+            limit(150)
+          )
+        );
+      }
+
+      for (const q of queries) {
+        const snap = await getDocs(q);
+        cloudCheckSucceeded = true;
+        snap.forEach((d) => {
+          const item = d.data() as PublicVehicleListing;
+          if (item.status !== 'sold') {
+            cloudIds.add(d.id);
+            mergedById.set(d.id, normalizeFetchedListing(d.id, item));
+          }
+        });
+      }
+    } catch (err) {
+      console.warn('fetchAllGaragePublicListingsWithSyncState warning:', err);
+    }
+  }
+
+  const sorted = Array.from(mergedById.values()).sort(
+    (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+  );
+
+  return {
+    listings: sorted,
+    cloudIds: Array.from(cloudIds),
+    cloudCheckSucceeded,
+  };
+}
+
+export async function fetchAllGaragePublicListings(
+  garageId: string,
+  garageSlug?: string
+): Promise<PublicVehicleListing[]> {
+  const res = await fetchAllGaragePublicListingsWithSyncState(garageId, garageSlug);
+  return res.listings;
+}
+
+export async function saveStandalonePublicListing(params: {
+  garageId?: string | null;
+  ownerId?: string | null;
+  settings: GarageSettings;
+  listingId?: string;
+  input: StandaloneListingInput;
+}): Promise<PublicVehicleListing> {
+  const validationErrors = validateStandaloneListingInput(params.input);
+  if (Object.keys(validationErrors).length > 0) {
+    throw new Error('Veuillez remplir la marque, le modèle, l’année, le kilométrage et le prix.');
+  }
+
+  const garageId = params.garageId || params.settings.garageId || DEFAULT_GARAGE_ID;
+  const ownerId = resolveAuthoritativeOwnerId(params.ownerId);
+  const showroom = resolveShowroomSettingsFromGarage(params.settings, garageId);
+  if (!isValidPublicSlug(showroom.slug)) {
+    throw new Error('Configurez d’abord un slug de vitrine publique valide.');
+  }
+
+  const garageProfile = stripUndefined(
+    buildPublicGaragePayload({
+      garageId,
+      ownerId,
+      showroom: { ...showroom, enabled: true },
+      logoUrl: params.settings.logoDataUrl || '',
+    })
+  );
+
+  const safeListingId =
+    params.listingId?.trim() ||
+    `standalone_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const payload = stripUndefined(
+    buildStandalonePublicListingPayload({
+      listingId: safeListingId,
+      input: params.input,
+      garage: garageProfile,
+    })
+  );
+
+  const localGarages = readLocalGaragesMap();
+  if (!localGarages[garageProfile.slug]) {
+    localGarages[garageProfile.slug] = garageProfile;
+    writeLocalGaragesMap(localGarages);
+  }
+
+  const localListings = readLocalListingsMap();
+  localListings[safeListingId] = payload;
+  writeLocalListingsMap(localListings);
+
+  if (!auth.currentUser) {
+    return payload;
+  }
+
+  const path = `public_listings/${safeListingId}`;
+  try {
+    const garageRef = doc(db, 'public_garages', garageProfile.slug);
+    const existingGarageSnap = await getDoc(garageRef);
+    if (!existingGarageSnap.exists()) {
+      await setDoc(garageRef, {
+        ...garageProfile,
+        ownerId: auth.currentUser.uid,
+      });
+    } else {
+      const existingData = existingGarageSnap.data() as PublicGarageProfile;
+      if (
+        existingData.ownerId === auth.currentUser.uid &&
+        existingData.garageId === garageProfile.garageId
+      ) {
+        await setDoc(garageRef, garageProfile);
+      } else if (existingData.garageId !== garageProfile.garageId) {
+        throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
+      }
+    }
+    await setDoc(doc(db, 'public_listings', safeListingId), payload);
+    return payload;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStandalonePublicListing(listingId: string): Promise<void> {
+  await removePublicListing(listingId);
+}
+
+// --- Public Buyer Inquiries (/public_inquiries) ---
+
+function readLocalInquiriesList(): PublicInquiryRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_PUBLIC_INQUIRIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PublicInquiryRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalInquiriesList(list: PublicInquiryRecord[]): void {
+  try {
+    localStorage.setItem(LOCAL_PUBLIC_INQUIRIES_KEY, JSON.stringify(list.slice(0, 100)));
+    window.dispatchEvent(new Event('autogarage_public_inquiries_updated'));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+export async function submitPublicInquiry(params: {
+  listing: PublicVehicleListing;
+  garage?: PublicGarageProfile | null;
+  input: PublicInquiryInput;
+  vehicleUrl: string;
+}): Promise<PublicInquiryRecord> {
+  const errors = validatePublicInquiryInput(params.input);
+  if (Object.keys(errors).length > 0) {
+    throw new Error('Veuillez vérifier les champs obligatoires de la demande.');
+  }
+
+  let resolvedGarage = params.garage || null;
+  if (!resolvedGarage || !resolvedGarage.ownerId) {
+    resolvedGarage = await fetchPublicGarageBySlug(params.listing.garageSlug);
+  }
+
+  const ownerId = resolvedGarage?.ownerId || auth.currentUser?.uid || 'garage_pro_dealer';
+  const inquiryId = `inq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+  const payload = stripUndefined(
+    buildPublicInquiryPayload({
+      id: inquiryId,
+      listing: params.listing,
+      ownerId,
+      input: params.input,
+      vehicleUrl: params.vehicleUrl,
+    })
+  );
+
+  // Persist locally so unauthenticated/demo storefronts also see the inquiry immediately
+  const existing = readLocalInquiriesList();
+  writeLocalInquiriesList([payload, ...existing]);
+
+  const isLocalOnlyDemo =
+    ownerId === 'demo_owner' ||
+    ownerId === 'demo_owner_2' ||
+    ownerId === 'garage_pro_dealer' ||
+    payload.listingId.startsWith('demo_pub_');
+
+  if (!isLocalOnlyDemo) {
+    try {
+      await setDoc(doc(db, 'public_inquiries', payload.id), payload);
+    } catch (err) {
+      // Do not fail buyer UX if the listing only existed locally/offline without a live Firestore public_garages doc
+      console.warn('submitPublicInquiry Firestore write warning:', err);
+    }
+  }
+
+  return payload;
+}
+
+export function subscribeOwnerPublicInquiries(
+  ownerId: string | null | undefined,
+  onData: (inquiries: PublicInquiryRecord[]) => void,
+  includeDemoLocal = false
+): () => void {
+  const mergeWithLocal = (cloudItems: PublicInquiryRecord[]): PublicInquiryRecord[] => {
+    const map = new Map<string, PublicInquiryRecord>();
+    for (const item of cloudItems) {
+      map.set(item.id, item);
+    }
+    const localItems = readLocalInquiriesList();
+    for (const item of localItems) {
+      const matchesOwner =
+        includeDemoLocal ||
+        !ownerId ||
+        item.ownerId === ownerId ||
+        item.ownerId === 'garage_pro_dealer' ||
+        item.ownerId === 'demo_owner';
+      if (matchesOwner && !map.has(item.id)) {
+        map.set(item.id, item);
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+  };
+
+  let latestCloud: PublicInquiryRecord[] = [];
+  onData(mergeWithLocal(latestCloud));
+
+  const onLocalEvent = () => {
+    onData(mergeWithLocal(latestCloud));
+  };
+  window.addEventListener('autogarage_public_inquiries_updated', onLocalEvent);
+
+  if (!auth.currentUser || !ownerId || ownerId === 'garage_pro_dealer') {
+    return () => {
+      window.removeEventListener('autogarage_public_inquiries_updated', onLocalEvent);
+    };
+  }
+
+  const q = query(
+    collection(db, 'public_inquiries'),
+    where('ownerId', '==', ownerId),
+    limit(60)
+  );
+
+  const unsubSnapshot = onSnapshot(
+    q,
+    (snap) => {
+      const next: PublicInquiryRecord[] = [];
+      snap.forEach((d) => {
+        const data = d.data() as PublicInquiryRecord;
+        next.push({ ...data, id: data.id || d.id });
+      });
+      latestCloud = next;
+      onData(mergeWithLocal(latestCloud));
+    },
+    (err) => {
+      console.warn('subscribeOwnerPublicInquiries snapshot warning:', err);
+      onData(mergeWithLocal(latestCloud));
+    }
+  );
+
+  return () => {
+    window.removeEventListener('autogarage_public_inquiries_updated', onLocalEvent);
+    unsubSnapshot();
+  };
+}
+
+export async function markPublicInquiriesRead(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const idSet = new Set(ids);
+  const local = readLocalInquiriesList();
+  let mutated = false;
+  const updated = local.map((item) => {
+    if (idSet.has(item.id) && !item.read) {
+      mutated = true;
+      return { ...item, read: true };
+    }
+    return item;
+  });
+  if (mutated) {
+    writeLocalInquiriesList(updated);
+  }
+
+  if (!auth.currentUser) return;
+  await Promise.all(
+    ids.map((id) =>
+      updateDoc(doc(db, 'public_inquiries', id), { read: true }).catch(() => {})
+    )
+  );
+}
+
+export async function deletePublicInquiry(inquiryId: string): Promise<void> {
+  if (!inquiryId) return;
+  const local = readLocalInquiriesList();
+  const next = local.filter((item) => item.id !== inquiryId);
+  if (next.length !== local.length) {
+    writeLocalInquiriesList(next);
+  }
+
+  if (!auth.currentUser) return;
+  await deleteDoc(doc(db, 'public_inquiries', inquiryId)).catch(() => {});
+}
+

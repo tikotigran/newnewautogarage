@@ -1428,6 +1428,11 @@ export async function updateVehicle(
       cleanUpdates.status === 'sold' ||
       cleanUpdates.targetSalePrice !== undefined ||
       cleanUpdates.mileage !== undefined ||
+      cleanUpdates.year !== undefined ||
+      cleanUpdates.fuelType !== undefined ||
+      cleanUpdates.gearbox !== undefined ||
+      cleanUpdates.commercialDesignation !== undefined ||
+      cleanUpdates.trim !== undefined ||
       cleanUpdates.photos !== undefined ||
       cleanUpdates.make !== undefined ||
       cleanUpdates.model !== undefined ||
@@ -1476,22 +1481,28 @@ export async function updateVehicle(
     await updateDoc(doc(db, 'vehicles', vehicleId), payload);
 
     if (cleanUpdates.status === 'sold' || cleanUpdates.publishedToPublic === false) {
-      await removePublicListing(vehicleId).catch(() => {});
+      await removePublicListing(vehicleId).catch((err) => {
+        console.warn('removePublicListing warning:', vehicleId, err);
+      });
     } else if (existingSnapshotData) {
       const mergedVehicle: Vehicle = {
         ...existingSnapshotData,
         ...(cleanUpdates as Partial<Vehicle>),
       };
       if (mergedVehicle.status === 'sold' || !mergedVehicle.publishedToPublic) {
-        await removePublicListing(vehicleId).catch(() => {});
+        await removePublicListing(vehicleId).catch((err) => {
+          console.warn('removePublicListing warning:', vehicleId, err);
+        });
       } else {
         const currentSettings = getGarageSettings(mergedVehicle.garageId);
         await syncVehicleToPublicListing({
           vehicle: mergedVehicle,
           settings: currentSettings,
-          ownerId: mergedVehicle.userId,
+          ownerId: auth.currentUser?.uid || mergedVehicle.userId,
           garageId: mergedVehicle.garageId,
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('syncVehicleToPublicListing background warning:', vehicleId, err);
+        });
       }
     }
   } catch (err) {

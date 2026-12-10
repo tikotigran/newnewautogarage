@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildPublicCarPath,
   buildPublicGaragePayload,
+  buildPublicInquiryPayload,
   buildPublicListingPayload,
+  buildStandalonePublicListingPayload,
   filterPublicListings,
   FORBIDDEN_PUBLIC_LISTING_KEYS,
+  getPublicListingId,
   isValidPublicSlug,
   normalizeWhatsappHref,
   parsePublicRoute,
@@ -12,6 +16,8 @@ import {
   shouldVehicleBePublished,
   slugifyGarageSlug,
   sortPublicListings,
+  validatePublicInquiryInput,
+  validateStandaloneListingInput,
 } from './publicShowroomUtils';
 import { PublicGarageProfile, Vehicle } from '../types/garage';
 
@@ -89,7 +95,6 @@ function makeSensitiveVehicle(overrides: Partial<Vehicle> = {}): Vehicle {
 
 test('buildPublicListingPayload strips all internal, financial, VIN, plate, buyer, and employee fields', () => {
   const vehicle = makeSensitiveVehicle();
-  // Inject extra toxic fields to verify strict allowlisting
   const noisyVehicle = {
     ...vehicle,
     expenses: [{ id: 'e1', amount: 150 }],
@@ -104,7 +109,6 @@ test('buildPublicListingPayload strips all internal, financial, VIN, plate, buye
     updatedAt: '2026-12-09T12:00:00.000Z',
   });
 
-  // Ensure every forbidden key is strictly absent
   for (const forbiddenKey of FORBIDDEN_PUBLIC_LISTING_KEYS) {
     assert.equal(
       Object.prototype.hasOwnProperty.call(listing, forbiddenKey),
@@ -113,13 +117,13 @@ test('buildPublicListingPayload strips all internal, financial, VIN, plate, buye
     );
   }
 
-  // Ensure every emitted key belongs to PUBLIC_LISTING_ALLOWED_KEYS
   const allowedSet = new Set<string>(PUBLIC_LISTING_ALLOWED_KEYS);
   for (const key of Object.keys(listing)) {
     assert.equal(allowedSet.has(key), true, `Unexpected key "${key}" in public listing`);
   }
 
-  // Verify public fields are mapped accurately
+  assert.equal(listing.id, 'veh_101');
+  assert.equal(listing.source, 'inventory');
   assert.equal(listing.vehicleId, 'veh_101');
   assert.equal(listing.garageSlug, 'garage-prestige-lyon');
   assert.equal(listing.garageCity, 'Lyon');
@@ -154,18 +158,38 @@ test('slugifyGarageSlug and isValidPublicSlug normalize French accents and punct
   assert.equal(isValidPublicSlug('bad slug!'), false);
 });
 
-test('parsePublicRoute recognizes /v/:slug, /catalogue, /marketplace and query aliases', () => {
+test('parsePublicRoute recognizes showroom, catalogue, and nested /car/:listingId detail URLs', () => {
   assert.deepEqual(parsePublicRoute('/v/garage-lyon', ''), { kind: 'showroom', slug: 'garage-lyon' });
   assert.deepEqual(parsePublicRoute('/v/garage-lyon/', ''), { kind: 'showroom', slug: 'garage-lyon' });
+  assert.deepEqual(parsePublicRoute('/v/garage-lyon/car/veh_101', ''), {
+    kind: 'showroom_car',
+    slug: 'garage-lyon',
+    listingId: 'veh_101',
+  });
   assert.deepEqual(parsePublicRoute('/', '?showroom=Garage+Paris+15'), {
     kind: 'showroom',
     slug: 'garage-paris-15',
   });
+  assert.deepEqual(parsePublicRoute('/', '?showroom=garage-lyon&car=standalone_77'), {
+    kind: 'showroom_car',
+    slug: 'garage-lyon',
+    listingId: 'standalone_77',
+  });
   assert.deepEqual(parsePublicRoute('/catalogue', ''), { kind: 'marketplace' });
   assert.deepEqual(parsePublicRoute('/marketplace/', ''), { kind: 'marketplace' });
+  assert.deepEqual(parsePublicRoute('/catalogue/car/veh_202', ''), {
+    kind: 'marketplace_car',
+    listingId: 'veh_202',
+  });
+  assert.deepEqual(parsePublicRoute('/marketplace/car/standalone_5/', ''), {
+    kind: 'marketplace_car',
+    listingId: 'standalone_5',
+  });
   assert.deepEqual(parsePublicRoute('/', '?view=catalogue'), { kind: 'marketplace' });
   assert.equal(parsePublicRoute('/', ''), null);
   assert.equal(parsePublicRoute('/admin', ''), null);
+  assert.equal(buildPublicCarPath('showroom', 'Garage Lyon!', 'standalone_9'), '/v/garage-lyon/car/standalone_9');
+  assert.equal(buildPublicCarPath('marketplace', 'garage-lyon', 'veh_101'), '/catalogue/car/veh_101');
 });
 
 test('filterPublicListings & sortPublicListings filter by city/postal department, price, year, fuel, and sort cleanly', () => {
@@ -211,4 +235,208 @@ test('buildPublicGaragePayload and normalizeWhatsappHref sanitize fields properl
   assert.equal(profile.slug, 'mon-garage-auto');
   assert.equal(profile.title, 'Mon Garage Auto');
   assert.equal(normalizeWhatsappHref(profile.whatsapp), 'https://wa.me/33611223344');
+});
+
+test('buildStandalonePublicListingPayload creates standalone listing with vehicleId null and sanitized keys', () => {
+  const errorsBad = validateStandaloneListingInput({
+    brand: '',
+    model: 'Golf',
+    year: 1850,
+    mileage: -10,
+    sellingPrice: '',
+  });
+  assert.equal(errorsBad.brand, true);
+  assert.equal(errorsBad.year, true);
+  assert.equal(errorsBad.mileage, true);
+  assert.equal(errorsBad.sellingPrice, true);
+
+  const errorsOk = validateStandaloneListingInput({
+    brand: 'Volkswagen',
+    model: 'Golf 8',
+    year: 2022,
+    mileage: 32000,
+    sellingPrice: 23500,
+  });
+  assert.deepEqual(errorsOk, {});
+
+  const standalone = buildStandalonePublicListingPayload({
+    listingId: 'standalone_golf8',
+    garage: SAMPLE_GARAGE,
+    input: {
+      brand: 'Volkswagen',
+      model: 'Golf 8',
+      commercialDesignation: '2.0 TDI 150 DSG7 R-Line',
+      year: 2022,
+      mileage: 32000,
+      fuelType: 'Diesel',
+      transmission: 'Automatique',
+      powerHp: 150,
+      color: 'Noir Intense',
+      sellingPrice: 23500,
+      description: 'Véhicule directement ajouté sur la vitrine.',
+      photos: ['data:image/jpeg;base64,ABC'],
+      showInGlobalMarketplace: false,
+    },
+    updatedAt: '2026-12-10T10:00:00.000Z',
+  });
+
+  assert.equal(standalone.id, 'standalone_golf8');
+  assert.equal(getPublicListingId(standalone), 'standalone_golf8');
+  assert.equal(standalone.source, 'standalone');
+  assert.equal(standalone.vehicleId, null);
+  assert.equal(standalone.showInGlobalMarketplace, false);
+
+  const allowedSet = new Set<string>(PUBLIC_LISTING_ALLOWED_KEYS);
+  for (const key of Object.keys(standalone)) {
+    assert.equal(allowedSet.has(key), true, `Unexpected key "${key}" in standalone listing`);
+  }
+});
+
+test('validatePublicInquiryInput & buildPublicInquiryPayload attach vehicle data and validate required fields', () => {
+  const invalid = validatePublicInquiryInput({
+    firstName: '',
+    lastName: '   ',
+    phone: '123',
+    email: 'not-an-email',
+    message: '',
+  });
+  assert.equal(invalid.firstName, true);
+  assert.equal(invalid.lastName, true);
+  assert.equal(invalid.phone, true);
+  assert.equal(invalid.email, true);
+  assert.equal(invalid.message, true);
+
+  // Valid without optional email
+  const validNoEmail = validatePublicInquiryInput({
+    firstName: 'Marc',
+    lastName: 'Lefèvre',
+    phone: '+33 6 44 55 66 77',
+    email: '',
+    message: 'Bonjour, cette voiture est-elle toujours disponible ?',
+  });
+  assert.deepEqual(validNoEmail, {});
+
+  const listing = buildStandalonePublicListingPayload({
+    listingId: 'standalone_clio',
+    garage: SAMPLE_GARAGE,
+    input: {
+      brand: 'Renault',
+      model: 'Clio V',
+      commercialDesignation: 'TCe 90 Techno',
+      year: 2023,
+      mileage: 19500,
+      sellingPrice: 15900,
+      photos: ['https://example.com/clio.jpg'],
+      showInGlobalMarketplace: true,
+    },
+  });
+
+  const inquiry = buildPublicInquiryPayload({
+    id: 'inq_test_1',
+    listing,
+    ownerId: 'owner_uid_123',
+    vehicleUrl: '/v/garage-prestige-lyon/car/standalone_clio',
+    input: {
+      firstName: '  Marc ',
+      lastName: ' Lefèvre ',
+      phone: '06 44 55 66 77',
+      email: 'marc@example.fr',
+      message: 'Je souhaite réserver un essai samedi.',
+    },
+    createdAt: '2026-12-10T11:00:00.000Z',
+  });
+
+  assert.equal(inquiry.listingId, 'standalone_clio');
+  assert.equal(inquiry.vehicleId, null);
+  assert.equal(inquiry.brand, 'Renault');
+  assert.equal(inquiry.model, 'Clio V');
+  assert.equal(inquiry.sellingPrice, 15900);
+  assert.equal(inquiry.vehicleTitle, 'Renault Clio V · TCe 90 Techno');
+  assert.equal(inquiry.vehiclePhoto, 'https://example.com/clio.jpg');
+  assert.equal(inquiry.vehicleUrl, '/v/garage-prestige-lyon/car/standalone_clio');
+  assert.equal(inquiry.firstName, 'Marc');
+  assert.equal(inquiry.lastName, 'Lefèvre');
+  assert.equal(inquiry.read, false);
+});
+
+test('filterPublicListings keeps vehicles with empty fuel/transmission and sellingPrice === 0 under default filters', () => {
+  const minimalVehicle = makeSensitiveVehicle({
+    id: 'veh_minimal',
+    make: '',
+    model: '',
+    commercialDesignation: 'Clio IV',
+    fuelType: '',
+    gearbox: '',
+    targetSalePrice: 0,
+    powerHp: 0,
+  });
+  const listing = buildPublicListingPayload({
+    vehicle: minimalVehicle,
+    garage: SAMPLE_GARAGE,
+  });
+
+  assert.equal(listing.brand.length > 0, true);
+  assert.equal(listing.model.length > 0, true);
+  assert.equal(listing.sellingPrice, 0);
+  assert.equal(listing.powerHp, undefined);
+
+  const allowedSet = new Set<string>(PUBLIC_LISTING_ALLOWED_KEYS);
+  for (const key of Object.keys(listing)) {
+    assert.equal(allowedSet.has(key), true, `Unexpected key "${key}"`);
+  }
+
+  const res = filterPublicListings([listing], {
+    search: '',
+    brand: 'all',
+    fuelType: 'all',
+    transmission: 'all',
+    maxPrice: 0,
+  });
+  assert.equal(res.length, 1);
+});
+
+import { getEligibleGarageVehiclesForShowroom } from './publicShowroomUtils';
+
+test('getEligibleGarageVehiclesForShowroom excludes sold, other garage, and already published vehicles', () => {
+  const eligible = makeSensitiveVehicle({
+    id: 'veh_eligible',
+    garageId: 'garage_lyon_1',
+    status: 'for_sale',
+    publishedToPublic: false,
+  });
+  const soldVeh = makeSensitiveVehicle({
+    id: 'veh_sold',
+    garageId: 'garage_lyon_1',
+    status: 'sold',
+    publishedToPublic: false,
+  });
+  const alreadyFlagged = makeSensitiveVehicle({
+    id: 'veh_flagged',
+    garageId: 'garage_lyon_1',
+    status: 'for_sale',
+    publishedToPublic: true,
+  });
+  const listedInCloud = makeSensitiveVehicle({
+    id: 'veh_listed',
+    garageId: 'garage_lyon_1',
+    status: 'for_sale',
+    publishedToPublic: false,
+  });
+  const otherGarage = makeSensitiveVehicle({
+    id: 'veh_other',
+    garageId: 'garage_paris_2',
+    status: 'for_sale',
+    publishedToPublic: false,
+  });
+
+  const result = getEligibleGarageVehiclesForShowroom(
+    [eligible, soldVeh, alreadyFlagged, listedInCloud, otherGarage],
+    'garage_lyon_1',
+    [{ id: 'veh_listed', vehicleId: 'veh_listed', source: 'inventory' }]
+  );
+
+  assert.deepEqual(
+    result.map((v) => v.id),
+    ['veh_eligible']
+  );
 });

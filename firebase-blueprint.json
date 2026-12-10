@@ -906,9 +906,11 @@
     },
     "PublicListing": {
       "title": "PublicListing",
-      "description": "Strictly sanitized public vehicle listing for buyers; never contains purchasePrice, expenses, repairs, margin, VIN, registrationNumber, buyer, or employee fields.",
+      "description": "Strictly sanitized public vehicle listing for buyers (synced from stock or standalone); never contains purchasePrice, expenses, repairs, margin, VIN, registrationNumber, buyer, or employee fields.",
       "type": "object",
       "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Public listing document ID" },
+        "source": { "type": "string", "enum": ["inventory", "standalone"], "description": "Listing origin: synced from internal inventory or standalone showroom listing" },
         "garageId": { "type": "string", "maxLength": 128, "description": "Seller garage workspace ID" },
         "garageSlug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "Seller garage public slug" },
         "garageTitle": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Seller garage public title" },
@@ -918,7 +920,7 @@
         "garageWhatsapp": { "type": "string", "maxLength": 40, "description": "Seller garage WhatsApp" },
         "garageEmail": { "type": "string", "maxLength": 160, "description": "Seller garage email" },
         "showInGlobalMarketplace": { "type": "boolean", "description": "Whether listing appears on /catalogue" },
-        "vehicleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Source vehicle ID" },
+        "vehicleId": { "type": "string", "maxLength": 128, "description": "Source internal vehicle ID or null for standalone listings" },
         "brand": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle brand/make" },
         "model": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle model" },
         "commercialDesignation": { "type": "string", "maxLength": 120, "description": "Commercial designation / trim" },
@@ -935,6 +937,57 @@
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
       "required": ["garageId", "garageSlug", "garageTitle", "showInGlobalMarketplace", "vehicleId", "brand", "model", "year", "mileage", "sellingPrice", "photos", "status", "updatedAt"]
+    },
+    "PublicInquiry": {
+      "title": "PublicInquiry",
+      "description": "Buyer inquiry submitted from a public vehicle detail page with auto-attached car metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Inquiry document ID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Target seller garage workspace ID" },
+        "ownerId": { "type": "string", "maxLength": 128, "description": "Target garage owner Firebase Auth UID" },
+        "garageSlug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "Seller garage slug" },
+        "garageTitle": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Seller garage title" },
+        "listingId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Public listing ID inquired about" },
+        "vehicleId": { "type": "string", "maxLength": 128, "description": "Linked internal vehicle ID or null for standalone listings" },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle brand" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle model" },
+        "year": { "type": "number", "description": "Vehicle model year" },
+        "mileage": { "type": "number", "description": "Vehicle mileage" },
+        "sellingPrice": { "type": "number", "description": "Vehicle selling price" },
+        "vehicleTitle": { "type": "string", "minLength": 1, "maxLength": 180, "description": "Formatted vehicle title" },
+        "vehiclePhoto": { "type": "string", "maxLength": 400000, "description": "Primary thumbnail URL or compressed data URL" },
+        "vehicleUrl": { "type": "string", "minLength": 1, "maxLength": 300, "description": "Relative URL to the public vehicle detail page" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Buyer first name" },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Buyer last name" },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 40, "description": "Buyer phone number" },
+        "email": { "type": "string", "maxLength": 160, "description": "Optional buyer email" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2000, "description": "Buyer message" },
+        "read": { "type": "boolean", "description": "Whether the owner has read this inquiry" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" }
+      },
+      "required": [
+        "id",
+        "garageId",
+        "ownerId",
+        "garageSlug",
+        "garageTitle",
+        "listingId",
+        "vehicleId",
+        "brand",
+        "model",
+        "year",
+        "mileage",
+        "sellingPrice",
+        "vehicleTitle",
+        "vehicleUrl",
+        "firstName",
+        "lastName",
+        "phone",
+        "message",
+        "read",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -1069,6 +1122,10 @@
     "/public_listings/{listingId}": {
       "schema": { "$ref": "#/entities/PublicListing" },
       "description": "Publicly readable sanitized vehicle listings with zero internal financial, VIN, or buyer PII fields."
+    },
+    "/public_inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/PublicInquiry" },
+      "description": "Buyer inquiries created from public vehicle pages and readable/managed exclusively by the owning garage owner."
     }
   }
 }

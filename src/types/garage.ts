@@ -1303,7 +1303,11 @@ export interface PublicGarageProfile {
   updatedAt: string;
 }
 
+export type PublicListingSource = 'inventory' | 'standalone';
+
 export interface PublicVehicleListing {
+  id?: string;
+  source?: PublicListingSource;
   garageId: string;
   garageSlug: string;
   garageTitle: string;
@@ -1313,7 +1317,7 @@ export interface PublicVehicleListing {
   garageWhatsapp?: string;
   garageEmail?: string;
   showInGlobalMarketplace: boolean;
-  vehicleId: string;
+  vehicleId: string | null;
   brand: string;
   model: string;
   commercialDesignation?: string;
@@ -1329,4 +1333,30 @@ export interface PublicVehicleListing {
   status: string;
   updatedAt: string;
 }
+
+export interface PublicInquiryRecord {
+  id: string;
+  garageId: string;
+  ownerId: string;
+  garageSlug: string;
+  garageTitle: string;
+  listingId: string;
+  vehicleId: string | null;
+  brand: string;
+  model: string;
+  year: number;
+  mileage: number;
+  sellingPrice: number;
+  vehicleTitle: string;
+  vehiclePhoto?: string;
+  vehicleUrl: string;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  email?: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
 

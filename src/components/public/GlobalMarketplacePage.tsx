@@ -12,14 +12,15 @@ import { PublicVehicleListing } from '../../types/garage';
 import { fetchGlobalMarketplaceListings } from '../../services/publicShowroomService';
 import {
   filterPublicListings,
+  getPublicListingId,
   PublicListingSortOrder,
   sortPublicListings,
 } from '../../utils/publicShowroomUtils';
 import { useI18n } from '../../i18n/I18nContext';
 import { getIntlLocale, Language, pickLocalized } from '../../utils/i18nUtils';
-import { PublicVehicleModal } from './PublicVehicleModal';
 
 interface GlobalMarketplacePageProps {
+  onSelectVehicle: (listing: PublicVehicleListing) => void;
   onOpenGarageShowroom: (slug: string) => void;
   onNavigateWorkspace?: () => void;
   canReturnToWorkspace?: boolean;
@@ -33,6 +34,7 @@ const PUBLIC_LANGS: { id: Language; label: string }[] = [
 ];
 
 export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
+  onSelectVehicle,
   onOpenGarageShowroom,
   onNavigateWorkspace,
   canReturnToWorkspace = false,
@@ -43,7 +45,6 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
 
   const [loading, setLoading] = useState(true);
   const [listings, setListings] = useState<PublicVehicleListing[]>([]);
-  const [selectedListing, setSelectedListing] = useState<PublicVehicleListing | null>(null);
   const [failedCards, setFailedCards] = useState<Record<string, boolean>>({});
 
   // Advanced Marketplace Filters
@@ -390,8 +391,9 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
           >
             {visibleListings.map((item) => {
+              const listingId = getPublicListingId(item);
               const thumb = item.photos?.[0];
-              const isBroken = !thumb || failedCards[item.vehicleId];
+              const isBroken = !thumb || failedCards[listingId];
               const specsSummary = [
                 item.year,
                 `${item.mileage.toLocaleString(intlLocale)} km`,
@@ -403,9 +405,9 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
 
               return (
                 <article
-                  key={item.vehicleId}
-                  data-testid={`marketplace-vehicle-card-${item.vehicleId}`}
-                  onClick={() => setSelectedListing(item)}
+                  key={listingId}
+                  data-testid={`marketplace-vehicle-card-${listingId}`}
+                  onClick={() => onSelectVehicle(item)}
                   className="group bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-stone-300 transition flex flex-col cursor-pointer"
                 >
                   <div className="relative aspect-[4/3] w-full bg-stone-100 overflow-hidden">
@@ -415,7 +417,7 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                         alt={`${item.brand} ${item.model}`}
                         referrerPolicy="no-referrer"
                         onError={() =>
-                          setFailedCards((prev) => ({ ...prev, [item.vehicleId]: true }))
+                          setFailedCards((prev) => ({ ...prev, [listingId]: true }))
                         }
                         className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
                       />
@@ -481,16 +483,6 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
           </section>
         )}
       </main>
-
-      <PublicVehicleModal
-        listing={selectedListing}
-        showGarageLink={true}
-        onOpenGarageShowroom={(slug) => {
-          setSelectedListing(null);
-          onOpenGarageShowroom(slug);
-        }}
-        onClose={() => setSelectedListing(null)}
-      />
     </div>
   );
 };
