@@ -29,6 +29,7 @@ import {
   isValidPublicSlug,
   PublicInquiryInput,
   resolveShowroomSettingsFromGarage,
+  sanitizePublicPhotos,
   shouldVehicleBePublished,
   slugifyGarageSlug,
   StandaloneListingInput,
@@ -36,6 +37,7 @@ import {
   validateStandaloneListingInput,
 } from '../utils/publicShowroomUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
+import { geocodeFrenchLocation, isValidCoordinates } from '../utils/geoUtils';
 
 export const LOCAL_PUBLIC_GARAGES_KEY = 'autogarage_public_garages_store';
 export const LOCAL_PUBLIC_LISTINGS_KEY = 'autogarage_public_listings_store';
@@ -100,6 +102,19 @@ function sanitizePublicListingForWrite(
     warrantyMonths: raw.warrantyMonths,
   });
 
+  const hasProfileCoords = isValidCoordinates(profile.lat, profile.lng);
+  const hasRawCoords = isValidCoordinates(raw.lat, raw.lng);
+  const resolvedLat = hasProfileCoords
+    ? Number(profile.lat)
+    : hasRawCoords
+      ? Number(raw.lat)
+      : undefined;
+  const resolvedLng = hasProfileCoords
+    ? Number(profile.lng)
+    : hasRawCoords
+      ? Number(raw.lng)
+      : undefined;
+
   return stripUndefined({
     id: safeId,
     source: isStandalone ? 'standalone' : 'inventory',
@@ -111,6 +126,9 @@ function sanitizePublicListingForWrite(
     garagePhone: profile.phone || '',
     garageWhatsapp: profile.whatsapp || '',
     garageEmail: profile.email || '',
+    ...(isValidCoordinates(resolvedLat, resolvedLng)
+      ? { lat: resolvedLat, lng: resolvedLng }
+      : {}),
     showInGlobalMarketplace: isStandalone
       ? Boolean(profile.enabled && raw.showInGlobalMarketplace)
       : Boolean(profile.enabled && profile.showInGlobalMarketplace),
@@ -130,7 +148,7 @@ function sanitizePublicListingForWrite(
     sellingPrice:
       Number.isFinite(rawPrice) && rawPrice >= 0 ? Math.round(rawPrice * 100) / 100 : 0,
     description: String(raw.description || '').trim().slice(0, 3000),
-    photos: Array.isArray(raw.photos) ? raw.photos.slice(0, 12) : [],
+    photos: sanitizePublicPhotos(raw.photos),
     status: safeStatus,
     updatedAt: profile.updatedAt,
   });
@@ -208,6 +226,8 @@ const DEMO_PUBLIC_GARAGE: PublicGarageProfile = {
   email: 'contact@garage-prestige-lyon.fr',
   logoUrl: '',
   accentColor: '#1E3A5F',
+  lat: 45.733631,
+  lng: 4.840586,
   updatedAt: '2026-12-01T10:00:00.000Z',
 };
 
@@ -227,6 +247,8 @@ const DEMO_PUBLIC_GARAGE_PARIS: PublicGarageProfile = {
   email: 'ventes@atelier-auto-etoile.fr',
   logoUrl: '',
   accentColor: '#0F766E',
+  lat: 48.8846,
+  lng: 2.3095,
   updatedAt: '2026-12-02T11:30:00.000Z',
 };
 
@@ -242,6 +264,8 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     garagePhone: DEMO_PUBLIC_GARAGE.phone,
     garageWhatsapp: DEMO_PUBLIC_GARAGE.whatsapp,
     garageEmail: DEMO_PUBLIC_GARAGE.email,
+    lat: DEMO_PUBLIC_GARAGE.lat,
+    lng: DEMO_PUBLIC_GARAGE.lng,
     showInGlobalMarketplace: true,
     vehicleId: 'demo_pub_peugeot_208',
     brand: 'Peugeot',
@@ -283,6 +307,8 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     garagePhone: DEMO_PUBLIC_GARAGE.phone,
     garageWhatsapp: DEMO_PUBLIC_GARAGE.whatsapp,
     garageEmail: DEMO_PUBLIC_GARAGE.email,
+    lat: DEMO_PUBLIC_GARAGE.lat,
+    lng: DEMO_PUBLIC_GARAGE.lng,
     showInGlobalMarketplace: true,
     vehicleId: 'demo_pub_bmw_320d',
     brand: 'BMW',
@@ -323,6 +349,8 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     garagePhone: DEMO_PUBLIC_GARAGE_PARIS.phone,
     garageWhatsapp: DEMO_PUBLIC_GARAGE_PARIS.whatsapp,
     garageEmail: DEMO_PUBLIC_GARAGE_PARIS.email,
+    lat: DEMO_PUBLIC_GARAGE_PARIS.lat,
+    lng: DEMO_PUBLIC_GARAGE_PARIS.lng,
     showInGlobalMarketplace: true,
     vehicleId: 'demo_pub_toyota_yaris',
     brand: 'Toyota',
@@ -416,6 +444,33 @@ export async function checkPublicSlugAvailability(
   return { available: true, normalizedSlug };
 }
 
+async function resolveGarageCoordinates(params: {
+  slug: string;
+  postalCode?: string;
+  city?: string;
+}): Promise<{ lat?: number; lng?: number }> {
+  const cleanPostal = (params.postalCode || '').trim();
+  const cleanCity = (params.city || '').trim();
+  if (!cleanPostal && !cleanCity) return {};
+
+  const localGarages = readLocalGaragesMap();
+  const cached = localGarages[params.slug];
+  if (
+    cached &&
+    (cached.postalCode || '').trim() === cleanPostal &&
+    (cached.city || '').trim().toLowerCase() === cleanCity.toLowerCase() &&
+    isValidCoordinates(cached.lat, cached.lng)
+  ) {
+    return { lat: Number(cached.lat), lng: Number(cached.lng) };
+  }
+
+  const geocoded = await geocodeFrenchLocation(cleanPostal, cleanCity);
+  if (geocoded) {
+    return geocoded;
+  }
+  return {};
+}
+
 export async function syncPublicGarageProfile(params: {
   garageId?: string | null;
   ownerId?: string | null;
@@ -430,12 +485,19 @@ export async function syncPublicGarageProfile(params: {
     return null;
   }
 
+  const coords = await resolveGarageCoordinates({
+    slug: showroom.slug,
+    postalCode: showroom.postalCode,
+    city: showroom.city,
+  });
+
   const profile = stripUndefined(
     buildPublicGaragePayload({
       garageId,
       ownerId,
       showroom,
       logoUrl: params.settings.logoDataUrl || '',
+      ...coords,
     })
   );
 
@@ -516,7 +578,13 @@ export async function syncPublicGarageProfile(params: {
         }
 
         const isStandalone = lData.source === 'standalone' || lData.vehicleId === null;
-        if (isStandalone || (prevSlug && prevSlug !== profile.slug)) {
+        const metadataChanged =
+          (prevSlug && prevSlug !== profile.slug) ||
+          lData.garageCity !== profile.city ||
+          lData.garagePostalCode !== profile.postalCode ||
+          lData.lat !== profile.lat ||
+          lData.lng !== profile.lng;
+        if (isStandalone || metadataChanged) {
           await setDoc(
             doc(db, 'public_listings', lDoc.id),
             sanitizePublicListingForWrite({ ...lData, id: lDoc.id }, profile)
@@ -576,11 +644,17 @@ export async function syncVehicleToPublicListing(params: {
   const garageId = params.garageId || vehicle.garageId || settings.garageId || DEFAULT_GARAGE_ID;
   const ownerId = resolveAuthoritativeOwnerId(params.ownerId || vehicle.userId);
   const showroom = resolveShowroomSettingsFromGarage(settings, garageId);
+  const coords = await resolveGarageCoordinates({
+    slug: showroom.slug,
+    postalCode: showroom.postalCode,
+    city: showroom.city,
+  });
   const garageProfile = buildPublicGaragePayload({
     garageId,
     ownerId,
     showroom,
     logoUrl: settings.logoDataUrl || '',
+    ...coords,
   });
 
   if (!shouldVehicleBePublished(vehicle, garageProfile)) {
@@ -669,11 +743,17 @@ export async function syncAllGaragePublicListings(params: {
     profileError = err instanceof Error ? err.message : String(err);
     const showroom = resolveShowroomSettingsFromGarage(params.settings, garageId);
     if (isValidPublicSlug(showroom.slug)) {
+      const coords = await resolveGarageCoordinates({
+        slug: showroom.slug,
+        postalCode: showroom.postalCode,
+        city: showroom.city,
+      });
       profile = buildPublicGaragePayload({
         garageId,
         ownerId,
         showroom,
         logoUrl: params.settings.logoDataUrl || '',
+        ...coords,
       });
     }
   }
@@ -849,6 +929,11 @@ export async function fetchGlobalMarketplaceListings(): Promise<PublicVehicleLis
 
   const localGarages = readLocalGaragesMap();
   const localListings = readLocalListingsMap();
+  const demoById = new Map<string, PublicVehicleListing>();
+  for (const demo of DEMO_PUBLIC_LISTINGS) {
+    const did = getPublicListingId(demo);
+    if (did) demoById.set(did, demo);
+  }
   for (const [key, item] of Object.entries(localListings)) {
     const g = localGarages[item.garageSlug];
     if (
@@ -858,6 +943,17 @@ export async function fetchGlobalMarketplaceListings(): Promise<PublicVehicleLis
     ) {
       const normalized = normalizeFetchedListing(item.id || key, item);
       const id = getPublicListingId(normalized);
+      if (!isValidCoordinates(normalized.lat, normalized.lng)) {
+        const fallbackGarage = g || (normalized.garageSlug === DEMO_PUBLIC_GARAGE.slug ? DEMO_PUBLIC_GARAGE : normalized.garageSlug === DEMO_PUBLIC_GARAGE_PARIS.slug ? DEMO_PUBLIC_GARAGE_PARIS : undefined);
+        const demoMatch = id ? demoById.get(id) : undefined;
+        if (fallbackGarage && isValidCoordinates(fallbackGarage.lat, fallbackGarage.lng)) {
+          normalized.lat = Number(fallbackGarage.lat);
+          normalized.lng = Number(fallbackGarage.lng);
+        } else if (demoMatch && isValidCoordinates(demoMatch.lat, demoMatch.lng)) {
+          normalized.lat = Number(demoMatch.lat);
+          normalized.lng = Number(demoMatch.lng);
+        }
+      }
       if (id) mergedById.set(id, normalized);
     }
   }
@@ -893,7 +989,51 @@ export async function fetchGlobalMarketplaceListings(): Promise<PublicVehicleLis
     }
   }
 
-  return Array.from(mergedById.values());
+  const list = Array.from(mergedById.values());
+  return enrichListingsMissingCoordinates(list);
+}
+
+async function enrichListingsMissingCoordinates(
+  listings: PublicVehicleListing[]
+): Promise<PublicVehicleListing[]> {
+  const missingLocations = new Map<string, { postalCode: string; city: string }>();
+  for (const item of listings) {
+    if (isValidCoordinates(item.lat, item.lng)) continue;
+    const postalCode = (item.garagePostalCode || '').trim();
+    const city = (item.garageCity || '').trim();
+    if (!postalCode && !city) continue;
+    const key = `${postalCode.toLowerCase()}|${city.toLowerCase()}`;
+    if (!missingLocations.has(key)) {
+      missingLocations.set(key, { postalCode, city });
+    }
+  }
+
+  if (missingLocations.size === 0) {
+    return listings;
+  }
+
+  const resolvedMap = new Map<string, { lat: number; lng: number }>();
+  await Promise.all(
+    Array.from(missingLocations.entries()).map(async ([key, loc]) => {
+      const coords = await geocodeFrenchLocation(loc.postalCode, loc.city, {
+        timeoutMs: 3000,
+      });
+      if (coords && isValidCoordinates(coords.lat, coords.lng)) {
+        resolvedMap.set(key, coords);
+      }
+    })
+  );
+
+  if (resolvedMap.size === 0) {
+    return listings;
+  }
+
+  return listings.map((item) => {
+    if (isValidCoordinates(item.lat, item.lng)) return item;
+    const key = `${(item.garagePostalCode || '').trim().toLowerCase()}|${(item.garageCity || '').trim().toLowerCase()}`;
+    const coords = resolvedMap.get(key);
+    return coords ? { ...item, lat: coords.lat, lng: coords.lng } : item;
+  });
 }
 
 export async function fetchPublicListingById(
@@ -1037,12 +1177,19 @@ export async function saveStandalonePublicListing(params: {
     throw new Error('Configurez d’abord un slug de vitrine publique valide.');
   }
 
+  const coords = await resolveGarageCoordinates({
+    slug: showroom.slug,
+    postalCode: showroom.postalCode,
+    city: showroom.city,
+  });
+
   const garageProfile = stripUndefined(
     buildPublicGaragePayload({
       garageId,
       ownerId,
       showroom: { ...showroom, enabled: true },
       logoUrl: params.settings.logoDataUrl || '',
+      ...coords,
     })
   );
 

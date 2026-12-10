@@ -910,6 +910,8 @@
         "whatsapp": { "type": "string", "maxLength": 40, "description": "Public WhatsApp phone number" },
         "logoUrl": { "type": "string", "maxLength": 450000, "description": "Public garage logo URL or compressed data URL" },
         "accentColor": { "type": "string", "maxLength": 20, "description": "Public showroom accent hex color" },
+        "lat": { "type": "number", "description": "Optional WGS84 latitude coordinate" },
+        "lng": { "type": "number", "description": "Optional WGS84 longitude coordinate" },
         "updatedAt": { "type": "string", "maxLength": 50, "description": "ISO update timestamp" }
       },
       "required": ["garageId", "ownerId", "slug", "enabled", "showInGlobalMarketplace", "title", "updatedAt"]
@@ -929,6 +931,8 @@
         "garagePhone": { "type": "string", "maxLength": 40, "description": "Seller garage phone" },
         "garageWhatsapp": { "type": "string", "maxLength": 40, "description": "Seller garage WhatsApp" },
         "garageEmail": { "type": "string", "maxLength": 160, "description": "Seller garage email" },
+        "lat": { "type": "number", "description": "Optional WGS84 latitude coordinate inherited from garage" },
+        "lng": { "type": "number", "description": "Optional WGS84 longitude coordinate inherited from garage" },
         "showInGlobalMarketplace": { "type": "boolean", "description": "Whether listing appears on /catalogue" },
         "vehicleId": { "type": "string", "maxLength": 128, "description": "Source internal vehicle ID or null for standalone listings" },
         "brand": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle brand/make" },

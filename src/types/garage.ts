@@ -1347,6 +1347,8 @@ export interface PublicGarageProfile {
   whatsapp?: string;
   logoUrl?: string;
   accentColor?: string;
+  lat?: number;
+  lng?: number;
   updatedAt: string;
 }
 
@@ -1363,6 +1365,8 @@ export interface PublicVehicleListing {
   garagePhone?: string;
   garageWhatsapp?: string;
   garageEmail?: string;
+  lat?: number;
+  lng?: number;
   showInGlobalMarketplace: boolean;
   vehicleId: string | null;
   brand: string;

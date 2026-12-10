@@ -1522,7 +1522,7 @@ export async function updateVehicle(
         await syncVehicleToPublicListing({
           vehicle: mergedVehicle,
           settings: currentSettings,
-          ownerId: auth.currentUser?.uid || mergedVehicle.userId,
+          ownerId: mergedVehicle.userId || auth.currentUser?.uid,
           garageId: mergedVehicle.garageId,
         }).catch((err) => {
           console.warn('syncVehicleToPublicListing background warning:', vehicleId, err);

@@ -525,3 +525,91 @@ test('buildStandalonePublicListingPayload sanitizes French technical specs inclu
     assert.equal(allowedSet.has(key), true, `Unexpected key "${key}" in standalone listing`);
   }
 });
+
+test('filterPublicListings & sortPublicListings filter by distance radius (10..100 km vs All France) and sort nearest-first', () => {
+  // Buyer at Lyon Bellecour (45.7578, 4.8320)
+  const buyerLyon = { lat: 45.7578, lng: 4.832 };
+
+  // Listing 1: Lyon 7e (~3 km)
+  const nearLyon = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_lyon', make: 'Peugeot' }),
+    garage: { ...SAMPLE_GARAGE, lat: 45.733631, lng: 4.840586 },
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  });
+
+  // Listing 2: Villefranche-sur-Saone (~28 km from Lyon)
+  const mediumVillefranche = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_villefranche', make: 'Renault' }),
+    garage: {
+      ...SAMPLE_GARAGE,
+      garageId: 'g_villefranche',
+      slug: 'garage-villefranche',
+      city: 'Villefranche-sur-Saône',
+      postalCode: '69400',
+      lat: 45.9896,
+      lng: 4.7192,
+    },
+    updatedAt: '2026-12-03T10:00:00.000Z',
+  });
+
+  // Listing 3: Paris 17e (~395 km from Lyon)
+  const farParis = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_paris', make: 'Toyota' }),
+    garage: {
+      ...SAMPLE_GARAGE,
+      garageId: 'g_paris',
+      slug: 'atelier-paris',
+      city: 'Paris',
+      postalCode: '75017',
+      lat: 48.8846,
+      lng: 2.3095,
+    },
+    updatedAt: '2026-12-09T10:00:00.000Z',
+  });
+
+  // Listing 4: Missing coordinates
+  const noCoords = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_nocoords', make: 'Audi' }),
+    garage: { ...SAMPLE_GARAGE, lat: undefined, lng: undefined },
+    updatedAt: '2026-12-10T10:00:00.000Z',
+  });
+
+  const all = [farParis, noCoords, mediumVillefranche, nearLyon];
+
+  // Propagated coordinates exist on listings from geocoded garages
+  assert.equal(nearLyon.lat, 45.733631);
+  assert.equal(nearLyon.lng, 4.840586);
+  assert.equal(noCoords.lat, undefined);
+
+  // 10 km -> only Lyon
+  assert.deepEqual(
+    filterPublicListings(all, { buyerLocation: buyerLyon, radiusKm: 10 }).map((l) => l.id),
+    ['v_lyon']
+  );
+
+  // 30 km -> Lyon + Villefranche
+  assert.deepEqual(
+    filterPublicListings(all, { buyerLocation: buyerLyon, radiusKm: 30 }).map((l) => l.id),
+    ['v_villefranche', 'v_lyon']
+  );
+
+  // All France (radiusKm: null) even with buyerLocation -> keeps all including noCoords
+  assert.equal(
+    filterPublicListings(all, { buyerLocation: buyerLyon, radiusKm: null, cityOrDept: 'Lyon (69002)' }).length,
+    4
+  );
+
+  // Text fallback when buyerLocation is null
+  assert.deepEqual(
+    filterPublicListings(all, { buyerLocation: null, radiusKm: null, cityOrDept: '75017' }).map((l) => l.id),
+    ['v_paris']
+  );
+
+  // Nearest-first sorting puts Lyon -> Villefranche -> Paris -> noCoords
+  const sorted = sortPublicListings(all, 'distance_asc', buyerLyon);
+  assert.deepEqual(
+    sorted.map((l) => l.id),
+    ['v_lyon', 'v_villefranche', 'v_paris', 'v_nocoords']
+  );
+});
+

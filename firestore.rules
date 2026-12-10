@@ -24,18 +24,6 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isSuperAdmin() {
-      return isSignedIn() && (
-        ((request.auth.token.email == 'blackproduction999@gmail.com' ||
-          request.auth.token.email == 'victoria.leroy456@gmail.com' ||
-          request.auth.token.email == 'tikjan1983@gmail.com' ||
-          request.auth.token.email == 'tikofrance1983@gmail.com') &&
-         request.auth.token.email_verified == true) ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['superadmin', 'platform_owner'])
-      );
-    }
-
     function hasAuthEmail() {
       return isSignedIn() &&
              'email' in request.auth.token &&
@@ -45,6 +33,22 @@ service cloud.firestore {
 
     function authEmailLower() {
       return request.auth.token.email.lower();
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        (hasAuthEmail() &&
+         authEmailLower() in [
+           'blackproduction999@gmail.com',
+           'victoria.leroy456@gmail.com',
+           'tikjan1983@gmail.com',
+           'tikofrance1983@gmail.com'
+         ] &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['superadmin', 'platform_owner'])
+      );
     }
 
     function isValidEmailDocId(id) {
@@ -1536,6 +1540,8 @@ service cloud.firestore {
                'whatsapp',
                'logoUrl',
                'accentColor',
+               'lat',
+               'lng',
                'updatedAt'
              ]) &&
              data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
@@ -1552,6 +1558,8 @@ service cloud.firestore {
              (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40)) &&
              (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 450000)) &&
              (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 20)) &&
+             (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+             (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
              data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50;
     }
 
@@ -1582,6 +1590,8 @@ service cloud.firestore {
                'garagePhone',
                'garageWhatsapp',
                'garageEmail',
+               'lat',
+               'lng',
                'showInGlobalMarketplace',
                'vehicleId',
                'brand',
@@ -1618,6 +1628,8 @@ service cloud.firestore {
              (!('garagePhone' in data) || (data.garagePhone is string && data.garagePhone.size() <= 40)) &&
              (!('garageWhatsapp' in data) || (data.garageWhatsapp is string && data.garageWhatsapp.size() <= 40)) &&
              (!('garageEmail' in data) || (data.garageEmail is string && data.garageEmail.size() <= 160)) &&
+             (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+             (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
              data.showInGlobalMarketplace is bool &&
              ((('source' in data) && data.source == 'standalone' && data.vehicleId == null) ||
               (data.vehicleId is string && data.vehicleId == listingId && isValidId(data.vehicleId))) &&
@@ -1739,13 +1751,15 @@ service cloud.firestore {
         incoming().ownerId == request.auth.uid || isSuperAdmin()
       );
       allow update: if isSignedIn() && isValidPublicSlug(slug) && isValidPublicGarage(incoming(), slug) && (
-        (existing().ownerId == request.auth.uid &&
+        isSuperAdmin() ||
+        (resource != null &&
+         existing().ownerId == request.auth.uid &&
          incoming().ownerId == existing().ownerId &&
-         incoming().garageId == existing().garageId) ||
-        isSuperAdmin()
+         incoming().garageId == existing().garageId)
       );
       allow delete: if isSignedIn() && isValidPublicSlug(slug) && (
-        existing().ownerId == request.auth.uid || isSuperAdmin()
+        isSuperAdmin() ||
+        (resource != null && existing().ownerId == request.auth.uid)
       );
     }
 
@@ -1758,7 +1772,8 @@ service cloud.firestore {
       );
       allow update: if isSignedIn() && isValidId(listingId) && isValidPublicListing(incoming(), listingId) && (
         isSuperAdmin() ||
-        (canManagePublicGarageListings(incoming().garageSlug) &&
+        (resource != null &&
+         canManagePublicGarageListings(incoming().garageSlug) &&
          get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
          incoming().garageId == existing().garageId &&
          incoming().vehicleId == existing().vehicleId &&
@@ -1769,10 +1784,12 @@ service cloud.firestore {
       );
       allow delete: if isSignedIn() && isValidId(listingId) && (
         isSuperAdmin() ||
-        canManagePublicGarageListings(existing().garageSlug) ||
-        (existing().vehicleId is string &&
-         exists(/databases/$(database)/documents/vehicles/$(listingId)) &&
-         ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId))
+        (resource != null && (
+          canManagePublicGarageListings(existing().garageSlug) ||
+          (existing().vehicleId is string &&
+           exists(/databases/$(database)/documents/vehicles/$(listingId)) &&
+           ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId))
+        ))
       );
     }
 

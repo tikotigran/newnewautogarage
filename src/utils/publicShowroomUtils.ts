@@ -6,6 +6,7 @@ import {
   PublicVehicleListing,
   Vehicle,
 } from '../types/garage';
+import { calculateDistanceKm, Coordinates, isValidCoordinates } from './geoUtils';
 
 export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'id',
@@ -18,6 +19,8 @@ export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'garagePhone',
   'garageWhatsapp',
   'garageEmail',
+  'lat',
+  'lng',
   'showInGlobalMarketplace',
   'vehicleId',
   'brand',
@@ -121,12 +124,20 @@ export type PublicRouteMatch =
   | { kind: 'marketplace_car'; listingId: string }
   | null;
 
-export type PublicListingSortOrder = 'newest' | 'price_asc' | 'price_desc' | 'mileage_asc' | 'year_desc';
+export type PublicListingSortOrder =
+  | 'newest'
+  | 'distance_asc'
+  | 'price_asc'
+  | 'price_desc'
+  | 'mileage_asc'
+  | 'year_desc';
 
 export interface PublicListingFilters {
   search?: string;
   brand?: string;
   cityOrDept?: string;
+  buyerLocation?: Coordinates | null;
+  radiusKm?: number | null;
   fuelType?: string;
   transmission?: string;
   minPrice?: number | null;
@@ -294,6 +305,8 @@ export function buildPublicGaragePayload(params: {
   ownerId: string;
   showroom: PublicShowroomSettings;
   logoUrl?: string;
+  lat?: number;
+  lng?: number;
   updatedAt?: string;
 }): PublicGarageProfile {
   const slug = slugifyGarageSlug(params.showroom.slug);
@@ -302,6 +315,7 @@ export function buildPublicGaragePayload(params: {
     typeof params.logoUrl === 'string' && params.logoUrl.trim().length <= 420_000
       ? params.logoUrl.trim()
       : '';
+  const hasValidCoords = isValidCoordinates(params.lat, params.lng);
 
   const payload: PublicGarageProfile = {
     garageId: String(params.garageId).trim().slice(0, 128),
@@ -318,6 +332,12 @@ export function buildPublicGaragePayload(params: {
     whatsapp: (params.showroom.whatsapp || '').trim().slice(0, 40),
     logoUrl,
     accentColor: (params.showroom.accentColor || '#294E7A').trim().slice(0, 20),
+    ...(hasValidCoords
+      ? {
+          lat: Math.round(Number(params.lat) * 1_000_000) / 1_000_000,
+          lng: Math.round(Number(params.lng) * 1_000_000) / 1_000_000,
+        }
+      : {}),
     updatedAt: params.updatedAt || new Date().toISOString(),
   };
 
@@ -549,6 +569,8 @@ export function buildPublicListingPayload(params: {
     warrantyMonths: vehicle.warrantyMonths,
   });
 
+  const hasGarageCoords = isValidCoordinates(garage.lat, garage.lng);
+
   const listing: PublicVehicleListing = {
     id: vehicleId,
     source: 'inventory',
@@ -560,6 +582,12 @@ export function buildPublicListingPayload(params: {
     garagePhone: (garage.phone || '').trim().slice(0, 40),
     garageWhatsapp: (garage.whatsapp || '').trim().slice(0, 40),
     garageEmail: (garage.email || '').trim().slice(0, 160),
+    ...(hasGarageCoords
+      ? {
+          lat: Math.round(Number(garage.lat) * 1_000_000) / 1_000_000,
+          lng: Math.round(Number(garage.lng) * 1_000_000) / 1_000_000,
+        }
+      : {}),
     showInGlobalMarketplace: Boolean(garage.enabled && garage.showInGlobalMarketplace),
     vehicleId,
     brand: safeBrand,
@@ -664,6 +692,8 @@ export function buildStandalonePublicListingPayload(params: {
     .trim()
     .slice(0, 120);
 
+  const hasGarageCoords = isValidCoordinates(garage.lat, garage.lng);
+
   return {
     id: safeId,
     source: 'standalone',
@@ -675,6 +705,12 @@ export function buildStandalonePublicListingPayload(params: {
     garagePhone: (garage.phone || '').trim().slice(0, 40),
     garageWhatsapp: (garage.whatsapp || '').trim().slice(0, 40),
     garageEmail: (garage.email || '').trim().slice(0, 160),
+    ...(hasGarageCoords
+      ? {
+          lat: Math.round(Number(garage.lat) * 1_000_000) / 1_000_000,
+          lng: Math.round(Number(garage.lng) * 1_000_000) / 1_000_000,
+        }
+      : {}),
     showInGlobalMarketplace: Boolean(
       garage.enabled && (input.showInGlobalMarketplace ?? garage.showInGlobalMarketplace)
     ),
@@ -801,6 +837,14 @@ export function filterPublicListings(
   const searchTerm = (filters.search || '').trim().toLowerCase();
   const brandFilter = (filters.brand || '').trim().toLowerCase();
   const cityOrDept = (filters.cityOrDept || '').trim().toLowerCase();
+  const hasBuyerPoint = isValidCoordinates(
+    filters.buyerLocation?.lat,
+    filters.buyerLocation?.lng
+  );
+  const radiusKm =
+    filters.radiusKm != null && Number.isFinite(filters.radiusKm) && filters.radiusKm > 0
+      ? Number(filters.radiusKm)
+      : null;
   const fuelFilter = (filters.fuelType || '').trim().toLowerCase();
   const txFilter = (filters.transmission || '').trim().toLowerCase();
   const minPrice =
@@ -828,7 +872,20 @@ export function filterPublicListings(
     if (brandFilter && brandFilter !== 'all' && brand !== brandFilter) {
       return false;
     }
-    if (cityOrDept) {
+    if (hasBuyerPoint && radiusKm !== null) {
+      if (!isValidCoordinates(item.lat, item.lng)) {
+        return false;
+      }
+      const dist = calculateDistanceKm(
+        filters.buyerLocation!.lat,
+        filters.buyerLocation!.lng,
+        item.lat!,
+        item.lng!
+      );
+      if (dist > radiusKm) {
+        return false;
+      }
+    } else if (!hasBuyerPoint && cityOrDept) {
       const city = (item.garageCity || '').toLowerCase();
       const postal = (item.garagePostalCode || '').toLowerCase();
       if (!city.includes(cityOrDept) && !postal.startsWith(cityOrDept) && !postal.includes(cityOrDept)) {
@@ -856,10 +913,30 @@ export function filterPublicListings(
 
 export function sortPublicListings(
   listings: PublicVehicleListing[],
-  sortBy: PublicListingSortOrder
+  sortBy: PublicListingSortOrder,
+  buyerLocation?: Coordinates | null
 ): PublicVehicleListing[] {
   const copy = [...listings];
   switch (sortBy) {
+    case 'distance_asc': {
+      if (!isValidCoordinates(buyerLocation?.lat, buyerLocation?.lng)) {
+        return copy.sort(
+          (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+        );
+      }
+      return copy.sort((a, b) => {
+        const aHas = isValidCoordinates(a.lat, a.lng);
+        const bHas = isValidCoordinates(b.lat, b.lng);
+        if (aHas && !bHas) return -1;
+        if (!aHas && bHas) return 1;
+        if (aHas && bHas) {
+          const distA = calculateDistanceKm(buyerLocation!.lat, buyerLocation!.lng, a.lat!, a.lng!);
+          const distB = calculateDistanceKm(buyerLocation!.lat, buyerLocation!.lng, b.lat!, b.lng!);
+          if (distA !== distB) return distA - distB;
+        }
+        return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
+      });
+    }
     case 'price_asc':
       return copy.sort((a, b) => a.sellingPrice - b.sellingPrice);
     case 'price_desc':

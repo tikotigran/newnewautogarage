@@ -393,7 +393,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       const syncResult = await syncAllGaragePublicListings({
         vehicles,
         settings: nextSettings,
-        ownerId: auth.currentUser?.uid || resolvedUserId,
+        ownerId: resolvedUserId || auth.currentUser?.uid,
         garageId: targetGarageId,
         previousSlug: previousSavedSlugRef.current,
       });
@@ -460,7 +460,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
 
     const fallbackProfile = buildPublicGaragePayload({
       garageId: targetGarageId,
-      ownerId: auth.currentUser?.uid || resolvedUserId,
+      ownerId: resolvedUserId || auth.currentUser?.uid || 'garage_pro_dealer',
       showroom: currentShowroom,
       logoUrl: settings.logoDataUrl || '',
     });
@@ -612,7 +612,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       await syncVehicleToPublicListing({
         vehicle: updatedVehicle,
         settings: effectiveSettings,
-        ownerId: auth.currentUser?.uid || selectedGarageVehicle.userId || resolvedUserId,
+        ownerId: selectedGarageVehicle.userId || resolvedUserId || auth.currentUser?.uid,
         garageId: targetGarageId,
       });
 
@@ -881,7 +881,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           await syncVehicleToPublicListing({
             vehicle: syncedVehicle,
             settings: nextSettings,
-            ownerId: auth.currentUser?.uid || existingVeh.userId || resolvedUserId,
+            ownerId: existingVeh.userId || resolvedUserId || auth.currentUser?.uid,
             garageId: targetGarageId,
           });
         }
@@ -893,7 +893,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       } else {
         const savedStandalone = await saveStandalonePublicListing({
           garageId: targetGarageId,
-          ownerId: auth.currentUser?.uid || resolvedUserId,
+          ownerId: resolvedUserId || auth.currentUser?.uid,
           settings: nextSettings,
           listingId: listingEditor.mode === 'edit_standalone' ? listingEditor.listingId : undefined,
           input: inputPayload,
@@ -961,14 +961,14 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           await syncVehicleToPublicListing({
             vehicle: matchedVeh,
             settings: effectiveSettings,
-            ownerId: auth.currentUser?.uid || matchedVeh.userId || resolvedUserId,
+            ownerId: matchedVeh.userId || resolvedUserId || auth.currentUser?.uid,
             garageId: targetGarageId,
           });
         }
       } else {
         await saveStandalonePublicListing({
           garageId: targetGarageId,
-          ownerId: auth.currentUser?.uid || resolvedUserId,
+          ownerId: resolvedUserId || auth.currentUser?.uid,
           settings: effectiveSettings,
           listingId: id,
           input: {
