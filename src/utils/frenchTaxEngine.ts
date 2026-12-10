@@ -14,9 +14,16 @@ import {
 
 export const FRENCH_TAX_DEFAULTS = {
   MICRO_SOCIAL_RATE: 12.3,
+  MICRO_SOCIAL_RATE_SERVICES: 21.2,
   MICRO_VL_RATE: 1.0,
   MICRO_BIC_ABATTEMENT: 71,
   MICRO_BIC_DEFAULT_IR_RATE: 11,
+  MICRO_TURNOVER_LIMIT_SALES: 188700,
+  MICRO_TURNOVER_LIMIT_SERVICES: 77700,
+  VAT_FRANCHISE_SALES: 85000,
+  VAT_FRANCHISE_MAJOR_SALES: 93500,
+  VAT_FRANCHISE_SERVICES: 37500,
+  VAT_FRANCHISE_MAJOR_SERVICES: 41250,
   IS_REDUCED_RATE: 15,
   IS_STANDARD_RATE: 25,
   IS_REDUCED_THRESHOLD: 42500,
@@ -249,10 +256,17 @@ export function createDefaultFrenchTaxConfig(
     legalStatus,
     businessTaxRegime,
     socialContributionRate: isParticulier ? 0 : FRENCH_TAX_DEFAULTS.MICRO_SOCIAL_RATE,
+    microSocialRateServices: FRENCH_TAX_DEFAULTS.MICRO_SOCIAL_RATE_SERVICES,
+    microTurnoverLimitSales: FRENCH_TAX_DEFAULTS.MICRO_TURNOVER_LIMIT_SALES,
+    microTurnoverLimitServices: FRENCH_TAX_DEFAULTS.MICRO_TURNOVER_LIMIT_SERVICES,
     versementLiberatoireEnabled: !isParticulier,
     versementLiberatoireRate: isParticulier ? 0 : FRENCH_TAX_DEFAULTS.MICRO_VL_RATE,
     microBicAbattementPercent: isParticulier ? 0 : FRENCH_TAX_DEFAULTS.MICRO_BIC_ABATTEMENT,
     microBicIncomeTaxRate: isParticulier ? 0 : FRENCH_TAX_DEFAULTS.MICRO_BIC_DEFAULT_IR_RATE,
+    vatFranchiseThresholdSales: FRENCH_TAX_DEFAULTS.VAT_FRANCHISE_SALES,
+    vatFranchiseMajorThresholdSales: FRENCH_TAX_DEFAULTS.VAT_FRANCHISE_MAJOR_SALES,
+    vatFranchiseThresholdServices: FRENCH_TAX_DEFAULTS.VAT_FRANCHISE_SERVICES,
+    vatFranchiseMajorThresholdServices: FRENCH_TAX_DEFAULTS.VAT_FRANCHISE_MAJOR_SERVICES,
     isRateMode: 'progressive_15_25',
     corporateTaxRateReduced: FRENCH_TAX_DEFAULTS.IS_REDUCED_RATE,
     corporateTaxRateStandard: FRENCH_TAX_DEFAULTS.IS_STANDARD_RATE,
@@ -268,6 +282,7 @@ export function createDefaultFrenchTaxConfig(
       ? {
           legalStatus: 'particulier' as const,
           businessTaxRegime: 'none' as const,
+          defaultProfileType: 'particulier' as const,
           socialContributionRate: 0,
           versementLiberatoireEnabled: false,
           versementLiberatoireRate: 0,
@@ -276,7 +291,9 @@ export function createDefaultFrenchTaxConfig(
           vatRegime: 'franchise_base' as const,
           vatRatePercent: 0,
         }
-      : {}),
+      : {
+          defaultProfileType: overrides?.defaultProfileType || ('micro_entrepreneur' as const),
+        }),
     effectiveDates: {
       urssaf: overrides?.effectiveDates?.urssaf || today,
       is: overrides?.effectiveDates?.is || today,
@@ -378,6 +395,48 @@ export function normalizeFrenchTaxConfig(
 
   if (isExplicitParticulier) {
     return createDefaultFrenchTaxConfig('particulier', {
+      microSocialRateServices:
+        typeof existing?.microSocialRateServices === 'number' && existing.microSocialRateServices >= 0
+          ? existing.microSocialRateServices
+          : globalDefaults?.microSocialRateServices,
+      microTurnoverLimitSales:
+        typeof existing?.microTurnoverLimitSales === 'number' && existing.microTurnoverLimitSales >= 0
+          ? existing.microTurnoverLimitSales
+          : globalDefaults?.microTurnoverLimitSales,
+      microTurnoverLimitServices:
+        typeof existing?.microTurnoverLimitServices === 'number' && existing.microTurnoverLimitServices >= 0
+          ? existing.microTurnoverLimitServices
+          : globalDefaults?.microTurnoverLimitServices,
+      vatFranchiseThresholdSales:
+        typeof existing?.vatFranchiseThresholdSales === 'number' && existing.vatFranchiseThresholdSales >= 0
+          ? existing.vatFranchiseThresholdSales
+          : globalDefaults?.vatFranchiseThresholdSales,
+      vatFranchiseMajorThresholdSales:
+        typeof existing?.vatFranchiseMajorThresholdSales === 'number' &&
+        existing.vatFranchiseMajorThresholdSales >= 0
+          ? existing.vatFranchiseMajorThresholdSales
+          : globalDefaults?.vatFranchiseMajorThresholdSales,
+      vatFranchiseThresholdServices:
+        typeof existing?.vatFranchiseThresholdServices === 'number' && existing.vatFranchiseThresholdServices >= 0
+          ? existing.vatFranchiseThresholdServices
+          : globalDefaults?.vatFranchiseThresholdServices,
+      vatFranchiseMajorThresholdServices:
+        typeof existing?.vatFranchiseMajorThresholdServices === 'number' &&
+        existing.vatFranchiseMajorThresholdServices >= 0
+          ? existing.vatFranchiseMajorThresholdServices
+          : globalDefaults?.vatFranchiseMajorThresholdServices,
+      corporateTaxRateReduced:
+        typeof existing?.corporateTaxRateReduced === 'number' && existing.corporateTaxRateReduced >= 0
+          ? existing.corporateTaxRateReduced
+          : globalDefaults?.corporateTaxRateReduced,
+      corporateTaxRateStandard:
+        typeof existing?.corporateTaxRateStandard === 'number' && existing.corporateTaxRateStandard >= 0
+          ? existing.corporateTaxRateStandard
+          : globalDefaults?.corporateTaxRateStandard,
+      reducedIsThreshold:
+        typeof existing?.reducedIsThreshold === 'number' && existing.reducedIsThreshold >= 0
+          ? existing.reducedIsThreshold
+          : globalDefaults?.reducedIsThreshold,
       effectiveDates: existing?.effectiveDates || globalDefaults?.effectiveDates,
     });
   }
@@ -437,6 +496,46 @@ export function normalizeFrenchTaxConfig(
 
     if (businessTaxRegime === 'none' || resolvedLegalStatus === 'particulier') {
       return createDefaultFrenchTaxConfig('particulier', {
+        microSocialRateServices:
+          typeof existing.microSocialRateServices === 'number'
+            ? Math.max(0, existing.microSocialRateServices)
+            : base.microSocialRateServices,
+        microTurnoverLimitSales:
+          typeof existing.microTurnoverLimitSales === 'number'
+            ? Math.max(0, existing.microTurnoverLimitSales)
+            : base.microTurnoverLimitSales,
+        microTurnoverLimitServices:
+          typeof existing.microTurnoverLimitServices === 'number'
+            ? Math.max(0, existing.microTurnoverLimitServices)
+            : base.microTurnoverLimitServices,
+        vatFranchiseThresholdSales:
+          typeof existing.vatFranchiseThresholdSales === 'number'
+            ? Math.max(0, existing.vatFranchiseThresholdSales)
+            : base.vatFranchiseThresholdSales,
+        vatFranchiseMajorThresholdSales:
+          typeof existing.vatFranchiseMajorThresholdSales === 'number'
+            ? Math.max(0, existing.vatFranchiseMajorThresholdSales)
+            : base.vatFranchiseMajorThresholdSales,
+        vatFranchiseThresholdServices:
+          typeof existing.vatFranchiseThresholdServices === 'number'
+            ? Math.max(0, existing.vatFranchiseThresholdServices)
+            : base.vatFranchiseThresholdServices,
+        vatFranchiseMajorThresholdServices:
+          typeof existing.vatFranchiseMajorThresholdServices === 'number'
+            ? Math.max(0, existing.vatFranchiseMajorThresholdServices)
+            : base.vatFranchiseMajorThresholdServices,
+        corporateTaxRateReduced:
+          typeof existing.corporateTaxRateReduced === 'number'
+            ? Math.max(0, existing.corporateTaxRateReduced)
+            : base.corporateTaxRateReduced,
+        corporateTaxRateStandard:
+          typeof existing.corporateTaxRateStandard === 'number'
+            ? Math.max(0, existing.corporateTaxRateStandard)
+            : base.corporateTaxRateStandard,
+        reducedIsThreshold:
+          typeof existing.reducedIsThreshold === 'number' && existing.reducedIsThreshold > 0
+            ? existing.reducedIsThreshold
+            : base.reducedIsThreshold,
         effectiveDates: existing.effectiveDates || base.effectiveDates,
       });
     }
@@ -451,10 +550,39 @@ export function normalizeFrenchTaxConfig(
       ...existing,
       legalStatus: resolvedLegalStatus,
       businessTaxRegime,
+      defaultProfileType: existing.defaultProfileType || 'micro_entrepreneur',
       socialContributionRate:
         !existingWasParticulier && typeof existing.socialContributionRate === 'number'
           ? Math.max(0, existing.socialContributionRate)
           : base.socialContributionRate,
+      microSocialRateServices:
+        typeof existing.microSocialRateServices === 'number'
+          ? Math.min(100, Math.max(0, existing.microSocialRateServices))
+          : base.microSocialRateServices,
+      microTurnoverLimitSales:
+        typeof existing.microTurnoverLimitSales === 'number'
+          ? Math.max(0, existing.microTurnoverLimitSales)
+          : base.microTurnoverLimitSales,
+      microTurnoverLimitServices:
+        typeof existing.microTurnoverLimitServices === 'number'
+          ? Math.max(0, existing.microTurnoverLimitServices)
+          : base.microTurnoverLimitServices,
+      vatFranchiseThresholdSales:
+        typeof existing.vatFranchiseThresholdSales === 'number'
+          ? Math.max(0, existing.vatFranchiseThresholdSales)
+          : base.vatFranchiseThresholdSales,
+      vatFranchiseMajorThresholdSales:
+        typeof existing.vatFranchiseMajorThresholdSales === 'number'
+          ? Math.max(0, existing.vatFranchiseMajorThresholdSales)
+          : base.vatFranchiseMajorThresholdSales,
+      vatFranchiseThresholdServices:
+        typeof existing.vatFranchiseThresholdServices === 'number'
+          ? Math.max(0, existing.vatFranchiseThresholdServices)
+          : base.vatFranchiseThresholdServices,
+      vatFranchiseMajorThresholdServices:
+        typeof existing.vatFranchiseMajorThresholdServices === 'number'
+          ? Math.max(0, existing.vatFranchiseMajorThresholdServices)
+          : base.vatFranchiseMajorThresholdServices,
       versementLiberatoireEnabled:
         !existingWasParticulier && typeof existing.versementLiberatoireEnabled === 'boolean'
           ? existing.versementLiberatoireEnabled
@@ -1056,11 +1184,19 @@ export function getResolvedVehicleSaleSnapshot(params: {
 const FRENCH_TAX_CONFIG_KEYS: ReadonlyArray<keyof FrenchTaxConfiguration> = [
   'legalStatus',
   'businessTaxRegime',
+  'defaultProfileType',
   'socialContributionRate',
+  'microSocialRateServices',
+  'microTurnoverLimitSales',
+  'microTurnoverLimitServices',
   'versementLiberatoireEnabled',
   'versementLiberatoireRate',
   'microBicAbattementPercent',
   'microBicIncomeTaxRate',
+  'vatFranchiseThresholdSales',
+  'vatFranchiseMajorThresholdSales',
+  'vatFranchiseThresholdServices',
+  'vatFranchiseMajorThresholdServices',
   'isRateMode',
   'corporateTaxRateReduced',
   'corporateTaxRateStandard',

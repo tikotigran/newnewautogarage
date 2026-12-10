@@ -18,6 +18,7 @@ import {
   Palette,
   Phone,
   Send,
+  ShieldCheck,
   Store,
   Zap,
 } from 'lucide-react';
@@ -29,7 +30,9 @@ import {
 } from '../../services/publicShowroomService';
 import {
   buildPublicCarPath,
+  formatFirstRegistrationDate,
   getPublicListingId,
+  normalizeCritAir,
   normalizeWhatsappHref,
   PublicInquiryValidationErrors,
   validatePublicInquiryInput,
@@ -54,6 +57,15 @@ const PUBLIC_LANGS: { id: Language; label: string }[] = [
   { id: 'hy', label: 'HY' },
   { id: 'ka', label: 'KA' },
 ];
+
+const CRIT_AIR_BADGE_STYLES: Record<string, string> = {
+  '0': 'bg-emerald-600 text-white border-emerald-700',
+  '1': 'bg-purple-700 text-white border-purple-800',
+  '2': 'bg-amber-400 text-slate-950 border-amber-500',
+  '3': 'bg-orange-500 text-white border-orange-600',
+  '4': 'bg-rose-900 text-white border-rose-950',
+  '5': 'bg-zinc-700 text-white border-zinc-800',
+};
 
 export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = ({
   listingId,
@@ -183,51 +195,246 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
       ? `${listing.sellingPrice.toLocaleString(intlLocale)} €`
       : L('Prix sur demande', 'Цена по запросу', 'Գինը պայմանագրային', 'ფასი შეთანხმებით');
 
-  const specs = listing
+  const versionText = (
+    listing?.versionConstructeur ||
+    listing?.commercialDesignation ||
+    ''
+  ).trim();
+  const rawFinitionText = (listing?.finitionConstructeur || '').trim();
+  const finitionText =
+    rawFinitionText && !versionText.toLowerCase().includes(rawFinitionText.toLowerCase())
+      ? rawFinitionText
+      : '';
+  const formattedFirstReg = formatFirstRegistrationDate(listing?.firstRegistrationDate);
+  const normalizedCritAir = normalizeCritAir(listing?.critAir);
+  const powerDinValue =
+    listing?.powerHp && listing.powerHp > 0 ? `${listing.powerHp} Ch` : '';
+  const powerFiscalValue =
+    listing?.fiscalPowerCv && listing.fiscalPowerCv > 0 ? `${listing.fiscalPowerCv} Cv` : '';
+  const combinedPowerValue = [powerDinValue, powerFiscalValue].filter(Boolean).join(' · ');
+
+  const renderCritAirBadge = (level: string) => (
+    <span
+      data-testid="public-detail-critair-badge"
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold border tabular-nums ${
+        CRIT_AIR_BADGE_STYLES[level] || 'bg-slate-700 text-white border-slate-800'
+      }`}
+    >
+      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-85" />
+      <span>Crit&apos;Air {level}</span>
+    </span>
+  );
+
+  const specs: {
+    icon: React.ComponentType<{ className?: string }>;
+    label: string;
+    value: React.ReactNode;
+  }[] = listing
     ? [
         {
           icon: Calendar,
-          label: L('Année', 'Год выпуска', 'Տարեթիվ', 'წელი'),
-          value: String(listing.year),
+          label: formattedFirstReg
+            ? L('1ère MEC', '1-я рег.', 'Առաջին գրանցում', '1-ლი რეგ.')
+            : L('Année', 'Год выпуска', 'Տարեթիվ', 'წელი'),
+          value: formattedFirstReg || String(listing.year),
         },
         {
           icon: Gauge,
           label: L('Kilométrage', 'Пробег', 'Վազք', 'გარბენი'),
           value: `${listing.mileage.toLocaleString(intlLocale)} km`,
         },
-        ...(listing.fuelType
+        ...(listing.fuelType?.trim()
           ? [
               {
                 icon: Fuel,
                 label: L('Énergie', 'Топливо', 'Վառելիք', 'საწვავი'),
-                value: listing.fuelType,
+                value: listing.fuelType.trim(),
               },
             ]
           : []),
-        ...(listing.transmission
+        ...(listing.transmission?.trim()
           ? [
               {
                 icon: Cog,
                 label: L('Boîte', 'КПП', 'Փոխանցումատուփ', 'გადაცემათა კოლოფი'),
-                value: listing.transmission,
+                value: listing.transmission.trim(),
               },
             ]
           : []),
-        ...(listing.powerHp
+        ...(combinedPowerValue
           ? [
               {
                 icon: Zap,
                 label: L('Puissance', 'Мощность', 'Հզորություն', 'სიმძლავრე'),
-                value: `${listing.powerHp} ch`,
+                value: combinedPowerValue,
               },
             ]
           : []),
-        ...(listing.color
+        ...(normalizedCritAir !== undefined
+          ? [
+              {
+                icon: ShieldCheck,
+                label: "Crit'Air",
+                value: renderCritAirBadge(normalizedCritAir),
+              },
+            ]
+          : listing.color?.trim()
           ? [
               {
                 icon: Palette,
                 label: L('Couleur', 'Цвет', 'Գույն', 'ფერი'),
-                value: listing.color,
+                value: listing.color.trim(),
+              },
+            ]
+          : []),
+      ]
+    : [];
+
+  const technicalSpecRows: { key: string; label: string; value: React.ReactNode }[] = listing
+    ? [
+        ...(listing.brand?.trim()
+          ? [{ key: 'brand', label: L('Marque', 'Марка', 'Մակնիշ', 'მარკა'), value: listing.brand.trim() }]
+          : []),
+        ...(listing.model?.trim()
+          ? [{ key: 'model', label: L('Modèle', 'Модель', 'Մոդել', 'მოდელი'), value: listing.model.trim() }]
+          : []),
+        ...(versionText
+          ? [
+              {
+                key: 'version',
+                label: L('Version Constructeur', 'Версия производителя', 'Տարբերակ', 'ვერსია'),
+                value: versionText,
+              },
+            ]
+          : []),
+        ...(rawFinitionText
+          ? [
+              {
+                key: 'finition',
+                label: L('Finition Constructeur', 'Комплектация', 'Համալրում', 'კომპლექტაცია'),
+                value: rawFinitionText,
+              },
+            ]
+          : []),
+        ...(listing.year > 0
+          ? [
+              {
+                key: 'year',
+                label: L('Année modèle', 'Год выпуска', 'Տարեթիվ', 'წელი'),
+                value: String(listing.year),
+              },
+            ]
+          : []),
+        ...(formattedFirstReg
+          ? [
+              {
+                key: 'firstReg',
+                label: L(
+                  '1ère mise en circulation',
+                  '1-я регистрация',
+                  'Առաջին գրանցում',
+                  'პირველი რეგისტრაცია'
+                ),
+                value: formattedFirstReg,
+              },
+            ]
+          : []),
+        ...(Number.isFinite(Number(listing.mileage)) && Number(listing.mileage) >= 0
+          ? [
+              {
+                key: 'mileage',
+                label: L('Kilométrage', 'Пробег', 'Վազք', 'გარბენი'),
+                value: `${Number(listing.mileage).toLocaleString(intlLocale)} km`,
+              },
+            ]
+          : []),
+        ...(listing.fuelType?.trim()
+          ? [
+              {
+                key: 'fuel',
+                label: L('Énergie', 'Топливо', 'Վառելիք', 'საწვავი'),
+                value: listing.fuelType.trim(),
+              },
+            ]
+          : []),
+        ...(listing.transmission?.trim()
+          ? [
+              {
+                key: 'transmission',
+                label: L('Boîte de vitesse', 'Коробка передач', 'Փոխանցումատուփ', 'გადაცემათა კოლოფი'),
+                value: listing.transmission.trim(),
+              },
+            ]
+          : []),
+        ...(listing.bodyType?.trim()
+          ? [
+              {
+                key: 'bodyType',
+                label: L('Type de véhicule', 'Тип кузова', 'Թափքի տեսակ', 'ძარის ტიპი'),
+                value: listing.bodyType.trim(),
+              },
+            ]
+          : []),
+        ...(listing.doors && listing.doors > 0
+          ? [
+              {
+                key: 'doors',
+                label: L('Nombre de portes', 'Количество дверей', 'Դռների քանակ', 'კარების რაოდენობა'),
+                value: String(listing.doors),
+              },
+            ]
+          : []),
+        ...(listing.seats && listing.seats > 0
+          ? [
+              {
+                key: 'seats',
+                label: L('Nombre de places', 'Количество мест', 'Նստատեղեր', 'ადგილების რაოდენობა'),
+                value: String(listing.seats),
+              },
+            ]
+          : []),
+        ...(powerDinValue
+          ? [
+              {
+                key: 'powerHp',
+                label: L('Puissance DIN', 'Мощность DIN', 'Հզորություն DIN', 'სიმძლავრე DIN'),
+                value: powerDinValue,
+              },
+            ]
+          : []),
+        ...(powerFiscalValue
+          ? [
+              {
+                key: 'fiscalPowerCv',
+                label: L('Puissance fiscale', 'Налоговая мощность', 'Հարկային հզորություն', 'საგადასახადო სიმძლავრე'),
+                value: powerFiscalValue,
+              },
+            ]
+          : []),
+        ...(listing.color?.trim()
+          ? [
+              {
+                key: 'color',
+                label: L('Couleur', 'Цвет', 'Գույն', 'ფერი'),
+                value: listing.color.trim(),
+              },
+            ]
+          : []),
+        ...(normalizedCritAir !== undefined
+          ? [
+              {
+                key: 'critAir',
+                label: "Crit'Air",
+                value: renderCritAirBadge(normalizedCritAir),
+              },
+            ]
+          : []),
+        ...(listing.warrantyMonths && listing.warrantyMonths > 0
+          ? [
+              {
+                key: 'warranty',
+                label: L('Garantie', 'Гарантия', 'Երաշխիք', 'გარანტია'),
+                value: `${listing.warrantyMonths} ${L('mois', 'мес.', 'ամիս', 'თვე')}`,
               },
             ]
           : []),
@@ -378,9 +585,9 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
           </div>
 
           {/* Main Product Detail Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left: Large Multi-Photo Gallery & Description */}
-            <div className="lg:col-span-7 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            {/* Gallery (Top-left on desktop, 1st on mobile) */}
+            <div className="lg:col-span-7 lg:col-start-1">
               <div className="bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs">
                 <div className="relative aspect-[4/3] w-full bg-stone-100 overflow-hidden">
                   {hasPhoto ? (
@@ -457,22 +664,10 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                   </div>
                 )}
               </div>
-
-              {/* Description Card (Desktop below gallery, accessible cleanly) */}
-              {listing.description && (
-                <section className="bg-white border border-stone-200 rounded-2xl p-6 shadow-xs space-y-2.5">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    {L('Description du véhicule', 'Описание автомобиля', 'Նկարագրություն', 'ავტომობილის აღწერა')}
-                  </h2>
-                  <p className="text-sm sm:text-base leading-relaxed text-slate-700 whitespace-pre-line">
-                    {listing.description}
-                  </p>
-                </section>
-              )}
             </div>
 
-            {/* Right: Contiguous Purchase/Specs & Seller Contact Module */}
-            <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
+            {/* Right: Contiguous Purchase/Specs & Seller Contact Module (2nd on mobile, sticky right on desktop) */}
+            <div className="lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-24 space-y-5">
               <section className="bg-white border border-stone-200 rounded-2xl p-6 shadow-xs space-y-5">
                 <div className="space-y-1.5">
                   <h1
@@ -481,9 +676,12 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                   >
                     {resolvedTitle}
                   </h1>
-                  {listing.commercialDesignation && (
-                    <p className="text-sm font-medium text-slate-600">
-                      {listing.commercialDesignation}
+                  {(versionText || finitionText) && (
+                    <p
+                      data-testid="public-detail-subtitle"
+                      className="text-sm font-medium text-slate-600"
+                    >
+                      {[versionText, finitionText].filter(Boolean).join(' · ')}
                     </p>
                   )}
                 </div>
@@ -608,6 +806,49 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                 </div>
               </section>
             </div>
+
+            {/* Technical Specifications Card (Carte Grise / La Centrale format) */}
+            {technicalSpecRows.length > 0 && (
+              <section
+                data-testid="public-detail-technical-specs"
+                className="lg:col-span-7 lg:col-start-1 bg-white border border-stone-200 rounded-2xl p-6 shadow-xs space-y-4"
+              >
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {L(
+                    'Caractéristiques techniques',
+                    'Технические характеристики',
+                    'Տեխնիկական բնութագիր',
+                    'ტექნიკური მახასიათებლები'
+                  )}
+                </h2>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
+                  {technicalSpecRows.map((row) => (
+                    <div
+                      key={row.key}
+                      data-testid={`public-detail-tech-row-${row.key}`}
+                      className="flex items-center justify-between gap-4 py-2.5 border-b border-stone-100"
+                    >
+                      <dt className="text-xs sm:text-sm text-slate-500 shrink-0">{row.label}</dt>
+                      <dd className="text-xs sm:text-sm font-semibold text-slate-900 text-right tabular-nums">
+                        {row.value}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
+
+            {/* Description Card */}
+            {listing.description && (
+              <section className="lg:col-span-7 lg:col-start-1 bg-white border border-stone-200 rounded-2xl p-6 shadow-xs space-y-2.5">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {L('Description du véhicule', 'Описание автомобиля', 'Նկարագրություն', 'ავტომობილის აღწერა')}
+                </h2>
+                <p className="text-sm sm:text-base leading-relaxed text-slate-700 whitespace-pre-line">
+                  {listing.description}
+                </p>
+              </section>
+            )}
           </div>
 
           {/* Inline Vehicle Inquiry Form */}
@@ -660,7 +901,7 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-bold text-slate-900 truncate">
                     {resolvedTitle}
-                    {listing.commercialDesignation ? ` · ${listing.commercialDesignation}` : ''}
+                    {versionText ? ` · ${versionText}` : ''}
                   </p>
                   <p className="text-xs text-slate-500 tabular-nums mt-0.5">
                     {listing.year} · {listing.mileage.toLocaleString(intlLocale)} km

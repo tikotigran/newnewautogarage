@@ -8,8 +8,11 @@ import {
   buildStandalonePublicListingPayload,
   filterPublicListings,
   FORBIDDEN_PUBLIC_LISTING_KEYS,
+  formatFirstRegistrationDate,
   getPublicListingId,
   isValidPublicSlug,
+  mapVehicleBodyTypeToPublic,
+  normalizeCritAir,
   normalizeWhatsappHref,
   parsePublicRoute,
   PUBLIC_LISTING_ALLOWED_KEYS,
@@ -439,4 +442,86 @@ test('getEligibleGarageVehiclesForShowroom excludes sold, other garage, and alre
     result.map((v) => v.id),
     ['veh_eligible']
   );
+});
+
+test('buildPublicListingPayload auto-populates French Carte Grise specs while still hiding VIN/plate/D.2/prices', () => {
+  const vehicle = makeSensitiveVehicle({
+    firstRegistrationDate: '2021-06-15',
+    bodyType: 'BREAK',
+    typeVariantVersion: 'SECRET-CNIT-D2',
+    versionConstructeur: '3008 1.5 BlueHDi 130ch S&S GT Line EAT8',
+    finitionConstructeur: 'GT Line',
+    doors: 5,
+    seats: 5,
+    fiscalPowerCv: 7,
+    powerHp: 130,
+    critAir: '2',
+    warrantyMonths: 12,
+  });
+
+  const listing = buildPublicListingPayload({
+    vehicle,
+    garage: SAMPLE_GARAGE,
+  });
+
+  assert.equal(listing.versionConstructeur, '3008 1.5 BlueHDi 130ch S&S GT Line EAT8');
+  assert.equal(listing.finitionConstructeur, 'GT Line');
+  assert.equal(listing.firstRegistrationDate, '2021-06-15');
+  assert.equal(formatFirstRegistrationDate(listing.firstRegistrationDate), '15/06/2021');
+  assert.equal(listing.bodyType, 'Break');
+  assert.equal(listing.doors, 5);
+  assert.equal(listing.seats, 5);
+  assert.equal(listing.fiscalPowerCv, 7);
+  assert.equal(listing.powerHp, 130);
+  assert.equal(listing.critAir, '2');
+  assert.equal(listing.warrantyMonths, 12);
+
+  for (const forbiddenKey of FORBIDDEN_PUBLIC_LISTING_KEYS) {
+    assert.equal(Object.prototype.hasOwnProperty.call(listing, forbiddenKey), false);
+  }
+});
+
+test('buildStandalonePublicListingPayload sanitizes French technical specs including CritAir 0 and omits invalid/empty values', () => {
+  assert.equal(normalizeCritAir('0'), '0');
+  assert.equal(normalizeCritAir("Crit'Air 1"), '1');
+  assert.equal(normalizeCritAir('9'), undefined);
+  assert.equal(mapVehicleBodyTypeToPublic('CI'), 'Berline');
+
+  const listing = buildStandalonePublicListingPayload({
+    listingId: 'standalone_megane_etech',
+    garage: SAMPLE_GARAGE,
+    input: {
+      brand: 'Renault',
+      model: 'Mégane E-Tech',
+      versionConstructeur: 'EV60 220ch super charge Techno',
+      finitionConstructeur: 'Techno',
+      year: 2023,
+      firstRegistrationDate: '06/2023',
+      mileage: 14000,
+      fuelType: 'Électrique',
+      transmission: 'Automatique',
+      bodyType: 'SUV / 4x4',
+      doors: '5',
+      seats: '5',
+      fiscalPowerCv: '4',
+      powerHp: '220',
+      critAir: '0',
+      color: 'Bleu Nocturne',
+      warrantyMonths: '0',
+      sellingPrice: 28900,
+    },
+  });
+
+  assert.equal(listing.critAir, '0');
+  assert.equal(listing.doors, 5);
+  assert.equal(listing.seats, 5);
+  assert.equal(listing.fiscalPowerCv, 4);
+  assert.equal(listing.powerHp, 220);
+  assert.equal(listing.firstRegistrationDate, '06/2023');
+  assert.equal(listing.warrantyMonths, undefined);
+
+  const allowedSet = new Set<string>(PUBLIC_LISTING_ALLOWED_KEYS);
+  for (const key of Object.keys(listing)) {
+    assert.equal(allowedSet.has(key), true, `Unexpected key "${key}" in standalone listing`);
+  }
 });

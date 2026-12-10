@@ -19,7 +19,17 @@
         "gearbox": { "type": "string", "maxLength": 60, "description": "Transmission / gearbox type" },
         "typeVariantVersion": { "type": "string", "maxLength": 80, "description": "Carte Grise D.2 type/variant/version" },
         "nationalGenre": { "type": "string", "maxLength": 30, "description": "Carte Grise J.1 national genre" },
-        "bodyType": { "type": "string", "maxLength": 30, "description": "Carte Grise J.3 body type" },
+        "bodyType": { "type": "string", "maxLength": 60, "description": "Carte Grise J.3 or commercial body type (Berline, Break, SUV, etc.)" },
+        "firstRegistrationDate": { "type": "string", "maxLength": 30, "description": "Carte Grise B first registration date" },
+        "versionConstructeur": { "type": "string", "maxLength": 140, "description": "Manufacturer version string" },
+        "finitionConstructeur": { "type": "string", "maxLength": 80, "description": "Manufacturer trim/finish level" },
+        "doors": { "type": "number", "description": "Number of doors" },
+        "seats": { "type": "number", "description": "Number of seats" },
+        "fiscalPowerCv": { "type": "number", "description": "French fiscal horsepower (P.6 in Cv)" },
+        "critAir": { "type": "string", "enum": ["0", "1", "2", "3", "4", "5", ""], "description": "French Crit'Air vignette level (0-5)" },
+        "powerHp": { "type": "number", "description": "Engine DIN power in Ch" },
+        "color": { "type": "string", "maxLength": 60, "description": "Exterior color" },
+        "warrantyMonths": { "type": "number", "description": "Included warranty duration in months" },
         "formulaNumber": { "type": "string", "maxLength": 60, "description": "Carte Grise formula number" },
         "certificateDate": { "type": "string", "maxLength": 30, "description": "Carte Grise issue date (I)" },
         "purchaseDate": { "type": "string", "description": "Date of acquisition (YYYY-MM-DD)" },
@@ -132,7 +142,7 @@
         "displayName": { "type": "string", "maxLength": 100, "description": "Display name" },
         "garageName": { "type": "string", "maxLength": 120, "description": "Primary garage name" },
         "profileType": { "type": "string", "enum": ["particulier", "micro_entrepreneur"], "description": "Active application profile type" },
-        "role": { "type": "string", "enum": ["user", "superadmin"], "description": "RBAC role" },
+        "role": { "type": "string", "enum": ["user", "superadmin", "platform_owner"], "description": "RBAC role" },
         "planId": { "type": "string", "enum": ["starter", "pro", "enterprise"], "description": "Subscription plan" },
         "plan": { "type": "string", "enum": ["starter", "pro", "enterprise"], "description": "Subscription plan alias" },
         "subscriptionTier": { "type": "string", "enum": ["starter", "pro", "enterprise"], "description": "Subscription tier alias" },
@@ -924,12 +934,21 @@
         "brand": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle brand/make" },
         "model": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle model" },
         "commercialDesignation": { "type": "string", "maxLength": 120, "description": "Commercial designation / trim" },
+        "versionConstructeur": { "type": "string", "maxLength": 140, "description": "Manufacturer version string (e.g. 308 SW 1.5 BlueHDi 130ch S&S Active Pack)" },
+        "finitionConstructeur": { "type": "string", "maxLength": 80, "description": "Manufacturer finish / trim name (e.g. Active Pack)" },
         "year": { "type": "number", "description": "Model year" },
+        "firstRegistrationDate": { "type": "string", "maxLength": 20, "description": "First registration date (MM/YYYY or YYYY-MM-DD)" },
         "mileage": { "type": "number", "description": "Vehicle mileage in km" },
         "fuelType": { "type": "string", "maxLength": 60, "description": "Fuel type" },
         "transmission": { "type": "string", "maxLength": 60, "description": "Transmission / gearbox" },
-        "powerHp": { "type": "number", "description": "Engine power in HP/ch" },
+        "bodyType": { "type": "string", "maxLength": 60, "description": "Vehicle body type (Berline, Break, SUV / 4x4, etc.)" },
+        "doors": { "type": "number", "description": "Number of doors (2-9)" },
+        "seats": { "type": "number", "description": "Number of seats (1-15)" },
+        "fiscalPowerCv": { "type": "number", "description": "French fiscal horsepower (Puissance fiscale in Cv)" },
+        "powerHp": { "type": "number", "description": "Engine power in HP/Ch" },
+        "critAir": { "type": "string", "enum": ["0", "1", "2", "3", "4", "5"], "description": "French Crit'Air vignette level (0-5)" },
         "color": { "type": "string", "maxLength": 60, "description": "Exterior color" },
+        "warrantyMonths": { "type": "number", "description": "Warranty duration in months" },
         "sellingPrice": { "type": "number", "description": "Public selling price in EUR" },
         "description": { "type": "string", "maxLength": 3000, "description": "Public vehicle description" },
         "photos": { "type": "array", "description": "Bounded public vehicle photos (max 12)" },
@@ -988,6 +1007,28 @@
         "read",
         "createdAt"
       ]
+    },
+    "PlatformAuditLogEntry": {
+      "title": "PlatformAuditLogEntry",
+      "description": "Immutable SuperAdmin audit log recording changes to Feature Flags and French Tax Defaults.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Audit log ID" },
+        "section": { "type": "string", "enum": ["feature_flags", "tax_defaults"], "description": "Platform admin settings section" },
+        "actionType": {
+          "type": "string",
+          "enum": ["feature_flag_updated", "feature_flags_bulk_saved", "feature_flags_reset", "tax_defaults_updated", "tax_defaults_reset"],
+          "description": "Audit action type"
+        },
+        "actorUid": { "type": "string", "maxLength": 128, "description": "Admin UID" },
+        "actorEmail": { "type": "string", "maxLength": 160, "description": "Admin email" },
+        "actorRole": { "type": "string", "enum": ["superadmin", "platform_owner"], "description": "Admin role" },
+        "targetDoc": { "type": "string", "maxLength": 160, "description": "Target Firestore document path" },
+        "summary": { "type": "string", "maxLength": 240, "description": "Change summary" },
+        "changes": { "type": "array", "description": "Exact field-level oldValue -> newValue diffs" },
+        "timestamp": { "type": "string", "maxLength": 50, "description": "ISO timestamp" }
+      },
+      "required": ["id", "section", "actionType", "actorUid", "actorEmail", "actorRole", "targetDoc", "summary", "changes", "timestamp"]
     }
   },
   "firestore": {
@@ -1126,6 +1167,10 @@
     "/public_inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/PublicInquiry" },
       "description": "Buyer inquiries created from public vehicle pages and readable/managed exclusively by the owning garage owner."
+    },
+    "/platform_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/PlatformAuditLogEntry" },
+      "description": "Immutable SuperAdmin audit trail for platform Feature Flags and French Tax Defaults changes."
     }
   }
 }

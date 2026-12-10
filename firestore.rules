@@ -32,7 +32,7 @@ service cloud.firestore {
           request.auth.token.email == 'tikofrance1983@gmail.com') &&
          request.auth.token.email_verified == true) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'superadmin')
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['superadmin', 'platform_owner'])
       );
     }
 
@@ -295,7 +295,16 @@ service cloud.firestore {
              (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
              (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
              (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120)) &&
-             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160));
+             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160)) &&
+             (!('versionConstructeur' in data) || (data.versionConstructeur is string && data.versionConstructeur.size() <= 140)) &&
+             (!('finitionConstructeur' in data) || (data.finitionConstructeur is string && data.finitionConstructeur.size() <= 80)) &&
+             (!('firstRegistrationDate' in data) || (data.firstRegistrationDate is string && data.firstRegistrationDate.size() <= 30)) &&
+             (!('bodyType' in data) || (data.bodyType is string && data.bodyType.size() <= 60)) &&
+             (!('doors' in data) || (data.doors is number && data.doors >= 2 && data.doors <= 9)) &&
+             (!('seats' in data) || (data.seats is number && data.seats >= 1 && data.seats <= 15)) &&
+             (!('fiscalPowerCv' in data) || (data.fiscalPowerCv is number && data.fiscalPowerCv >= 1 && data.fiscalPowerCv <= 200)) &&
+             (!('critAir' in data) || data.critAir in ['0', '1', '2', '3', '4', '5', '']) &&
+             (!('warrantyMonths' in data) || (data.warrantyMonths is number && data.warrantyMonths >= 0 && data.warrantyMonths <= 120));
     }
 
     function isValidRepairTask(data) {
@@ -330,7 +339,7 @@ service cloud.firestore {
              data.uid == userId &&
              data.email is string && data.email.size() <= 160 &&
              (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
-             data.role in ['user', 'superadmin'] &&
+             data.role in ['user', 'superadmin', 'platform_owner'] &&
              data.planId in ['starter', 'pro', 'enterprise'] &&
              (!('plan' in data) || data.plan in ['starter', 'pro', 'enterprise']) &&
              (!('subscriptionTier' in data) || data.subscriptionTier in ['starter', 'pro', 'enterprise']) &&
@@ -957,7 +966,11 @@ service cloud.firestore {
     // Platform-wide default French tax rules (/settings/tax_defaults)
     match /settings/tax_defaults {
       allow get: if true;
-      allow create, update, delete: if isSuperAdmin() && ('config' in incoming()) && incoming().config is map;
+      allow create, update: if isSuperAdmin() &&
+        incoming().keys().hasOnly(['config', 'updatedAt', 'updatedBy']) &&
+        ('config' in incoming()) &&
+        incoming().config is map;
+      allow delete: if isSuperAdmin();
     }
 
     // Global Cerfa template field calibration coordinates (/platform_settings/cerfa_templates)
@@ -979,6 +992,56 @@ service cloud.firestore {
       allow get: if true;
       allow create, update: if isSuperAdmin() && isValidSubscriptionPlansConfig(incoming());
       allow delete: if isSuperAdmin();
+    }
+
+    function isValidPlatformAuditLog(data, logId) {
+      return data.keys().hasAll([
+               'id',
+               'section',
+               'actionType',
+               'actorUid',
+               'actorEmail',
+               'actorRole',
+               'targetDoc',
+               'summary',
+               'changes',
+               'timestamp'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'section',
+               'actionType',
+               'actorUid',
+               'actorEmail',
+               'actorRole',
+               'targetDoc',
+               'summary',
+               'changes',
+               'timestamp'
+             ]) &&
+             data.id is string && data.id == logId && isValidId(data.id) &&
+             data.section in ['feature_flags', 'tax_defaults'] &&
+             data.actionType in [
+               'feature_flag_updated',
+               'feature_flags_bulk_saved',
+               'feature_flags_reset',
+               'tax_defaults_updated',
+               'tax_defaults_reset'
+             ] &&
+             data.actorUid is string && data.actorUid.size() > 0 && data.actorUid.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
+             data.actorRole in ['superadmin', 'platform_owner'] &&
+             data.targetDoc is string && data.targetDoc.size() > 0 && data.targetDoc.size() <= 160 &&
+             data.summary is string && data.summary.size() > 0 && data.summary.size() <= 240 &&
+             data.changes is list && data.changes.size() <= 40 &&
+             data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 50;
+    }
+
+    // Immutable SuperAdmin Audit Logs (/platform_audit_logs/{logId})
+    match /platform_audit_logs/{logId} {
+      allow get, list: if isSuperAdmin();
+      allow create: if isSuperAdmin() && isValidId(logId) && isValidPlatformAuditLog(incoming(), logId);
+      allow update, delete: if false;
     }
 
     // Scoped Garage Settings collection ({userId}_{garageId})
@@ -1524,12 +1587,21 @@ service cloud.firestore {
                'brand',
                'model',
                'commercialDesignation',
+               'versionConstructeur',
+               'finitionConstructeur',
                'year',
+               'firstRegistrationDate',
                'mileage',
                'fuelType',
                'transmission',
+               'bodyType',
+               'doors',
+               'seats',
+               'fiscalPowerCv',
                'powerHp',
+               'critAir',
                'color',
+               'warrantyMonths',
                'sellingPrice',
                'description',
                'photos',
@@ -1552,12 +1624,21 @@ service cloud.firestore {
              data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
              data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
              (!('commercialDesignation' in data) || (data.commercialDesignation is string && data.commercialDesignation.size() <= 120)) &&
+             (!('versionConstructeur' in data) || (data.versionConstructeur is string && data.versionConstructeur.size() <= 140)) &&
+             (!('finitionConstructeur' in data) || (data.finitionConstructeur is string && data.finitionConstructeur.size() <= 80)) &&
              data.year is number && data.year >= 1900 && data.year <= 2100 &&
+             (!('firstRegistrationDate' in data) || (data.firstRegistrationDate is string && data.firstRegistrationDate.size() <= 20)) &&
              data.mileage is number && data.mileage >= 0 &&
              (!('fuelType' in data) || (data.fuelType is string && data.fuelType.size() <= 60)) &&
              (!('transmission' in data) || (data.transmission is string && data.transmission.size() <= 60)) &&
+             (!('bodyType' in data) || (data.bodyType is string && data.bodyType.size() <= 60)) &&
+             (!('doors' in data) || (data.doors is number && data.doors >= 2 && data.doors <= 9)) &&
+             (!('seats' in data) || (data.seats is number && data.seats >= 1 && data.seats <= 15)) &&
+             (!('fiscalPowerCv' in data) || (data.fiscalPowerCv is number && data.fiscalPowerCv >= 1 && data.fiscalPowerCv <= 200)) &&
              (!('powerHp' in data) || (data.powerHp is number && data.powerHp >= 0 && data.powerHp <= 5000)) &&
+             (!('critAir' in data) || data.critAir in ['0', '1', '2', '3', '4', '5']) &&
              (!('color' in data) || (data.color is string && data.color.size() <= 60)) &&
+             (!('warrantyMonths' in data) || (data.warrantyMonths is number && data.warrantyMonths >= 0 && data.warrantyMonths <= 120)) &&
              data.sellingPrice is number && data.sellingPrice >= 0 &&
              (!('description' in data) || (data.description is string && data.description.size() <= 3000)) &&
              data.photos is list && data.photos.size() <= 12 &&

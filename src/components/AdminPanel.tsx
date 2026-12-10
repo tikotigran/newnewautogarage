@@ -38,6 +38,11 @@ import {
   Activity,
   Package,
   Tag,
+  AlertCircle,
+  History,
+  Percent,
+  Menu,
+  X,
 } from 'lucide-react';
 import { ThemedSelect } from './ThemedSelect';
 import {
@@ -52,8 +57,8 @@ import {
   FeatureFlagsConfig,
   FrenchTaxConfiguration,
   GlobalTextOverrides,
-  LegalStatus,
   PlanModulesConfig,
+  PlatformAuditLogEntry,
   SectionGapSize,
   SubscriptionPlan,
   SubscriptionPlanId,
@@ -62,7 +67,6 @@ import {
   ThemePaletteTokens,
   UserProfile,
   UserRole,
-  VatRegime,
 } from '../types/garage';
 import {
   applySystemThemeVariables,
@@ -110,8 +114,13 @@ import {
   subscribeGlobalTextOverrides,
   subscribeSubscriptionPlans,
   subscribeSuperAdminTaxDefaults,
+  subscribePlatformAuditLogs,
   updateUserAccount,
 } from '../services/adminService';
+import { AdminFeatureFlagsSection } from './AdminFeatureFlagsSection';
+import { AdminTaxDefaultsSection } from './AdminTaxDefaultsSection';
+import { AdminAuditLogSection } from './AdminAuditLogSection';
+import { AdminTab } from '../utils/platformAdminSettings';
 import {
   CERFA_ALIGNER_FIELDS,
   CerfaTemplatesCalibrationPayload,
@@ -131,19 +140,11 @@ import { useI18n } from '../i18n/I18nContext';
 import { BrandLogo } from './BrandLogo';
 import { translations } from '../i18n/translations';
 
-type AdminTab =
-  | 'dashboard'
-  | 'users'
-  | 'design'
-  | 'billing'
-  | 'cerfa'
-  | 'expenses'
-  | 'features'
-  | 'texts';
-
 interface AdminPanelProps {
   isSuperAdmin: boolean;
   currentUserUid?: string;
+  initialTab?: AdminTab;
+  onTabChange?: (tab: AdminTab) => void;
   systemConfig: SystemThemeConfig;
   theme?: 'dark' | 'light';
   onThemeChange?: (theme: 'dark' | 'light') => void;
@@ -155,6 +156,8 @@ interface AdminPanelProps {
 export const AdminPanel: React.FC<AdminPanelProps> = ({
   isSuperAdmin,
   currentUserUid,
+  initialTab = 'dashboard',
+  onTabChange,
   systemConfig,
   theme = 'dark',
   onThemeChange,
@@ -165,7 +168,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const { lang, t } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T): T => pickLocalized(lang, { fr, ru, hy, ka });
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [accounts, setAccounts] = useState<UserProfile[]>([]);
   const [plans, setPlans] = useState<SubscriptionPlan[]>(() => getSubscriptionPlans());
   const [plansDraft, setPlansDraft] = useState<SubscriptionPlan[]>(() => getSubscriptionPlans());
@@ -177,7 +181,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [draftConfig, setDraftConfig] = useState<SystemThemeConfig>(() =>
     resolveSystemThemeConfig(systemConfig)
   );
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [toastNotice, setToastNotice] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // Dynamic Expense Categories state
   const [expenseCategories, setExpenseCategories] = useState<DynamicExpenseCategory[]>(
@@ -196,11 +204,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Feature Flags state
   const [featureFlags, setFeatureFlags] = useState<FeatureFlagsConfig>(DEFAULT_FEATURE_FLAGS);
   const [isSavingFeatureFlags, setIsSavingFeatureFlags] = useState(false);
+  const [togglingFlagKey, setTogglingFlagKey] = useState<keyof FeatureFlagsConfig | null>(null);
 
   // SuperAdmin Global French Tax Defaults state
   const [taxDefaultsDraft, setTaxDefaultsDraft] = useState<FrenchTaxConfiguration>(() =>
     getSuperAdminTaxDefaults()
   );
+
+  // Platform Audit Log state
+  const [auditLogs, setAuditLogs] = useState<PlatformAuditLogEntry[]>([]);
 
   // Global Text Overrides state
   const [textOverrides, setTextOverrides] = useState<GlobalTextOverrides>({});
@@ -239,6 +251,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }, [activeTab, draftConfig, systemConfig, theme]);
 
   useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  const selectAdminTab = useCallback(
+    (tab: AdminTab) => {
+      setActiveTab(tab);
+      setIsMobileNavOpen(false);
+      onTabChange?.(tab);
+    },
+    [onTabChange]
+  );
+
+  useEffect(() => {
     if (!isSuperAdmin) return;
     const unsubAccounts = subscribeAllUserAccounts((data) => {
       setAccounts(data);
@@ -255,6 +280,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const unsubTaxDefaults = subscribeSuperAdminTaxDefaults((cfg) => {
       setTaxDefaultsDraft(cfg);
     });
+    const unsubAuditLogs = subscribePlatformAuditLogs((logs) => {
+      setAuditLogs(logs);
+    });
     const unsubCerfaCalibration = subscribeCerfaTemplatesCalibration((cal) => {
       setCerfaCalibrationDraft(cal);
     });
@@ -270,8 +298,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       unsubFeatures();
       unsubTexts();
       unsubTaxDefaults();
+      unsubAuditLogs();
       unsubCerfaCalibration();
       unsubPlans();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
     };
   }, [isSuperAdmin]);
 
@@ -432,9 +464,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   }
 
+  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
+    setToastNotice({ type, message });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastNotice(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  };
+
   const showSavedFeedback = (msg: string) => {
-    setSaveNotice(msg);
-    setTimeout(() => setSaveNotice(null), 2500);
+    showToast(msg, 'success');
   };
 
   const cleanTextOverridesMap = (raw: GlobalTextOverrides): GlobalTextOverrides =>
@@ -890,31 +932,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   };
 
-  // Feature Flags handlers (persisted globally in platform_settings/feature_flags)
-  const persistFeatureFlagsWithFeedback = async (nextFlags: FeatureFlagsConfig) => {
+  // Feature Flags handlers (persisted globally in platform_settings/feature_flags + audit log)
+  const persistFeatureFlagsWithFeedback = async (
+    nextFlags: FeatureFlagsConfig,
+    actionType: 'feature_flag_updated' | 'feature_flags_bulk_saved' | 'feature_flags_reset',
+    togglingKeyName: keyof FeatureFlagsConfig | null = null
+  ) => {
     setIsSavingFeatureFlags(true);
+    setTogglingFlagKey(togglingKeyName);
     try {
-      await saveFeatureFlags(nextFlags, currentUserUid);
-      showSavedFeedback(
+      await saveFeatureFlags(nextFlags, currentUserUid, { actionType, lang });
+      showToast(
         L(
-          'Paramètres des fonctions enregistrés dans le cloud',
-          'Настройки функций сохранены в облаке',
-          'Գործառույթների կարգավորումները պահպանվել են ամպում',
-          'ფუნქციების პარამეტრები შენახულია ღრუბელში'
-        )
+          'Paramètres des fonctions appliqués globalement',
+          'Флаги модулей сохранены и применены глобально',
+          'Գործառույթների կարգավորումները կիրառվեցին գլոբալ',
+          'ფუნქციების პარამეტრები გლობალურად გამოყენებულია'
+        ),
+        'success'
       );
     } catch (err) {
       console.error('Failed to save feature flags:', err);
-      showSavedFeedback(
-        L(
-          'Erreur lors de la sauvegarde dans Firestore',
-          'Ошибка сохранения настроек функций в Firestore',
-          'Firestore-ում պահպանման սխալ',
-          'Firestore-ში შენახვის შეცდომა'
-        )
+      const isRbac = err instanceof Error && err.message.includes('RBAC_FORBIDDEN');
+      showToast(
+        isRbac
+          ? L(
+              'Accès refusé : droits SuperAdmin requis',
+              'Доступ запрещён: требуются права SuperAdmin',
+              'Մուտքը մերժված է․ պահանջվում է SuperAdmin իրավունք',
+              'წვდომა აკრძალულია: საჭიროა SuperAdmin უფლებები'
+            )
+          : L(
+              'Erreur lors de la sauvegarde dans Firestore',
+              'Ошибка сохранения настроек функций в Firestore',
+              'Firestore-ում պահպանման սխալ',
+              'Firestore-ში შენახვის შეცდომა'
+            ),
+        'error'
       );
     } finally {
       setIsSavingFeatureFlags(false);
+      setTogglingFlagKey(null);
     }
   };
 
@@ -924,38 +982,51 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       [key]: !featureFlags[key],
     };
     setFeatureFlags(updated);
-    await persistFeatureFlagsWithFeedback(updated);
+    await persistFeatureFlagsWithFeedback(updated, 'feature_flag_updated', key);
   };
 
   const handleSaveFeatureFlags = async () => {
-    await persistFeatureFlagsWithFeedback(featureFlags);
+    await persistFeatureFlagsWithFeedback(featureFlags, 'feature_flags_bulk_saved');
   };
 
   const handleResetFeatureFlags = async () => {
     setFeatureFlags(DEFAULT_FEATURE_FLAGS);
-    await persistFeatureFlagsWithFeedback(DEFAULT_FEATURE_FLAGS);
+    await persistFeatureFlagsWithFeedback(DEFAULT_FEATURE_FLAGS, 'feature_flags_reset');
   };
 
-  const handleSaveTaxDefaults = async () => {
+  const handleSaveTaxDefaults = async (nextConfig: FrenchTaxConfiguration) => {
     try {
-      await saveSuperAdminTaxDefaults(taxDefaultsDraft, currentUserUid);
-      showSavedFeedback(
+      const res = await saveSuperAdminTaxDefaults(nextConfig, currentUserUid, {
+        actionType: 'tax_defaults_updated',
+      });
+      setTaxDefaultsDraft(res.config);
+      showToast(
         L(
           'Paramètres fiscaux par défaut enregistrés (/settings/tax_defaults)',
-          'Налоговые настройки по умолчанию сохранены (/settings/tax_defaults)',
-          'Հարկային լռելյայն կարգավորումները պահպանված են (/settings/tax_defaults)',
-          'საგადასახადო ნაგულისხმევი პარამეტრები შენახულია (/settings/tax_defaults)'
-        )
+          'Налоговые настройки Франции сохранены (/settings/tax_defaults)',
+          'Ֆրանսիայի հարկային կարգավորումները պահպանված են (/settings/tax_defaults)',
+          'საფრანგეთის საგადასახადო პარამეტრები შენახულია (/settings/tax_defaults)'
+        ),
+        'success'
       );
     } catch (err) {
       console.error('Failed to save tax defaults:', err);
-      showSavedFeedback(
-        L(
-          'Erreur lors de la sauvegarde des barèmes fiscaux dans Firestore',
-          'Ошибка сохранения налоговых настроек в Firestore',
-          'Հարկային դրույքները Firestore-ում պահպանելու սխալ',
-          'საგადასახადო განაკვეთების Firestore-ში შენახვის შეცდომა'
-        )
+      const isRbac = err instanceof Error && err.message.includes('RBAC_FORBIDDEN');
+      showToast(
+        isRbac
+          ? L(
+              'Accès refusé : droits SuperAdmin requis',
+              'Доступ запрещён: требуются права SuperAdmin',
+              'Մուտքը մերժված է',
+              'წვდომა აკრძალულია'
+            )
+          : L(
+              'Erreur lors de la sauvegarde des barèmes fiscaux dans Firestore',
+              'Ошибка сохранения налоговых настроек в Firestore',
+              'Հարկային դրույքները Firestore-ում պահպանելու սխալ',
+              'საგადასახადო განაკვეთების Firestore-ში შენახვის შეცდომა'
+            ),
+        'error'
       );
     }
   };
@@ -964,24 +1035,29 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const fresh = createDefaultFrenchTaxConfig('micro_entreprise');
     setTaxDefaultsDraft(fresh);
     try {
-      await saveSuperAdminTaxDefaults(fresh, currentUserUid);
-      showSavedFeedback(
+      const res = await saveSuperAdminTaxDefaults(fresh, currentUserUid, {
+        actionType: 'tax_defaults_reset',
+      });
+      setTaxDefaultsDraft(res.config);
+      showToast(
         L(
           'Réinitialisé aux barèmes français (Micro 12,3% + 1% · Franchise en base)',
-          'Сброшено к стандартам Франции (Micro 12.3% + 1% · Franchise en base)',
-          'Վերականգնված է ֆրանսիական ստանդարտներով (Micro 12.3% + 1% · Franchise en base)',
-          'აღდგენილია ფრანგული სტანდარტებით (Micro 12.3% + 1% · Franchise en base)'
-        )
+          'Сброшено к стандартам Франции (Micro 12.3% + 1% · 188 700 € / 77 700 €)',
+          'Վերականգնված է ֆրանսիական ստանդարտներով',
+          'აღდგენილია ფრანგული სტანდარტებით'
+        ),
+        'success'
       );
     } catch (err) {
       console.error('Failed to reset tax defaults:', err);
-      showSavedFeedback(
+      showToast(
         L(
           'Erreur lors de la réinitialisation des barèmes fiscaux dans Firestore',
           'Ошибка сброса налоговых настроек в Firestore',
           'Հարկային դրույքները վերականգնելու սխալ',
           'საგადასახადო განაკვეთების განულების შეცდომა'
-        )
+        ),
+        'error'
       );
     }
   };
@@ -1097,46 +1173,78 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     );
   };
 
-  const navItems: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
+  const navGroups: {
+    id: string;
+    title: string;
+    items: { id: AdminTab; label: string; icon: React.ReactNode }[];
+  }[] = [
     {
-      id: 'dashboard',
-      label: L('Tableau de bord', 'Дашборд', 'Վահանակ', 'მართვის პანელი'),
-      icon: <LayoutDashboard className="w-4 h-4" />,
+      id: 'overview',
+      title: L('Plateforme & Comptes', 'Платформа и аккаунты', 'Հարթակ և հաշիվներ', 'პლატფორმა'),
+      items: [
+        {
+          id: 'dashboard',
+          label: L('Tableau de bord', 'Дашборд', 'Վահանակ', 'მართვის პანელი'),
+          icon: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'users',
+          label: L('Utilisateurs & Garages', 'Пользователи и гаражи', 'Օգտատերեր և սրահներ', 'მომხმარებლები და გარაჟები'),
+          icon: <Users className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'billing',
+          label: L('Abonnements & Billing', 'Подписки и биллинг', 'Բաժանորդագրություններ', 'გამოწერები და ბილინგი'),
+          icon: <CreditCard className="w-4 h-4 shrink-0" />,
+        },
+      ],
     },
     {
-      id: 'users',
-      label: L('Utilisateurs & Garages', 'Пользователи и гаражи', 'Օգտատերեր և սրահներ', 'მომხმარებლები და გარაჟები'),
-      icon: <Users className="w-4 h-4" />,
+      id: 'platform_settings',
+      title: L('Paramètres Système', 'Настройки платформы', 'Համակարգային կարգավորումներ', 'სისტემური პარამეტრები'),
+      items: [
+        {
+          id: 'features',
+          label: L('Contrôle des fonctions', 'Feature Flags (Функции)', 'Գործառույթների կառավարում', 'ფუნქციების მართვა'),
+          icon: <ToggleRight className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'tax_defaults',
+          label: L('Fiscalité France (Défauts)', 'Налоги Франции (Defaults)', 'Հարկային կանոններ (Ֆրանսիա)', 'საფრანგეთის გადასახადები'),
+          icon: <Percent className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'audit_log',
+          label: L('Journal d’audit', 'Журнал аудита', 'Աուդիտի մատյան', 'აუდიტის ჟურნალი'),
+          icon: <History className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'expenses',
+          label: L('Catégories de frais', 'Категории расходов', 'Ծախսերի կատեգորիաներ', 'ხარჯების კატეგორიები'),
+          icon: <Receipt className="w-4 h-4 shrink-0" />,
+        },
+      ],
     },
     {
-      id: 'expenses',
-      label: L('Catégories de frais', 'Категории расходов', 'Ծախսերի կատեգորիաներ', 'ხარჯების კატეგორიები'),
-      icon: <Receipt className="w-4 h-4" />,
-    },
-    {
-      id: 'features',
-      label: L('Contrôle des fonctions', 'Управление функциями', 'Գործառույթների կառավարում', 'ფუნქციების მართვა'),
-      icon: <ToggleRight className="w-4 h-4" />,
-    },
-    {
-      id: 'texts',
-      label: L('UI & Text Customization', 'UI и Тексты', 'UI և Տեքստեր', 'UI და ტექსტები'),
-      icon: <Type className="w-4 h-4" />,
-    },
-    {
-      id: 'design',
-      label: L('Design & Branding', 'Дизайн и Брендинг', 'Դիզայն և Բրենդինգ', 'დიზაინი და ბრენდინგი'),
-      icon: <Palette className="w-4 h-4" />,
-    },
-    {
-      id: 'billing',
-      label: L('Abonnements & Billing', 'Подписки и биллинг', 'Բաժանորդագրություններ', 'გამოწერები და ბილინგი'),
-      icon: <CreditCard className="w-4 h-4" />,
-    },
-    {
-      id: 'cerfa',
-      label: L('Modèles & Cerfa', 'Шаблоны и Cerfa', 'Ձևանմուշներ և Cerfa', 'შაბლონები და Cerfa'),
-      icon: <FileText className="w-4 h-4" />,
+      id: 'design_docs',
+      title: L('UI, Branding & Modèles', 'UI, Дизайн и Шаблоны', 'UI, Դիզայն և Ձևանմուշներ', 'UI, დიზაინი და შაბლონები'),
+      items: [
+        {
+          id: 'texts',
+          label: L('UI & Text Customization', 'UI и Тексты', 'UI և Տեքստեր', 'UI და ტექსტები'),
+          icon: <Type className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'design',
+          label: L('Design & Branding', 'Дизайн и Брендинг', 'Դիզայն և Բրենդինգ', 'დიზაინი და ბრენდინგი'),
+          icon: <Palette className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'cerfa',
+          label: L('Modèles & Cerfa', 'Шаблоны и Cerfa', 'Ձևանմուշներ և Cerfa', 'შაბლონები და Cerfa'),
+          icon: <FileText className="w-4 h-4 shrink-0" />,
+        },
+      ],
     },
   ];
 
@@ -1151,22 +1259,35 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         className="w-full lg:w-64 shrink-0 bg-[var(--card)] border-b lg:border-b-0 lg:border-r border-[var(--border)] p-4 flex flex-col justify-between lg:h-screen lg:sticky lg:top-0 overflow-y-auto"
       >
         <div className="space-y-4">
-          <button
-            type="button"
-            data-testid="admin-back-to-garage-btn"
-            onClick={onBackToApp}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] transition cursor-pointer"
-          >
-            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-            <span>
-              {L(
-                'Retour au garage',
-                'Вернуться в гараж',
-                'Վերադառնալ ավտոսրահ',
-                'გარაჟში დაბრუნება'
-              )}
-            </span>
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="admin-back-to-garage-btn"
+              onClick={onBackToApp}
+              className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] transition cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {L(
+                  'Retour au garage',
+                  'Вернуться в гараж',
+                  'Վերադառնալ ավտոսրահ',
+                  'გარაჟში დაბრუნება'
+                )}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="admin-mobile-nav-toggle"
+              aria-label="Menu Admin"
+              aria-expanded={isMobileNavOpen}
+              onClick={() => setIsMobileNavOpen((prev) => !prev)}
+              className="lg:hidden p-2 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--foreground)]"
+            >
+              {isMobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          </div>
 
           <div className="px-2 pb-3 border-b border-[var(--border)] flex items-center gap-2.5">
             <BrandLogo alt="AutoGarage Console" size="sm" testId="admin-sidebar-brand-logo" />
@@ -1176,39 +1297,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
 
-          <nav className="space-y-1" aria-label="SuperAdmin navigation">
-            {navItems.map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`admin-tab-${item.id}`}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-                      : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+          <nav
+            className={`${isMobileNavOpen ? 'block' : 'hidden'} lg:block space-y-4`}
+            aria-label="SuperAdmin navigation"
+          >
+            {navGroups.map((group) => (
+              <div key={group.id} data-testid={`admin-nav-group-${group.id}`} className="space-y-1">
+                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                  {group.title}
+                </p>
+                {group.items.map((item) => {
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`admin-tab-${item.id}`}
+                      onClick={() => selectAdminTab(item.id)}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition-colors whitespace-nowrap ${
+                        active
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold shadow-sm'
+                          : 'font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
+                      }`}
+                    >
+                      {item.icon}
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
         </div>
       </aside>
 
-      {/* Single Fixed Save Confirmation Toast */}
-      {saveNotice && (
+      {/* Single Fixed Toast (Success or Error) */}
+      {toastNotice && (
         <div
           role="status"
           data-testid="admin-save-toast"
-          className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[var(--card)] border border-[var(--success)]/40 text-[var(--success)] text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md"
+          data-toast-type={toastNotice.type}
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[var(--card)] border text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md ${
+            toastNotice.type === 'error'
+              ? 'border-red-500/50 text-red-500'
+              : 'border-[var(--success)]/40 text-[var(--success)]'
+          }`}
         >
-          <Check className="w-4 h-4 text-[var(--success)] shrink-0" />
-          <span>{saveNotice}</span>
+          {toastNotice.type === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+          ) : (
+            <Check className="w-4 h-4 text-[var(--success)] shrink-0" />
+          )}
+          <span>{toastNotice.message}</span>
         </div>
       )}
 
@@ -3866,552 +4006,32 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         )}
 
-        {/* 7. GLOBAL FEATURE FLAGS & FUNCTION SWITCHES */}
+        {/* 7. GLOBAL FEATURE FLAGS & FUNCTION SWITCHES (/admin/platform-settings/feature-flags) */}
         {activeTab === 'features' && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-[var(--foreground)]">
-                  {L('Contrôle Global des Fonctions', 'Управление функциями (Feature Controls)', 'Ֆունկցիաների գլոբալ կառավարում', 'ფუნქციების გლობალური მართვა')}
-                </h1>
-                <p className="text-xs text-[var(--muted-foreground)] mt-1">
-                  {L(
-                    'Activation ou désactivation instantanée des modules pour tous les utilisateurs (platform_settings/feature_flags)',
-                    'Мгновенное включение/отключение модулей для всех пользователей платформы (platform_settings/feature_flags)',
-                    'Մոդուլների ակնթարթային միացում/անջատում հարթակի բոլոր օգտատերերի համար (platform_settings/feature_flags)',
-                    'მოდულების მყისიერი ჩართვა/გამორთვა პლატფორმის ყველა მომხმარებლისთვის (platform_settings/feature_flags)'
-                  )}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 self-start">
-                <button
-                  type="button"
-                  onClick={handleResetFeatureFlags}
-                  disabled={isSavingFeatureFlags}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition disabled:opacity-60"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{L('Tout activer', 'Включить все', 'Միացնել բոլորը', 'ყველას ჩართვა')}</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="admin-save-feature-flags-btn"
-                  onClick={handleSaveFeatureFlags}
-                  disabled={isSavingFeatureFlags}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition disabled:opacity-60"
-                >
-                  {isSavingFeatureFlags ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Save className="w-3.5 h-3.5" />
-                  )}
-                  <span>{L('Enregistrer', 'Сохранить изменения', 'Պահպանել փոփոխությունները', 'ცვლილებების შენახვა')}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {(
-                [
-                  {
-                    key: 'multiGarage',
-                    titleFr: 'Multi-Garage & Sélecteur d’espaces de travail',
-                    titleRu: 'Multi-garage / Мультигараж и переключатель пространств',
-                    titleHy: 'Multi-garage / Բազմագարաժ և աշխատանքային տիրույթների ընտրիչ',
-                    titleKa: 'Multi-garage / მრავალფარეხი და სივრცეების გადამრთველი',
-                    descFr: 'Masque la création/sélection multi-garages et charge directement le garage principal.',
-                    descRu: 'При отключении скрывает «+ Создать новый гараж» и «РАБОЧИЙ ГАРАЖ», автоматически загружая основной гараж пользователя.',
-                    descHy: 'Անջատելիս թաքցնում է «+ Ստեղծել նոր գարաժ» և «ԱՇԽԱՏԱՆՔԱՅԻՆ ԳԱՐԱԺ» բաժինները՝ բեռնելով հիմնական գարաժը։',
-                    descKa: 'გამორთვისას მალავს «+ ახალი ავტოფარეხის შექმნა»-ს და პირდაპირ ტვირთავს მთავარ ავტოფარეხს.',
-                  },
-                  {
-                    key: 'expenseAnalytics',
-                    titleFr: 'Analytique détaillée & Graphiques P&L',
-                    titleRu: 'Аналитика и P&L (графики и разбивка расходов)',
-                    titleHy: 'Վերլուծություն և P&L (գրաֆիկներ և ծախսերի բաշխում)',
-                    titleKa: 'ანალიტიკა და P&L (გრაფიკები და ხარჯების დეტალიზაცია)',
-                    descFr: 'Masque l’onglet « Analytique & P&L » et bloque l’accès au module.',
-                    descRu: 'Скрывает раздел «Аналитика и P&L» в боковом меню и блокирует прямой доступ к графикам.',
-                    descHy: 'Թաքցնում է «Վերլուծություն և P&L» բաժինը կողային ընտրացանկում և արգելափակում մուտքը գրաֆիկներին։',
-                    descKa: 'მალავს «ანალიტიკა და P&L» ჩანართს გვერდითა მენიუში და ბლოკავს გრაფიკებზე წვდომას.',
-                  },
-                  {
-                    key: 'suppliersModule',
-                    titleFr: 'Fournisseurs & Achats',
-                    titleRu: 'Поставщики и закупки',
-                    titleHy: 'Մատակարարներ և գնումներ',
-                    titleKa: 'მომწოდებლები და შესყიდვები',
-                    descFr: 'Masque l’onglet « Fournisseurs & Achats » et bloque l’accès au module.',
-                    descRu: 'Скрывает раздел «Поставщики и закупки» в боковом меню и блокирует доступ к модулю.',
-                    descHy: 'Թաքցնում է «Մատակարարներ և գնումներ» բաժինը և արգելափակում մուտքը մոդուլին։',
-                    descKa: 'მალავს «მომწოდებლები და შესყიდვები» ჩანართს და ბლოკავს მოდულზე წვდომას.',
-                  },
-                  {
-                    key: 'documentsModule',
-                    titleFr: 'Documents (Coffre-fort documentaire)',
-                    titleRu: 'Документы (хранилище досье и файлов)',
-                    titleHy: 'Փաստաթղթեր (ֆայլերի և գործերի պահոց)',
-                    titleKa: 'დოკუმენტები (დოსიეების და ფაილების საცავი)',
-                    descFr: 'Masque l’onglet « Documents » et bloque l’accès au coffre-fort.',
-                    descRu: 'Скрывает раздел «Документы» в боковом меню и блокирует доступ к хранилищу документов.',
-                    descHy: 'Թաքցնում է «Փաստաթղթեր» բաժինը և արգելափակում փաստաթղթերի պահոցի մուտքը։',
-                    descKa: 'მალავს «დოკუმენტები» ჩანართს და ბლოკავს საცავზე წვდომას.',
-                  },
-                  {
-                    key: 'cerfaGenerator',
-                    titleFr: 'Générateur Cerfa 15776*02 & Aligner Mode',
-                    titleRu: 'Документы Cerfa 15776*02 и Aligner Mode',
-                    titleHy: 'Cerfa 15776*02 գեներատոր և Aligner Mode',
-                    titleKa: 'Cerfa 15776*02 გენერატორი და Aligner Mode',
-                    descFr: 'Masque le bouton Cerfa dans les fiches véhicules et Documents.',
-                    descRu: 'Скрывает генерацию и кнопки Cerfa в карточке автомобиля и разделе Документы.',
-                    descHy: 'Թաքցնում է Cerfa կոճակներն ու գեներացումը մեքենայի քարտում և Փաստաթղթեր բաժնում։',
-                    descKa: 'მალავს Cerfa ღილაკებსა და გენერაციას მანქანის ბარათსა და დოკუმენტებში.',
-                  },
-                  {
-                    key: 'exportsBackup',
-                    titleFr: 'Exports & Sauvegardes (CSV / Excel / Factur-X)',
-                    titleRu: 'Экспорт и Бэкап (CSV / Excel / Factur-X / Снимки)',
-                    titleHy: 'Արտահանում և պահուստավորում (CSV / Excel / Factur-X)',
-                    titleKa: 'ექსპორტი და სარეზერვო ასლი (CSV / Excel / Factur-X)',
-                    descFr: 'Masque l’onglet « Exports & Sauvegardes » et bloque l’accès au module.',
-                    descRu: 'Скрывает раздел «Экспорт и Бэкап» в боковом меню и блокирует доступ к модулю.',
-                    descHy: 'Թաքցնում է «Արտահանում և պահուստավորում» բաժինը և արգելափակում մուտքը։',
-                    descKa: 'მალავს «ექსპორტი და ბექაფი» ჩანართს და ბლოკავს მოდულზე წვდომას.',
-                  },
-                  {
-                    key: 'pnlCalculator',
-                    titleFr: 'Calculateur P&L & Rentabilité en temps réel',
-                    titleRu: 'Калькулятор маржи P&L в карточках и досье',
-                    titleHy: 'P&L շահութաբերության հաշվիչ քարտերում և գործերում',
-                    titleKa: 'P&L მარჟის კალკულატორი ბარათებსა და დოსიეში',
-                    descFr: 'Masque la marge globale, les blocs P&L sur les cartes et le bandeau P&L.',
-                    descRu: 'Скрывает общую маржу в шапке, блоки прибыли на карточках и P&L баннер в досье.',
-                    descHy: 'Թաքցնում է ընդհանուր մարժան վերնագրում, շահույթի բլոկները և P&L վահանակը։',
-                    descKa: 'მალავს საერთო მარჟას, მოგების ბლოკებს ბარათებზე და P&L ბანერს.',
-                  },
-                  {
-                    key: 'repairChecklist',
-                    titleFr: 'Checklist Réparations & Travaux Atelier',
-                    titleRu: 'Чек-лист ремонта и задач сервиса',
-                    titleHy: 'Վերանորոգման ստուգացանկ և սպասարկման առաջադրանքներ',
-                    titleKa: 'შეკეთების ჩეკ-ლისტი და სერვისის დავალებები',
-                    descFr: 'Masque l’onglet « Travaux & Réparations » et le widget d’avancement.',
-                    descRu: 'Скрывает вкладку «Ремонт и чек-лист» и виджет прогресса ремонта в досье.',
-                    descHy: 'Թաքցնում է «Վերանորոգում և ստուգացանկ» ներդիրը և առաջընթացի վիդջեթը։',
-                    descKa: 'მალავს «შეკეთება და ჩეკ-ლისტი» ჩანართს და პროგრესის ვიჯეტს.',
-                  },
-                ] as const
-              ).map((item) => {
-                const enabled = featureFlags[item.key];
-                const itemTitle = L(item.titleFr, item.titleRu, item.titleHy, item.titleKa);
-                const itemDesc = L(item.descFr, item.descRu, item.descHy, item.descKa);
-                return (
-                  <div
-                    key={item.key}
-                    className={`bg-[var(--card)] border rounded-2xl p-5 flex items-start justify-between gap-4 transition ${
-                      enabled ? 'border-[var(--border)]' : 'border-red-500/30 opacity-85'
-                    }`}
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-bold text-[var(--foreground)]">
-                          {itemTitle}
-                        </h2>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            enabled
-                              ? 'bg-[var(--success)]/15 text-[var(--success)] border border-[var(--success)]/30'
-                              : 'bg-red-500/15 text-red-500 border border-red-500/30'
-                          }`}
-                        >
-                          {enabled ? 'ON' : 'OFF'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
-                        {itemDesc}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      aria-label={itemTitle}
-                      onClick={() => handleToggleFeatureFlag(item.key)}
-                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
-                        enabled ? 'bg-[var(--success)]' : 'bg-[var(--surface-muted)]'
-                      }`}
-                    >
-                      <span
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition duration-200 ${
-                          enabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* GLOBAL FRENCH TAX ENGINE DEFAULTS (/settings/tax_defaults) */}
-            <div
-              data-testid="admin-french-tax-defaults"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
-                <div>
-                  <h2 className="text-base font-bold text-[var(--foreground)]">
-                    {pickLocalized(lang, {
-                      fr: 'Barèmes fiscaux France par défaut (Particulier / Micro-entrepreneur)',
-                      ru: 'Налоговые настройки Франции по умолчанию (Particulier / Micro-entrepreneur)',
-                      hy: 'Ֆրանսիայի հարկային լռելյայն չափանիշներ (Particulier / Micro-entrepreneur)',
-                      ka: 'საფრანგეთის ნაგულისხმევი საგადასახადო განაკვეთები (Particulier / Micro-entrepreneur)',
-                    })}
-                  </h2>
-                  <p className="text-xs text-[var(--muted-foreground)] mt-1">
-                    {pickLocalized(lang, {
-                      fr: 'Valeurs par défaut globales pour les nouveaux espaces et l’estimation fiscale (/settings/tax_defaults)',
-                      ru: 'Глобальные значения по умолчанию для новых профилей и оценочного расчёта (/settings/tax_defaults)',
-                      hy: 'Գլոբալ լռելյայն արժեքներ նոր պրոֆիլների և հաշվարկային մոդելի համար (/settings/tax_defaults)',
-                      ka: 'გლობალური ნაგულისხმევი პარამეტრები ახალი პროფილებისა და შეფასებითი მოდელისთვის (/settings/tax_defaults)',
-                    })}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleResetTaxDefaults}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>
-                      {pickLocalized(lang, {
-                        fr: 'Réinitialiser',
-                        ru: 'Сброс',
-                        hy: 'Վերականգնել',
-                        ka: 'განულება',
-                      })}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="admin-save-tax-defaults-btn"
-                    onClick={handleSaveTaxDefaults}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>
-                      {pickLocalized(lang, {
-                        fr: 'Enregistrer barèmes',
-                        ru: 'Сохранить тарифы',
-                        hy: 'Պահպանել դրույքները',
-                        ka: 'განაკვეთების შენახვა',
-                      })}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="space-y-1.5">
-                  <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                    {pickLocalized(lang, {
-                      fr: 'Profil par défaut',
-                      ru: 'Профиль по умолчанию',
-                      hy: 'Լռելյայն պրոֆիլ',
-                      ka: 'ნაგულისხმევი პროფილი',
-                    })}
-                  </label>
-                  <ThemedSelect<LegalStatus>
-                    testId="admin-tax-legal-status"
-                    ariaLabel={pickLocalized(lang, {
-                      fr: 'Profil par défaut',
-                      ru: 'Профиль по умолчанию',
-                      hy: 'Լռելյայն պրոֆիլ',
-                      ka: 'ნაგულისხმევი პროფილი',
-                    })}
-                    value={taxDefaultsDraft.legalStatus === 'particulier' ? 'particulier' : 'micro_entreprise'}
-                    onChange={(val) => {
-                      const isPart = val === 'particulier';
-                      const fresh = createDefaultFrenchTaxConfig(isPart ? 'particulier' : 'micro_entreprise');
-                      setTaxDefaultsDraft((prev) => ({
-                        ...prev,
-                        legalStatus: isPart ? 'particulier' : 'micro_entreprise',
-                        businessTaxRegime: isPart ? 'none' : 'micro',
-                        socialContributionRate: isPart
-                          ? 0
-                          : prev.socialContributionRate > 0
-                          ? prev.socialContributionRate
-                          : fresh.socialContributionRate,
-                        versementLiberatoireEnabled: isPart ? false : true,
-                        versementLiberatoireRate: isPart
-                          ? 0
-                          : prev.versementLiberatoireRate > 0
-                          ? prev.versementLiberatoireRate
-                          : fresh.versementLiberatoireRate,
-                        microBicAbattementPercent: isPart
-                          ? 0
-                          : prev.microBicAbattementPercent > 0
-                          ? prev.microBicAbattementPercent
-                          : fresh.microBicAbattementPercent,
-                        microBicIncomeTaxRate: isPart
-                          ? 0
-                          : prev.microBicIncomeTaxRate > 0
-                          ? prev.microBicIncomeTaxRate
-                          : fresh.microBicIncomeTaxRate,
-                        vatRegime: 'franchise_base',
-                        vatRatePercent: 0,
-                      }));
-                    }}
-                    options={[
-                      {
-                        value: 'micro_entreprise',
-                        label: 'Micro-entrepreneur (Achat / Revente)',
-                      },
-                      {
-                        value: 'particulier',
-                        label: pickLocalized(lang, {
-                          fr: 'Particulier',
-                          ru: 'Частное лицо (Particulier)',
-                          hy: 'Particulier (Անհատ)',
-                          ka: 'Particulier (ფიზიკური პირი)',
-                        }),
-                      },
-                    ]}
-                    triggerClassName="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)]"
-                  />
-                </div>
-
-                {taxDefaultsDraft.legalStatus !== 'particulier' && (
-                  <>
-                    <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                        URSSAF Micro (%)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.1"
-                        {...getNoAutofillProps('admin-tax-social-rate', 'standard')}
-                        value={taxDefaultsDraft.socialContributionRate}
-                        onChange={(e) =>
-                          setTaxDefaultsDraft((prev) => ({
-                            ...prev,
-                            socialContributionRate: Math.max(0, Number(e.target.value) || 0),
-                          }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                        Versement libératoire (%)
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setTaxDefaultsDraft((prev) => ({
-                              ...prev,
-                              versementLiberatoireEnabled: !prev.versementLiberatoireEnabled,
-                            }))
-                          }
-                          className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
-                            taxDefaultsDraft.versementLiberatoireEnabled
-                              ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/40'
-                              : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
-                          }`}
-                        >
-                          {taxDefaultsDraft.versementLiberatoireEnabled ? 'YES' : 'NO'}
-                        </button>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.1"
-                          {...getNoAutofillProps('admin-tax-versement-rate', 'standard')}
-                          value={taxDefaultsDraft.versementLiberatoireRate}
-                          onChange={(e) =>
-                            setTaxDefaultsDraft((prev) => ({
-                              ...prev,
-                              versementLiberatoireRate: Math.max(0, Number(e.target.value) || 0),
-                            }))
-                          }
-                          className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {taxDefaultsDraft.legalStatus !== 'micro_entreprise' &&
-                taxDefaultsDraft.legalStatus !== 'particulier' ? (
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                      {pickLocalized(lang, {
-                        fr: 'Régime TVA par défaut',
-                        ru: 'Режим НДС (TVA) по умолчанию',
-                        hy: 'ԱԱՀ (TVA) լռելյայն ռեժիմ',
-                        ka: 'დღგ-ს (TVA) ნაგულისხმევი რეჟიმი',
-                      })}
-                    </label>
-                    <ThemedSelect<VatRegime>
-                      testId="admin-tax-vat-regime"
-                      ariaLabel={pickLocalized(lang, {
-                        fr: 'Régime TVA par défaut',
-                        ru: 'Режим НДС (TVA) по умолчанию',
-                        hy: 'ԱԱՀ (TVA) լռելյայն ռեժիմ',
-                        ka: 'დღგ-ს (TVA) ნაგულისხმევი რეჟიმი',
-                      })}
-                      value={taxDefaultsDraft.vatRegime}
-                      onChange={(val) =>
-                        setTaxDefaultsDraft((prev) => ({
-                          ...prev,
-                          vatRegime: val,
-                        }))
-                      }
-                      options={[
-                        { value: 'tva_marge', label: 'TVA sur la marge (Art. 297 A)' },
-                        { value: 'tva_total', label: 'TVA sur le prix total (20%)' },
-                        { value: 'franchise_base', label: 'Franchise en base (0%)' },
-                        {
-                          value: 'custom',
-                          label: pickLocalized(lang, {
-                            fr: 'Taux personnalisé (%)',
-                            ru: 'Своя ставка (%)',
-                            hy: 'Հատուկ դրույք (%)',
-                            ka: 'საკუთარი განაკვეთი (%)',
-                          }),
-                        },
-                      ]}
-                      triggerClassName="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)]"
-                    />
-                  </div>
-                ) : taxDefaultsDraft.legalStatus === 'micro_entreprise' ? (
-                  <div className="space-y-1.5">
-                    <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                      {pickLocalized(lang, {
-                        fr: 'TVA par défaut',
-                        ru: 'НДС (TVA) по умолчанию',
-                        hy: 'ԱԱՀ (TVA) լռելյայն',
-                        ka: 'დღგ (TVA) ნაგულისხმევი',
-                      })}
-                    </label>
-                    <div className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--secondary-foreground)]">
-                      Franchise en base (0% · Art. 293 B)
-                    </div>
-                  </div>
-                ) : (
-                  <div className="md:col-span-3 flex items-center rounded-xl bg-blue-500/10 border border-blue-500/25 px-3.5 py-2.5 text-xs text-blue-600 dark:text-blue-200">
-                    {pickLocalized(lang, {
-                      fr: 'Profil Particulier : aucune cotisation URSSAF, aucun Versement libératoire et aucune TVA ne sont appliqués (0 € de taxes).',
-                      ru: 'Профиль Particulier: взносы URSSAF, Versement libératoire и НДС полностью отключены (налоги 0 €).',
-                      hy: 'Particulier պրոֆիլ․ URSSAF, Versement libératoire և TVA հաշվարկները անջատված են (հարկը՝ 0 €)։',
-                      ka: 'Particulier პროფილი: URSSAF, Versement libératoire და TVA სრულად გამორთულია (გადასახადი 0 €).',
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {taxDefaultsDraft.legalStatus !== 'particulier' && (
-                <>
-                  <div className={`grid grid-cols-1 ${
-                    taxDefaultsDraft.legalStatus !== 'micro_entreprise'
-                      ? 'md:grid-cols-3'
-                      : 'md:grid-cols-2'
-                  } gap-4`}>
-                    <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                        {pickLocalized(lang, {
-                          fr: 'Abattement Micro-BIC (%)',
-                          ru: 'Вычет Micro-BIC (%)',
-                          hy: 'Micro-BIC նվազեցում (%)',
-                          ka: 'Micro-BIC გამოქვითვა (%)',
-                        })}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="1"
-                        {...getNoAutofillProps('admin-tax-micro-abattement', 'standard')}
-                        value={taxDefaultsDraft.microBicAbattementPercent}
-                        onChange={(e) =>
-                          setTaxDefaultsDraft((prev) => ({
-                            ...prev,
-                            microBicAbattementPercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                          }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                        {pickLocalized(lang, {
-                          fr: 'Taux IR Micro-BIC estimé (%)',
-                          ru: 'Оценочный IR Micro-BIC (%)',
-                          hy: 'Գնահատված IR Micro-BIC (%)',
-                          ka: 'შეფასებითი IR Micro-BIC (%)',
-                        })}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.5"
-                        {...getNoAutofillProps('admin-tax-micro-ir-rate', 'standard')}
-                        value={taxDefaultsDraft.microBicIncomeTaxRate}
-                        onChange={(e) =>
-                          setTaxDefaultsDraft((prev) => ({
-                            ...prev,
-                            microBicIncomeTaxRate: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                          }))
-                        }
-                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
-                      />
-                    </div>
-
-                    {taxDefaultsDraft.legalStatus !== 'micro_entreprise' && (
-                        <div className="space-y-1.5">
-                          <label className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
-                            {pickLocalized(lang, {
-                              fr: 'Taux TVA (%)',
-                              ru: 'Ставка НДС / TVA (%)',
-                              hy: 'ԱԱՀ / TVA դրույք (%)',
-                              ka: 'დღგ / TVA განაკვეთი (%)',
-                            })}
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.5"
-                            {...getNoAutofillProps('admin-tax-vat-rate', 'standard')}
-                            value={taxDefaultsDraft.vatRatePercent}
-                            onChange={(e) =>
-                              setTaxDefaultsDraft((prev) => ({
-                                ...prev,
-                                vatRatePercent: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                              }))
-                            }
-                            className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums"
-                          />
-                        </div>
-                      )}
-                  </div>
-
-                  <p className="text-[11px] text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded-xl px-3.5 py-2.5">
-                    {t('taxAccountantDisclaimer')}
-                  </p>
-                </>
-              )}
-            </div>
-          </div>
+          <AdminFeatureFlagsSection
+            featureFlags={featureFlags}
+            isSaving={isSavingFeatureFlags}
+            togglingKey={togglingFlagKey}
+            onToggleFlag={handleToggleFeatureFlag}
+            onSaveAll={handleSaveFeatureFlags}
+            onResetAll={handleResetFeatureFlags}
+            onOpenAuditLog={() => selectAdminTab('audit_log')}
+          />
         )}
+
+        {/* 7B. GLOBAL FRENCH TAX DEFAULTS (/admin/settings/tax_defaults) */}
+        {activeTab === 'tax_defaults' && (
+          <AdminTaxDefaultsSection
+            savedConfig={taxDefaultsDraft}
+            onSaveValidConfig={handleSaveTaxDefaults}
+            onResetDefaults={handleResetTaxDefaults}
+            onValidationError={(msg) => showToast(msg, 'error')}
+            onOpenAuditLog={() => selectAdminTab('audit_log')}
+          />
+        )}
+
+        {/* 7C. PLATFORM SETTINGS AUDIT LOG (/admin/platform-settings/audit-log) */}
+        {activeTab === 'audit_log' && <AdminAuditLogSection logs={auditLogs} />}
 
         {/* 8. COMPREHENSIVE UI & COPYWRITING CUSTOMIZATION STUDIO */}
         {activeTab === 'texts' && (

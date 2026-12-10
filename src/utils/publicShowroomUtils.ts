@@ -23,18 +23,60 @@ export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'brand',
   'model',
   'commercialDesignation',
+  'versionConstructeur',
+  'finitionConstructeur',
   'year',
+  'firstRegistrationDate',
   'mileage',
   'fuelType',
   'transmission',
+  'bodyType',
+  'doors',
+  'seats',
+  'fiscalPowerCv',
   'powerHp',
+  'critAir',
   'color',
+  'warrantyMonths',
   'sellingPrice',
   'description',
   'photos',
   'status',
   'updatedAt',
 ] as const;
+
+export const PUBLIC_BODY_TYPE_OPTIONS = [
+  'Berline',
+  'Break',
+  'SUV / 4x4',
+  'Citadine',
+  'Monospace',
+  'Coupé',
+  'Cabriolet',
+  'Utilitaire',
+  'Autre',
+] as const;
+
+export const PUBLIC_FUEL_TYPE_SUGGESTIONS = [
+  'Essence',
+  'Diesel',
+  'Hybride',
+  'Hybride rechargeable',
+  'Électrique',
+  'GPL',
+  'Bioéthanol E85',
+] as const;
+
+export const PUBLIC_TRANSMISSION_SUGGESTIONS = [
+  'Manuelle',
+  'Automatique',
+  'Semi-automatique',
+] as const;
+
+export const PUBLIC_DOORS_OPTIONS = [2, 3, 4, 5] as const;
+export const PUBLIC_SEATS_OPTIONS = [2, 4, 5, 7, 9] as const;
+export const PUBLIC_CRIT_AIR_LEVELS = ['0', '1', '2', '3', '4', '5'] as const;
+export const PUBLIC_WARRANTY_MONTHS_OPTIONS = [3, 6, 12, 24, 36] as const;
 
 export const FORBIDDEN_PUBLIC_LISTING_KEYS = [
   'purchasePrice',
@@ -324,6 +366,135 @@ export function getEligibleGarageVehiclesForShowroom(
   });
 }
 
+export function sanitizeBoundedInt(
+  raw: unknown,
+  min: number,
+  max: number
+): number | undefined {
+  if (raw === '' || raw === null || raw === undefined) return undefined;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  const rounded = Math.round(num);
+  if (rounded < min || rounded > max) return undefined;
+  return rounded;
+}
+
+export function normalizeCritAir(raw: unknown): string | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return undefined;
+  const match = trimmed.match(/^(?:crit'?air\s*)?([0-5])$/i);
+  return match ? match[1] : undefined;
+}
+
+const CARTE_GRISE_BODY_MAP: Record<string, string> = {
+  CI: 'Berline',
+  CONDUITE_INTERIEURE: 'Berline',
+  BERLINE: 'Berline',
+  BREAK: 'Break',
+  BRK: 'Break',
+  TOURING: 'Break',
+  SW: 'Break',
+  ESTATE: 'Break',
+  CABR: 'Cabriolet',
+  CABRIOLET: 'Cabriolet',
+  COUPE: 'Coupé',
+  CP: 'Coupé',
+  MONOSPACE: 'Monospace',
+  MONO: 'Monospace',
+  FOURGON: 'Utilitaire',
+  DERIV_VP: 'Utilitaire',
+  UTILITAIRE: 'Utilitaire',
+  CAMIONNETTE: 'Utilitaire',
+  SUV: 'SUV / 4x4',
+  TT: 'SUV / 4x4',
+  '4X4': 'SUV / 4x4',
+  CITADINE: 'Citadine',
+};
+
+export function mapVehicleBodyTypeToPublic(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const normalizedKey = trimmed
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+  if (CARTE_GRISE_BODY_MAP[normalizedKey]) {
+    return CARTE_GRISE_BODY_MAP[normalizedKey];
+  }
+  return trimmed.slice(0, 60);
+}
+
+export function formatFirstRegistrationDate(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  return trimmed;
+}
+
+export function extractPublicListingSpecs(input: {
+  versionConstructeur?: unknown;
+  finitionConstructeur?: unknown;
+  firstRegistrationDate?: unknown;
+  bodyType?: unknown;
+  doors?: unknown;
+  seats?: unknown;
+  fiscalPowerCv?: unknown;
+  powerHp?: unknown;
+  critAir?: unknown;
+  warrantyMonths?: unknown;
+}): Pick<
+  PublicVehicleListing,
+  | 'versionConstructeur'
+  | 'finitionConstructeur'
+  | 'firstRegistrationDate'
+  | 'bodyType'
+  | 'doors'
+  | 'seats'
+  | 'fiscalPowerCv'
+  | 'powerHp'
+  | 'critAir'
+  | 'warrantyMonths'
+> {
+  const versionConstructeur =
+    typeof input.versionConstructeur === 'string'
+      ? input.versionConstructeur.trim().slice(0, 140)
+      : '';
+  const finitionConstructeur =
+    typeof input.finitionConstructeur === 'string'
+      ? input.finitionConstructeur.trim().slice(0, 80)
+      : '';
+  const firstRegistrationDate =
+    typeof input.firstRegistrationDate === 'string'
+      ? input.firstRegistrationDate.trim().slice(0, 20)
+      : '';
+  const bodyType = mapVehicleBodyTypeToPublic(input.bodyType);
+  const doors = sanitizeBoundedInt(input.doors, 2, 9);
+  const seats = sanitizeBoundedInt(input.seats, 1, 15);
+  const fiscalPowerCv = sanitizeBoundedInt(input.fiscalPowerCv, 1, 200);
+  const powerHp = sanitizeBoundedInt(input.powerHp, 1, 5000);
+  const critAir = normalizeCritAir(input.critAir);
+  const warrantyMonths = sanitizeBoundedInt(input.warrantyMonths, 1, 120);
+
+  return {
+    ...(versionConstructeur ? { versionConstructeur } : {}),
+    ...(finitionConstructeur ? { finitionConstructeur } : {}),
+    ...(firstRegistrationDate ? { firstRegistrationDate } : {}),
+    ...(bodyType ? { bodyType } : {}),
+    ...(doors !== undefined ? { doors } : {}),
+    ...(seats !== undefined ? { seats } : {}),
+    ...(fiscalPowerCv !== undefined ? { fiscalPowerCv } : {}),
+    ...(powerHp !== undefined ? { powerHp } : {}),
+    ...(critAir !== undefined ? { critAir } : {}),
+    ...(warrantyMonths !== undefined ? { warrantyMonths } : {}),
+  };
+}
+
 export function buildPublicListingPayload(params: {
   vehicle: Vehicle;
   garage: PublicGarageProfile;
@@ -348,8 +519,6 @@ export function buildPublicListingPayload(params: {
     .trim()
     .slice(0, 120);
 
-  const rawPowerHp = Number(vehicle.powerHp);
-  const powerHp = Number.isFinite(rawPowerHp) && rawPowerHp > 0 ? Math.min(5000, Math.round(rawPowerHp)) : undefined;
   const vehicleId = String(vehicle.id).trim().slice(0, 128);
   const rawYear = Number(vehicle.year);
   const safeYear =
@@ -366,6 +535,19 @@ export function buildPublicListingPayload(params: {
     String(vehicle.model || vehicle.commercialDesignation || '').trim().slice(0, 80) ||
     'Modèle';
   const safeGarageTitle = String(garage.title || 'Garage').trim().slice(0, 120) || 'Garage';
+
+  const specs = extractPublicListingSpecs({
+    versionConstructeur: vehicle.versionConstructeur || vehicle.commercialDesignation || '',
+    finitionConstructeur: vehicle.finitionConstructeur || vehicle.trim || '',
+    firstRegistrationDate: vehicle.firstRegistrationDate || '',
+    bodyType: vehicle.bodyType || '',
+    doors: vehicle.doors,
+    seats: vehicle.seats,
+    fiscalPowerCv: vehicle.fiscalPowerCv,
+    powerHp: vehicle.powerHp,
+    critAir: vehicle.critAir,
+    warrantyMonths: vehicle.warrantyMonths,
+  });
 
   const listing: PublicVehicleListing = {
     id: vehicleId,
@@ -387,7 +569,7 @@ export function buildPublicListingPayload(params: {
     mileage: safeMileage,
     fuelType: String(vehicle.fuelType || '').trim().slice(0, 60),
     transmission: String(vehicle.gearbox || '').trim().slice(0, 60),
-    ...(powerHp !== undefined ? { powerHp } : {}),
+    ...specs,
     color: String(vehicle.color || '').trim().slice(0, 60),
     sellingPrice,
     description: String(vehicle.publicDescription || '').trim().slice(0, 3000),
@@ -403,12 +585,21 @@ export interface StandaloneListingInput {
   brand: string;
   model: string;
   commercialDesignation?: string;
+  versionConstructeur?: string;
+  finitionConstructeur?: string;
   year: number | string;
+  firstRegistrationDate?: string;
   mileage: number | string;
   fuelType?: string;
   transmission?: string;
+  bodyType?: string;
+  doors?: number | string;
+  seats?: number | string;
+  fiscalPowerCv?: number | string;
   powerHp?: number | string;
+  critAir?: string;
   color?: string;
+  warrantyMonths?: number | string;
   sellingPrice: number | string;
   description?: string;
   photos?: string[];
@@ -454,11 +645,24 @@ export function buildStandalonePublicListingPayload(params: {
   const safeId = SAFE_ID_REGEX.test(listingId.trim())
     ? listingId.trim()
     : `standalone_${Date.now()}`;
-  const rawPowerHp = Number(input.powerHp);
-  const powerHp =
-    Number.isFinite(rawPowerHp) && rawPowerHp > 0
-      ? Math.min(5000, Math.round(rawPowerHp))
-      : undefined;
+  const specs = extractPublicListingSpecs({
+    versionConstructeur: input.versionConstructeur || input.commercialDesignation || '',
+    finitionConstructeur: input.finitionConstructeur || '',
+    firstRegistrationDate: input.firstRegistrationDate || '',
+    bodyType: input.bodyType || '',
+    doors: input.doors,
+    seats: input.seats,
+    fiscalPowerCv: input.fiscalPowerCv,
+    powerHp: input.powerHp,
+    critAir: input.critAir,
+    warrantyMonths: input.warrantyMonths,
+  });
+
+  const resolvedCommercialDesignation = String(
+    input.commercialDesignation || input.versionConstructeur || ''
+  )
+    .trim()
+    .slice(0, 120);
 
   return {
     id: safeId,
@@ -477,12 +681,12 @@ export function buildStandalonePublicListingPayload(params: {
     vehicleId: null,
     brand: String(input.brand || '').trim().slice(0, 80),
     model: String(input.model || '').trim().slice(0, 80),
-    commercialDesignation: String(input.commercialDesignation || '').trim().slice(0, 120),
+    commercialDesignation: resolvedCommercialDesignation,
     year: Math.min(2100, Math.max(1900, Math.round(Number(input.year) || new Date().getFullYear()))),
     mileage: Math.max(0, Math.round(Number(input.mileage) || 0)),
     fuelType: String(input.fuelType || '').trim().slice(0, 60),
     transmission: String(input.transmission || '').trim().slice(0, 60),
-    ...(powerHp !== undefined ? { powerHp } : {}),
+    ...specs,
     color: String(input.color || '').trim().slice(0, 60),
     sellingPrice: Math.max(0, Math.round((Number(input.sellingPrice) || 0) * 100) / 100),
     description: String(input.description || '').trim().slice(0, 3000),
@@ -618,7 +822,7 @@ export function filterPublicListings(
     const year = Number.isFinite(Number(item.year)) ? Number(item.year) : 0;
 
     if (searchTerm) {
-      const hay = `${item.brand || ''} ${item.model || ''} ${item.commercialDesignation || ''} ${item.garageTitle || ''} ${item.garageCity || ''} ${item.description || ''}`.toLowerCase();
+      const hay = `${item.brand || ''} ${item.model || ''} ${item.commercialDesignation || ''} ${item.versionConstructeur || ''} ${item.finitionConstructeur || ''} ${item.bodyType || ''} ${item.garageTitle || ''} ${item.garageCity || ''} ${item.description || ''}`.toLowerCase();
       if (!hay.includes(searchTerm)) return false;
     }
     if (brandFilter && brandFilter !== 'all' && brand !== brandFilter) {

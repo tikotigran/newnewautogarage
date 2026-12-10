@@ -132,6 +132,12 @@ import {
   SIDEBAR_COLLAPSED_STORAGE_KEY,
 } from './utils/adminUtils';
 import {
+  AdminTab,
+  buildAdminUrlForTab,
+  isAdminRoutePath,
+  resolveAdminTabFromLocation,
+} from './utils/platformAdminSettings';
+import {
   buildGarageUpdatePayload,
   canDeleteGarage,
   DEFAULT_GARAGE_ID,
@@ -245,14 +251,43 @@ export type ActiveAppView =
   | 'settings'
   | 'admin';
 
+const DEV_SUPERADMIN_SESSION_KEY = 'autogarage_dev_superadmin_session';
+
+const isDevPreviewEnvironment = (): boolean => {
+  if (import.meta.env.DEV) return true;
+  if (typeof window === 'undefined') return false;
+  return (
+    window.location.hostname === 'localhost' ||
+    window.location.hostname.includes('run.app')
+  );
+};
+
+const readRestoredDevSuperAdminProfile = (): UserProfile | null => {
+  if (!isDevPreviewEnvironment() || typeof window === 'undefined') return null;
+  try {
+    if (localStorage.getItem(DEV_SUPERADMIN_SESSION_KEY) !== 'true') {
+      return null;
+    }
+    const raw = localStorage.getItem('autogarage_current_user_profile');
+    if (raw) {
+      const parsed = JSON.parse(raw) as UserProfile;
+      if (
+        parsed &&
+        parsed.uid === 'dev_superadmin_hq' &&
+        isSuperAdminUser({ email: parsed.email, emailVerified: true, profile: parsed })
+      ) {
+        return parsed;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
 const isAdminUrl = (): boolean => {
   if (typeof window === 'undefined') return false;
-  const params = new URLSearchParams(window.location.search);
-  return (
-    params.get('view') === 'admin' ||
-    params.get('mode') === 'admin' ||
-    window.location.pathname === '/admin'
-  );
+  return isAdminRoutePath(window.location.pathname, window.location.search);
 };
 
 const isNewVehicleUrl = (): boolean => {
@@ -289,6 +324,11 @@ export default function App() {
   const isEmployee = isEmployeeSession(activeTeamSession);
 
   const [isAdminMode, setIsAdminMode] = useState<boolean>(() => isAdminUrl());
+  const [adminTab, setAdminTab] = useState<AdminTab>(() =>
+    typeof window === 'undefined'
+      ? 'dashboard'
+      : resolveAdminTabFromLocation(window.location.pathname, window.location.search)
+  );
   const [publicRoute, setPublicRoute] = useState<PublicRouteMatch>(() => parsePublicRoute());
   const [isLandingMode, setIsLandingMode] = useState<boolean>(() =>
     parsePublicRoute() ? false : isLandingUrl()
@@ -537,7 +577,18 @@ export default function App() {
     [effectiveFeatureFlags, isEmployee, teamPermissions, canViewOwnerFinances]
   );
 
-  // Sync /admin, ?view=admin, or /vehicles/new URL path
+  const handleAdminTabChange = useCallback((nextTab: AdminTab) => {
+    setAdminTab(nextTab);
+    if (typeof window !== 'undefined') {
+      const targetPath = buildAdminUrlForTab(nextTab);
+      const currentFull = `${window.location.pathname}${window.location.search}`;
+      if (currentFull !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
+    }
+  }, []);
+
+  // Sync /admin/*, ?view=admin, or /vehicles/new URL path
   const handleSetActiveView = (view: ActiveAppView) => {
     const safeView = isViewAllowedForSession(view) ? view : 'desktop';
     if (safeView === 'settings' && activeView !== 'settings') {
@@ -555,7 +606,7 @@ export default function App() {
     if (typeof window !== 'undefined' && !parsePublicRoute()) {
       const targetPath =
         safeView === 'admin'
-          ? `${window.location.origin}/?view=admin`
+          ? buildAdminUrlForTab(adminTab)
           : safeView === 'new_vehicle'
           ? '/vehicles/new'
           : '/';
@@ -599,11 +650,13 @@ export default function App() {
 
   const handleBackToGarageFromAdmin = () => {
     if (typeof window !== 'undefined') {
-      window.location.assign(`${window.location.origin}/`);
-      return;
+      window.history.pushState({}, '', '/');
     }
     setIsAdminMode(false);
     setActiveView('desktop');
+    if (!user && !isEmployee && isSuperAdmin && !isDemoMode) {
+      void handleEnterGuestDemo();
+    }
   };
 
   useEffect(() => {
@@ -624,6 +677,9 @@ export default function App() {
       setIsLandingMode(false);
       const admin = isAdminUrl();
       if (admin) {
+        setAdminTab(
+          resolveAdminTabFromLocation(window.location.pathname, window.location.search)
+        );
         setIsAdminMode(true);
         setActiveView('admin');
         return;
@@ -842,7 +898,7 @@ export default function App() {
       }
 
       setActiveTeamSession(null);
-      setUserProfile(null);
+      setUserProfile(readRestoredDevSuperAdminProfile());
       if (localCheck.revokedReason) {
         setAuthExternalError(
           pickLocalized(langRef.current, {
@@ -936,6 +992,9 @@ export default function App() {
   const handleDevSuperAdminLogin = (profile: UserProfile) => {
     try {
       localStorage.setItem('autogarage_current_user_profile', JSON.stringify(profile));
+      if (isDevPreviewEnvironment()) {
+        localStorage.setItem(DEV_SUPERADMIN_SESSION_KEY, 'true');
+      }
     } catch {
       // ignore
     }
@@ -949,6 +1008,8 @@ export default function App() {
     clearLocalGarageCache();
     try {
       localStorage.removeItem('autogarage_last_uid');
+      localStorage.removeItem(DEV_SUPERADMIN_SESSION_KEY);
+      localStorage.removeItem('autogarage_current_user_profile');
     } catch {
       // ignore
     }
@@ -1614,9 +1675,16 @@ export default function App() {
   };
 
   const handleEnterGuestDemo = async () => {
+    const preservedDevSuperAdmin = readRestoredDevSuperAdminProfile();
     clearLocalGarageCache();
     try {
       localStorage.setItem(GUEST_DEMO_STORAGE_KEY, 'true');
+      if (preservedDevSuperAdmin) {
+        localStorage.setItem(
+          'autogarage_current_user_profile',
+          JSON.stringify(preservedDevSuperAdmin)
+        );
+      }
     } catch {
       // ignore
     }
@@ -2486,21 +2554,6 @@ export default function App() {
     );
   }
 
-  if (!isAuthenticatedWorkspace && !isDemoMode) {
-    return (
-      <AuthModal
-        variant="page"
-        isOpen={true}
-        initialMode={authInitialMode}
-        externalError={authExternalError}
-        onClose={() => {}}
-        onDevSuperAdminLogin={handleDevSuperAdminLogin}
-        onTeamEmployeeLogin={handleTeamEmployeeLogin}
-        onEnterDemoMode={handleEnterGuestDemo}
-      />
-    );
-  }
-
   if (isAdminMode) {
     return (
       <div
@@ -2511,6 +2564,8 @@ export default function App() {
           <AdminPanel
             isSuperAdmin={isSuperAdmin}
             currentUserUid={user?.uid || userProfile?.uid}
+            initialTab={adminTab}
+            onTabChange={handleAdminTabChange}
             systemConfig={systemConfig}
             theme={theme}
             onThemeChange={setTheme}
@@ -2537,8 +2592,24 @@ export default function App() {
           isOpen={isAuthModalOpen}
           onClose={() => setIsAuthModalOpen(false)}
           onDevSuperAdminLogin={handleDevSuperAdminLogin}
+          onTeamEmployeeLogin={handleTeamEmployeeLogin}
         />
       </div>
+    );
+  }
+
+  if (!isAuthenticatedWorkspace && !isDemoMode) {
+    return (
+      <AuthModal
+        variant="page"
+        isOpen={true}
+        initialMode={authInitialMode}
+        externalError={authExternalError}
+        onClose={() => {}}
+        onDevSuperAdminLogin={handleDevSuperAdminLogin}
+        onTeamEmployeeLogin={handleTeamEmployeeLogin}
+        onEnterDemoMode={handleEnterGuestDemo}
+      />
     );
   }
 

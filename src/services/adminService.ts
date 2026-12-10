@@ -3,7 +3,9 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -26,6 +28,8 @@ import {
   FeatureFlagsConfig,
   FrenchTaxConfiguration,
   GlobalTextOverrides,
+  PlatformAuditActionType,
+  PlatformAuditLogEntry,
   SubscriptionPlan,
   SubscriptionPlanId,
   SystemThemeConfig,
@@ -35,6 +39,13 @@ import {
   buildTaxDefaultsFirestorePayload,
   parseTaxDefaultsFirestoreData,
 } from '../utils/frenchTaxEngine';
+import {
+  buildPlatformAuditEntry,
+  canManagePlatformAdminSettings,
+  computeFeatureFlagDiffs,
+  computeTaxDefaultsDiffs,
+} from '../utils/platformAdminSettings';
+import { Language } from '../utils/i18nUtils';
 import {
   applySystemThemeVariables,
   computePlanPricing,
@@ -59,6 +70,10 @@ const LOCAL_FEATURES_CONFIG_KEY = 'autogarage_system_features_config';
 const LOCAL_TEXTS_CONFIG_KEY = 'autogarage_system_texts_config';
 const LOCAL_TAX_DEFAULTS_KEY = 'autogarage_superadmin_tax_defaults';
 const LOCAL_PLANS_KEY = 'autogarage_subscription_plans';
+const LOCAL_PLATFORM_AUDIT_LOG_KEY = 'autogarage_platform_audit_logs_v1';
+const PLATFORM_AUDIT_LOGS_COLLECTION = 'platform_audit_logs';
+const PLATFORM_AUDIT_UPDATED_EVENT = 'autogarage_platform_audit_updated';
+const ACTIVE_TEAM_SESSION_KEY = 'autogarage_active_team_session_v1';
 
 export const PENDING_PROFILE_TYPE_KEY = 'autogarage_pending_profile_type';
 
@@ -186,6 +201,43 @@ function writeLocal<T>(key: string, value: T, eventName?: string): void {
   }
 }
 
+export interface PlatformAdminActorContext {
+  uid: string;
+  email: string;
+  role: 'superadmin' | 'platform_owner';
+}
+
+export function assertPlatformAdminAccess(explicitUid?: string): PlatformAdminActorContext {
+  const teamSession = readLocal<{ role?: string } | null>(ACTIVE_TEAM_SESSION_KEY, null);
+  if (teamSession?.role === 'employee') {
+    throw new Error('RBAC_FORBIDDEN: Employee accounts cannot access or modify platform settings.');
+  }
+
+  const storedProfile = readLocal<UserProfile | null>(LOCAL_CURRENT_PROFILE_KEY, null);
+  const firebaseUser = auth.currentUser;
+  const effectiveEmail = firebaseUser?.email || storedProfile?.email || '';
+  const emailVerified = firebaseUser ? firebaseUser.emailVerified : true;
+
+  const allowed = canManagePlatformAdminSettings({
+    email: effectiveEmail,
+    emailVerified,
+    profile: storedProfile,
+    isEmployee: false,
+  });
+
+  if (!allowed) {
+    throw new Error('RBAC_FORBIDDEN: SuperAdmin or Platform Owner privileges are required.');
+  }
+
+  const actorRole: 'superadmin' | 'platform_owner' =
+    storedProfile?.role === 'platform_owner' ? 'platform_owner' : 'superadmin';
+  return {
+    uid: explicitUid || firebaseUser?.uid || storedProfile?.uid || 'superadmin',
+    email: effectiveEmail || SUPERADMIN_BOOTSTRAP_EMAIL,
+    role: actorRole,
+  };
+}
+
 export async function ensureAndGetUserProfile(user: User | null): Promise<UserProfile | null> {
   if (!user) {
     return readLocal<UserProfile | null>(LOCAL_CURRENT_PROFILE_KEY, null);
@@ -229,6 +281,9 @@ export async function ensureAndGetUserProfile(user: User | null): Promise<UserPr
     if (pendingProfile) {
       clearPendingProfileType();
     }
+    const platformTaxDefaults = getSuperAdminTaxDefaults();
+    const defaultProfileMode: AppUserProfileType =
+      pendingProfile || platformTaxDefaults.defaultProfileType || 'micro_entrepreneur';
 
     const defaultPlanId: SubscriptionPlanId = isBootstrapAdmin ? 'enterprise' : 'starter';
     const newProfile: UserProfile = {
@@ -236,7 +291,7 @@ export async function ensureAndGetUserProfile(user: User | null): Promise<UserPr
       email: user.email || '',
       displayName: user.displayName || user.email?.split('@')[0] || 'Garage User',
       garageName: '',
-      profileType: pendingProfile || 'micro_entrepreneur',
+      profileType: defaultProfileMode,
       role: isBootstrapAdmin ? 'superadmin' : 'user',
       planId: defaultPlanId,
       plan: defaultPlanId,
@@ -379,6 +434,7 @@ export async function updateUserAccount(
   uid: string,
   updates: Partial<UserProfile>
 ): Promise<void> {
+  assertPlatformAdminAccess();
   const now = new Date().toISOString();
   const updatedLocal = getLocalAccounts().map((acc) =>
     acc.uid === uid ? { ...acc, ...updates, updatedAt: now } : acc
@@ -459,9 +515,10 @@ export async function saveSystemThemeConfig(
   config: SystemThemeConfig,
   adminUid?: string
 ): Promise<void> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
   const resolved = resolveSystemThemeConfig(config);
   const now = new Date().toISOString();
-  const actor = adminUid || auth.currentUser?.uid || 'superadmin';
+  const actor = actorCtx.uid;
   const payload: SystemThemeConfig = {
     ...resolved,
     updatedAt: now,
@@ -581,6 +638,7 @@ export async function saveSubscriptionPlans(
   plans: SubscriptionPlan[],
   adminUid?: string
 ): Promise<SubscriptionPlan[]> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
   const normalized = normalizeSubscriptionPlans(plans);
   writeLocal(LOCAL_PLANS_KEY, normalized, 'autogarage_plans_updated');
   window.dispatchEvent(new Event('autogarage_admin_updated'));
@@ -592,7 +650,7 @@ export async function saveSubscriptionPlans(
         {
           plans: normalized,
           updatedAtIso: new Date().toISOString(),
-          updatedBy: adminUid || auth.currentUser.uid,
+          updatedBy: actorCtx.uid,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -783,13 +841,14 @@ export async function saveDynamicExpenseCategories(
   categories: DynamicExpenseCategory[],
   adminUid?: string
 ): Promise<void> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
   const sorted = sortExpenseCategories(categories);
   writeLocal(LOCAL_EXPENSES_CONFIG_KEY, sorted, 'autogarage_expenses_config_updated');
   if (auth.currentUser) {
     try {
       await setDoc(
         doc(db, 'system_config', 'expenses'),
-        { categories: sorted, updatedAt: new Date().toISOString(), updatedBy: adminUid || auth.currentUser.uid },
+        { categories: sorted, updatedAt: new Date().toISOString(), updatedBy: actorCtx.uid },
         { merge: true }
       );
     } catch (err) {
@@ -887,15 +946,103 @@ export function subscribeFeatureFlags(
   };
 }
 
+export function getPlatformAuditLogs(): PlatformAuditLogEntry[] {
+  const list = readLocal<PlatformAuditLogEntry[]>(LOCAL_PLATFORM_AUDIT_LOG_KEY, []);
+  if (!Array.isArray(list)) return [];
+  return [...list].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+}
+
+export function subscribePlatformAuditLogs(
+  onData: (logs: PlatformAuditLogEntry[]) => void
+): () => void {
+  onData(getPlatformAuditLogs());
+
+  let unsub: (() => void) | null = null;
+  if (auth.currentUser) {
+    try {
+      const q = query(
+        collection(db, PLATFORM_AUDIT_LOGS_COLLECTION),
+        orderBy('timestamp', 'desc'),
+        limit(100)
+      );
+      unsub = onSnapshot(
+        q,
+        (snap) => {
+          const remote: PlatformAuditLogEntry[] = [];
+          snap.forEach((docSnap) => {
+            remote.push(docSnap.data() as PlatformAuditLogEntry);
+          });
+          const local = getPlatformAuditLogs();
+          const mergedMap = new Map<string, PlatformAuditLogEntry>();
+          for (const item of local) {
+            mergedMap.set(item.id, item);
+          }
+          for (const item of remote) {
+            mergedMap.set(item.id, item);
+          }
+          const merged = Array.from(mergedMap.values())
+            .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+            .slice(0, 200);
+          writeLocal(LOCAL_PLATFORM_AUDIT_LOG_KEY, merged);
+          onData(merged);
+        },
+        (err) => {
+          console.warn('subscribePlatformAuditLogs warning:', err);
+        }
+      );
+    } catch {
+      // fallback to local store
+    }
+  }
+
+  const listener = () => onData(getPlatformAuditLogs());
+  window.addEventListener(PLATFORM_AUDIT_UPDATED_EVENT, listener);
+  return () => {
+    if (unsub) unsub();
+    window.removeEventListener(PLATFORM_AUDIT_UPDATED_EVENT, listener);
+  };
+}
+
+export async function recordPlatformAuditLog(
+  entry: PlatformAuditLogEntry
+): Promise<PlatformAuditLogEntry> {
+  const current = getPlatformAuditLogs();
+  const next = [entry, ...current.filter((item) => item.id !== entry.id)].slice(0, 200);
+  writeLocal(LOCAL_PLATFORM_AUDIT_LOG_KEY, next, PLATFORM_AUDIT_UPDATED_EVENT);
+
+  if (auth.currentUser) {
+    try {
+      await setDoc(doc(db, PLATFORM_AUDIT_LOGS_COLLECTION, entry.id), entry);
+    } catch (err) {
+      console.warn('recordPlatformAuditLog Firestore fallback (kept locally):', err);
+    }
+  }
+  return entry;
+}
+
 export async function saveFeatureFlags(
   flags: FeatureFlagsConfig,
-  adminUid?: string
-): Promise<{ savedToCloud: boolean; flags: FeatureFlagsConfig }> {
+  adminUid?: string,
+  options?: {
+    actionType?: Extract<
+      PlatformAuditActionType,
+      'feature_flag_updated' | 'feature_flags_bulk_saved' | 'feature_flags_reset'
+    >;
+    lang?: Language;
+  }
+): Promise<{ savedToCloud: boolean; flags: FeatureFlagsConfig; auditEntry?: PlatformAuditLogEntry }> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
+  const prevFlags = getFeatureFlags();
   const normalized = normalizeFeatureFlags(flags);
   const nowIso = new Date().toISOString();
-  const actor = adminUid || auth.currentUser?.uid || 'superadmin';
-  writeLocal(LOCAL_FEATURES_CONFIG_KEY, normalized, 'autogarage_features_config_updated');
+  const diffs = computeFeatureFlagDiffs(prevFlags, normalized, options?.lang || 'ru');
 
+  writeLocal(LOCAL_FEATURES_CONFIG_KEY, normalized, 'autogarage_features_config_updated');
+  window.dispatchEvent(new Event('autogarage_admin_updated'));
+
+  let savedToCloud = false;
   if (auth.currentUser) {
     try {
       await setDoc(
@@ -910,18 +1057,43 @@ export async function saveFeatureFlags(
           documentsModule: normalized.documentsModule,
           exportsBackup: normalized.exportsBackup,
           updatedAtIso: nowIso,
-          updatedBy: actor,
+          updatedBy: actorCtx.uid,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
       );
-      return { savedToCloud: true, flags: normalized };
+      savedToCloud = true;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'platform_settings/feature_flags');
     }
   }
 
-  return { savedToCloud: false, flags: normalized };
+  let auditEntry: PlatformAuditLogEntry | undefined;
+  if (diffs.length > 0) {
+    const actionType = options?.actionType || 'feature_flag_updated';
+    const summary =
+      actionType === 'feature_flags_reset'
+        ? `Reset all platform feature flags (${diffs.length} changed)`
+        : diffs.length === 1
+        ? `Toggled ${diffs[0].field}: ${diffs[0].oldValue} → ${diffs[0].newValue}`
+        : `Updated ${diffs.length} platform feature flags`;
+
+    auditEntry = await recordPlatformAuditLog(
+      buildPlatformAuditEntry({
+        section: 'feature_flags',
+        actionType,
+        actorUid: actorCtx.uid,
+        actorEmail: actorCtx.email,
+        actorRole: actorCtx.role,
+        targetDoc: 'platform_settings/feature_flags',
+        summary,
+        changes: diffs,
+        timestamp: nowIso,
+      })
+    );
+  }
+
+  return { savedToCloud, flags: normalized, auditEntry };
 }
 
 // 3. Global UI & Copywriting Text Overrides (/settings/ui_customization + /settings/copywriting + /system_config/texts)
@@ -976,10 +1148,11 @@ export async function saveGlobalTextOverrides(
   overrides: GlobalTextOverrides,
   adminUid?: string
 ): Promise<void> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
   writeLocal(LOCAL_TEXTS_CONFIG_KEY, overrides, 'autogarage_texts_config_updated');
   if (auth.currentUser) {
     const now = new Date().toISOString();
-    const actor = adminUid || auth.currentUser.uid;
+    const actor = actorCtx.uid;
     const payload = { overrides, updatedAt: now, updatedBy: actor };
     try {
       await Promise.all([
@@ -1041,20 +1214,59 @@ export function subscribeSuperAdminTaxDefaults(
 
 export async function saveSuperAdminTaxDefaults(
   config: FrenchTaxConfiguration,
-  adminUid?: string
-): Promise<void> {
+  adminUid?: string,
+  options?: {
+    actionType?: Extract<
+      PlatformAuditActionType,
+      'tax_defaults_updated' | 'tax_defaults_reset'
+    >;
+  }
+): Promise<{ savedToCloud: boolean; config: FrenchTaxConfiguration; auditEntry?: PlatformAuditLogEntry }> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
+  const prevConfig = getSuperAdminTaxDefaults();
+  const nowIso = new Date().toISOString();
   const payload = buildTaxDefaultsFirestorePayload(config, {
-    updatedAt: new Date().toISOString(),
-    updatedBy: adminUid || auth.currentUser?.uid,
+    updatedAt: nowIso,
+    updatedBy: actorCtx.uid,
   });
+  const diffs = computeTaxDefaultsDiffs(prevConfig, payload.config);
+
   writeLocal(LOCAL_TAX_DEFAULTS_KEY, payload.config, 'autogarage_tax_defaults_updated');
+
+  let savedToCloud = false;
   if (auth.currentUser) {
     try {
       await setDoc(doc(db, 'settings', 'tax_defaults'), payload);
+      savedToCloud = true;
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'settings/tax_defaults');
     }
   }
+
+  let auditEntry: PlatformAuditLogEntry | undefined;
+  if (diffs.length > 0) {
+    const actionType = options?.actionType || 'tax_defaults_updated';
+    const summary =
+      actionType === 'tax_defaults_reset'
+        ? `Reset French tax defaults to statutory baseline (${diffs.length} changed)`
+        : `Updated ${diffs.length} French tax default setting${diffs.length > 1 ? 's' : ''}`;
+
+    auditEntry = await recordPlatformAuditLog(
+      buildPlatformAuditEntry({
+        section: 'tax_defaults',
+        actionType,
+        actorUid: actorCtx.uid,
+        actorEmail: actorCtx.email,
+        actorRole: actorCtx.role,
+        targetDoc: 'settings/tax_defaults',
+        summary,
+        changes: diffs,
+        timestamp: nowIso,
+      })
+    );
+  }
+
+  return { savedToCloud, config: payload.config, auditEntry };
 }
 
 // 5. Global Cerfa Field Calibration Coordinates (/platform_settings/cerfa_templates)
@@ -1141,8 +1353,9 @@ export async function saveCerfaTemplatesCalibration(
   calibration: Partial<CerfaTemplatesCalibrationPayload>,
   adminUid?: string
 ): Promise<{ savedToCloud: boolean; calibration: CerfaTemplatesCalibrationPayload }> {
+  const actorCtx = assertPlatformAdminAccess(adminUid);
   const nowIso = new Date().toISOString();
-  const actor = adminUid || auth.currentUser?.uid || 'superadmin';
+  const actor = actorCtx.uid;
   const resolved = setCachedCerfaTemplatesCalibration({
     ...resolveCerfaTemplatesCalibration(calibration),
     updatedAtIso: nowIso,

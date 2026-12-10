@@ -55,7 +55,16 @@ import {
   getEligibleGarageVehiclesForShowroom,
   getPublicListingId,
   isValidPublicSlug,
+  mapVehicleBodyTypeToPublic,
+  PUBLIC_BODY_TYPE_OPTIONS,
+  PUBLIC_CRIT_AIR_LEVELS,
+  PUBLIC_DOORS_OPTIONS,
+  PUBLIC_FUEL_TYPE_SUGGESTIONS,
+  PUBLIC_SEATS_OPTIONS,
+  PUBLIC_TRANSMISSION_SUGGESTIONS,
+  PUBLIC_WARRANTY_MONTHS_OPTIONS,
   resolveShowroomSettingsFromGarage,
+  sanitizeBoundedInt,
   sanitizePublicPhotos,
   slugifyGarageSlug,
   StandaloneListingValidationErrors,
@@ -120,13 +129,31 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const [selectedGarageVehicle, setSelectedGarageVehicle] = useState<Vehicle | null>(null);
   const [garagePublishForm, setGaragePublishForm] = useState<{
     sellingPrice: string;
+    versionConstructeur: string;
+    finitionConstructeur: string;
+    firstRegistrationDate: string;
+    bodyType: string;
+    doors: string;
+    seats: string;
+    fiscalPowerCv: string;
     powerHp: string;
+    critAir: string;
     color: string;
+    warrantyMonths: string;
     description: string;
   }>({
     sellingPrice: '',
+    versionConstructeur: '',
+    finitionConstructeur: '',
+    firstRegistrationDate: '',
+    bodyType: '',
+    doors: '',
+    seats: '',
+    fiscalPowerCv: '',
     powerHp: '',
+    critAir: '',
     color: '',
+    warrantyMonths: '',
     description: '',
   });
   const [garagePublishError, setGaragePublishError] = useState<string | null>(null);
@@ -141,12 +168,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     brand: string;
     model: string;
     commercialDesignation: string;
+    versionConstructeur: string;
+    finitionConstructeur: string;
     year: string;
+    firstRegistrationDate: string;
     mileage: string;
     fuelType: string;
     transmission: string;
+    bodyType: string;
+    doors: string;
+    seats: string;
+    fiscalPowerCv: string;
     powerHp: string;
+    critAir: string;
     color: string;
+    warrantyMonths: string;
     sellingPrice: string;
     description: string;
     photos: string[];
@@ -157,12 +193,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     brand: '',
     model: '',
     commercialDesignation: '',
+    versionConstructeur: '',
+    finitionConstructeur: '',
     year: String(new Date().getFullYear()),
+    firstRegistrationDate: '',
     mileage: '',
     fuelType: '',
     transmission: '',
+    bodyType: '',
+    doors: '',
+    seats: '',
+    fiscalPowerCv: '',
     powerHp: '',
+    critAir: '',
     color: '',
+    warrantyMonths: '',
     sellingPrice: '',
     description: '',
     photos: [],
@@ -464,8 +509,17 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     setGaragePublishError(null);
     setGaragePublishForm({
       sellingPrice: v.targetSalePrice ? String(v.targetSalePrice) : '',
+      versionConstructeur: v.versionConstructeur || v.commercialDesignation || '',
+      finitionConstructeur: v.finitionConstructeur || v.trim || '',
+      firstRegistrationDate: v.firstRegistrationDate || '',
+      bodyType: mapVehicleBodyTypeToPublic(v.bodyType),
+      doors: v.doors ? String(v.doors) : '',
+      seats: v.seats ? String(v.seats) : '',
+      fiscalPowerCv: v.fiscalPowerCv ? String(v.fiscalPowerCv) : '',
       powerHp: v.powerHp ? String(v.powerHp) : '',
+      critAir: v.critAir !== undefined && v.critAir !== null ? String(v.critAir) : '',
       color: v.color || '',
+      warrantyMonths: v.warrantyMonths ? String(v.warrantyMonths) : '',
       description: v.publicDescription || '',
     });
   };
@@ -491,7 +545,17 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       }
 
       const parsedPrice = Number(garagePublishForm.sellingPrice);
-      const parsedPower = Number(garagePublishForm.powerHp);
+      const parsedPower = sanitizeBoundedInt(garagePublishForm.powerHp, 1, 5000);
+      const parsedFiscal = sanitizeBoundedInt(garagePublishForm.fiscalPowerCv, 1, 200);
+      const parsedDoors = sanitizeBoundedInt(garagePublishForm.doors, 2, 9);
+      const parsedSeats = sanitizeBoundedInt(garagePublishForm.seats, 1, 15);
+      const parsedWarranty = sanitizeBoundedInt(garagePublishForm.warrantyMonths, 1, 120);
+      const trimmedVersion = garagePublishForm.versionConstructeur.trim();
+      const trimmedFinition = garagePublishForm.finitionConstructeur.trim();
+      const trimmedFirstReg = garagePublishForm.firstRegistrationDate.trim();
+      const trimmedBodyType = garagePublishForm.bodyType.trim();
+      const trimmedCritAir = garagePublishForm.critAir.trim();
+
       const updates: Partial<Vehicle> = {
         publishedToPublic: true,
         ...(garagePublishForm.sellingPrice.trim() !== '' &&
@@ -499,13 +563,19 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
         parsedPrice >= 0
           ? { targetSalePrice: parsedPrice }
           : {}),
-        ...(Number.isFinite(parsedPower) && parsedPower > 0
-          ? { powerHp: Math.round(parsedPower) }
-          : {}),
-        ...(garagePublishForm.color.trim() ? { color: garagePublishForm.color.trim() } : {}),
-        ...(garagePublishForm.description.trim()
-          ? { publicDescription: garagePublishForm.description.trim() }
-          : {}),
+        versionConstructeur: trimmedVersion,
+        finitionConstructeur: trimmedFinition,
+        ...(trimmedVersion ? { commercialDesignation: trimmedVersion } : {}),
+        firstRegistrationDate: trimmedFirstReg,
+        bodyType: trimmedBodyType,
+        ...(parsedDoors !== undefined ? { doors: parsedDoors } : {}),
+        ...(parsedSeats !== undefined ? { seats: parsedSeats } : {}),
+        ...(parsedFiscal !== undefined ? { fiscalPowerCv: parsedFiscal } : {}),
+        ...(parsedPower !== undefined ? { powerHp: parsedPower } : {}),
+        critAir: trimmedCritAir,
+        color: garagePublishForm.color.trim(),
+        ...(parsedWarranty !== undefined ? { warrantyMonths: parsedWarranty } : {}),
+        publicDescription: garagePublishForm.description.trim(),
       };
 
       const shouldAutoEnableForOwner =
@@ -529,7 +599,15 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       }
 
       await updateVehicle(selectedGarageVehicle.id, updates);
-      const updatedVehicle: Vehicle = { ...selectedGarageVehicle, ...updates };
+      const updatedVehicle: Vehicle = {
+        ...selectedGarageVehicle,
+        ...updates,
+        ...(parsedDoors === undefined ? { doors: undefined } : {}),
+        ...(parsedSeats === undefined ? { seats: undefined } : {}),
+        ...(parsedFiscal === undefined ? { fiscalPowerCv: undefined } : {}),
+        ...(parsedPower === undefined ? { powerHp: undefined } : {}),
+        ...(parsedWarranty === undefined ? { warrantyMonths: undefined } : {}),
+      };
 
       await syncVehicleToPublicListing({
         vehicle: updatedVehicle,
@@ -590,12 +668,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       brand: '',
       model: '',
       commercialDesignation: '',
+      versionConstructeur: '',
+      finitionConstructeur: '',
       year: String(new Date().getFullYear()),
+      firstRegistrationDate: '',
       mileage: '',
       fuelType: '',
       transmission: '',
+      bodyType: '',
+      doors: '',
+      seats: '',
+      fiscalPowerCv: '',
       powerHp: '',
+      critAir: '',
       color: '',
+      warrantyMonths: '',
       sellingPrice: '',
       description: '',
       photos: [],
@@ -616,12 +703,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       brand: item.brand || '',
       model: item.model || '',
       commercialDesignation: item.commercialDesignation || '',
+      versionConstructeur: item.versionConstructeur || item.commercialDesignation || '',
+      finitionConstructeur: item.finitionConstructeur || '',
       year: String(item.year || new Date().getFullYear()),
+      firstRegistrationDate: item.firstRegistrationDate || '',
       mileage: String(item.mileage ?? ''),
       fuelType: item.fuelType || '',
       transmission: item.transmission || '',
+      bodyType: item.bodyType || '',
+      doors: item.doors ? String(item.doors) : '',
+      seats: item.seats ? String(item.seats) : '',
+      fiscalPowerCv: item.fiscalPowerCv ? String(item.fiscalPowerCv) : '',
       powerHp: item.powerHp ? String(item.powerHp) : '',
+      critAir: item.critAir !== undefined && item.critAir !== null ? String(item.critAir) : '',
       color: item.color || '',
+      warrantyMonths: item.warrantyMonths ? String(item.warrantyMonths) : '',
       sellingPrice: String(item.sellingPrice ?? ''),
       description: item.description || '',
       photos: Array.isArray(item.photos) ? [...item.photos] : [],
@@ -675,16 +771,27 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
 
   const handleSaveListingEditor = async () => {
     if (isSavingListing) return;
+    const resolvedCommercial =
+      listingEditor.versionConstructeur.trim() || listingEditor.commercialDesignation.trim();
     const inputPayload = {
       brand: listingEditor.brand,
       model: listingEditor.model,
-      commercialDesignation: listingEditor.commercialDesignation,
+      commercialDesignation: resolvedCommercial,
+      versionConstructeur: listingEditor.versionConstructeur,
+      finitionConstructeur: listingEditor.finitionConstructeur,
       year: listingEditor.year,
+      firstRegistrationDate: listingEditor.firstRegistrationDate,
       mileage: listingEditor.mileage,
       fuelType: listingEditor.fuelType,
       transmission: listingEditor.transmission,
+      bodyType: listingEditor.bodyType,
+      doors: listingEditor.doors,
+      seats: listingEditor.seats,
+      fiscalPowerCv: listingEditor.fiscalPowerCv,
       powerHp: listingEditor.powerHp,
+      critAir: listingEditor.critAir,
       color: listingEditor.color,
+      warrantyMonths: listingEditor.warrantyMonths,
       sellingPrice: listingEditor.sellingPrice,
       description: listingEditor.description,
       photos: listingEditor.photos,
@@ -729,16 +836,31 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       }
 
       if (listingEditor.mode === 'edit_inventory' && listingEditor.vehicleId) {
+        const parsedDoors = sanitizeBoundedInt(listingEditor.doors, 2, 9);
+        const parsedSeats = sanitizeBoundedInt(listingEditor.seats, 1, 15);
+        const parsedFiscal = sanitizeBoundedInt(listingEditor.fiscalPowerCv, 1, 200);
+        const parsedPower = sanitizeBoundedInt(listingEditor.powerHp, 1, 5000);
+        const parsedWarranty = sanitizeBoundedInt(listingEditor.warrantyMonths, 1, 120);
+
         const vehiclePatch: Partial<Vehicle> = {
           make: listingEditor.brand.trim(),
           model: listingEditor.model.trim(),
-          commercialDesignation: listingEditor.commercialDesignation.trim(),
+          commercialDesignation: resolvedCommercial,
+          versionConstructeur: listingEditor.versionConstructeur.trim(),
+          finitionConstructeur: listingEditor.finitionConstructeur.trim(),
           year: Number(listingEditor.year),
+          firstRegistrationDate: listingEditor.firstRegistrationDate.trim(),
           mileage: Number(listingEditor.mileage),
           fuelType: listingEditor.fuelType.trim(),
           gearbox: listingEditor.transmission.trim(),
-          powerHp: listingEditor.powerHp.trim() ? Number(listingEditor.powerHp) : undefined,
+          bodyType: listingEditor.bodyType.trim(),
+          ...(parsedDoors !== undefined ? { doors: parsedDoors } : {}),
+          ...(parsedSeats !== undefined ? { seats: parsedSeats } : {}),
+          ...(parsedFiscal !== undefined ? { fiscalPowerCv: parsedFiscal } : {}),
+          ...(parsedPower !== undefined ? { powerHp: parsedPower } : {}),
+          critAir: listingEditor.critAir.trim(),
           color: listingEditor.color.trim(),
+          ...(parsedWarranty !== undefined ? { warrantyMonths: parsedWarranty } : {}),
           targetSalePrice: Number(listingEditor.sellingPrice),
           publicDescription: listingEditor.description.trim(),
           photos: sanitizePublicPhotos(listingEditor.photos),
@@ -747,8 +869,17 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
         await updateVehicle(listingEditor.vehicleId, vehiclePatch);
         const existingVeh = vehicles.find((v) => v.id === listingEditor.vehicleId);
         if (existingVeh) {
+          const syncedVehicle: Vehicle = {
+            ...existingVeh,
+            ...vehiclePatch,
+            ...(parsedDoors === undefined ? { doors: undefined } : {}),
+            ...(parsedSeats === undefined ? { seats: undefined } : {}),
+            ...(parsedFiscal === undefined ? { fiscalPowerCv: undefined } : {}),
+            ...(parsedPower === undefined ? { powerHp: undefined } : {}),
+            ...(parsedWarranty === undefined ? { warrantyMonths: undefined } : {}),
+          };
           await syncVehicleToPublicListing({
-            vehicle: { ...existingVeh, ...vehiclePatch },
+            vehicle: syncedVehicle,
             settings: nextSettings,
             ownerId: auth.currentUser?.uid || existingVeh.userId || resolvedUserId,
             garageId: targetGarageId,
@@ -844,12 +975,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
             brand: item.brand,
             model: item.model,
             commercialDesignation: item.commercialDesignation,
+            versionConstructeur: item.versionConstructeur,
+            finitionConstructeur: item.finitionConstructeur,
             year: item.year,
+            firstRegistrationDate: item.firstRegistrationDate,
             mileage: item.mileage,
             fuelType: item.fuelType,
             transmission: item.transmission,
+            bodyType: item.bodyType,
+            doors: item.doors,
+            seats: item.seats,
+            fiscalPowerCv: item.fiscalPowerCv,
             powerHp: item.powerHp,
+            critAir: item.critAir,
             color: item.color,
+            warrantyMonths: item.warrantyMonths,
             sellingPrice: item.sellingPrice,
             description: item.description,
             photos: item.photos,
@@ -1850,84 +1990,343 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label htmlFor="garage-pub-price" className={labelClass}>
-                        {L('Prix public (€)', 'Цена на сайте (€)', 'Գին (€)', 'ფასი (€)')}
-                      </label>
-                      <input
-                        id="garage-pub-price"
-                        data-testid="showroom-garage-pub-price"
-                        type="number"
-                        min={0}
-                        value={garagePublishForm.sellingPrice}
-                        onChange={(e) =>
-                          setGaragePublishForm((prev) => ({ ...prev, sellingPrice: e.target.value }))
-                        }
-                        placeholder="15900"
-                        className={inputClass}
-                      />
+                  {/* Section 1: Paramètres principaux */}
+                  <div className="space-y-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] border-b border-[var(--border)] pb-1.5">
+                      {L(
+                        'Paramètres principaux',
+                        'Основные параметры',
+                        'Հիմնական պարամետրեր',
+                        'ძირითადი პარամետრები'
+                      )}
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label htmlFor="garage-pub-price" className={labelClass}>
+                          {L('Prix public (€)', 'Цена на сайте (€)', 'Գին (€)', 'ფასი (€)')}
+                        </label>
+                        <input
+                          id="garage-pub-price"
+                          data-testid="showroom-garage-pub-price"
+                          type="number"
+                          min={0}
+                          value={garagePublishForm.sellingPrice}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, sellingPrice: e.target.value }))
+                          }
+                          placeholder="15900"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="garage-pub-version" className={labelClass}>
+                          {L('Version Constructeur', 'Версия производителя', 'Տարբերակ', 'ვერსია')}
+                        </label>
+                        <input
+                          id="garage-pub-version"
+                          data-testid="showroom-garage-pub-version"
+                          type="text"
+                          value={garagePublishForm.versionConstructeur}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({
+                              ...prev,
+                              versionConstructeur: e.target.value,
+                            }))
+                          }
+                          placeholder="1.2 PureTech 130 S&S EAT8"
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="garage-pub-finition" className={labelClass}>
+                          {L('Finition Constructeur', 'Комплектация', 'Համալրում', 'კომპლექტაცია')}
+                        </label>
+                        <input
+                          id="garage-pub-finition"
+                          data-testid="showroom-garage-pub-finition"
+                          type="text"
+                          value={garagePublishForm.finitionConstructeur}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({
+                              ...prev,
+                              finitionConstructeur: e.target.value,
+                            }))
+                          }
+                          placeholder="GT Line"
+                          className={inputClass}
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label htmlFor="garage-pub-power" className={labelClass}>
-                        {L('Puissance (ch)', 'Мощность (л.с.)', 'Հզորություն', 'სიმძლავრე')}
-                      </label>
-                      <input
-                        id="garage-pub-power"
-                        data-testid="showroom-garage-pub-power"
-                        type="number"
-                        min={1}
-                        value={garagePublishForm.powerHp}
-                        onChange={(e) =>
-                          setGaragePublishForm((prev) => ({ ...prev, powerHp: e.target.value }))
-                        }
-                        placeholder="130"
-                        className={inputClass}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="garage-pub-color" className={labelClass}>
-                        {L('Couleur', 'Цвет', 'Գույն', 'ფერი')}
-                      </label>
-                      <input
-                        id="garage-pub-color"
-                        data-testid="showroom-garage-pub-color"
-                        type="text"
-                        value={garagePublishForm.color}
-                        onChange={(e) =>
-                          setGaragePublishForm((prev) => ({ ...prev, color: e.target.value }))
-                        }
-                        placeholder="Gris"
-                        className={inputClass}
-                      />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="garage-pub-first-reg" className={labelClass}>
+                          {L(
+                            '1ère mise en circulation',
+                            'Дата 1-й регистрации',
+                            'Առաջին գրանցում',
+                            'პირველი რეგისტრაცია'
+                          )}
+                        </label>
+                        <input
+                          id="garage-pub-first-reg"
+                          data-testid="showroom-garage-pub-first-reg"
+                          type="date"
+                          value={garagePublishForm.firstRegistrationDate}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({
+                              ...prev,
+                              firstRegistrationDate: e.target.value,
+                            }))
+                          }
+                          className={inputClass}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="garage-pub-color" className={labelClass}>
+                          {L('Couleur', 'Цвет', 'Գույն', 'ფერი')}
+                        </label>
+                        <input
+                          id="garage-pub-color"
+                          data-testid="showroom-garage-pub-color"
+                          type="text"
+                          value={garagePublishForm.color}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, color: e.target.value }))
+                          }
+                          placeholder="Gris"
+                          className={inputClass}
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div>
-                    <label htmlFor="garage-pub-desc" className={labelClass}>
+                  {/* Section 2: Caractéristiques techniques (Carte Grise) */}
+                  <div className="space-y-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] border-b border-[var(--border)] pb-1.5">
                       {L(
-                        'Description pour les acheteurs',
-                        'Описание для покупателей на сайте',
-                        'Նկարագրություն գնորդների համար',
-                        'აღწერა მყიდველებისთვის'
+                        'Caractéristiques techniques (Carte Grise)',
+                        'Дополнительные характеристики (Carte Grise)',
+                        'Տեխնիկական բնութագիր',
+                        'ტექნიკური მახასიათებლები'
                       )}
-                    </label>
-                    <textarea
-                      id="garage-pub-desc"
-                      data-testid="showroom-garage-pub-desc"
-                      rows={3}
-                      value={garagePublishForm.description}
-                      onChange={(e) =>
-                        setGaragePublishForm((prev) => ({ ...prev, description: e.target.value }))
-                      }
-                      placeholder={L(
-                        'Options, entretien suivi, garantie incluse...',
-                        'Комплектация, история обслуживания, гарантия...',
-                        'Կոմպլեկտացիա, սպասարկման պատմություն...',
-                        'კომპლექტაცია, სერვისის ისტორია...'
-                      )}
-                      className={inputClass}
-                    />
+                    </p>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label htmlFor="garage-pub-body" className={labelClass}>
+                          {L('Type de véhicule', 'Тип кузова', 'Թափքի տեսակ', 'ძარის ტიპი')}
+                        </label>
+                        <select
+                          id="garage-pub-body"
+                          data-testid="showroom-garage-pub-body"
+                          value={garagePublishForm.bodyType}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, bodyType: e.target.value }))
+                          }
+                          className={inputClass}
+                        >
+                          <option value="">{L('— Sélectionner —', '— Не указан —', '— Ընտրել —', '— არჩევა —')}</option>
+                          {PUBLIC_BODY_TYPE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                          {garagePublishForm.bodyType &&
+                            !(PUBLIC_BODY_TYPE_OPTIONS as readonly string[]).includes(
+                              garagePublishForm.bodyType
+                            ) && (
+                              <option value={garagePublishForm.bodyType}>
+                                {garagePublishForm.bodyType}
+                              </option>
+                            )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="garage-pub-doors" className={labelClass}>
+                          {L('Nombre de portes', 'Кол-во дверей', 'Դռների քանակ', 'კარების რაოდენობა')}
+                        </label>
+                        <select
+                          id="garage-pub-doors"
+                          data-testid="showroom-garage-pub-doors"
+                          value={garagePublishForm.doors}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, doors: e.target.value }))
+                          }
+                          className={inputClass}
+                        >
+                          <option value="">—</option>
+                          {PUBLIC_DOORS_OPTIONS.map((d) => (
+                            <option key={d} value={String(d)}>
+                              {d}
+                            </option>
+                          ))}
+                          {garagePublishForm.doors &&
+                            !(PUBLIC_DOORS_OPTIONS as readonly number[]).includes(
+                              Number(garagePublishForm.doors)
+                            ) && (
+                              <option value={garagePublishForm.doors}>
+                                {garagePublishForm.doors}
+                              </option>
+                            )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="garage-pub-seats" className={labelClass}>
+                          {L('Nombre de places', 'Кол-во мест', 'Նստատեղեր', 'ადგილების რაოდენობა')}
+                        </label>
+                        <select
+                          id="garage-pub-seats"
+                          data-testid="showroom-garage-pub-seats"
+                          value={garagePublishForm.seats}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, seats: e.target.value }))
+                          }
+                          className={inputClass}
+                        >
+                          <option value="">—</option>
+                          {PUBLIC_SEATS_OPTIONS.map((s) => (
+                            <option key={s} value={String(s)}>
+                              {s}
+                            </option>
+                          ))}
+                          {garagePublishForm.seats &&
+                            !(PUBLIC_SEATS_OPTIONS as readonly number[]).includes(
+                              Number(garagePublishForm.seats)
+                            ) && (
+                              <option value={garagePublishForm.seats}>
+                                {garagePublishForm.seats}
+                              </option>
+                            )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="garage-pub-power" className={labelClass}>
+                          {L('Puissance DIN (Ch)', 'Мощность DIN (Ch)', 'Հզորություն (Ch)', 'სიმძლავრე (Ch)')}
+                        </label>
+                        <input
+                          id="garage-pub-power"
+                          data-testid="showroom-garage-pub-power"
+                          type="number"
+                          min={1}
+                          value={garagePublishForm.powerHp}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, powerHp: e.target.value }))
+                          }
+                          placeholder="130"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="garage-pub-fiscal" className={labelClass}>
+                          {L('Puissance fiscale (Cv)', 'Налог. мощность (Cv)', 'Հարկային հզ. (Cv)', 'ფიქს. სიმძლავრე (Cv)')}
+                        </label>
+                        <input
+                          id="garage-pub-fiscal"
+                          data-testid="showroom-garage-pub-fiscal"
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={garagePublishForm.fiscalPowerCv}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({
+                              ...prev,
+                              fiscalPowerCv: e.target.value,
+                            }))
+                          }
+                          placeholder="7"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="garage-pub-critair" className={labelClass}>
+                          {L("Crit'Air", "Crit'Air", "Crit'Air", "Crit'Air")}
+                        </label>
+                        <select
+                          id="garage-pub-critair"
+                          data-testid="showroom-garage-pub-critair"
+                          value={garagePublishForm.critAir}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({ ...prev, critAir: e.target.value }))
+                          }
+                          className={inputClass}
+                        >
+                          <option value="">—</option>
+                          {PUBLIC_CRIT_AIR_LEVELS.map((lvl) => (
+                            <option key={lvl} value={lvl}>
+                              {lvl === '0' ? "Crit'Air 0 (Électrique)" : `Crit'Air ${lvl}`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="garage-pub-warranty" className={labelClass}>
+                          {L('Garantie (mois)', 'Гарантия (мес.)', 'Երաշխիք (ամիս)', 'გარანტია (თვე)')}
+                        </label>
+                        <select
+                          id="garage-pub-warranty"
+                          data-testid="showroom-garage-pub-warranty"
+                          value={garagePublishForm.warrantyMonths}
+                          onChange={(e) =>
+                            setGaragePublishForm((prev) => ({
+                              ...prev,
+                              warrantyMonths: e.target.value,
+                            }))
+                          }
+                          className={inputClass}
+                        >
+                          <option value="">
+                            {L('Sans précision', 'Не указана', 'Առանց երաշխիքի', 'მითითების გარეშე')}
+                          </option>
+                          {PUBLIC_WARRANTY_MONTHS_OPTIONS.map((m) => (
+                            <option key={m} value={String(m)}>
+                              {m} {L('mois', 'мес.', 'ամիս', 'თვე')}
+                            </option>
+                          ))}
+                          {garagePublishForm.warrantyMonths &&
+                            !(PUBLIC_WARRANTY_MONTHS_OPTIONS as readonly number[]).includes(
+                              Number(garagePublishForm.warrantyMonths)
+                            ) && (
+                              <option value={garagePublishForm.warrantyMonths}>
+                                {garagePublishForm.warrantyMonths} {L('mois', 'мес.', 'ամիս', 'თვე')}
+                              </option>
+                            )}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="garage-pub-desc" className={labelClass}>
+                        {L(
+                          'Description pour les acheteurs',
+                          'Описание для покупателей на сайте',
+                          'Նկարագրություն գնորդների համար',
+                          'აღწერა მყიდველებისთვის'
+                        )}
+                      </label>
+                      <textarea
+                        id="garage-pub-desc"
+                        data-testid="showroom-garage-pub-desc"
+                        rows={3}
+                        value={garagePublishForm.description}
+                        onChange={(e) =>
+                          setGaragePublishForm((prev) => ({ ...prev, description: e.target.value }))
+                        }
+                        placeholder={L(
+                          'Options, entretien suivi, garantie incluse...',
+                          'Комплектация, история обслуживания, гарантия...',
+                          'Կոմպլեկտացիա, սպասարկման պատմություն...',
+                          'კომპლექტაცია, სერვისის ისტორია...'
+                        )}
+                        className={inputClass}
+                      />
+                    </div>
                   </div>
 
                   {garagePublishError && (
@@ -2032,199 +2431,448 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
               </button>
             </div>
 
-            <div className="p-5 space-y-4 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="listing-editor-brand" className={labelClass}>
-                    {L('Marque *', 'Марка *', 'Մակնիշ *', 'მარკა *')}
-                  </label>
-                  <input
-                    id="listing-editor-brand"
-                    data-testid="listing-editor-brand-input"
-                    type="text"
-                    value={listingEditor.brand}
-                    onChange={(e) => {
-                      setListingEditor((prev) => ({ ...prev, brand: e.target.value }));
-                      setListingFormErrors((prev) => ({ ...prev, brand: false }));
-                    }}
-                    placeholder="Audi"
-                    className={`${inputClass} ${listingFormErrors.brand ? 'border-red-500' : ''}`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="listing-editor-model" className={labelClass}>
-                    {L('Modèle *', 'Модель *', 'Մոդել *', 'მოდელი *')}
-                  </label>
-                  <input
-                    id="listing-editor-model"
-                    data-testid="listing-editor-model-input"
-                    type="text"
-                    value={listingEditor.model}
-                    onChange={(e) => {
-                      setListingEditor((prev) => ({ ...prev, model: e.target.value }));
-                      setListingFormErrors((prev) => ({ ...prev, model: false }));
-                    }}
-                    placeholder="A4"
-                    className={`${inputClass} ${listingFormErrors.model ? 'border-red-500' : ''}`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="listing-editor-trim" className={labelClass}>
-                  {L('Finition / Motorisation', 'Комплектация / модификация', 'Համալրում / մոդիֆիկացիա', 'კომპლექტაცია')}
-                </label>
-                <input
-                  id="listing-editor-trim"
-                  data-testid="listing-editor-trim-input"
-                  type="text"
-                  value={listingEditor.commercialDesignation}
-                  onChange={(e) =>
-                    setListingEditor((prev) => ({ ...prev, commercialDesignation: e.target.value }))
-                  }
-                  placeholder="2.0 TDI 150ch S-Line S-Tronic"
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label htmlFor="listing-editor-year" className={labelClass}>
-                    {L('Année *', 'Год *', 'Տարեթիվ *', 'წელი *')}
-                  </label>
-                  <input
-                    id="listing-editor-year"
-                    data-testid="listing-editor-year-input"
-                    type="number"
-                    min={1900}
-                    max={2100}
-                    value={listingEditor.year}
-                    onChange={(e) => {
-                      setListingEditor((prev) => ({ ...prev, year: e.target.value }));
-                      setListingFormErrors((prev) => ({ ...prev, year: false }));
-                    }}
-                    placeholder="2021"
-                    className={`${inputClass} ${listingFormErrors.year ? 'border-red-500' : ''}`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="listing-editor-mileage" className={labelClass}>
-                    {L('Kilométrage (km) *', 'Пробег (км) *', 'Վազք (կմ) *', 'გარბენი (კმ) *')}
-                  </label>
-                  <input
-                    id="listing-editor-mileage"
-                    data-testid="listing-editor-mileage-input"
-                    type="number"
-                    min={0}
-                    value={listingEditor.mileage}
-                    onChange={(e) => {
-                      setListingEditor((prev) => ({ ...prev, mileage: e.target.value }));
-                      setListingFormErrors((prev) => ({ ...prev, mileage: false }));
-                    }}
-                    placeholder="54000"
-                    className={`${inputClass} ${listingFormErrors.mileage ? 'border-red-500' : ''}`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="listing-editor-price" className={labelClass}>
-                    {L('Prix de vente (€) *', 'Цена продажи (€) *', 'Գին (€) *', 'ფასი (€) *')}
-                  </label>
-                  <input
-                    id="listing-editor-price"
-                    data-testid="listing-editor-price-input"
-                    type="number"
-                    min={0}
-                    value={listingEditor.sellingPrice}
-                    onChange={(e) => {
-                      setListingEditor((prev) => ({ ...prev, sellingPrice: e.target.value }));
-                      setListingFormErrors((prev) => ({ ...prev, sellingPrice: false }));
-                    }}
-                    placeholder="19500"
-                    className={`${inputClass} ${listingFormErrors.sellingPrice ? 'border-red-500' : ''}`}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label htmlFor="listing-editor-fuel" className={labelClass}>
-                    {L('Énergie', 'Топливо', 'Վառելիք', 'საწვავი')}
-                  </label>
-                  <input
-                    id="listing-editor-fuel"
-                    data-testid="listing-editor-fuel-input"
-                    type="text"
-                    value={listingEditor.fuelType}
-                    onChange={(e) => setListingEditor((prev) => ({ ...prev, fuelType: e.target.value }))}
-                    placeholder="Diesel / Essence"
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="listing-editor-tx" className={labelClass}>
-                    {L('Boîte', 'КПП', 'Փոխանցումատուփ', 'კოლოფი')}
-                  </label>
-                  <input
-                    id="listing-editor-tx"
-                    data-testid="listing-editor-tx-input"
-                    type="text"
-                    value={listingEditor.transmission}
-                    onChange={(e) =>
-                      setListingEditor((prev) => ({ ...prev, transmission: e.target.value }))
-                    }
-                    placeholder="Automatique"
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="listing-editor-power" className={labelClass}>
-                    {L('Puissance (ch)', 'Мощность (л.с.)', 'Հզորություն', 'სიმძლავრე')}
-                  </label>
-                  <input
-                    id="listing-editor-power"
-                    data-testid="listing-editor-power-input"
-                    type="number"
-                    min={1}
-                    value={listingEditor.powerHp}
-                    onChange={(e) => setListingEditor((prev) => ({ ...prev, powerHp: e.target.value }))}
-                    placeholder="150"
-                    className={inputClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="listing-editor-color" className={labelClass}>
-                    {L('Couleur', 'Цвет', 'Գույն', 'ფერი')}
-                  </label>
-                  <input
-                    id="listing-editor-color"
-                    data-testid="listing-editor-color-input"
-                    type="text"
-                    value={listingEditor.color}
-                    onChange={(e) => setListingEditor((prev) => ({ ...prev, color: e.target.value }))}
-                    placeholder="Noir"
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="listing-editor-desc" className={labelClass}>
-                  {L('Description publique', 'Описание для покупателей', 'Նկարագրություն', 'აღწერა')}
-                </label>
-                <textarea
-                  id="listing-editor-desc"
-                  data-testid="listing-editor-desc-input"
-                  rows={3}
-                  value={listingEditor.description}
-                  onChange={(e) => setListingEditor((prev) => ({ ...prev, description: e.target.value }))}
-                  placeholder={L(
-                    'Historique complet, révision effectuée, garantie 12 mois...',
-                    'Полная история обслуживания, пройдено ТО, гарантия...',
-                    'Ամբողջական պատմություն, երաշխիք...',
-                    'სრული სერვისის ისტორია, გარანტია...'
+            <div className="p-5 space-y-5 overflow-y-auto flex-1">
+              {/* Section 1: Paramètres principaux */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] border-b border-[var(--border)] pb-1.5">
+                  {L(
+                    'Paramètres principaux',
+                    'Основные параметры',
+                    'Հիմնական պարամետրեր',
+                    'ძირითადი პარամետრები'
                   )}
-                  className={inputClass}
-                />
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="listing-editor-brand" className={labelClass}>
+                      {L('Marque *', 'Марка *', 'Մակնիշ *', 'მარკა *')}
+                    </label>
+                    <input
+                      id="listing-editor-brand"
+                      data-testid="listing-editor-brand-input"
+                      type="text"
+                      value={listingEditor.brand}
+                      onChange={(e) => {
+                        setListingEditor((prev) => ({ ...prev, brand: e.target.value }));
+                        setListingFormErrors((prev) => ({ ...prev, brand: false }));
+                      }}
+                      placeholder="Peugeot"
+                      className={`${inputClass} ${listingFormErrors.brand ? 'border-red-500' : ''}`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="listing-editor-model" className={labelClass}>
+                      {L('Modèle *', 'Модель *', 'Մոդել *', 'მოდელი *')}
+                    </label>
+                    <input
+                      id="listing-editor-model"
+                      data-testid="listing-editor-model-input"
+                      type="text"
+                      value={listingEditor.model}
+                      onChange={(e) => {
+                        setListingEditor((prev) => ({ ...prev, model: e.target.value }));
+                        setListingFormErrors((prev) => ({ ...prev, model: false }));
+                      }}
+                      placeholder="208"
+                      className={`${inputClass} ${listingFormErrors.model ? 'border-red-500' : ''}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="listing-editor-version" className={labelClass}>
+                      {L('Version Constructeur', 'Версия производителя', 'Տարբերակ', 'ვერსია')}
+                    </label>
+                    <input
+                      id="listing-editor-version"
+                      data-testid="listing-editor-version-input"
+                      type="text"
+                      value={listingEditor.versionConstructeur}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({
+                          ...prev,
+                          versionConstructeur: e.target.value,
+                          commercialDesignation: e.target.value,
+                        }))
+                      }
+                      placeholder="1.2 PureTech 130 S&S EAT8"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="listing-editor-finition" className={labelClass}>
+                      {L('Finition Constructeur', 'Комплектация', 'Համալրում', 'კომპლექტაცია')}
+                    </label>
+                    <input
+                      id="listing-editor-finition"
+                      data-testid="listing-editor-finition-input"
+                      type="text"
+                      value={listingEditor.finitionConstructeur}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({
+                          ...prev,
+                          finitionConstructeur: e.target.value,
+                        }))
+                      }
+                      placeholder="GT Line"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label htmlFor="listing-editor-year" className={labelClass}>
+                      {L('Année modèle *', 'Год выпуска *', 'Տարեթիվ *', 'წელი *')}
+                    </label>
+                    <input
+                      id="listing-editor-year"
+                      data-testid="listing-editor-year-input"
+                      type="number"
+                      min={1900}
+                      max={2100}
+                      value={listingEditor.year}
+                      onChange={(e) => {
+                        setListingEditor((prev) => ({ ...prev, year: e.target.value }));
+                        setListingFormErrors((prev) => ({ ...prev, year: false }));
+                      }}
+                      placeholder="2021"
+                      className={`${inputClass} ${listingFormErrors.year ? 'border-red-500' : ''}`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="listing-editor-first-reg" className={labelClass}>
+                      {L(
+                        '1ère mise en circ.',
+                        '1-я регистрация',
+                        '1-ին գրանցում',
+                        '1-ლი რეგისტր.'
+                      )}
+                    </label>
+                    <input
+                      id="listing-editor-first-reg"
+                      data-testid="listing-editor-first-reg-input"
+                      type="date"
+                      value={listingEditor.firstRegistrationDate}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({
+                          ...prev,
+                          firstRegistrationDate: e.target.value,
+                        }))
+                      }
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="listing-editor-mileage" className={labelClass}>
+                      {L('Kilométrage (km) *', 'Пробег (км) *', 'Վազք (կմ) *', 'გარბენი (კმ) *')}
+                    </label>
+                    <input
+                      id="listing-editor-mileage"
+                      data-testid="listing-editor-mileage-input"
+                      type="number"
+                      min={0}
+                      value={listingEditor.mileage}
+                      onChange={(e) => {
+                        setListingEditor((prev) => ({ ...prev, mileage: e.target.value }));
+                        setListingFormErrors((prev) => ({ ...prev, mileage: false }));
+                      }}
+                      placeholder="54000"
+                      className={`${inputClass} ${listingFormErrors.mileage ? 'border-red-500' : ''}`}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="listing-editor-price" className={labelClass}>
+                      {L('Prix de vente (€) *', 'Цена (€) *', 'Գին (€) *', 'ფასი (€) *')}
+                    </label>
+                    <input
+                      id="listing-editor-price"
+                      data-testid="listing-editor-price-input"
+                      type="number"
+                      min={0}
+                      value={listingEditor.sellingPrice}
+                      onChange={(e) => {
+                        setListingEditor((prev) => ({ ...prev, sellingPrice: e.target.value }));
+                        setListingFormErrors((prev) => ({ ...prev, sellingPrice: false }));
+                      }}
+                      placeholder="19500"
+                      className={`${inputClass} ${listingFormErrors.sellingPrice ? 'border-red-500' : ''}`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="listing-editor-fuel" className={labelClass}>
+                      {L('Énergie', 'Топливо', 'Վառելիք', 'საწვავი')}
+                    </label>
+                    <input
+                      id="listing-editor-fuel"
+                      data-testid="listing-editor-fuel-input"
+                      type="text"
+                      list="listing-editor-fuel-list"
+                      value={listingEditor.fuelType}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, fuelType: e.target.value }))
+                      }
+                      placeholder="Essence / Diesel / Électrique"
+                      className={inputClass}
+                    />
+                    <datalist id="listing-editor-fuel-list">
+                      {PUBLIC_FUEL_TYPE_SUGGESTIONS.map((item) => (
+                        <option key={item} value={item} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label htmlFor="listing-editor-tx" className={labelClass}>
+                      {L('Boîte de vitesse', 'КПП', 'Փոխանցումատուփ', 'კოლოფი')}
+                    </label>
+                    <input
+                      id="listing-editor-tx"
+                      data-testid="listing-editor-tx-input"
+                      type="text"
+                      list="listing-editor-tx-list"
+                      value={listingEditor.transmission}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, transmission: e.target.value }))
+                      }
+                      placeholder="Automatique / Manuelle"
+                      className={inputClass}
+                    />
+                    <datalist id="listing-editor-tx-list">
+                      {PUBLIC_TRANSMISSION_SUGGESTIONS.map((item) => (
+                        <option key={item} value={item} />
+                      ))}
+                    </datalist>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Caractéristiques techniques (Carte Grise) */}
+              <div className="space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] border-b border-[var(--border)] pb-1.5">
+                  {L(
+                    'Caractéristiques techniques (Carte Grise)',
+                    'Дополнительные характеристики (Carte Grise)',
+                    'Տեխնիկական բնութագիր',
+                    'ტექნიკური მახასიათებლები'
+                  )}
+                </p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label htmlFor="listing-editor-body" className={labelClass}>
+                      {L('Type de véhicule', 'Тип кузова', 'Թափքի տեսակ', 'ძარის ტიპი')}
+                    </label>
+                    <select
+                      id="listing-editor-body"
+                      data-testid="listing-editor-body-select"
+                      value={listingEditor.bodyType}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, bodyType: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">—</option>
+                      {PUBLIC_BODY_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                      {listingEditor.bodyType &&
+                        !(PUBLIC_BODY_TYPE_OPTIONS as readonly string[]).includes(
+                          listingEditor.bodyType
+                        ) && (
+                          <option value={listingEditor.bodyType}>{listingEditor.bodyType}</option>
+                        )}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-doors" className={labelClass}>
+                      {L('Nombre de portes', 'Двери', 'Դռներ', 'კარები')}
+                    </label>
+                    <select
+                      id="listing-editor-doors"
+                      data-testid="listing-editor-doors-select"
+                      value={listingEditor.doors}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, doors: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">—</option>
+                      {PUBLIC_DOORS_OPTIONS.map((d) => (
+                        <option key={d} value={String(d)}>
+                          {d}
+                        </option>
+                      ))}
+                      {listingEditor.doors &&
+                        !(PUBLIC_DOORS_OPTIONS as readonly number[]).includes(
+                          Number(listingEditor.doors)
+                        ) && <option value={listingEditor.doors}>{listingEditor.doors}</option>}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-seats" className={labelClass}>
+                      {L('Nombre de places', 'Места', 'Նստատեղեր', 'ადგილები')}
+                    </label>
+                    <select
+                      id="listing-editor-seats"
+                      data-testid="listing-editor-seats-select"
+                      value={listingEditor.seats}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, seats: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">—</option>
+                      {PUBLIC_SEATS_OPTIONS.map((s) => (
+                        <option key={s} value={String(s)}>
+                          {s}
+                        </option>
+                      ))}
+                      {listingEditor.seats &&
+                        !(PUBLIC_SEATS_OPTIONS as readonly number[]).includes(
+                          Number(listingEditor.seats)
+                        ) && <option value={listingEditor.seats}>{listingEditor.seats}</option>}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-color" className={labelClass}>
+                      {L('Couleur', 'Цвет', 'Գույն', 'ფერი')}
+                    </label>
+                    <input
+                      id="listing-editor-color"
+                      data-testid="listing-editor-color-input"
+                      type="text"
+                      value={listingEditor.color}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, color: e.target.value }))
+                      }
+                      placeholder="Noir"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-power" className={labelClass}>
+                      {L('Puissance DIN (Ch)', 'Мощность DIN (Ch)', 'Հզորություն (Ch)', 'სიმძლავრე (Ch)')}
+                    </label>
+                    <input
+                      id="listing-editor-power"
+                      data-testid="listing-editor-power-input"
+                      type="number"
+                      min={1}
+                      value={listingEditor.powerHp}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, powerHp: e.target.value }))
+                      }
+                      placeholder="130"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-fiscal" className={labelClass}>
+                      {L('Puissance fiscale (Cv)', 'Налог. мощн. (Cv)', 'Հարկ. հզ. (Cv)', 'ფიქს. სიმძლ. (Cv)')}
+                    </label>
+                    <input
+                      id="listing-editor-fiscal"
+                      data-testid="listing-editor-fiscal-input"
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={listingEditor.fiscalPowerCv}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, fiscalPowerCv: e.target.value }))
+                      }
+                      placeholder="7"
+                      className={inputClass}
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-critair" className={labelClass}>
+                      {L("Crit'Air", "Crit'Air", "Crit'Air", "Crit'Air")}
+                    </label>
+                    <select
+                      id="listing-editor-critair"
+                      data-testid="listing-editor-critair-select"
+                      value={listingEditor.critAir}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, critAir: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">—</option>
+                      {PUBLIC_CRIT_AIR_LEVELS.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl === '0' ? "Crit'Air 0 (Électrique)" : `Crit'Air ${lvl}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="listing-editor-warranty" className={labelClass}>
+                      {L('Garantie (mois)', 'Гарантия (мес.)', 'Երաշխիք (ամիս)', 'გარანტია (თვე)')}
+                    </label>
+                    <select
+                      id="listing-editor-warranty"
+                      data-testid="listing-editor-warranty-select"
+                      value={listingEditor.warrantyMonths}
+                      onChange={(e) =>
+                        setListingEditor((prev) => ({ ...prev, warrantyMonths: e.target.value }))
+                      }
+                      className={inputClass}
+                    >
+                      <option value="">
+                        {L('Sans précision', 'Не указана', 'Առանց երաշխիքի', 'მითითების გარეშე')}
+                      </option>
+                      {PUBLIC_WARRANTY_MONTHS_OPTIONS.map((m) => (
+                        <option key={m} value={String(m)}>
+                          {m} {L('mois', 'мес.', 'ամիս', 'თვე')}
+                        </option>
+                      ))}
+                      {listingEditor.warrantyMonths &&
+                        !(PUBLIC_WARRANTY_MONTHS_OPTIONS as readonly number[]).includes(
+                          Number(listingEditor.warrantyMonths)
+                        ) && (
+                          <option value={listingEditor.warrantyMonths}>
+                            {listingEditor.warrantyMonths} {L('mois', 'мес.', 'ամիս', 'თვე')}
+                          </option>
+                        )}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="listing-editor-desc" className={labelClass}>
+                    {L('Description publique', 'Описание для покупателей', 'Նկարագրություն', 'აღწერა')}
+                  </label>
+                  <textarea
+                    id="listing-editor-desc"
+                    data-testid="listing-editor-desc-input"
+                    rows={3}
+                    value={listingEditor.description}
+                    onChange={(e) =>
+                      setListingEditor((prev) => ({ ...prev, description: e.target.value }))
+                    }
+                    placeholder={L(
+                      'Historique complet, révision effectuée, garantie 12 mois...',
+                      'Полная история обслуживания, пройдено ТО, гарантия...',
+                      'Ամբողջական պատմություն, երաշխիք...',
+                      'სრული სერვისის ისტორია, გარანტია...'
+                    )}
+                    className={inputClass}
+                  />
+                </div>
               </div>
 
               {/* Multi-photo Upload */}

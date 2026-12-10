@@ -14,6 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
+import { getSuperAdminTaxDefaults } from './adminService';
 import {
   AppUserProfileType,
   Vehicle,
@@ -728,10 +729,19 @@ export function subscribeGarages(
     } catch {
       // ignore
     }
+    const platformTaxDefaults = getSuperAdminTaxDefaults();
     const defaultProfileType: AppUserProfileType =
       pendingProfile ||
-      (legacySettings ? resolveUserProfileType(legacySettings) : 'micro_entrepreneur');
+      (legacySettings
+        ? resolveUserProfileType(legacySettings)
+        : platformTaxDefaults.defaultProfileType || 'micro_entrepreneur');
     const isParticulier = defaultProfileType === 'particulier';
+    const microCombinedRate = roundToTwo(
+      (platformTaxDefaults.socialContributionRate || 12.3) +
+        (platformTaxDefaults.versementLiberatoireEnabled
+          ? platformTaxDefaults.versementLiberatoireRate || 0
+          : 0)
+    );
     const defaultGarage: GarageWorkspace = {
       id: DEFAULT_GARAGE_ID,
       userId,
@@ -740,7 +750,7 @@ export function subscribeGarages(
       entityType: 'physique',
       legalStatus: isParticulier ? 'particulier' : 'micro_entreprise',
       taxRegime: isParticulier ? 'none' : 'micro',
-      taxRatePercent: isParticulier ? 0 : 13.3,
+      taxRatePercent: isParticulier ? 0 : microCombinedRate || 13.3,
       city: legacySettings?.city || '',
       siret: isParticulier ? '' : legacySettings?.siret || '',
       createdAt: now,
@@ -811,23 +821,37 @@ export async function createGarage(
 ): Promise<GarageWorkspace> {
   const id = generateId('garage');
   const now = new Date().toISOString();
-  const profileType = resolveUserProfileType({
-    profileType: input.profileType,
-    legalStatus: input.legalStatus,
-    taxRegime: input.taxRegime,
-    entityType: input.entityType,
-  });
+  const platformTaxDefaults = getSuperAdminTaxDefaults();
+  const profileType =
+    input.profileType || input.legalStatus || input.taxRegime
+      ? resolveUserProfileType({
+          profileType: input.profileType,
+          legalStatus: input.legalStatus,
+          taxRegime: input.taxRegime,
+          entityType: input.entityType,
+        })
+      : platformTaxDefaults.defaultProfileType || 'micro_entrepreneur';
   const isParticulier = profileType === 'particulier';
   const resolvedRegime: TaxRegime = input.taxRegime || (isParticulier ? 'none' : 'micro');
   const resolvedLegalStatus: LegalStatus =
     input.legalStatus || (isParticulier ? 'particulier' : 'micro_entreprise');
+  const defaultMicroCombined = roundToTwo(
+    (platformTaxDefaults.socialContributionRate || 12.3) +
+      (platformTaxDefaults.versementLiberatoireEnabled
+        ? platformTaxDefaults.versementLiberatoireRate || 0
+        : 0)
+  );
   const resolvedTaxRate =
     isParticulier
       ? 0
       : typeof input.taxRatePercent === 'number' && !Number.isNaN(input.taxRatePercent)
       ? Math.max(0, input.taxRatePercent)
+      : resolvedRegime === 'micro' && defaultMicroCombined > 0
+      ? defaultMicroCombined
       : getDefaultTaxRateForRegime(resolvedRegime);
   const frenchTaxConfig = createDefaultFrenchTaxConfig(resolvedLegalStatus, {
+    ...platformTaxDefaults,
+    legalStatus: resolvedLegalStatus,
     businessTaxRegime: resolvedRegime,
   });
 

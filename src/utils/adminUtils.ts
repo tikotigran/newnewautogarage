@@ -819,7 +819,7 @@ export function isSuperAdminUser(params: {
   emailVerified?: boolean;
   profile?: Pick<UserProfile, 'role'> | null;
 }): boolean {
-  if (params.profile?.role === 'superadmin') {
+  if (params.profile?.role === 'superadmin' || params.profile?.role === 'platform_owner') {
     return true;
   }
   if (

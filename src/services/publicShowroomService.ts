@@ -24,6 +24,7 @@ import {
   buildPublicInquiryPayload,
   buildPublicListingPayload,
   buildStandalonePublicListingPayload,
+  extractPublicListingSpecs,
   getPublicListingId,
   isValidPublicSlug,
   PublicInquiryInput,
@@ -82,11 +83,22 @@ function sanitizePublicListingForWrite(
   const rawPrice = Number(raw.sellingPrice);
   const rawMileage = Number(raw.mileage);
   const rawYear = Number(raw.year);
-  const rawPower = Number(raw.powerHp);
   const safeStatus =
     typeof raw.status === 'string' && raw.status !== 'sold' && /^[a-zA-Z0-9_-]+$/.test(raw.status)
       ? raw.status.slice(0, 64)
       : 'for_sale';
+  const specs = extractPublicListingSpecs({
+    versionConstructeur: raw.versionConstructeur || raw.commercialDesignation || '',
+    finitionConstructeur: raw.finitionConstructeur || '',
+    firstRegistrationDate: raw.firstRegistrationDate || '',
+    bodyType: raw.bodyType || '',
+    doors: raw.doors,
+    seats: raw.seats,
+    fiscalPowerCv: raw.fiscalPowerCv,
+    powerHp: raw.powerHp,
+    critAir: raw.critAir,
+    warrantyMonths: raw.warrantyMonths,
+  });
 
   return stripUndefined({
     id: safeId,
@@ -105,7 +117,7 @@ function sanitizePublicListingForWrite(
     vehicleId: isStandalone ? null : (raw.vehicleId || safeId),
     brand: String(raw.brand || '').trim().slice(0, 80) || 'Véhicule',
     model: String(raw.model || '').trim().slice(0, 80) || 'Modèle',
-    commercialDesignation: String(raw.commercialDesignation || '').trim().slice(0, 120),
+    commercialDesignation: String(raw.commercialDesignation || raw.versionConstructeur || '').trim().slice(0, 120),
     year:
       Number.isFinite(rawYear) && rawYear >= 1900 && rawYear <= 2100
         ? Math.round(rawYear)
@@ -113,9 +125,7 @@ function sanitizePublicListingForWrite(
     mileage: Number.isFinite(rawMileage) && rawMileage >= 0 ? Math.round(rawMileage) : 0,
     fuelType: String(raw.fuelType || '').trim().slice(0, 60),
     transmission: String(raw.transmission || '').trim().slice(0, 60),
-    ...(Number.isFinite(rawPower) && rawPower > 0
-      ? { powerHp: Math.min(5000, Math.round(rawPower)) }
-      : {}),
+    ...specs,
     color: String(raw.color || '').trim().slice(0, 60),
     sellingPrice:
       Number.isFinite(rawPrice) && rawPrice >= 0 ? Math.round(rawPrice * 100) / 100 : 0,
@@ -237,12 +247,21 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     brand: 'Peugeot',
     model: '208',
     commercialDesignation: '1.2 PureTech 130ch GT Line EAT8',
+    versionConstructeur: '208 1.2 PureTech 130ch S&S GT Line EAT8',
+    finitionConstructeur: 'GT Line',
     year: 2021,
+    firstRegistrationDate: '04/2021',
     mileage: 48500,
     fuelType: 'Essence',
     transmission: 'Automatique',
+    bodyType: 'Citadine',
+    doors: 5,
+    seats: 5,
+    fiscalPowerCv: 7,
     powerHp: 130,
+    critAir: '1',
     color: 'Jaune Faro',
+    warrantyMonths: 6,
     sellingPrice: 14900,
     description:
       'Entretien complet constructeur, révision récente (vidange + filtres + plaquettes avant). CarPlay, caméra de recul, feux Full LED.',
@@ -269,12 +288,21 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     brand: 'BMW',
     model: 'Série 3',
     commercialDesignation: '320d 190ch M Sport Touring BVA8',
+    versionConstructeur: 'Série 3 Touring G21 320d 190ch M Sport BVA8',
+    finitionConstructeur: 'M Sport',
     year: 2020,
+    firstRegistrationDate: '09/2020',
     mileage: 76400,
     fuelType: 'Diesel',
     transmission: 'Automatique',
+    bodyType: 'Break',
+    doors: 5,
+    seats: 5,
+    fiscalPowerCv: 10,
     powerHp: 190,
+    critAir: '2',
     color: 'Gris Mineralgrau',
+    warrantyMonths: 12,
     sellingPrice: 26400,
     description:
       'Suivi exclusif réseau BMW, contrôle technique vierge, Pack M Sport, hayon électrique, attelage escamotable et garantie 12 mois.',
@@ -300,12 +328,21 @@ const DEMO_PUBLIC_LISTINGS: PublicVehicleListing[] = [
     brand: 'Toyota',
     model: 'Yaris',
     commercialDesignation: '116h Hybride Dynamic Business',
+    versionConstructeur: 'Yaris IV 1.5 Hybride 116ch Dynamic Business e-CVT',
+    finitionConstructeur: 'Dynamic Business',
     year: 2022,
+    firstRegistrationDate: '06/2022',
     mileage: 31200,
     fuelType: 'Hybride',
     transmission: 'Automatique',
+    bodyType: 'Citadine',
+    doors: 5,
+    seats: 5,
+    fiscalPowerCv: 5,
     powerHp: 116,
+    critAir: '1',
     color: 'Blanc Nacré',
+    warrantyMonths: 12,
     sellingPrice: 17850,
     description:
       'Crit’Air 1, idéale ville et périphérie, faible consommation (3,9L/100 km), carnet d’entretien à jour Toyota.',
@@ -728,7 +765,19 @@ function normalizeFetchedListing(docId: string, raw: PublicVehicleListing): Publ
   const rawPrice = Number(raw.sellingPrice);
   const rawMileage = Number(raw.mileage);
   const rawYear = Number(raw.year);
-  const rawPower = Number(raw.powerHp);
+  const specs = extractPublicListingSpecs({
+    versionConstructeur: raw.versionConstructeur || '',
+    finitionConstructeur: raw.finitionConstructeur || '',
+    firstRegistrationDate: raw.firstRegistrationDate || '',
+    bodyType: raw.bodyType || '',
+    doors: raw.doors,
+    seats: raw.seats,
+    fiscalPowerCv: raw.fiscalPowerCv,
+    powerHp: raw.powerHp,
+    critAir: raw.critAir,
+    warrantyMonths: raw.warrantyMonths,
+  });
+
   return {
     ...raw,
     id: raw.id || docId,
@@ -744,7 +793,7 @@ function normalizeFetchedListing(docId: string, raw: PublicVehicleListing): Publ
     sellingPrice: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0,
     mileage: Number.isFinite(rawMileage) && rawMileage >= 0 ? rawMileage : 0,
     year: Number.isFinite(rawYear) && rawYear >= 1900 ? rawYear : new Date().getFullYear(),
-    ...(Number.isFinite(rawPower) && rawPower > 0 ? { powerHp: rawPower } : { powerHp: undefined }),
+    ...specs,
     photos: Array.isArray(raw.photos)
       ? raw.photos.filter((p) => typeof p === 'string' && p.trim().length > 0)
       : [],

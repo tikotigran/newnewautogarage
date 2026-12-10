@@ -25,7 +25,11 @@ import {
 } from '../services/firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { SUPERADMIN_BOOTSTRAP_EMAIL } from '../utils/adminUtils';
-import { getPendingProfileType, setPendingProfileType } from '../services/adminService';
+import {
+  getPendingProfileType,
+  getSuperAdminTaxDefaults,
+  setPendingProfileType,
+} from '../services/adminService';
 import { AppUserProfileType, ActiveTeamSession, UserProfile } from '../types/garage';
 import {
   authenticateTeamEmployee,
@@ -68,7 +72,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [selectedProfileType, setSelectedProfileType] = useState<AppUserProfileType>(
-    () => getPendingProfileType() || 'micro_entrepreneur'
+    () =>
+      getPendingProfileType() ||
+      getSuperAdminTaxDefaults().defaultProfileType ||
+      'micro_entrepreneur'
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

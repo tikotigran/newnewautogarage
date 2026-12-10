@@ -61,24 +61,33 @@ export interface TaxEffectiveDates {
 export interface FrenchTaxConfiguration {
   legalStatus: LegalStatus;
   businessTaxRegime: TaxRegime;
-  // Micro-entreprise (Achat / Revente)
-  socialContributionRate: number;      // Default: 12.3%
+  defaultProfileType?: AppUserProfileType;
+  // Micro-entreprise (Achat / Revente & Services thresholds)
+  socialContributionRate: number;          // Default: 12.3% (Achat / Revente)
+  microSocialRateServices?: number;        // Default: 21.2% (Prestations de services BIC)
+  microTurnoverLimitSales?: number;        // Default: 188700 € (Plafond CA vente de marchandises)
+  microTurnoverLimitServices?: number;     // Default: 77700 € (Plafond CA prestations de services)
   versementLiberatoireEnabled: boolean;
-  versementLiberatoireRate: number;    // Default: 1%
-  microBicAbattementPercent: number;   // Default: 71% for achat/revente
-  microBicIncomeTaxRate: number;       // Default: 11% estimated IR rate when VL is NO
+  versementLiberatoireRate: number;        // Default: 1%
+  microBicAbattementPercent: number;       // Default: 71% for achat/revente
+  microBicIncomeTaxRate: number;           // Default: 11% estimated IR rate when VL is NO
+  // Franchise en base de TVA thresholds (France)
+  vatFranchiseThresholdSales?: number;     // Default: 85000 € (seuil de base ventes)
+  vatFranchiseMajorThresholdSales?: number;// Default: 93500 € (seuil majoré ventes)
+  vatFranchiseThresholdServices?: number;  // Default: 37500 € (seuil de base services)
+  vatFranchiseMajorThresholdServices?: number;// Default: 41250 € (seuil majoré services)
   // SARL / SAS Corporate Tax (Impôt sur les Sociétés - IS)
-  isRateMode: IsRateMode;              // Default: 'progressive_15_25'
-  corporateTaxRateReduced: number;     // Default: 15%
-  corporateTaxRateStandard: number;    // Default: 25%
-  corporateTaxCustomRate: number;      // Custom IS rate
-  reducedIsEligible: boolean;          // Default: true (turnover < 10M€, etc.)
-  reducedIsThreshold: number;          // Default: 42500 €
-  annualTaxableProfit: number;         // Company annual taxable profit for IS calculation
-  financialYear: number;               // e.g. 2026
+  isRateMode: IsRateMode;                  // Default: 'progressive_15_25'
+  corporateTaxRateReduced: number;         // Default: 15%
+  corporateTaxRateStandard: number;        // Default: 25%
+  corporateTaxCustomRate: number;          // Custom IS rate
+  reducedIsEligible: boolean;              // Default: true (turnover < 10M€, etc.)
+  reducedIsThreshold: number;              // Default: 42500 €
+  annualTaxableProfit: number;             // Company annual taxable profit for IS calculation
+  financialYear: number;                   // e.g. 2026
   // French VAT (TVA)
-  vatRegime: VatRegime;                // Default: 'tva_marge'
-  vatRatePercent: number;              // Default: 20%
+  vatRegime: VatRegime;                    // Default: 'tva_marge'
+  vatRatePercent: number;                  // Default: 20%
   // Versioning / Effective Dates
   effectiveDates: TaxEffectiveDates;
   lastModifiedAt?: string;
@@ -332,8 +341,15 @@ export interface Vehicle {
   createdByEmail?: string;
   publishedToPublic?: boolean;
   publicDescription?: string;
+  versionConstructeur?: string;
+  finitionConstructeur?: string;
+  doors?: number;
+  seats?: number;
+  fiscalPowerCv?: number;
+  critAir?: string;
   powerHp?: number;
   color?: string;
+  warrantyMonths?: number;
   isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -539,7 +555,7 @@ export const EXPENSE_CATEGORIES: {
   },
 ];
 
-export type UserRole = 'user' | 'superadmin';
+export type UserRole = 'user' | 'superadmin' | 'platform_owner';
 export type SubscriptionPlanId = 'starter' | 'pro' | 'enterprise';
 export type SubscriptionStatus = 'active' | 'trial' | 'past_due' | 'canceled';
 export type BillingCycle = 'monthly' | 'annual';
@@ -699,6 +715,37 @@ export type GlobalTextOverrides = Record<
   string,
   { fr?: string; ru?: string; hy?: string; ka?: string; color?: string }
 >;
+
+export type PlatformAuditSection = 'feature_flags' | 'tax_defaults';
+
+export type PlatformAuditActionType =
+  | 'feature_flag_updated'
+  | 'feature_flags_bulk_saved'
+  | 'feature_flags_updated'
+  | 'feature_flags_reset'
+  | 'tax_defaults_updated'
+  | 'tax_defaults_reset';
+
+export interface PlatformAuditChange {
+  field: string;
+  label: string;
+  fieldLabel?: string;
+  oldValue: string;
+  newValue: string;
+}
+
+export interface PlatformAuditLogEntry {
+  id: string;
+  actionType: PlatformAuditActionType;
+  section: PlatformAuditSection;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: UserRole;
+  targetDoc: string;
+  summary: string;
+  changes: PlatformAuditChange[];
+  timestamp: string;
+}
 
 export type SupplierType =
   | 'private_seller'
@@ -1321,12 +1368,21 @@ export interface PublicVehicleListing {
   brand: string;
   model: string;
   commercialDesignation?: string;
+  versionConstructeur?: string;
+  finitionConstructeur?: string;
   year: number;
+  firstRegistrationDate?: string;
   mileage: number;
   fuelType?: string;
   transmission?: string;
+  bodyType?: string;
+  doors?: number;
+  seats?: number;
+  fiscalPowerCv?: number;
   powerHp?: number;
+  critAir?: string;
   color?: string;
+  warrantyMonths?: number;
   sellingPrice: number;
   description?: string;
   photos: string[];
