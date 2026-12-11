@@ -7,7 +7,6 @@ import {
   Phone,
   Search,
   SlidersHorizontal,
-  ArrowLeft,
 } from 'lucide-react';
 import { PublicGarageProfile, PublicVehicleListing } from '../../types/garage';
 import {
@@ -20,8 +19,6 @@ import {
   PublicListingSortOrder,
   sortPublicListings,
 } from '../../utils/publicShowroomUtils';
-import { useI18n } from '../../i18n/I18nContext';
-import { getIntlLocale, Language, pickLocalized } from '../../utils/i18nUtils';
 
 interface PublicGarageShowroomProps {
   slug: string;
@@ -31,23 +28,11 @@ interface PublicGarageShowroomProps {
   canReturnToWorkspace?: boolean;
 }
 
-const PUBLIC_LANGS: { id: Language; label: string }[] = [
-  { id: 'fr', label: 'FR' },
-  { id: 'ru', label: 'RU' },
-  { id: 'hy', label: 'HY' },
-  { id: 'ka', label: 'KA' },
-];
-
 export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   slug,
   onSelectVehicle,
   onNavigateMarketplace,
-  onNavigateWorkspace,
-  canReturnToWorkspace = false,
 }) => {
-  const { lang, setLang } = useI18n();
-  const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
-  const intlLocale = getIntlLocale(lang);
 
   const [loading, setLoading] = useState(true);
   const [garage, setGarage] = useState<PublicGarageProfile | null>(null);
@@ -119,23 +104,23 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
       data-testid="public-garage-showroom-page"
       className="public-storefront-root min-h-screen bg-stone-50 text-slate-900 flex flex-col"
     >
-      {/* Clean 3-Zone Top Bar */}
+      {/* Clean Public Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
             {garage?.logoUrl ? (
               <img
                 src={garage.logoUrl}
                 alt={garage.title}
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-lg object-contain border border-stone-200 bg-white shrink-0"
+                className="w-8 h-8 rounded-lg object-contain border border-stone-200 bg-white shrink-0"
               />
             ) : (
               <div
                 style={{ backgroundColor: accentColor }}
-                className="w-9 h-9 rounded-lg text-white flex items-center justify-center shrink-0"
+                className="w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0"
               >
-                <CarFront className="w-5 h-5" />
+                <CarFront className="w-4 h-4" />
               </div>
             )}
             <span className="font-bold text-sm sm:text-base tracking-tight text-slate-900 truncate whitespace-nowrap">
@@ -143,98 +128,57 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
             </span>
           </div>
 
-          <nav className="flex items-center gap-4 sm:gap-6 shrink-0">
+          <nav className="flex items-center gap-4 shrink-0">
             <button
               type="button"
               data-testid="showroom-to-catalogue-btn"
               onClick={onNavigateMarketplace}
-              className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-950 transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer min-h-[40px]"
+              className="text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-950 transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer min-h-[36px]"
             >
               <Globe className="w-4 h-4 text-slate-500" />
-              <span>{L('Catalogue global', 'Общий каталог', 'Ընդհանուր կատալոգ', 'საერთო კატალოგი')}</span>
+              <span>Catalogue global</span>
             </button>
-
-            {canReturnToWorkspace && onNavigateWorkspace && (
-              <button
-                type="button"
-                data-testid="showroom-back-workspace-btn"
-                onClick={onNavigateWorkspace}
-                className="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-950 transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer min-h-[40px]"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>{L('Mon espace', 'В кабинет', 'Իմ գրասենյակ', 'კაბინეტი')}</span>
-              </button>
-            )}
-
-            <div className="flex items-center border border-stone-200 rounded-lg p-0.5 bg-stone-50">
-              {PUBLIC_LANGS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setLang(item.id)}
-                  className={`px-2 py-1 text-[11px] font-bold rounded-md transition cursor-pointer ${
-                    lang === item.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
           </nav>
         </div>
       </header>
 
       {loading ? (
-        <main className="flex-1 flex flex-col items-center justify-center py-24 px-4">
-          <Loader2 className="w-8 h-8 animate-spin text-slate-600 mb-3" />
-          <p className="text-sm text-slate-500">
-            {L('Chargement de la vitrine...', 'Загрузка витрины гаража...', 'Բեռնվում է...', 'ვიტრინა იტვირთება...')}
-          </p>
+        <main className="flex-1 flex flex-col items-center justify-center py-20 px-4">
+          <Loader2 className="w-7 h-7 animate-spin text-slate-600 mb-2.5" />
+          <p className="text-sm text-slate-500">Chargement de la vitrine...</p>
         </main>
       ) : !garage || !garage.enabled ? (
         <main
           data-testid="showroom-unavailable-state"
-          className="flex-1 flex items-center justify-center px-4 py-20"
+          className="flex-1 flex items-center justify-center px-4 py-16"
         >
-          <div className="max-w-md w-full bg-white border border-stone-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-stone-100 text-slate-500 flex items-center justify-center mx-auto">
-              <CarFront className="w-6 h-6" />
+          <div className="max-w-md w-full bg-white border border-stone-200 rounded-2xl p-6 sm:p-7 text-center shadow-xs space-y-3.5">
+            <div className="w-11 h-11 rounded-xl bg-stone-100 text-slate-500 flex items-center justify-center mx-auto">
+              <CarFront className="w-5 h-5" />
             </div>
-            <h1 className="text-xl font-bold text-slate-900">
-              {L(
-                'Vitrine indisponible ou introuvable',
-                'Витрина не найдена или временно отключена',
-                'Ցուցափեղկը հասանելի չէ կամ գտնված չէ',
-                'ვიტრინა მიუწვდომელია ან ვერ მოიძებნა'
-              )}
+            <h1 className="text-lg font-bold text-slate-900">
+              Vitrine indisponible ou introuvable
             </h1>
             <p className="text-sm text-slate-600">
-              {L(
-                'Ce garage n’a pas encore activé sa vitrine publique ou l’adresse est incorrecte.',
-                'Этот гараж пока не открыл публичный каталог или адрес ссылки неактуален.',
-                'Այս ավտոսրահը դեռ չի ակտիվացրել իր հանրային ցուցափեղկը։',
-                'ამ გარაჟს ჯერ არ აქვს ჩართული საჯარო ვიტრინა ან ბმული არასწორია.'
-              )}
+              Ce garage n’a pas encore activé sa vitrine publique ou l’adresse est incorrecte.
             </p>
             <button
               type="button"
               onClick={onNavigateMarketplace}
-              className="w-full h-11 px-5 rounded-xl bg-[#0f172a] hover:bg-[#1e293b] text-white text-sm font-bold transition cursor-pointer"
+              className="w-full h-10 px-4 rounded-xl bg-[#0f172a] hover:bg-[#1e293b] text-white text-sm font-bold transition cursor-pointer"
             >
-              {L('Explorer tout le catalogue', 'Перейти в общий каталог', 'Բացել ընդհանուր կատալոգը', 'საერთო კატალოგში გადასვლა')}
+              Explorer tout le catalogue
             </button>
           </div>
         </main>
       ) : (
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
           {/* Editorial Garage Hero */}
-          <section className="bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-xs">
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-              <div className="space-y-2.5 max-w-2xl">
+          <section className="bg-white border border-stone-200 rounded-2xl p-5 sm:p-6 shadow-xs">
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
-                  <span>{L('Vitrine officielle', 'Официальная витрина', 'Պաշտոնական ցուցափեղկ', 'ოფიციალური ვიტრინა')}</span>
+                  <span>Vitrine officielle</span>
                   {(garage.city || garage.postalCode) && (
                     <>
                       <span>·</span>
@@ -246,17 +190,16 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                   )}
                   <span>·</span>
                   <span className="tabular-nums text-slate-700">
-                    {listings.length}{' '}
-                    {L('véhicule(s) en stock', 'авто в наличии', 'մեքենա առկա է', 'ავტომობილი გაყიდვაში')}
+                    {listings.length} {listings.length > 1 ? 'véhicules en stock' : 'véhicule en stock'}
                   </span>
                 </div>
 
-                <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-950">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950">
                   {garage.title}
                 </h1>
 
                 {garage.description && (
-                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                  <p className="text-sm text-slate-600 leading-relaxed">
                     {garage.description}
                   </p>
                 )}
@@ -264,12 +207,12 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
 
               {/* Direct Garage Phone Contact ONLY (WhatsApp and Write/Email are on individual vehicle pages) */}
               {garage.phone && (
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <a
                     href={`tel:${garage.phone.replace(/\s+/g, '')}`}
                     data-testid="showroom-hero-call-btn"
                     style={{ backgroundColor: accentColor }}
-                    className="h-11 px-5 rounded-xl text-sm font-bold text-white inline-flex items-center gap-2 hover:opacity-90 transition whitespace-nowrap"
+                    className="h-10 px-4 rounded-xl text-sm font-bold text-white inline-flex items-center gap-2 hover:opacity-90 transition whitespace-nowrap"
                   >
                     <Phone className="w-4 h-4" />
                     <span>{garage.phone}</span>
@@ -280,32 +223,27 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
           </section>
 
           {/* Search & Filter Bar */}
-          <section className="bg-white border border-stone-200 rounded-2xl p-4 shadow-xs space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <section className="bg-white border border-stone-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
               <div className="lg:col-span-2 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   data-testid="showroom-search-input"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={L(
-                    'Rechercher marque, modèle...',
-                    'Поиск марки, модели...',
-                    'Փնտրել մակնիշ, մոդել...',
-                    'ძებნა მარკით, მოდელით...'
-                  )}
-                  className="w-full h-11 pl-10 pr-3 rounded-xl border border-stone-200 bg-stone-50 text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
+                  placeholder="Rechercher marque, modèle..."
+                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
                 />
               </div>
 
               <select
-                aria-label={L('Marque', 'Марка', 'Մակնիշ', 'მარკა')}
+                aria-label="Marque"
                 value={brandFilter}
                 onChange={(e) => setBrandFilter(e.target.value)}
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50 text-sm text-slate-800 focus:outline-none focus:bg-white"
+                className="h-9 px-3 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm text-slate-800 focus:outline-none focus:bg-white"
               >
-                <option value="all">{L('Toutes marques', 'Все марки', 'Բոլոր մակնիշները', 'ყველა მარკა')}</option>
+                <option value="all">Toutes marques</option>
                 {brands.map((b) => (
                   <option key={b} value={b}>
                     {b}
@@ -314,12 +252,12 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
               </select>
 
               <select
-                aria-label={L('Carburant', 'Топливо', 'Վառելիք', 'საწვავი')}
+                aria-label="Énergie"
                 value={fuelFilter}
                 onChange={(e) => setFuelFilter(e.target.value)}
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50 text-sm text-slate-800 focus:outline-none focus:bg-white"
+                className="h-9 px-3 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm text-slate-800 focus:outline-none focus:bg-white"
               >
-                <option value="all">{L('Tous carburants', 'Любое топливо', 'Ցանկացած վառելիք', 'ნებისმიერი საწვავი')}</option>
+                <option value="all">Toutes énergies</option>
                 {fuels.map((f) => (
                   <option key={f} value={f}>
                     {f}
@@ -328,12 +266,12 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
               </select>
 
               <select
-                aria-label={L('Boîte de vitesse', 'Коробка передач', 'Փոխանցումատուփ', 'კოლოფი')}
+                aria-label="Boîte de vitesse"
                 value={txFilter}
                 onChange={(e) => setTxFilter(e.target.value)}
-                className="h-11 px-3 rounded-xl border border-stone-200 bg-stone-50 text-sm text-slate-800 focus:outline-none focus:bg-white"
+                className="h-9 px-3 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm text-slate-800 focus:outline-none focus:bg-white"
               >
-                <option value="all">{L('Toutes boîtes', 'Любая КПП', 'Ցանկացած տուփ', 'ნებისმიერი კოლოფი')}</option>
+                <option value="all">Toutes boîtes</option>
                 {transmissions.map((tx) => (
                   <option key={tx} value={tx}>
                     {tx}
@@ -347,36 +285,35 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                   min={0}
                   value={maxPrice}
                   onChange={(e) => setMaxPrice(e.target.value)}
-                  placeholder={L('Prix max €', 'Цена до €', 'Առավելագույն գին €', 'მაქს. ფასი €')}
-                  className="w-full h-11 px-3 rounded-xl border border-stone-200 bg-stone-50 text-sm text-slate-900 tabular-nums focus:outline-none focus:bg-white"
+                  placeholder="Prix max €"
+                  className="w-full h-9 px-3 rounded-xl border border-stone-200 bg-stone-50 text-xs sm:text-sm text-slate-900 tabular-nums focus:outline-none focus:bg-white"
                 />
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-slate-500">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5 text-xs text-slate-500">
+              <div className="flex items-center gap-1.5">
                 <SlidersHorizontal className="w-3.5 h-3.5" />
                 <span className="font-semibold text-slate-700 tabular-nums">
-                  {visibleListings.length}{' '}
-                  {L('résultat(s)', 'найдено авто', 'արդյունք', 'ნაპოვნი ავტომობილი')}
+                  {visibleListings.length} {visibleListings.length > 1 ? 'résultats' : 'résultat'}
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
                 <label htmlFor="showroom-sort-select" className="text-xs text-slate-500">
-                  {L('Trier :', 'Сортировка:', 'Տեսակավորում՝', 'დალაგება:')}
+                  Trier :
                 </label>
                 <select
                   id="showroom-sort-select"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as PublicListingSortOrder)}
-                  className="h-9 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-slate-800"
+                  className="h-8 px-2.5 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-slate-800"
                 >
-                  <option value="newest">{L('Plus récents', 'Сначала новые', 'Նորերը սկզբում', 'უახლესი')}</option>
-                  <option value="price_asc">{L('Prix croissant', 'Цена по возрастанию', 'Գին՝ աճման կարգով', 'ფასი ზრდადობით')}</option>
-                  <option value="price_desc">{L('Prix décroissant', 'Цена по убыванию', 'Գին՝ նվազման կարգով', 'ფასი კლებადობით')}</option>
-                  <option value="mileage_asc">{L('Kilométrage croissant', 'Меньше пробег', 'Ամենաքիչ վազքը', 'ნაკლები გარბენი')}</option>
-                  <option value="year_desc">{L('Année récente', 'Новее по году', 'Նոր տարեթիվ', 'უფრო ახალი წელი')}</option>
+                  <option value="newest">Plus récents</option>
+                  <option value="price_asc">Prix croissant</option>
+                  <option value="price_desc">Prix décroissant</option>
+                  <option value="mileage_asc">Kilométrage croissant</option>
+                  <option value="year_desc">Année récente</option>
                 </select>
               </div>
             </div>
@@ -384,28 +321,18 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
 
           {/* Uniform Vehicle Grid */}
           {visibleListings.length === 0 ? (
-            <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center space-y-2">
-              <p className="text-base font-bold text-slate-900">
-                {L(
-                  'Aucun véhicule ne correspond à vos critères',
-                  'Нет автомобилей по выбранным параметрам',
-                  'Ընտրված չափանիշներով մեքենա չգտնվեց',
-                  'არჩეული ფილტრებით ავტომობილი ვერ მოიძებნა'
-                )}
+            <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center space-y-1.5">
+              <p className="text-sm font-bold text-slate-900">
+                Aucun véhicule ne correspond à vos critères
               </p>
-              <p className="text-sm text-slate-500">
-                {L(
-                  'Essayez d’élargir votre recherche ou contactez directement le garage.',
-                  'Попробуйте сбросить фильтры или свяжитесь с гаражом напрямую.',
-                  'Փորձեք փոխել ֆիլտրերը կամ կապվել ավտոսրահի հետ։',
-                  'სცადეთ ფილტრების შეცვლა ან დაუკავშირდით გარაჟს.'
-                )}
+              <p className="text-xs sm:text-sm text-slate-500">
+                Essayez d’élargir votre recherche ou contactez directement le garage.
               </p>
             </div>
           ) : (
             <section
               data-testid="showroom-vehicles-grid"
-              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5"
             >
               {visibleListings.map((item) => {
                 const listingId = getPublicListingId(item);
@@ -413,7 +340,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                 const isBroken = !thumb || failedCards[listingId];
                 const specsSummary = [
                   item.year,
-                  `${(item.mileage ?? 0).toLocaleString(intlLocale)} km`,
+                  `${(item.mileage ?? 0).toLocaleString('fr-FR')} km`,
                   item.fuelType,
                   item.transmission,
                 ]
@@ -440,7 +367,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                         />
                       ) : (
                         <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
-                          <CarFront className="w-12 h-12 stroke-[1.5]" />
+                          <CarFront className="w-10 h-10 stroke-[1.5]" />
                           <span className="text-xs font-medium text-slate-500">
                             {item.brand} {item.model}
                           </span>
@@ -448,15 +375,15 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                       )}
                     </div>
 
-                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <div className="flex items-start justify-between gap-3">
-                          <h2 className="text-lg font-bold text-slate-900 leading-snug">
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <h2 className="text-base font-bold text-slate-900 leading-snug">
                             {item.brand} {item.model}
                           </h2>
-                          <span className="text-lg font-extrabold text-slate-950 tabular-nums shrink-0">
+                          <span className="text-base font-extrabold text-slate-950 tabular-nums shrink-0">
                             {(item.sellingPrice ?? 0) > 0
-                              ? `${item.sellingPrice.toLocaleString(intlLocale)} €`
+                              ? `${item.sellingPrice.toLocaleString('fr-FR')} €`
                               : '—'}
                           </span>
                         </div>
@@ -467,14 +394,14 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                           </p>
                         )}
 
-                        <p className="text-xs text-slate-500 tabular-nums pt-1">
+                        <p className="text-xs text-slate-500 tabular-nums pt-0.5">
                           {specsSummary}
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-stone-100 flex items-center justify-between gap-2 text-xs font-bold">
+                      <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs font-bold">
                         <span style={{ color: accentColor }}>
-                          {L('Voir la fiche', 'Подробнее', 'Մանրամասն', 'დეტალურად')} →
+                          Voir la fiche →
                         </span>
                         {Boolean(item.powerHp && item.powerHp > 0) && (
                           <span className="text-slate-400 font-medium tabular-nums">
@@ -492,7 +419,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
       )}
 
       <footer className="border-t border-stone-200 bg-white mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
           <span>
             {garage?.title || slug}
             {garage?.city ? ` · ${garage.city}` : ''}
@@ -502,12 +429,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
             onClick={onNavigateMarketplace}
             className="font-semibold text-slate-700 hover:text-slate-950 transition cursor-pointer"
           >
-            {L(
-              'Découvrir tous les véhicules du catalogue →',
-              'Смотреть общий каталог всех гаражей →',
-              'Դիտել բոլոր ավտոսրահների կատալոգը →',
-              'ყველა გარაჟის კატალოგის ნახვა →'
-            )}
+            Découvrir tous les véhicules du catalogue →
           </button>
         </div>
       </footer>

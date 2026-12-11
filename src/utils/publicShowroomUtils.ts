@@ -6,7 +6,13 @@ import {
   PublicVehicleListing,
   Vehicle,
 } from '../types/garage';
-import { calculateDistanceKm, Coordinates, isValidCoordinates } from './geoUtils';
+import {
+  calculateDistanceKm,
+  Coordinates,
+  isValidCoordinates,
+  matchesFrenchDepartmentPostalCode,
+  normalizeFrenchText,
+} from './geoUtils';
 
 export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'id',
@@ -136,7 +142,9 @@ export interface PublicListingFilters {
   search?: string;
   brand?: string;
   cityOrDept?: string;
+  departmentCode?: string | null;
   buyerLocation?: Coordinates | null;
+  buyerCity?: string | null;
   radiusKm?: number | null;
   fuelType?: string;
   transmission?: string;
@@ -847,12 +855,14 @@ export function filterPublicListings(
   const searchTerm = (filters.search || '').trim().toLowerCase();
   const brandFilter = (filters.brand || '').trim().toLowerCase();
   const cityOrDept = (filters.cityOrDept || '').trim().toLowerCase();
+  const departmentCode = (filters.departmentCode || '').trim();
+  const buyerCityNorm = normalizeFrenchText(filters.buyerCity || '');
   const hasBuyerPoint = isValidCoordinates(
     filters.buyerLocation?.lat,
     filters.buyerLocation?.lng
   );
   const radiusKm =
-    filters.radiusKm != null && Number.isFinite(filters.radiusKm) && filters.radiusKm > 0
+    filters.radiusKm != null && Number.isFinite(filters.radiusKm) && filters.radiusKm >= 0
       ? Number(filters.radiusKm)
       : null;
   const fuelFilter = (filters.fuelType || '').trim().toLowerCase();
@@ -882,18 +892,41 @@ export function filterPublicListings(
     if (brandFilter && brandFilter !== 'all' && brand !== brandFilter) {
       return false;
     }
-    if (hasBuyerPoint && radiusKm !== null) {
-      if (!isValidCoordinates(item.lat, item.lng)) {
+    if (departmentCode) {
+      if (!matchesFrenchDepartmentPostalCode(item.garagePostalCode, departmentCode)) {
         return false;
       }
-      const dist = calculateDistanceKm(
-        filters.buyerLocation!.lat,
-        filters.buyerLocation!.lng,
-        item.lat!,
-        item.lng!
-      );
-      if (dist > radiusKm) {
-        return false;
+    } else if (hasBuyerPoint && radiusKm !== null) {
+      if (radiusKm === 0) {
+        const sameCity =
+          Boolean(buyerCityNorm) &&
+          normalizeFrenchText(item.garageCity || '') === buyerCityNorm;
+        if (isValidCoordinates(item.lat, item.lng)) {
+          const dist = calculateDistanceKm(
+            filters.buyerLocation!.lat,
+            filters.buyerLocation!.lng,
+            item.lat!,
+            item.lng!
+          );
+          if (!(dist <= 0 || (sameCity && dist <= 15))) {
+            return false;
+          }
+        } else if (!sameCity) {
+          return false;
+        }
+      } else {
+        if (!isValidCoordinates(item.lat, item.lng)) {
+          return false;
+        }
+        const dist = calculateDistanceKm(
+          filters.buyerLocation!.lat,
+          filters.buyerLocation!.lng,
+          item.lat!,
+          item.lng!
+        );
+        if (dist > radiusKm) {
+          return false;
+        }
       }
     } else if (!hasBuyerPoint && cityOrDept) {
       const city = (item.garageCity || '').toLowerCase();
@@ -962,3 +995,89 @@ export function sortPublicListings(
       );
   }
 }
+
+export interface PublicTechnicalSpecRow {
+  key:
+    | 'brand'
+    | 'model'
+    | 'version'
+    | 'finition'
+    | 'year'
+    | 'bodyType'
+    | 'doors'
+    | 'seats'
+    | 'color'
+    | 'warranty';
+  label: string;
+  value: string;
+}
+
+/**
+ * Builds the left-hand "Caractéristiques" rows for the public vehicle detail page.
+ * Strictly excludes the 6 summary fields shown on the right-hand card
+ * (1ère MEC / Année fallback, Kilométrage, Énergie, Boîte, Puissance, Crit'Air)
+ * so there is zero visual duplication.
+ */
+export function buildPublicVehicleTechnicalRows(
+  listing: Pick<
+    PublicVehicleListing,
+    | 'brand'
+    | 'model'
+    | 'versionConstructeur'
+    | 'commercialDesignation'
+    | 'finitionConstructeur'
+    | 'year'
+    | 'firstRegistrationDate'
+    | 'bodyType'
+    | 'doors'
+    | 'seats'
+    | 'color'
+    | 'warrantyMonths'
+  > | null | undefined
+): PublicTechnicalSpecRow[] {
+  if (!listing) return [];
+
+  const formattedFirstReg = formatFirstRegistrationDate(listing.firstRegistrationDate);
+  const versionText = (listing.versionConstructeur || listing.commercialDesignation || '').trim();
+  const finitionText = (listing.finitionConstructeur || '').trim();
+  const rows: PublicTechnicalSpecRow[] = [];
+
+  if (listing.brand?.trim()) {
+    rows.push({ key: 'brand', label: 'Marque', value: listing.brand.trim() });
+  }
+  if (listing.model?.trim()) {
+    rows.push({ key: 'model', label: 'Modèle', value: listing.model.trim() });
+  }
+  if (versionText) {
+    rows.push({ key: 'version', label: 'Version', value: versionText });
+  }
+  if (finitionText) {
+    rows.push({ key: 'finition', label: 'Finition', value: finitionText });
+  }
+  // Only include Année on the left when 1ère MEC already occupies the first slot on the right.
+  if (formattedFirstReg && Number(listing.year) > 0) {
+    rows.push({ key: 'year', label: 'Année', value: String(listing.year) });
+  }
+  if (listing.bodyType?.trim()) {
+    rows.push({ key: 'bodyType', label: 'Type de véhicule', value: listing.bodyType.trim() });
+  }
+  if (listing.doors && listing.doors > 0) {
+    rows.push({ key: 'doors', label: 'Nombre de portes', value: String(listing.doors) });
+  }
+  if (listing.seats && listing.seats > 0) {
+    rows.push({ key: 'seats', label: 'Nombre de places', value: String(listing.seats) });
+  }
+  if (listing.color?.trim()) {
+    rows.push({ key: 'color', label: 'Couleur', value: listing.color.trim() });
+  }
+  if (listing.warrantyMonths && listing.warrantyMonths > 0) {
+    rows.push({
+      key: 'warranty',
+      label: 'Garantie',
+      value: `${listing.warrantyMonths} mois`,
+    });
+  }
+
+  return rows;
+}
+

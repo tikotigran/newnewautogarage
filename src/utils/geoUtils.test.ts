@@ -2,12 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateDistanceKm,
+  DEFAULT_CITY_RADIUS_KM,
   DISTANCE_RADIUS_OPTIONS_KM,
+  formatCityRadiusLabel,
   geocodeFrenchLocation,
   isValidCoordinates,
+  matchesFrenchDepartmentPostalCode,
   parseGeoJsonFeatureToLocation,
   reverseGeocodeFrenchLocation,
+  searchFrenchDepartments,
   searchFrenchLocations,
+  searchFrenchLocationsAndDepartments,
 } from './geoUtils';
 
 test('DISTANCE_RADIUS_OPTIONS_KM exposes the 5 standard French radius choices', () => {
@@ -129,3 +134,119 @@ test('reverseGeocodeFrenchLocation returns city info or coordinate fallback', as
   assert.equal(fallback?.lat, 48.11);
   assert.equal(fallback?.lng, -1.67);
 });
+
+test('searchFrenchDepartments finds Ille-et-Vilaine by code "35" and accent-insensitive name', async () => {
+  const mockDeptFetch = (async () => ({
+    ok: true,
+    json: async () => [
+      { code: '35', nom: 'Ille-et-Vilaine' },
+      { code: '69', nom: 'Rhône' },
+      { code: '75', nom: 'Paris' },
+      { code: '2A', nom: 'Corse-du-Sud' },
+    ],
+  })) as unknown as typeof fetch;
+
+  const byCode = await searchFrenchDepartments('35', { fetchImpl: mockDeptFetch });
+  assert.deepEqual(byCode, [{ code: '35', nom: 'Ille-et-Vilaine' }]);
+
+  const byNameNoAccent = await searchFrenchDepartments('rhone', { fetchImpl: mockDeptFetch });
+  assert.deepEqual(byNameNoAccent, [{ code: '69', nom: 'Rhône' }]);
+
+  const byCorsicaCode = await searchFrenchDepartments('2a', { fetchImpl: mockDeptFetch });
+  assert.deepEqual(byCorsicaCode, [{ code: '2A', nom: 'Corse-du-Sud' }]);
+});
+
+test('searchFrenchLocationsAndDepartments returns department ("Ille-et-Vilaine (35)") alongside cities ("Rennes (35000)")', async () => {
+  const mockUnifiedFetch = (async (url: string) => {
+    const rawUrl = String(url);
+    if (rawUrl.includes('geo.api.gouv.fr/departements') && !rawUrl.includes('/communes')) {
+      return {
+        ok: true,
+        json: async () => [
+          { code: '35', nom: 'Ille-et-Vilaine' },
+          { code: '34', nom: 'Hérault' },
+        ],
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        features: [
+          {
+            geometry: { coordinates: [-1.6778, 48.1173] },
+            properties: { label: 'Rennes', city: 'Rennes', postcode: '35000', context: '35, Ille-et-Vilaine' },
+          },
+          {
+            geometry: { coordinates: [-2.0257, 48.6493] },
+            properties: { label: 'Saint-Malo', city: 'Saint-Malo', postcode: '35400', context: '35, Ille-et-Vilaine' },
+          },
+        ],
+      }),
+    };
+  }) as unknown as typeof fetch;
+
+  const results = await searchFrenchLocationsAndDepartments('35', { fetchImpl: mockUnifiedFetch });
+  assert.equal(results[0]?.kind, 'department');
+  assert.equal(results[0]?.label, 'Ille-et-Vilaine (35)');
+  if (results[0]?.kind === 'department') {
+    assert.equal(results[0].departmentCode, '35');
+  }
+
+  const cities = results.filter((r) => r.kind === 'city');
+  assert.equal(cities.length, 2);
+  assert.equal(cities[0]?.label, 'Rennes (35000)');
+});
+
+test('matchesFrenchDepartmentPostalCode and formatCityRadiusLabel handle departments, Corsica, and 0..100 km slider labels', () => {
+  assert.equal(matchesFrenchDepartmentPostalCode('35000', '35'), true);
+  assert.equal(matchesFrenchDepartmentPostalCode('35400', '35'), true);
+  assert.equal(matchesFrenchDepartmentPostalCode('69007', '35'), false);
+  assert.equal(matchesFrenchDepartmentPostalCode('20000', '2A'), true);
+  assert.equal(matchesFrenchDepartmentPostalCode('20200', '2B'), true);
+  assert.equal(matchesFrenchDepartmentPostalCode('', '35'), false);
+
+  assert.equal(DEFAULT_CITY_RADIUS_KM, 20);
+  assert.equal(formatCityRadiusLabel(0), 'Uniquement cette ville');
+  assert.equal(formatCityRadiusLabel(20), '20 km');
+  assert.equal(formatCityRadiusLabel(100), '100 km');
+});
+
+test('searchFrenchLocations routes 2-character queries through geo.api.gouv.fr without calling api-adresse (avoids HTTP 400)', async () => {
+  const calledUrls: string[] = [];
+  const mockShortFetch = (async (url: string) => {
+    calledUrls.push(String(url));
+    return {
+      ok: true,
+      json: async () => [
+        {
+          nom: 'Acigné',
+          codesPostaux: ['35690'],
+          centre: { coordinates: [-1.5189, 48.1461] },
+          population: 6874,
+        },
+        {
+          nom: 'Rennes',
+          codesPostaux: ['35000', '35200'],
+          centre: { coordinates: [-1.6884, 48.1159] },
+          population: 230890,
+        },
+        {
+          nom: 'Saint-Malo',
+          codesPostaux: ['35400'],
+          centre: { coordinates: [-2.0066, 48.6465] },
+          population: 47255,
+        },
+      ],
+    };
+  }) as unknown as typeof fetch;
+
+  const cities = await searchFrenchLocations('35', { fetchImpl: mockShortFetch, limit: 2 });
+  assert.equal(calledUrls.length, 1);
+  assert.ok(calledUrls[0].includes('geo.api.gouv.fr/departements/35/communes'));
+  assert.equal(cities.length, 2);
+  assert.equal(cities[0].city, 'Rennes');
+  assert.equal(cities[0].postcode, '35000');
+  assert.equal(cities[1].city, 'Saint-Malo');
+  assert.equal(cities[1].postcode, '35400');
+});
+

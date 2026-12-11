@@ -5,6 +5,7 @@ import {
   buildPublicGaragePayload,
   buildPublicInquiryPayload,
   buildPublicListingPayload,
+  buildPublicVehicleTechnicalRows,
   buildStandalonePublicListingPayload,
   filterPublicListings,
   FORBIDDEN_PUBLIC_LISTING_KEYS,
@@ -620,4 +621,124 @@ test('filterPublicListings & sortPublicListings filter by distance radius (10..1
   assert.equal(stripped.garageCity, 'Lyon');
   assert.equal(stripped.brand, 'Peugeot');
 });
+
+test('buildPublicVehicleTechnicalRows excludes the 6 right-card summary specs and avoids year duplication', () => {
+  const fullListing = buildStandalonePublicListingPayload({
+    listingId: 'standalone_tech_full',
+    garage: SAMPLE_GARAGE,
+    input: {
+      brand: 'Peugeot',
+      model: '3008',
+      versionConstructeur: '1.5 BlueHDi 130ch S&S EAT8',
+      finitionConstructeur: 'GT Line',
+      year: 2021,
+      firstRegistrationDate: '2021-06-15',
+      mileage: 54000,
+      fuelType: 'Diesel',
+      transmission: 'Automatique',
+      bodyType: 'SUV / 4x4',
+      doors: 5,
+      seats: 5,
+      fiscalPowerCv: 7,
+      powerHp: 130,
+      critAir: '2',
+      color: 'Gris Artense',
+      warrantyMonths: 12,
+      sellingPrice: 19900,
+    },
+  });
+
+  const rowsWithFirstReg = buildPublicVehicleTechnicalRows(fullListing);
+  assert.deepEqual(
+    rowsWithFirstReg.map((r) => r.key),
+    ['brand', 'model', 'version', 'finition', 'year', 'bodyType', 'doors', 'seats', 'color', 'warranty']
+  );
+  assert.equal(rowsWithFirstReg.find((r) => r.key === 'warranty')?.value, '12 mois');
+  assert.equal(rowsWithFirstReg.find((r) => r.key === 'color')?.value, 'Gris Artense');
+
+  // When firstRegistrationDate is absent, right card already displays "Année", so left rows omit year too
+  const noFirstRegRows = buildPublicVehicleTechnicalRows({
+    ...fullListing,
+    firstRegistrationDate: '',
+    finitionConstructeur: '',
+    warrantyMonths: undefined,
+  });
+  assert.deepEqual(
+    noFirstRegRows.map((r) => r.key),
+    ['brand', 'model', 'version', 'bodyType', 'doors', 'seats', 'color']
+  );
+});
+
+test('filterPublicListings filters by departmentCode ("35") and radiusKm === 0 ("Uniquement cette ville")', () => {
+  const rennesCenter = { lat: 48.1173, lng: -1.6778 };
+
+  const inRennes = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_rennes' }),
+    garage: {
+      ...SAMPLE_GARAGE,
+      garageId: 'g_rennes',
+      slug: 'garage-rennes',
+      city: 'Rennes',
+      postalCode: '35000',
+      lat: 48.1173,
+      lng: -1.6778,
+    },
+  });
+
+  const inSaintMalo = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_saint_malo' }),
+    garage: {
+      ...SAMPLE_GARAGE,
+      garageId: 'g_malo',
+      slug: 'garage-malo',
+      city: 'Saint-Malo',
+      postalCode: '35400',
+      lat: 48.6493,
+      lng: -2.0257,
+    },
+  });
+
+  const inParis = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'v_paris' }),
+    garage: {
+      ...SAMPLE_GARAGE,
+      garageId: 'g_paris',
+      slug: 'garage-paris',
+      city: 'Paris',
+      postalCode: '75017',
+      lat: 48.8846,
+      lng: 2.3095,
+    },
+  });
+
+  const all = [inRennes, inSaintMalo, inParis];
+
+  // Department 35 keeps both Rennes (35000) and Saint-Malo (35400)
+  assert.deepEqual(
+    filterPublicListings(all, { departmentCode: '35' }).map((l) => l.id),
+    ['v_rennes', 'v_saint_malo']
+  );
+
+  // Slider at 0 km ("Uniquement cette ville") keeps only Rennes
+  assert.deepEqual(
+    filterPublicListings(all, {
+      buyerLocation: rennesCenter,
+      buyerCity: 'Rennes',
+      radiusKm: 0,
+    }).map((l) => l.id),
+    ['v_rennes']
+  );
+
+  // Slider at 70 km keeps Rennes + Saint-Malo (~64 km)
+  assert.deepEqual(
+    filterPublicListings(all, {
+      buyerLocation: rennesCenter,
+      buyerCity: 'Rennes',
+      radiusKm: 70,
+    }).map((l) => l.id),
+    ['v_rennes', 'v_saint_malo']
+  );
+});
+
+
 
