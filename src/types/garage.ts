@@ -1338,6 +1338,7 @@ export interface PublicShowroomSettings {
   siret?: string;
   services?: string[];
   repriseEnabled?: boolean;
+  repriseEmail?: string;
 }
 
 export interface PublicGarageProfile {
@@ -1347,6 +1348,7 @@ export interface PublicGarageProfile {
   enabled: boolean;
   showInGlobalMarketplace: boolean;
   repriseEnabled?: boolean;
+  repriseEmail?: string;
   title: string;
   description?: string;
   tagline?: string;
@@ -1450,11 +1452,16 @@ export interface RepriseRequest {
   brand: string;
   model: string;
   year: number;
+  bodyType?: string;
   mileage: number;
   fuelType: string;
   transmission: string;
+  doors?: string;
+  version?: string;
   condition: RepriseCondition;
+  sellTimeline?: string;
   notes?: string;
+  photoUrls?: string[];
   clientName: string;
   clientPhone: string;
   clientEmail?: string;

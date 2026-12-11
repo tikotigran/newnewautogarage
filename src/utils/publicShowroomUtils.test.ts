@@ -9,6 +9,7 @@ import {
   buildPublicGaragePayload,
   buildPublicInquiryPayload,
   buildPublicListingPayload,
+  buildPublicReprisePath,
   buildPublicVehicleTechnicalRows,
   buildRepriseClientReplyMailtoUrl,
   buildRepriseClientWhatsappUrl,
@@ -23,6 +24,8 @@ import {
   getPublicListingId,
   getRepriseConditionLabel,
   getReprisePreferredContactLabel,
+  getRepriseYearOptions,
+  getVisibleRepriseStepCount,
   isGarageRepriseEnabled,
   isValidPublicSlug,
   mapVehicleBodyTypeToPublic,
@@ -32,8 +35,10 @@ import {
   pruneSelectedModelsForBrandChange,
   PUBLIC_GARAGE_SERVICE_OPTIONS,
   PUBLIC_LISTING_ALLOWED_KEYS,
+  isAllowedRepriseImageFile,
   resolveShowroomSettingsFromGarage,
   sanitizePublicGarageServices,
+  sanitizeReprisePhotoUrls,
   shouldVehicleBePublished,
   slugifyGarageSlug,
   sortPublicListings,
@@ -1019,6 +1024,53 @@ test('repriseEnabled defaults to true and respects explicit false override', () 
   assert.equal(isGarageRepriseEnabled({ repriseEnabled: undefined }), true);
 });
 
+test('repriseEmail is trimmed, clamped to 160 chars, and omitted from public payload when empty', () => {
+  const withRepriseEmail = resolveShowroomSettingsFromGarage(
+    {
+      name: 'Garage Test',
+      email: 'contact@garage-test.fr',
+      publicShowroom: {
+        enabled: true,
+        slug: 'garage-test',
+        showInGlobalMarketplace: true,
+        title: 'Garage Test',
+        description: '',
+        city: '',
+        postalCode: '',
+        phone: '',
+        email: 'contact@garage-test.fr',
+        whatsapp: '',
+        repriseEmail: '  reprise@garage-test.fr  ',
+      },
+    },
+    'g1'
+  );
+  assert.equal(withRepriseEmail.repriseEmail, 'reprise@garage-test.fr');
+
+  const payloadWithEmail = buildPublicGaragePayload({
+    garageId: 'g1',
+    ownerId: 'owner_1',
+    showroom: withRepriseEmail,
+  });
+  assert.equal(payloadWithEmail.repriseEmail, 'reprise@garage-test.fr');
+  assert.equal(payloadWithEmail.email, 'contact@garage-test.fr');
+
+  const payloadWithoutEmail = buildPublicGaragePayload({
+    garageId: 'g1',
+    ownerId: 'owner_1',
+    showroom: { ...withRepriseEmail, repriseEmail: '   ' },
+  });
+  assert.equal('repriseEmail' in payloadWithoutEmail, false);
+
+  const oversized = `${'a'.repeat(180)}@example.fr`;
+  const payloadClamped = buildPublicGaragePayload({
+    garageId: 'g1',
+    ownerId: 'owner_1',
+    showroom: { ...withRepriseEmail, repriseEmail: oversized },
+  });
+  assert.equal(payloadClamped.repriseEmail?.length, 160);
+});
+
 test('validateRepriseRequestInput validates required vehicle/contact fields and email rules', () => {
   const emptyErrors = validateRepriseRequestInput({
     brand: '',
@@ -1142,6 +1194,195 @@ test('buildRepriseRequestPayload and French notification/reply templates work pr
   const decodedWa = decodeURIComponent(whatsappUrl!);
   assert.ok(decodedWa.includes('Renault Clio V'));
   assert.ok(decodedWa.includes('500 €'));
+});
+
+test('parsePublicRoute handles /v/:slug/reprise and buildPublicReprisePath formats canonical path', () => {
+  assert.deepEqual(parsePublicRoute('/v/garage-demo/reprise', ''), {
+    kind: 'showroom_reprise',
+    slug: 'garage-demo',
+  });
+  assert.deepEqual(parsePublicRoute('/v/Atelier-Auto-Paris/reprise/', ''), {
+    kind: 'showroom_reprise',
+    slug: 'atelier-auto-paris',
+  });
+  assert.equal(buildPublicReprisePath('Garage Demo'), '/v/garage-demo/reprise');
+});
+
+test('getVisibleRepriseStepCount reveals steps progressively and gates on earlier answers', () => {
+  const base = {
+    brand: '',
+    model: '',
+    year: '',
+    bodyType: '',
+    fuelType: '',
+    transmission: '',
+    doors: '',
+  };
+  assert.equal(getVisibleRepriseStepCount(base), 1);
+  assert.equal(getVisibleRepriseStepCount({ ...base, brand: 'Peugeot', model: '308' }), 1);
+  assert.equal(
+    getVisibleRepriseStepCount({ ...base, brand: 'Peugeot', model: '308', year: '2020' }),
+    2
+  );
+  assert.equal(
+    getVisibleRepriseStepCount({
+      ...base,
+      brand: 'Peugeot',
+      model: '308',
+      year: '2020',
+      bodyType: 'Berline',
+    }),
+    3
+  );
+  assert.equal(
+    getVisibleRepriseStepCount({
+      ...base,
+      brand: 'Peugeot',
+      model: '308',
+      year: '2020',
+      bodyType: 'Berline',
+      fuelType: 'Diesel',
+    }),
+    4
+  );
+  assert.equal(
+    getVisibleRepriseStepCount({
+      ...base,
+      brand: 'Peugeot',
+      model: '308',
+      year: '2020',
+      bodyType: 'Berline',
+      fuelType: 'Diesel',
+      transmission: 'Boîte de vitesses manuelle',
+    }),
+    4
+  );
+  assert.equal(
+    getVisibleRepriseStepCount({
+      ...base,
+      brand: 'Peugeot',
+      model: '308',
+      year: '2020',
+      bodyType: 'Berline',
+      fuelType: 'Diesel',
+      transmission: 'Boîte de vitesses manuelle',
+      doors: '5 Portes',
+    }),
+    5
+  );
+
+  const years = getRepriseYearOptions(1995, 2026);
+  assert.equal(years[0], 2026);
+  assert.equal(years[years.length - 1], 1995);
+  assert.equal(years.length, 32);
+});
+
+test('buildRepriseRequestPayload and garage mailto include bodyType, doors, version, sellTimeline, and notes', () => {
+  const payload = buildRepriseRequestPayload({
+    id: 'rep_step_200',
+    garage: SAMPLE_GARAGE,
+    input: {
+      brand: 'Peugeot',
+      model: '3008',
+      year: '2021',
+      bodyType: '  SUV / 4x4 ',
+      fuelType: 'Hybride',
+      transmission: 'Boîte de vitesses automatique',
+      doors: '5 Portes',
+      version: '  1.6 Hybrid 225 GT Pack  ',
+      mileage: '54200',
+      condition: 'excellent',
+      sellTimeline: 'Sous 1 mois',
+      notes: 'Toit ouvrant panoramique, entretien Peugeot complet.',
+      clientName: 'Marc Leroy',
+      clientPhone: '06 22 33 44 55',
+      clientEmail: 'marc.leroy@example.fr',
+      preferredContact: 'phone',
+    },
+    createdAt: '2026-12-11T13:15:00.000Z',
+  });
+
+  assert.equal(payload.bodyType, 'SUV / 4x4');
+  assert.equal(payload.doors, '5 Portes');
+  assert.equal(payload.version, '1.6 Hybrid 225 GT Pack');
+  assert.equal(payload.sellTimeline, 'Sous 1 mois');
+  assert.equal(payload.notes, 'Toit ouvrant panoramique, entretien Peugeot complet.');
+
+  const mailto = buildRepriseGarageNotificationMailtoUrl('contact@garage-demo.fr', payload);
+  assert.ok(mailto);
+  const decoded = decodeURIComponent(mailto!);
+  assert.ok(decoded.includes('Carrosserie : SUV / 4x4'));
+  assert.ok(decoded.includes('Portières : 5 Portes'));
+  assert.ok(decoded.includes('Version / Finition : 1.6 Hybrid 225 GT Pack'));
+  assert.ok(decoded.includes('Délai de vente souhaité : Sous 1 mois'));
+  assert.ok(decoded.includes('Toit ouvrant panoramique, entretien Peugeot complet.'));
+});
+
+test('isAllowedRepriseImageFile and sanitizeReprisePhotoUrls enforce safe bounded photo lists', () => {
+  assert.equal(isAllowedRepriseImageFile({ type: 'image/jpeg', size: 250_000 }), true);
+  assert.equal(isAllowedRepriseImageFile({ type: 'image/webp', size: 1_500_000 }), true);
+  assert.equal(isAllowedRepriseImageFile({ type: 'image/svg+xml', size: 1_200 }), false);
+  assert.equal(isAllowedRepriseImageFile({ type: 'application/pdf', size: 10_000 }), false);
+  assert.equal(isAllowedRepriseImageFile({ type: 'image/png', size: 11 * 1024 * 1024 }), false);
+  assert.equal(isAllowedRepriseImageFile({ type: 'image/png', size: 0 }), false);
+
+  const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const raw = [
+    'https://firebasestorage.googleapis.com/v0/b/app/o/1.jpg?alt=media',
+    'https://firebasestorage.googleapis.com/v0/b/app/o/1.jpg?alt=media',
+    'javascript:alert(1)',
+    dataUrl,
+    'https://firebasestorage.googleapis.com/v0/b/app/o/2.jpg?alt=media',
+    'https://firebasestorage.googleapis.com/v0/b/app/o/3.jpg?alt=media',
+    'https://firebasestorage.googleapis.com/v0/b/app/o/4.jpg?alt=media',
+    'https://firebasestorage.googleapis.com/v0/b/app/o/5.jpg?alt=media',
+    'https://firebasestorage.googleapis.com/v0/b/app/o/6.jpg?alt=media',
+  ];
+
+  const cloudUrls = sanitizeReprisePhotoUrls(raw);
+  assert.equal(cloudUrls.length, 5);
+  assert.equal(cloudUrls.includes(dataUrl), false);
+  assert.equal(cloudUrls.some((u) => u.startsWith('javascript:')), false);
+
+  const localDemoUrls = sanitizeReprisePhotoUrls([dataUrl], { allowLocalDataUrls: true });
+  assert.deepEqual(localDemoUrls, [dataUrl]);
+
+  const withPhotos = buildRepriseRequestPayload({
+    id: 'reprise_with_photos',
+    garage: { garageId: 'g1', slug: 'garage-demo', ownerId: 'owner_1' },
+    input: {
+      brand: 'Peugeot',
+      model: '308',
+      year: 2020,
+      mileage: 62000,
+      fuelType: 'Essence',
+      transmission: 'Manuelle',
+      condition: 'bon',
+      photoUrls: cloudUrls,
+      clientName: 'Jean Dupont',
+      clientPhone: '0612345678',
+      preferredContact: 'phone',
+    },
+  });
+  assert.equal(withPhotos.photoUrls?.length, 5);
+
+  const withoutPhotos = buildRepriseRequestPayload({
+    id: 'reprise_no_photos',
+    garage: { garageId: 'g1', slug: 'garage-demo', ownerId: 'owner_1' },
+    input: {
+      brand: 'Peugeot',
+      model: '308',
+      year: 2020,
+      mileage: 62000,
+      fuelType: 'Essence',
+      transmission: 'Manuelle',
+      condition: 'bon',
+      clientName: 'Jean Dupont',
+      clientPhone: '0612345678',
+      preferredContact: 'phone',
+    },
+  });
+  assert.equal('photoUrls' in withoutPhotos, false);
 });
 
 

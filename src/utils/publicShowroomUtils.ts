@@ -138,6 +138,7 @@ export const FORBIDDEN_PUBLIC_LISTING_KEYS = [
 
 export type PublicRouteMatch =
   | { kind: 'showroom'; slug: string }
+  | { kind: 'showroom_reprise'; slug: string }
   | { kind: 'showroom_car'; slug: string; listingId: string }
   | { kind: 'marketplace' }
   | { kind: 'marketplace_car'; listingId: string }
@@ -422,6 +423,16 @@ export function parsePublicRoute(pathname?: string, search?: string): PublicRout
     }
   }
 
+  const showroomRepriseMatch = normalizedPath.match(/^\/v\/([^/]+)\/reprise$/i);
+  if (showroomRepriseMatch && showroomRepriseMatch[1]) {
+    const decodedSlug = safeDecodeSegment(showroomRepriseMatch[1]);
+    const cleanedSlug = slugifyGarageSlug(decodedSlug);
+    return {
+      kind: 'showroom_reprise',
+      slug: cleanedSlug || decodedSlug.toLowerCase(),
+    };
+  }
+
   const carParam = (params.get('car') || '').trim();
 
   if (normalizedPath === '/catalogue' || normalizedPath === '/marketplace') {
@@ -462,6 +473,11 @@ export function buildPublicCarPath(origin: 'showroom' | 'marketplace', slug: str
     return `/v/${encodeURIComponent(slugifyGarageSlug(slug) || slug)}/car/${safeListingId}`;
   }
   return `/catalogue/car/${safeListingId}`;
+}
+
+export function buildPublicReprisePath(slug: string): string {
+  const safeSlug = encodeURIComponent(slugifyGarageSlug(slug) || slug.trim());
+  return `/v/${safeSlug}/reprise`;
 }
 
 export function sanitizePublicPhotos(photos?: unknown[]): string[] {
@@ -609,6 +625,7 @@ export function resolveShowroomSettingsFromGarage(
     siret: (existing?.siret ?? settings.siret ?? '').trim(),
     services: sanitizePublicGarageServices(existing?.services),
     repriseEnabled: existing?.repriseEnabled ?? true,
+    repriseEmail: (existing?.repriseEmail || '').trim().slice(0, 160),
   };
 }
 
@@ -637,6 +654,8 @@ export function buildPublicGaragePayload(params: {
   const siret = (params.showroom.siret || '').trim().slice(0, 40);
   const services = sanitizePublicGarageServices(params.showroom.services);
 
+  const repriseEmail = (params.showroom.repriseEmail || '').trim().slice(0, 160);
+
   const payload: PublicGarageProfile = {
     garageId: String(params.garageId).trim().slice(0, 128),
     ownerId: String(params.ownerId).trim().slice(0, 128),
@@ -644,6 +663,7 @@ export function buildPublicGaragePayload(params: {
     enabled: Boolean(params.showroom.enabled),
     showInGlobalMarketplace: Boolean(params.showroom.showInGlobalMarketplace),
     repriseEnabled: params.showroom.repriseEnabled ?? true,
+    ...(repriseEmail ? { repriseEmail } : {}),
     title,
     description: (params.showroom.description || '').trim().slice(0, 1500),
     ...(tagline ? { tagline } : {}),
@@ -1435,17 +1455,135 @@ export function buildPublicVehicleTechnicalRows(
 
 // --- Reprise (Client Vehicle Trade-In / Buyout Valuation) Helpers ---
 
+export const REPRISE_OTHER_BRAND_VALUE = '__autre__';
+export const REPRISE_OTHER_MODEL_VALUE = '__autre__';
+
+export const REPRISE_BODY_TYPE_OPTIONS = [
+  'Citadine',
+  'Berline',
+  'Break',
+  'SUV / 4x4',
+  'Coupé / Cabriolet',
+  'Monospace',
+  'Utilitaire',
+] as const;
+
+export type RepriseBodyType = (typeof REPRISE_BODY_TYPE_OPTIONS)[number];
+
 export const REPRISE_FUEL_OPTIONS = [
   'Diesel',
   'Essence',
   'Hybride',
   'Électrique',
+  'GPL',
 ] as const;
 
 export const REPRISE_TRANSMISSION_OPTIONS = [
   'Manuelle',
   'Automatique',
 ] as const;
+
+export const REPRISE_TRANSMISSION_STEP_OPTIONS = [
+  { value: 'Boîte de vitesses manuelle', label: 'Boîte de vitesses manuelle' },
+  { value: 'Boîte de vitesses automatique', label: 'Boîte de vitesses automatique' },
+] as const;
+
+export const REPRISE_DOORS_OPTIONS = [
+  '3 Portes',
+  '5 Portes',
+  '4 Portes',
+  '2 Portes',
+] as const;
+
+export const REPRISE_SELL_TIMELINE_OPTIONS = [
+  'Dès que possible',
+  'Sous 1 mois',
+  'Dans 1 à 3 mois',
+  'Je souhaite juste une estimation',
+] as const;
+
+export const REPRISE_POPULAR_BRAND_NAMES = [
+  'Peugeot',
+  'Renault',
+  'Citroën',
+  'Dacia',
+  'Volkswagen',
+  'Audi',
+  'BMW',
+  'Mercedes-Benz',
+  'Toyota',
+  'Ford',
+] as const;
+
+export const REPRISE_POPULAR_BRAND_MODELS: Readonly<Record<string, readonly string[]>> = {
+  Peugeot: ['108', '206', '207', '208', '308', '408', '508', '2008', '3008', '5008', 'Rifter', 'Partner', 'Expert', 'Boxer'],
+  Renault: ['Twingo', 'Clio', 'Zoe', 'Mégane', 'Mégane E-Tech', 'Captur', 'Austral', 'Arkana', 'Kadjar', 'Scénic', 'Espace', 'Talisman', 'Kangoo', 'Trafic', 'Master'],
+  Citroën: ['C1', 'C3', 'C3 Aircross', 'C4', 'C4 Cactus', 'C4 Picasso / SpaceTourer', 'C4 X', 'C5', 'C5 Aircross', 'C5 X', 'Berlingo', 'Jumpy', 'Jumper'],
+  Dacia: ['Sandero', 'Sandero Stepway', 'Duster', 'Jogger', 'Spring', 'Logan', 'Lodgy', 'Dokker'],
+  Volkswagen: ['Up!', 'Polo', 'Golf', 'T-Cross', 'T-Roc', 'Taigo', 'Tiguan', 'Touareg', 'Passat', 'Arteon', 'Touran', 'ID.3', 'ID.4', 'Caddy', 'Transporter'],
+  Audi: ['A1', 'A3', 'A4', 'A5', 'A6', 'A7', 'Q2', 'Q3', 'Q5', 'Q7', 'Q8', 'e-tron / Q4 e-tron', 'TT'],
+  BMW: ['Série 1', 'Série 2', 'Série 3', 'Série 4', 'Série 5', 'X1', 'X2', 'X3', 'X4', 'X5', 'X6', 'i3', 'i4', 'iX1'],
+  'Mercedes-Benz': ['Classe A', 'Classe B', 'Classe C', 'Classe E', 'CLA', 'CLS', 'GLA', 'GLB', 'GLC', 'GLE', 'EQA', 'EQB', 'Vito', 'Sprinter'],
+  Toyota: ['Aygo', 'Aygo X', 'Yaris', 'Yaris Cross', 'Corolla', 'C-HR', 'RAV4', 'Prius', 'Camry', 'Highlander', 'Proace', 'Hilux'],
+  Ford: ['Ka+', 'Fiesta', 'Focus', 'Puma', 'Kuga', 'EcoSport', 'Mondeo', 'Mustang Mach-E', 'S-Max', 'Galaxy', 'Tourneo', 'Transit', 'Ranger'],
+  'Alfa Romeo': ['MiTo', 'Giulietta', 'Giulia', 'Stelvio', 'Tonale'],
+  Cupra: ['Born', 'Leon', 'Formentor', 'Ateca'],
+  'DS Automobiles': ['DS 3', 'DS 3 Crossback', 'DS 4', 'DS 5', 'DS 7', 'DS 9'],
+  Fiat: ['500', '500X', '500L', '500e', 'Panda', 'Tipo', 'Punto', 'Doblo', 'Ducato'],
+  Honda: ['Jazz', 'Civic', 'HR-V', 'CR-V', 'ZR-V', 'Honda e'],
+  Hyundai: ['i10', 'i20', 'i30', 'Bayon', 'Kona', 'Tucson', 'Santa Fe', 'Ioniq', 'Ioniq 5', 'Ioniq 6'],
+  Jeep: ['Avenger', 'Renegade', 'Compass', 'Cherokee', 'Grand Cherokee', 'Wrangler'],
+  Kia: ['Picanto', 'Rio', 'Ceed', 'XCeed', 'Stonic', 'Niro', 'Sportage', 'Sorento', 'EV6'],
+  'Land Rover': ['Defender', 'Discovery', 'Discovery Sport', 'Range Rover', 'Range Rover Evoque', 'Range Rover Sport', 'Range Rover Velar'],
+  Lexus: ['CT', 'LBX', 'UX', 'NX', 'RX', 'IS', 'ES'],
+  Mazda: ['Mazda2', 'Mazda3', 'Mazda6', 'CX-3', 'CX-30', 'CX-5', 'CX-60', 'MX-5', 'MX-30'],
+  MG: ['MG3', 'MG4', 'MG5', 'ZS', 'HS', 'Marvel R'],
+  Mini: ['Mini 3 Portes', 'Mini 5 Portes', 'Mini Cabrio', 'Clubman', 'Countryman', 'Aceman'],
+  Mitsubishi: ['Space Star', 'ASX', 'Eclipse Cross', 'Outlander', 'L200'],
+  Nissan: ['Micra', 'Note', 'Juke', 'Qashqai', 'X-Trail', 'Leaf', 'Ariya', 'Navara', 'NV200 / Townstar'],
+  Opel: ['Corsa', 'Astra', 'Mokka', 'Crossland', 'Grandland', 'Insignia', 'Combo', 'Vivaro', 'Movano'],
+  Porsche: ['911', '718 Boxster / Cayman', 'Macan', 'Cayenne', 'Panamera', 'Taycan'],
+  Seat: ['Mii', 'Ibiza', 'Leon', 'Arona', 'Ateca', 'Tarraco'],
+  Skoda: ['Fabia', 'Scala', 'Octavia', 'Superb', 'Kamiq', 'Karoq', 'Kodiaq', 'Enyaq'],
+  Suzuki: ['Ignis', 'Swift', 'Baleno', 'Vitara', 'S-Cross', 'Jimny', 'Swace', 'Across'],
+  Tesla: ['Model 3', 'Model Y', 'Model S', 'Model X'],
+  Volvo: ['V40', 'V60', 'V90', 'S60', 'S90', 'EX30', 'XC40', 'C40', 'XC60', 'XC90'],
+};
+
+export function getRepriseYearOptions(minYear = 1995, maxYear?: number): number[] {
+  const endYear = typeof maxYear === 'number' ? maxYear : new Date().getFullYear();
+  const years: number[] = [];
+  for (let y = endYear; y >= minYear; y -= 1) {
+    years.push(y);
+  }
+  return years;
+}
+
+export function getVisibleRepriseStepCount(state: {
+  brand: string;
+  model: string;
+  year: string | number;
+  bodyType: string;
+  fuelType: string;
+  transmission: string;
+  doors: string;
+}): 1 | 2 | 3 | 4 | 5 {
+  const yearRaw = String(state.year ?? '').trim();
+  const yearNum = Number(yearRaw);
+  const step1Done =
+    Boolean((state.brand || '').trim()) &&
+    Boolean((state.model || '').trim()) &&
+    Boolean(yearRaw) &&
+    Number.isFinite(yearNum) &&
+    yearNum >= 1950 &&
+    yearNum <= 2100;
+  if (!step1Done) return 1;
+
+  if (!(state.bodyType || '').trim()) return 2;
+  if (!(state.fuelType || '').trim()) return 3;
+  if (!(state.transmission || '').trim() || !(state.doors || '').trim()) return 4;
+  return 5;
+}
 
 export const REPRISE_CONDITION_OPTIONS: ReadonlyArray<{
   value: RepriseCondition;
@@ -1496,16 +1634,66 @@ export function getReprisePreferredContactLabel(
   );
 }
 
+export const MAX_REPRISE_PHOTOS = 5;
+export const MAX_REPRISE_PHOTO_BYTES = 10 * 1024 * 1024;
+export const MAX_REPRISE_PHOTO_URL_LENGTH = 2000;
+const LOCAL_RASTER_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_LOCAL_REPRISE_DATA_URL_LENGTH = 600_000;
+
+export function isAllowedRepriseImageFile(file: Pick<File, 'type' | 'size'>): boolean {
+  const mime = (file.type || '').toLowerCase();
+  if (!mime.startsWith('image/') || mime === 'image/svg+xml') return false;
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_REPRISE_PHOTO_BYTES) {
+    return false;
+  }
+  return true;
+}
+
+export function sanitizeReprisePhotoUrls(
+  raw: unknown,
+  options?: { allowLocalDataUrls?: boolean }
+): string[] {
+  if (!Array.isArray(raw)) return [];
+  const allowLocal = Boolean(options?.allowLocalDataUrls);
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+
+    const isHttpUrl =
+      /^https?:\/\/.+/i.test(trimmed) && trimmed.length <= MAX_REPRISE_PHOTO_URL_LENGTH;
+    const isSafeLocalDataUrl =
+      allowLocal &&
+      trimmed.length <= MAX_LOCAL_REPRISE_DATA_URL_LENGTH &&
+      LOCAL_RASTER_DATA_URL_REGEX.test(trimmed);
+
+    if (!isHttpUrl && !isSafeLocalDataUrl) continue;
+    seen.add(trimmed);
+    cleaned.push(trimmed);
+    if (cleaned.length >= MAX_REPRISE_PHOTOS) break;
+  }
+
+  return cleaned;
+}
+
 export interface RepriseRequestInput {
   licensePlate?: string;
   brand: string;
   model: string;
   year: number | string;
+  bodyType?: string;
   mileage: number | string;
   fuelType: string;
   transmission: string;
+  doors?: string;
+  version?: string;
   condition: RepriseCondition | string;
+  sellTimeline?: string;
   notes?: string;
+  photoUrls?: string[];
   clientName: string;
   clientPhone: string;
   clientEmail?: string;
@@ -1591,6 +1779,7 @@ export function buildRepriseRequestPayload(params: {
   garage: Pick<PublicGarageProfile, 'garageId' | 'slug' | 'ownerId'>;
   input: RepriseRequestInput;
   createdAt?: string;
+  allowLocalPhotoDataUrls?: boolean;
 }): RepriseRequest {
   const { id, garage, input } = params;
   const safeId = SAFE_ID_REGEX.test(id.trim()) ? id.trim() : `reprise_${Date.now()}`;
@@ -1599,7 +1788,14 @@ export function buildRepriseRequestPayload(params: {
     .toUpperCase()
     .replace(/\s+/g, ' ')
     .slice(0, 24);
+  const cleanBodyType = (input.bodyType || '').trim().slice(0, 60);
+  const cleanDoors = (input.doors || '').trim().slice(0, 24);
+  const cleanVersion = (input.version || '').trim().slice(0, 120);
+  const cleanSellTimeline = (input.sellTimeline || '').trim().slice(0, 80);
   const cleanNotes = (input.notes || '').trim().slice(0, 2000);
+  const cleanPhotoUrls = sanitizeReprisePhotoUrls(input.photoUrls, {
+    allowLocalDataUrls: params.allowLocalPhotoDataUrls,
+  });
   const cleanEmail = (input.clientEmail || '').trim().slice(0, 160);
   const condition: RepriseCondition = ['excellent', 'bon', 'moyen', 'a_reviser'].includes(
     String(input.condition)
@@ -1625,11 +1821,16 @@ export function buildRepriseRequestPayload(params: {
       new Date().getFullYear() + 1,
       Math.max(1950, Math.round(Number(input.year) || new Date().getFullYear()))
     ),
+    ...(cleanBodyType ? { bodyType: cleanBodyType } : {}),
     mileage: Math.max(0, Math.min(2_000_000, Math.round(Number(input.mileage) || 0))),
     fuelType: String(input.fuelType || '').trim().slice(0, 60),
     transmission: String(input.transmission || '').trim().slice(0, 60),
+    ...(cleanDoors ? { doors: cleanDoors } : {}),
+    ...(cleanVersion ? { version: cleanVersion } : {}),
     condition,
+    ...(cleanSellTimeline ? { sellTimeline: cleanSellTimeline } : {}),
     ...(cleanNotes ? { notes: cleanNotes } : {}),
+    ...(cleanPhotoUrls.length > 0 ? { photoUrls: cleanPhotoUrls } : {}),
     clientName: String(input.clientName || '').trim().slice(0, 120),
     clientPhone: String(input.clientPhone || '').trim().slice(0, 40),
     ...(cleanEmail ? { clientEmail: cleanEmail } : {}),
@@ -1653,12 +1854,16 @@ export function buildRepriseGarageNotificationMailtoUrl(
     'Une nouvelle demande d’estimation de reprise a été déposée sur votre site :',
     '',
     `Véhicule : ${request.brand} ${request.model} (${request.year})`,
+    ...(request.version ? [`Version / Finition : ${request.version}`] : []),
+    ...(request.bodyType ? [`Carrosserie : ${request.bodyType}`] : []),
     ...(request.licensePlate ? [`Immatriculation : ${request.licensePlate}`] : []),
     `Kilométrage : ${request.mileage.toLocaleString('fr-FR')} km`,
     `Énergie : ${request.fuelType}`,
     `Boîte de vitesses : ${request.transmission}`,
+    ...(request.doors ? [`Portières : ${request.doors}`] : []),
     `État général : ${getRepriseConditionLabel(request.condition)}`,
-    ...(request.notes ? [`Commentaire : ${request.notes}`] : []),
+    ...(request.sellTimeline ? [`Délai de vente souhaité : ${request.sellTimeline}`] : []),
+    ...(request.notes ? [`Informations complémentaires : ${request.notes}`] : []),
     '',
     'Coordonnées du client :',
     `Nom : ${request.clientName}`,

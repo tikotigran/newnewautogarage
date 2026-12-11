@@ -1,0 +1,24 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Public Reprise trade-in vehicle photos uploaded by clients before submitting a request.
+    // Directory listing is disabled; individual files are bounded to 10 MB raster images only.
+    match /reprise_photos/{garageId}/{fileName} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if garageId.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && fileName.size() > 0
+        && fileName.size() <= 180
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp|gif|heic|heif)');
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

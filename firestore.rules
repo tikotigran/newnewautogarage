@@ -1532,6 +1532,7 @@ service cloud.firestore {
                'enabled',
                'showInGlobalMarketplace',
                'repriseEnabled',
+               'repriseEmail',
                'title',
                'description',
                'tagline',
@@ -1558,6 +1559,7 @@ service cloud.firestore {
              data.enabled is bool &&
              data.showInGlobalMarketplace is bool &&
              (!('repriseEnabled' in data) || data.repriseEnabled is bool) &&
+             (!('repriseEmail' in data) || (data.repriseEmail is string && data.repriseEmail.size() <= 160)) &&
              data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
              (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
              (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
@@ -1838,6 +1840,23 @@ service cloud.firestore {
       );
     }
 
+    function isValidReprisePhotoUrl(url) {
+      return url is string &&
+             url.size() > 0 &&
+             url.size() <= 2000 &&
+             url.matches('^https?://.+');
+    }
+
+    function isValidReprisePhotoUrls(listData) {
+      return listData is list &&
+             listData.size() <= 5 &&
+             (listData.size() < 1 || isValidReprisePhotoUrl(listData[0])) &&
+             (listData.size() < 2 || isValidReprisePhotoUrl(listData[1])) &&
+             (listData.size() < 3 || isValidReprisePhotoUrl(listData[2])) &&
+             (listData.size() < 4 || isValidReprisePhotoUrl(listData[3])) &&
+             (listData.size() < 5 || isValidReprisePhotoUrl(listData[4]));
+    }
+
     function isValidRepriseRequest(data, requestId) {
       return data.keys().hasAll([
                'id',
@@ -1865,11 +1884,16 @@ service cloud.firestore {
                'brand',
                'model',
                'year',
+               'bodyType',
                'mileage',
                'fuelType',
                'transmission',
+               'doors',
+               'version',
                'condition',
+               'sellTimeline',
                'notes',
+               'photoUrls',
                'clientName',
                'clientPhone',
                'clientEmail',
@@ -1886,11 +1910,16 @@ service cloud.firestore {
              data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
              data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
              data.year is number && data.year >= 1950 && data.year <= 2100 &&
+             (!('bodyType' in data) || (data.bodyType is string && data.bodyType.size() <= 60)) &&
              data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000 &&
              data.fuelType is string && data.fuelType.size() > 0 && data.fuelType.size() <= 60 &&
              data.transmission is string && data.transmission.size() > 0 && data.transmission.size() <= 60 &&
+             (!('doors' in data) || (data.doors is string && data.doors.size() <= 24)) &&
+             (!('version' in data) || (data.version is string && data.version.size() <= 120)) &&
              data.condition in ['excellent', 'bon', 'moyen', 'a_reviser'] &&
+             (!('sellTimeline' in data) || (data.sellTimeline is string && data.sellTimeline.size() <= 80)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             (!('photoUrls' in data) || isValidReprisePhotoUrls(data.photoUrls)) &&
              data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 120 &&
              data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 40 &&
              (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&

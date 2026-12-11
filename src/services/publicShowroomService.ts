@@ -12,7 +12,9 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { auth, db, handleFirestoreError, OperationType, storage } from './firebase';
+import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
 import {
   GarageSettings,
   PublicGarageProfile,
@@ -1514,6 +1516,93 @@ function writeLocalRepriseRequestsList(list: RepriseRequest[]): void {
   }
 }
 
+function isLocalOnlyDemoGarage(garage: Pick<PublicGarageProfile, 'ownerId'>): boolean {
+  const ownerId = (garage.ownerId || '').trim();
+  return (
+    !ownerId ||
+    ownerId === 'demo_owner' ||
+    ownerId === 'demo_owner_2' ||
+    ownerId === 'garage_pro_dealer'
+  );
+}
+
+async function prepareRepriseImageBlobForUpload(
+  file: File
+): Promise<{ blob: Blob; contentType: string; ext: string }> {
+  const fallbackMime = (file.type || 'image/jpeg').toLowerCase();
+  const mimeToExt = (mime: string): string => {
+    if (mime === 'image/png') return 'png';
+    if (mime === 'image/webp') return 'webp';
+    if (mime === 'image/gif') return 'gif';
+    if (mime === 'image/heic') return 'heic';
+    if (mime === 'image/heif') return 'heif';
+    return 'jpg';
+  };
+
+  // Compress large raster photos client-side before uploading to Storage for faster mobile submission
+  if (file.size <= 1_000_000 || fallbackMime === 'image/heic' || fallbackMime === 'image/heif') {
+    return { blob: file, contentType: fallbackMime, ext: mimeToExt(fallbackMime) };
+  }
+
+  try {
+    const compressed = await compressImageFileToDataUrl(file);
+    const response = await fetch(compressed.dataUrl);
+    const blob = await response.blob();
+    return {
+      blob,
+      contentType: compressed.mimeType || 'image/jpeg',
+      ext: mimeToExt(compressed.mimeType || 'image/jpeg'),
+    };
+  } catch {
+    return { blob: file, contentType: fallbackMime, ext: mimeToExt(fallbackMime) };
+  }
+}
+
+export async function uploadReprisePhotos(
+  garage: Pick<PublicGarageProfile, 'garageId' | 'ownerId'>,
+  files: File[]
+): Promise<string[]> {
+  const validFiles = files
+    .filter((file) => {
+      const mime = (file.type || '').toLowerCase();
+      return mime.startsWith('image/') && mime !== 'image/svg+xml' && file.size > 0 && file.size <= 10 * 1024 * 1024;
+    })
+    .slice(0, 5);
+
+  if (validFiles.length === 0) return [];
+
+  // Local-only demo storefronts never write to Firestore, so keep compressed previews local
+  if (isLocalOnlyDemoGarage(garage)) {
+    const localUrls = await Promise.all(
+      validFiles.map(async (file) => {
+        const compressed = await compressImageFileToDataUrl(file);
+        return compressed.dataUrl;
+      })
+    );
+    return localUrls.filter(Boolean).slice(0, 5);
+  }
+
+  const safeGarageId =
+    String(garage.garageId || '')
+      .trim()
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 128) || 'garage';
+  const batchTs = Date.now();
+
+  const uploadedUrls = await Promise.all(
+    validFiles.map(async (file, index) => {
+      const prepared = await prepareRepriseImageBlobForUpload(file);
+      const rand = Math.random().toString(36).slice(2, 8);
+      const storagePath = `reprise_photos/${safeGarageId}/${batchTs}_${index + 1}_${rand}.${prepared.ext}`;
+      const fileRef = ref(storage, storagePath);
+      await uploadBytes(fileRef, prepared.blob, { contentType: prepared.contentType });
+      return getDownloadURL(fileRef);
+    })
+  );
+
+  return uploadedUrls.filter((url) => typeof url === 'string' && url.trim().length > 0).slice(0, 5);
+}
+
 export async function submitRepriseRequest(params: {
   garage: PublicGarageProfile;
   input: RepriseRequestInput;
@@ -1523,12 +1612,14 @@ export async function submitRepriseRequest(params: {
     throw new Error('invalid_reprise_input');
   }
 
+  const isLocalOnlyDemo = isLocalOnlyDemoGarage(params.garage);
   const requestId = `reprise_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const payload = stripUndefined(
     buildRepriseRequestPayload({
       id: requestId,
       garage: params.garage,
       input: params.input,
+      allowLocalPhotoDataUrls: isLocalOnlyDemo,
     })
   );
 
@@ -1536,12 +1627,7 @@ export async function submitRepriseRequest(params: {
   const existing = readLocalRepriseRequestsList();
   writeLocalRepriseRequestsList([payload, ...existing]);
 
-  const ownerId = (params.garage.ownerId || '').trim();
-  const isLocalOnlyDemo =
-    !ownerId ||
-    ownerId === 'demo_owner' ||
-    ownerId === 'demo_owner_2' ||
-    ownerId === 'garage_pro_dealer';
+  // Persist to Firestore only for real garage accounts (never demo placeholders)
 
   if (!isLocalOnlyDemo) {
     try {

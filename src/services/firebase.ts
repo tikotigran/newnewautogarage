@@ -19,6 +19,7 @@ import {
   doc,
   getDocFromServer,
 } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -42,6 +43,7 @@ function initPersistentFirestore(): Firestore {
 /* CRITICAL: The app will break without this line as specified in instructions */
 export const db = initPersistentFirestore();
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
 export enum OperationType {

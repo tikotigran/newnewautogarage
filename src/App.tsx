@@ -30,10 +30,12 @@ import { BrandLogo } from './components/BrandLogo';
 import { LandingPage } from './components/landing/LandingPage';
 import { isLandingUrl } from './utils/landingUtils';
 import { PublicGarageShowroom } from './components/public/PublicGarageShowroom';
+import { PublicGarageReprisePage } from './components/public/PublicGarageReprisePage';
 import { GlobalMarketplacePage } from './components/public/GlobalMarketplacePage';
 import { PublicVehicleDetailPage } from './components/public/PublicVehicleDetailPage';
 import {
   buildPublicCarPath,
+  buildPublicReprisePath,
   getPublicListingId,
   parsePublicRoute,
   PublicRouteMatch,
@@ -2455,9 +2457,22 @@ export default function App() {
             buildPublicCarPath('showroom', publicRoute.slug, getPublicListingId(item))
           )
         }
+        onNavigateReprise={() =>
+          handleNavigatePublicRoute(buildPublicReprisePath(publicRoute.slug))
+        }
         onNavigateMarketplace={() => handleNavigatePublicRoute('/catalogue')}
         onNavigateWorkspace={handleReturnFromPublicRoute}
         canReturnToWorkspace={isAuthenticatedWorkspace || isDemoMode}
+      />
+    );
+  }
+
+  if (publicRoute?.kind === 'showroom_reprise') {
+    return (
+      <PublicGarageReprisePage
+        slug={publicRoute.slug}
+        onBackToGarage={() => handleNavigatePublicRoute(`/v/${publicRoute.slug}`)}
+        onNavigateMarketplace={() => handleNavigatePublicRoute('/catalogue')}
       />
     );
   }

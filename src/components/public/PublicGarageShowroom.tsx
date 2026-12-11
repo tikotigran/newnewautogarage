@@ -4,6 +4,7 @@ import {
   CarFront,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Clock,
   ExternalLink,
   Loader2,
@@ -20,42 +21,32 @@ import {
 import {
   PublicGarageProfile,
   PublicVehicleListing,
-  RepriseCondition,
-  ReprisePreferredContact,
-  RepriseRequest,
 } from '../../types/garage';
 import {
   fetchPublicGarageBySlug,
   fetchPublicListingsForGarage,
-  submitRepriseRequest,
 } from '../../services/publicShowroomService';
 import {
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsEmbedUrl,
   buildModelFilterOptions,
-  buildRepriseGarageNotificationMailtoUrl,
+  buildPublicReprisePath,
   buildWazeNavigationUrl,
   filterPublicListings,
   formatPublicGarageFullAddress,
   getPublicListingId,
-  getReprisePreferredContactLabel,
   isGarageRepriseEnabled,
   normalizeWhatsappHref,
   pruneSelectedModelsForBrandChange,
   PublicListingSortOrder,
-  REPRISE_CONDITION_OPTIONS,
-  REPRISE_FUEL_OPTIONS,
-  REPRISE_PREFERRED_CONTACT_OPTIONS,
-  REPRISE_TRANSMISSION_OPTIONS,
-  RepriseValidationErrors,
   sortPublicListings,
-  validateRepriseRequestInput,
 } from '../../utils/publicShowroomUtils';
 import { normalizeFrenchText } from '../../utils/geoUtils';
 
 interface PublicGarageShowroomProps {
   slug: string;
   onSelectVehicle: (listing: PublicVehicleListing) => void;
+  onNavigateReprise?: () => void;
   onNavigateMarketplace: () => void;
   onNavigateWorkspace?: () => void;
   canReturnToWorkspace?: boolean;
@@ -103,6 +94,7 @@ function buildGarageFacetOptions(values: (string | undefined)[]): CheckboxFacetO
 export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   slug,
   onSelectVehicle,
+  onNavigateReprise,
   onNavigateMarketplace,
 }) => {
   const [loading, setLoading] = useState(true);
@@ -140,42 +132,6 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   const filterBarRef = useRef<HTMLElement | null>(null);
   const brandSearchInputRef = useRef<HTMLInputElement | null>(null);
   const modelSearchInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Reprise (trade-in valuation) form state
-  const [repriseForm, setRepriseForm] = useState<{
-    licensePlate: string;
-    brand: string;
-    model: string;
-    year: string;
-    mileage: string;
-    fuelType: string;
-    transmission: string;
-    condition: RepriseCondition;
-    notes: string;
-    clientName: string;
-    clientPhone: string;
-    clientEmail: string;
-    preferredContact: ReprisePreferredContact;
-  }>({
-    licensePlate: '',
-    brand: '',
-    model: '',
-    year: '',
-    mileage: '',
-    fuelType: 'Diesel',
-    transmission: 'Manuelle',
-    condition: 'bon',
-    notes: '',
-    clientName: '',
-    clientPhone: '',
-    clientEmail: '',
-    preferredContact: 'phone',
-  });
-  const [repriseErrors, setRepriseErrors] = useState<RepriseValidationErrors>({});
-  const [isSubmittingReprise, setIsSubmittingReprise] = useState(false);
-  const [repriseSubmitError, setRepriseSubmitError] = useState<string | null>(null);
-  const [submittedReprise, setSubmittedReprise] = useState<RepriseRequest | null>(null);
-  const [submittedRepriseMailto, setSubmittedRepriseMailto] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -225,10 +181,6 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
     setSortBy('newest');
     setActivePopover(null);
     setBannerLoadError(false);
-    setRepriseErrors({});
-    setRepriseSubmitError(null);
-    setSubmittedReprise(null);
-    setSubmittedRepriseMailto(null);
   }, [slug]);
 
   // Click outside closes any open popover without touching confirmed filters
@@ -544,75 +496,26 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
   const heroSubtitle = (garage?.tagline || garage?.description || '').trim();
   const showHeroBannerImg = Boolean(garage?.bannerImageUrl && !bannerLoadError);
 
+  const reprisePath = buildPublicReprisePath(garage?.slug || slug);
+
+  const handleNavigateReprise = (event?: React.MouseEvent) => {
+    if (event) {
+      event.preventDefault();
+    }
+    if (onNavigateReprise) {
+      onNavigateReprise();
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', reprisePath);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  };
+
   const scrollToSection = (sectionId: string) => {
     const target = document.getElementById(sectionId);
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
-  const handleRepriseSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!garage || isSubmittingReprise) return;
-
-    const validationErrors = validateRepriseRequestInput(repriseForm);
-    if (Object.keys(validationErrors).length > 0) {
-      setRepriseErrors(validationErrors);
-      setRepriseSubmitError(
-        validationErrors.clientEmail && repriseForm.preferredContact === 'email' && !repriseForm.clientEmail.trim()
-          ? 'Veuillez renseigner votre adresse email pour être recontacté par email.'
-          : 'Veuillez vérifier les champs obligatoires marqués en rouge.'
-      );
-      return;
-    }
-
-    setRepriseErrors({});
-    setRepriseSubmitError(null);
-    setIsSubmittingReprise(true);
-
-    try {
-      const saved = await submitRepriseRequest({
-        garage,
-        input: repriseForm,
-      });
-      setSubmittedReprise(saved);
-
-      const mailtoUrl = buildRepriseGarageNotificationMailtoUrl(garage.email, saved);
-      setSubmittedRepriseMailto(mailtoUrl);
-      if (mailtoUrl) {
-        try {
-          const anchor = document.createElement('a');
-          anchor.href = mailtoUrl;
-          anchor.style.display = 'none';
-          document.body.appendChild(anchor);
-          anchor.click();
-          document.body.removeChild(anchor);
-        } catch {
-          // ignore if client environment blocks protocol dispatch
-        }
-      }
-
-      setRepriseForm({
-        licensePlate: '',
-        brand: '',
-        model: '',
-        year: '',
-        mileage: '',
-        fuelType: 'Diesel',
-        transmission: 'Manuelle',
-        condition: 'bon',
-        notes: '',
-        clientName: '',
-        clientPhone: '',
-        clientEmail: '',
-        preferredContact: 'phone',
-      });
-    } catch {
-      setRepriseSubmitError(
-        'Une erreur est survenue lors de l’envoi de votre demande. Veuillez réessayer.'
-      );
-    } finally {
-      setIsSubmittingReprise(false);
     }
   };
 
@@ -672,12 +575,9 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
               </a>
               {showRepriseSection && (
                 <a
-                  href="#reprise"
+                  href={reprisePath}
                   data-testid="showroom-nav-reprise"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    scrollToSection('reprise');
-                  }}
+                  onClick={handleNavigateReprise}
                   className="text-sm font-semibold text-slate-700 hover:text-slate-950 transition whitespace-nowrap"
                 >
                   Reprise
@@ -756,12 +656,9 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
             </a>
             {showRepriseSection && (
               <a
-                href="#reprise"
+                href={reprisePath}
                 data-testid="showroom-mobile-nav-reprise"
-                onClick={(e) => {
-                  e.preventDefault();
-                  scrollToSection('reprise');
-                }}
+                onClick={handleNavigateReprise}
                 className="whitespace-nowrap hover:text-slate-950 py-1"
               >
                 Reprise
@@ -911,15 +808,15 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                     </span>
                   </button>
                   {showRepriseSection && (
-                    <button
-                      type="button"
+                    <a
+                      href={reprisePath}
                       data-testid="showroom-hero-reprise-btn"
-                      onClick={() => scrollToSection('reprise')}
+                      onClick={handleNavigateReprise}
                       className="h-10 px-4 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white text-sm font-semibold inline-flex items-center gap-2 transition whitespace-nowrap cursor-pointer"
                     >
                       <ArrowRightLeft className="w-4 h-4" />
                       <span>Estimer ma reprise</span>
-                    </button>
+                    </a>
                   )}
                   <button
                     type="button"
@@ -1693,528 +1590,47 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
               )}
             </section>
 
-            {/* Section 2: Reprise de votre véhicule — Estimation gratuite */}
+            {/* Section 2: Compact Reprise CTA linking to dedicated /v/:slug/reprise page */}
             {showRepriseSection && (
               <section
                 id="reprise"
                 data-testid="showroom-reprise-section"
                 className="scroll-mt-20 bg-white border border-stone-200 rounded-2xl p-6 sm:p-8 shadow-xs"
               >
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-                  {/* Left Column: Dealership Reprise Value Proposition */}
-                  <div className="lg:col-span-4 space-y-4">
-                    <div
-                      style={{ backgroundColor: `${accentColor}14`, color: accentColor }}
-                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold"
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                  <div className="space-y-3 max-w-2xl">
+                    <p
+                      style={{ color: accentColor }}
+                      className="text-xs font-bold inline-flex items-center gap-1.5"
                     >
                       <ArrowRightLeft className="w-3.5 h-3.5 shrink-0" />
                       <span>Service Reprise &amp; Rachat</span>
+                    </p>
+                    <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950">
+                      Reprise de votre véhicule — Estimation gratuite
+                    </h2>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Vous souhaitez vendre votre voiture actuelle ou l’utiliser comme apport ? Décrivez votre véhicule en quelques étapes et recevez une offre personnalisée de {garage.title}.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-500 pt-0.5">
+                      <span>Réponse sous 24h ouvrées</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Avec ou sans achat</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Formalités prises en charge</span>
                     </div>
-
-                    <div className="space-y-2">
-                      <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950">
-                        Reprise de votre véhicule — Estimation gratuite
-                      </h2>
-                      <p className="text-sm text-slate-600 leading-relaxed">
-                        Vous souhaitez vendre votre voiture actuelle ou l’utiliser comme apport pour un véhicule de notre parc ? Recevez une offre personnalisée de {garage.title}.
-                      </p>
-                    </div>
-
-                    <ul className="space-y-2.5 pt-2 border-t border-stone-100 text-xs sm:text-sm text-slate-700">
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2
-                          style={{ color: accentColor }}
-                          className="w-4 h-4 shrink-0 mt-0.5"
-                        />
-                        <span>Réponse rapide avec première estimation sous 24h ouvrées</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2
-                          style={{ color: accentColor }}
-                          className="w-4 h-4 shrink-0 mt-0.5"
-                        />
-                        <span>Reprise possible avec ou sans achat d’un nouveau véhicule</span>
-                      </li>
-                      <li className="flex items-start gap-2.5">
-                        <CheckCircle2
-                          style={{ color: accentColor }}
-                          className="w-4 h-4 shrink-0 mt-0.5"
-                        />
-                        <span>Paiement sécurisé et formalités administratives prises en charge</span>
-                      </li>
-                    </ul>
                   </div>
 
-                  {/* Right Column: Estimation Form or Confirmation */}
-                  <div className="lg:col-span-8">
-                    {submittedReprise ? (
-                      <div
-                        data-testid="showroom-reprise-success"
-                        className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-6 space-y-4"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                            <CheckCircle2 className="w-5 h-5" />
-                          </div>
-                          <div className="space-y-1.5">
-                            <h3 className="text-base font-bold text-slate-950">
-                              Demande enregistrée
-                            </h3>
-                            <p className="text-sm text-slate-700 leading-relaxed">
-                              Votre demande de reprise a bien été envoyée à{' '}
-                              <strong className="text-slate-950">{garage.title}</strong>. Notre équipe vous recontactera rapidement par{' '}
-                              <strong className="text-slate-950">
-                                {getReprisePreferredContactLabel(submittedReprise.preferredContact)}
-                              </strong>{' '}
-                              avec une estimation.
-                            </p>
-                            <p className="text-xs text-slate-500 tabular-nums">
-                              Véhicule concerné : {submittedReprise.brand} {submittedReprise.model} ({submittedReprise.year} · {submittedReprise.mileage.toLocaleString('fr-FR')} km)
-                              {submittedReprise.licensePlate ? ` · ${submittedReprise.licensePlate}` : ''}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                          <button
-                            type="button"
-                            data-testid="showroom-reprise-reset-btn"
-                            onClick={() => {
-                              setSubmittedReprise(null);
-                              setSubmittedRepriseMailto(null);
-                            }}
-                            className="h-9 px-4 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-xs font-bold text-slate-900 transition cursor-pointer"
-                          >
-                            Faire une nouvelle estimation
-                          </button>
-                          {submittedRepriseMailto && (
-                            <a
-                              href={submittedRepriseMailto}
-                              data-testid="showroom-reprise-mailto-link"
-                              className="h-9 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
-                            >
-                              <Mail className="w-3.5 h-3.5" />
-                              <span>Envoyer aussi via votre messagerie</span>
-                            </a>
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <form
-                        onSubmit={handleRepriseSubmit}
-                        noValidate
-                        data-testid="showroom-reprise-form"
-                        className="rounded-2xl bg-stone-50/70 border border-stone-200 p-4 sm:p-6 space-y-5"
-                      >
-                        {/* Group 1: Vehicle Details */}
-                        <div className="space-y-3">
-                          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-stone-200 pb-1.5">
-                            Informations sur votre véhicule
-                          </p>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                              <label
-                                htmlFor="reprise-plate"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Immatriculation <span className="text-slate-400 font-normal">(optionnel)</span>
-                              </label>
-                              <input
-                                id="reprise-plate"
-                                data-testid="reprise-plate-input"
-                                type="text"
-                                value={repriseForm.licensePlate}
-                                onChange={(e) =>
-                                  setRepriseForm((prev) => ({
-                                    ...prev,
-                                    licensePlate: e.target.value.toUpperCase(),
-                                  }))
-                                }
-                                placeholder="AA-123-BB"
-                                className="w-full h-10 px-3 rounded-xl bg-white border border-stone-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 uppercase"
-                              />
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-brand"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Marque *
-                              </label>
-                              <input
-                                id="reprise-brand"
-                                data-testid="reprise-brand-input"
-                                type="text"
-                                required
-                                value={repriseForm.brand}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({ ...prev, brand: e.target.value }));
-                                  setRepriseErrors((prev) => ({ ...prev, brand: false }));
-                                }}
-                                placeholder="Ex. Peugeot"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 ${
-                                  repriseErrors.brand
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-model"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Modèle *
-                              </label>
-                              <input
-                                id="reprise-model"
-                                data-testid="reprise-model-input"
-                                type="text"
-                                required
-                                value={repriseForm.model}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({ ...prev, model: e.target.value }));
-                                  setRepriseErrors((prev) => ({ ...prev, model: false }));
-                                }}
-                                placeholder="Ex. 3008"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 ${
-                                  repriseErrors.model
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <div>
-                              <label
-                                htmlFor="reprise-year"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Année *
-                              </label>
-                              <input
-                                id="reprise-year"
-                                data-testid="reprise-year-input"
-                                type="number"
-                                min={1950}
-                                max={new Date().getFullYear() + 1}
-                                required
-                                value={repriseForm.year}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({ ...prev, year: e.target.value }));
-                                  setRepriseErrors((prev) => ({ ...prev, year: false }));
-                                }}
-                                placeholder="2020"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 tabular-nums ${
-                                  repriseErrors.year
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-mileage"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Kilométrage (km) *
-                              </label>
-                              <input
-                                id="reprise-mileage"
-                                data-testid="reprise-mileage-input"
-                                type="number"
-                                min={0}
-                                required
-                                value={repriseForm.mileage}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({ ...prev, mileage: e.target.value }));
-                                  setRepriseErrors((prev) => ({ ...prev, mileage: false }));
-                                }}
-                                placeholder="65000"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 tabular-nums ${
-                                  repriseErrors.mileage
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-fuel"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Énergie *
-                              </label>
-                              <select
-                                id="reprise-fuel"
-                                data-testid="reprise-fuel-select"
-                                value={repriseForm.fuelType}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({ ...prev, fuelType: e.target.value }));
-                                  setRepriseErrors((prev) => ({ ...prev, fuelType: false }));
-                                }}
-                                className="w-full h-10 px-3 rounded-xl bg-white border border-stone-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
-                              >
-                                {REPRISE_FUEL_OPTIONS.map((fuel) => (
-                                  <option key={fuel} value={fuel}>
-                                    {fuel}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-transmission"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Boîte de vitesses *
-                              </label>
-                              <select
-                                id="reprise-transmission"
-                                data-testid="reprise-transmission-select"
-                                value={repriseForm.transmission}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({
-                                    ...prev,
-                                    transmission: e.target.value,
-                                  }));
-                                  setRepriseErrors((prev) => ({ ...prev, transmission: false }));
-                                }}
-                                className="w-full h-10 px-3 rounded-xl bg-white border border-stone-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
-                              >
-                                {REPRISE_TRANSMISSION_OPTIONS.map((tx) => (
-                                  <option key={tx} value={tx}>
-                                    {tx}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                              <label
-                                htmlFor="reprise-condition"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                État général *
-                              </label>
-                              <select
-                                id="reprise-condition"
-                                data-testid="reprise-condition-select"
-                                value={repriseForm.condition}
-                                onChange={(e) =>
-                                  setRepriseForm((prev) => ({
-                                    ...prev,
-                                    condition: e.target.value as RepriseCondition,
-                                  }))
-                                }
-                                className="w-full h-10 px-3 rounded-xl bg-white border border-stone-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
-                              >
-                                {REPRISE_CONDITION_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div className="sm:col-span-2">
-                              <label
-                                htmlFor="reprise-notes"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Commentaire / Options / Défauts éventuels
-                              </label>
-                              <textarea
-                                id="reprise-notes"
-                                data-testid="reprise-notes-input"
-                                rows={2}
-                                value={repriseForm.notes}
-                                onChange={(e) =>
-                                  setRepriseForm((prev) => ({ ...prev, notes: e.target.value }))
-                                }
-                                placeholder="Finition, équipements, entretien suivi, rayures éventuelles..."
-                                className="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Group 2: Client Contacts */}
-                        <div className="space-y-3">
-                          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-stone-200 pb-1.5">
-                            Vos coordonnées
-                          </p>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            <div>
-                              <label
-                                htmlFor="reprise-client-name"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Nom complet *
-                              </label>
-                              <input
-                                id="reprise-client-name"
-                                data-testid="reprise-client-name-input"
-                                type="text"
-                                required
-                                value={repriseForm.clientName}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({
-                                    ...prev,
-                                    clientName: e.target.value,
-                                  }));
-                                  setRepriseErrors((prev) => ({ ...prev, clientName: false }));
-                                }}
-                                placeholder="Jean Dupont"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 ${
-                                  repriseErrors.clientName
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-client-phone"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Téléphone *
-                              </label>
-                              <input
-                                id="reprise-client-phone"
-                                data-testid="reprise-client-phone-input"
-                                type="tel"
-                                required
-                                value={repriseForm.clientPhone}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({
-                                    ...prev,
-                                    clientPhone: e.target.value,
-                                  }));
-                                  setRepriseErrors((prev) => ({ ...prev, clientPhone: false }));
-                                }}
-                                placeholder="06 12 34 56 78"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 tabular-nums ${
-                                  repriseErrors.clientPhone
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-
-                            <div>
-                              <label
-                                htmlFor="reprise-client-email"
-                                className="block text-xs font-semibold text-slate-700 mb-1"
-                              >
-                                Email {repriseForm.preferredContact === 'email' ? '*' : ''}
-                              </label>
-                              <input
-                                id="reprise-client-email"
-                                data-testid="reprise-client-email-input"
-                                type="email"
-                                value={repriseForm.clientEmail}
-                                onChange={(e) => {
-                                  setRepriseForm((prev) => ({
-                                    ...prev,
-                                    clientEmail: e.target.value,
-                                  }));
-                                  setRepriseErrors((prev) => ({ ...prev, clientEmail: false }));
-                                }}
-                                placeholder="jean.dupont@exemple.fr"
-                                className={`w-full h-10 px-3 rounded-xl bg-white border text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 ${
-                                  repriseErrors.clientEmail
-                                    ? 'border-red-500 focus:border-red-500'
-                                    : 'border-stone-300 focus:border-slate-900'
-                                }`}
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
-                              Moyen de contact souhaité *
-                            </span>
-                            <div className="grid grid-cols-3 gap-2">
-                              {REPRISE_PREFERRED_CONTACT_OPTIONS.map((opt) => {
-                                const selected = repriseForm.preferredContact === opt.value;
-                                return (
-                                  <label
-                                    key={opt.value}
-                                    data-testid={`reprise-contact-${opt.value}`}
-                                    className={`h-10 px-3 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition ${
-                                      selected
-                                        ? 'border-slate-900 bg-slate-900 text-white'
-                                        : 'border-stone-300 bg-white text-slate-700 hover:border-slate-500'
-                                    }`}
-                                  >
-                                    <input
-                                      type="radio"
-                                      name="reprise-preferred-contact"
-                                      value={opt.value}
-                                      checked={selected}
-                                      onChange={() => {
-                                        setRepriseForm((prev) => ({
-                                          ...prev,
-                                          preferredContact: opt.value,
-                                        }));
-                                        setRepriseErrors((prev) => ({
-                                          ...prev,
-                                          clientEmail: false,
-                                        }));
-                                      }}
-                                      className="sr-only"
-                                    />
-                                    <span>{opt.label}</span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        </div>
-
-                        {repriseSubmitError && (
-                          <div
-                            data-testid="showroom-reprise-error"
-                            className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700"
-                          >
-                            {repriseSubmitError}
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                          <p className="text-[11px] text-slate-500">
-                            Estimation gratuite et sans engagement. Champs * obligatoires.
-                          </p>
-                          <button
-                            type="submit"
-                            data-testid="reprise-submit-btn"
-                            disabled={isSubmittingReprise}
-                            style={{ backgroundColor: accentColor }}
-                            className="h-10 px-6 rounded-xl text-sm font-bold text-white inline-flex items-center justify-center gap-2 hover:opacity-90 transition cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                          >
-                            {isSubmittingReprise && <Loader2 className="w-4 h-4 animate-spin" />}
-                            <span>
-                              {isSubmittingReprise
-                                ? 'Envoi en cours...'
-                                : 'Envoyer ma demande d’estimation'}
-                            </span>
-                          </button>
-                        </div>
-                      </form>
-                    )}
+                  <div className="shrink-0">
+                    <a
+                      href={reprisePath}
+                      data-testid="showroom-reprise-cta-btn"
+                      onClick={handleNavigateReprise}
+                      className="h-12 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-extrabold inline-flex items-center justify-center gap-2 shadow-xs transition whitespace-nowrap"
+                    >
+                      <span>Estimer ma reprise</span>
+                      <ChevronRight className="w-4 h-4 shrink-0" />
+                    </a>
                   </div>
                 </div>
               </section>
@@ -2270,18 +1686,42 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                         Nos engagements &amp; services
                       </h3>
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
-                        {garageServices.map((serviceLabel) => (
-                          <div
-                            key={serviceLabel}
-                            className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-sm font-semibold text-slate-800"
-                          >
-                            <CheckCircle2
-                              style={{ color: accentColor }}
-                              className="w-4 h-4 shrink-0"
-                            />
-                            <span>{serviceLabel}</span>
-                          </div>
-                        ))}
+                        {garageServices.map((serviceLabel) => {
+                          const isRepriseService =
+                            showRepriseSection && /reprise|rachat/i.test(serviceLabel);
+                          if (isRepriseService) {
+                            return (
+                              <a
+                                key={serviceLabel}
+                                href={reprisePath}
+                                data-testid="showroom-service-reprise-link"
+                                onClick={handleNavigateReprise}
+                                className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-stone-50 hover:bg-stone-100 border border-stone-200/80 hover:border-slate-300 text-sm font-semibold text-slate-800 transition"
+                              >
+                                <span className="flex items-center gap-2.5 min-w-0">
+                                  <CheckCircle2
+                                    style={{ color: accentColor }}
+                                    className="w-4 h-4 shrink-0"
+                                  />
+                                  <span className="truncate">{serviceLabel}</span>
+                                </span>
+                                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                              </a>
+                            );
+                          }
+                          return (
+                            <div
+                              key={serviceLabel}
+                              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200/80 text-sm font-semibold text-slate-800"
+                            >
+                              <CheckCircle2
+                                style={{ color: accentColor }}
+                                className="w-4 h-4 shrink-0"
+                              />
+                              <span>{serviceLabel}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
@@ -2511,11 +1951,8 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                 {showRepriseSection && (
                   <li>
                     <a
-                      href="#reprise"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        scrollToSection('reprise');
-                      }}
+                      href={reprisePath}
+                      onClick={handleNavigateReprise}
                       className="text-slate-300 hover:text-white transition"
                     >
                       Reprise
