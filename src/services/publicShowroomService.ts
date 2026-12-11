@@ -33,6 +33,7 @@ import {
   shouldVehicleBePublished,
   slugifyGarageSlug,
   StandaloneListingInput,
+  stripCoordinatesFromPayload,
   validatePublicInquiryInput,
   validateStandaloneListingInput,
 } from '../utils/publicShowroomUtils';
@@ -74,6 +75,35 @@ function resolveAuthoritativeOwnerId(explicitOwnerId?: string | null): string {
     return authUid;
   }
   return clean || authUid || 'garage_pro_dealer';
+}
+
+function isPermissionDeniedFirestoreError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const code = String((err as { code?: unknown }).code || '').toLowerCase();
+  const msg = String((err as { message?: unknown }).message || '').toLowerCase();
+  return (
+    code === 'permission-denied' ||
+    code === 'firestore/permission-denied' ||
+    msg.includes('missing or insufficient permissions') ||
+    msg.includes('permission-denied')
+  );
+}
+
+async function setDocWithGeoFallback<T extends object>(
+  ref: ReturnType<typeof doc>,
+  payload: T
+): Promise<void> {
+  try {
+    await setDoc(ref, payload);
+  } catch (err) {
+    const record = payload as { lat?: unknown; lng?: unknown };
+    const hasCoords = record.lat !== undefined || record.lng !== undefined;
+    if (hasCoords && isPermissionDeniedFirestoreError(err)) {
+      await setDoc(ref, stripCoordinatesFromPayload(payload));
+      return;
+    }
+    throw err;
+  }
 }
 
 function sanitizePublicListingForWrite(
@@ -545,13 +575,13 @@ export async function syncPublicGarageProfile(params: {
         existingData.ownerId === auth.currentUser.uid &&
         existingData.garageId === profile.garageId
       ) {
-        await setDoc(targetRef, profile);
+        await setDocWithGeoFallback(targetRef, profile);
       } else if (existingData.garageId !== profile.garageId) {
         throw new Error('Ce lien de vitrine (/v/' + profile.slug + ') appartient déjà à un autre garage.');
       }
       // If existingData.ownerId !== auth.currentUser.uid but garageId matches (e.g. employee), leave owner profile intact
     } else {
-      await setDoc(targetRef, {
+      await setDocWithGeoFallback(targetRef, {
         ...profile,
         ownerId: auth.currentUser.uid,
       });
@@ -585,7 +615,7 @@ export async function syncPublicGarageProfile(params: {
           lData.lat !== profile.lat ||
           lData.lng !== profile.lng;
         if (isStandalone || metadataChanged) {
-          await setDoc(
+          await setDocWithGeoFallback(
             doc(db, 'public_listings', lDoc.id),
             sanitizePublicListingForWrite({ ...lData, id: lDoc.id }, profile)
           );
@@ -682,7 +712,7 @@ export async function syncVehicleToPublicListing(params: {
     const garageRef = doc(db, 'public_garages', garageProfile.slug);
     const existingGarageSnap = await getDoc(garageRef);
     if (!existingGarageSnap.exists()) {
-      await setDoc(garageRef, {
+      await setDocWithGeoFallback(garageRef, {
         ...stripUndefined(garageProfile),
         ownerId: auth.currentUser.uid,
       });
@@ -692,14 +722,14 @@ export async function syncVehicleToPublicListing(params: {
         existingData.ownerId === auth.currentUser.uid &&
         existingData.garageId === garageProfile.garageId
       ) {
-        await setDoc(garageRef, stripUndefined(garageProfile));
+        await setDocWithGeoFallback(garageRef, stripUndefined(garageProfile));
       } else if (existingData.garageId !== garageProfile.garageId) {
         throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
       }
       // If existingData.ownerId !== auth.currentUser.uid and same garageId (e.g. employee), skip overwriting public_garages
     }
 
-    await setDoc(doc(db, 'public_listings', vehicle.id), listing);
+    await setDocWithGeoFallback(doc(db, 'public_listings', vehicle.id), listing);
     return true;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
@@ -784,7 +814,7 @@ export async function syncAllGaragePublicListings(params: {
           continue;
         }
         try {
-          await setDoc(doc(db, 'public_listings', v.id), listing);
+          await setDocWithGeoFallback(doc(db, 'public_listings', v.id), listing);
           syncedCount += 1;
           syncedVehicleIds.push(v.id);
         } catch (err) {
@@ -1224,7 +1254,7 @@ export async function saveStandalonePublicListing(params: {
     const garageRef = doc(db, 'public_garages', garageProfile.slug);
     const existingGarageSnap = await getDoc(garageRef);
     if (!existingGarageSnap.exists()) {
-      await setDoc(garageRef, {
+      await setDocWithGeoFallback(garageRef, {
         ...garageProfile,
         ownerId: auth.currentUser.uid,
       });
@@ -1234,12 +1264,12 @@ export async function saveStandalonePublicListing(params: {
         existingData.ownerId === auth.currentUser.uid &&
         existingData.garageId === garageProfile.garageId
       ) {
-        await setDoc(garageRef, garageProfile);
+        await setDocWithGeoFallback(garageRef, garageProfile);
       } else if (existingData.garageId !== garageProfile.garageId) {
         throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
       }
     }
-    await setDoc(doc(db, 'public_listings', safeListingId), payload);
+    await setDocWithGeoFallback(doc(db, 'public_listings', safeListingId), payload);
     return payload;
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);

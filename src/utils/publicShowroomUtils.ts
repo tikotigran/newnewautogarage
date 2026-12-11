@@ -732,6 +732,16 @@ export function buildStandalonePublicListingPayload(params: {
   };
 }
 
+export function stripCoordinatesFromPayload<T extends object>(
+  payload: T
+): Omit<T, 'lat' | 'lng'> {
+  const { lat: _lat, lng: _lng, ...rest } = payload as T & {
+    lat?: unknown;
+    lng?: unknown;
+  };
+  return rest;
+}
+
 export interface PublicInquiryInput {
   firstName: string;
   lastName: string;

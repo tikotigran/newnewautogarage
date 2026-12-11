@@ -19,6 +19,7 @@ import {
   shouldVehicleBePublished,
   slugifyGarageSlug,
   sortPublicListings,
+  stripCoordinatesFromPayload,
   validatePublicInquiryInput,
   validateStandaloneListingInput,
 } from './publicShowroomUtils';
@@ -611,5 +612,12 @@ test('filterPublicListings & sortPublicListings filter by distance radius (10..1
     sorted.map((l) => l.id),
     ['v_lyon', 'v_villefranche', 'v_paris', 'v_nocoords']
   );
+
+  // Coordinate stripping removes lat/lng while keeping all other keys intact
+  const stripped = stripCoordinatesFromPayload(nearLyon);
+  assert.equal('lat' in stripped, false);
+  assert.equal('lng' in stripped, false);
+  assert.equal(stripped.garageCity, 'Lyon');
+  assert.equal(stripped.brand, 'Peugeot');
 });
 
