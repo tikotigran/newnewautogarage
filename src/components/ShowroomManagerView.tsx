@@ -2018,7 +2018,86 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           </div>
         )}
       </div>
-      )}
+
+      {/* Section Switcher Tabs: Vitrine/Annonces vs Заявки Reprise */}
+      <div
+        role="tablist"
+        aria-label={L('Onglets de la vitrine', 'Вкладки витрины', 'Ցուցափեղկի բաժիններ', 'ვიტრინის ჩანართები')}
+        className="flex flex-wrap items-center gap-2"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'listings'}
+          data-testid="showroom-tab-listings"
+          onClick={() => setActiveTab('listings')}
+          className={`h-10 px-4 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
+            activeTab === 'listings'
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
+          }`}
+        >
+          <CarFront className="w-4 h-4 shrink-0" />
+          <span>
+            {L(
+              'Vitrine & Annonces',
+              'Витрина и объявления',
+              'Ցուցափեղկ և հայտարարություններ',
+              'ვიტრინა და განცხადებები'
+            )}
+          </span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
+              activeTab === 'listings'
+                ? 'bg-white/20 text-white'
+                : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
+            }`}
+          >
+            {mergedShowroomRows.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'reprise'}
+          data-testid="showroom-tab-reprise"
+          onClick={() => setActiveTab('reprise')}
+          className={`h-10 px-4 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
+            activeTab === 'reprise'
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
+          }`}
+        >
+          <ArrowRightLeft className="w-4 h-4 shrink-0" />
+          <span>
+            {L(
+              'Demandes Reprise',
+              'Заявки Reprise',
+              'Reprise հայտեր',
+              'Reprise მოთხოვნები'
+            )}
+          </span>
+          {newRepriseCount > 0 ? (
+            <span
+              data-testid="showroom-reprise-new-badge"
+              className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-white tabular-nums"
+            >
+              {newRepriseCount}
+            </span>
+          ) : (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
+                activeTab === 'reprise'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
+              }`}
+            >
+              {repriseRequests.length}
+            </span>
+          )}
+        </button>
+      </div>
 
       {/* Reprise Requests Management Section */}
       {activeTab === 'reprise' && (
@@ -2329,86 +2408,6 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
         </div>
       )}
 
-      {/* Section Switcher Tabs: Vitrine/Annonces vs Заявки Reprise */}
-      <div
-        role="tablist"
-        aria-label={L('Onglets de la vitrine', 'Вкладки витрины', 'Ցուցափեղկի բաժիններ', 'ვიტრინის ჩანართები')}
-        className="flex flex-wrap items-center gap-2"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'listings'}
-          data-testid="showroom-tab-listings"
-          onClick={() => setActiveTab('listings')}
-          className={`h-10 px-4 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
-            activeTab === 'listings'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
-              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <CarFront className="w-4 h-4 shrink-0" />
-          <span>
-            {L(
-              'Vitrine & Annonces',
-              'Витрина и объявления',
-              'Ցուցափեղկ և հայտարարություններ',
-              'ვიტრინა და განცხადებები'
-            )}
-          </span>
-          <span
-            className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
-              activeTab === 'listings'
-                ? 'bg-white/20 text-white'
-                : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
-            }`}
-          >
-            {mergedShowroomRows.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'reprise'}
-          data-testid="showroom-tab-reprise"
-          onClick={() => setActiveTab('reprise')}
-          className={`h-10 px-4 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
-            activeTab === 'reprise'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
-              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <ArrowRightLeft className="w-4 h-4 shrink-0" />
-          <span>
-            {L(
-              'Demandes Reprise',
-              'Заявки Reprise',
-              'Reprise հայտեր',
-              'Reprise მოთხოვნები'
-            )}
-          </span>
-          {newRepriseCount > 0 ? (
-            <span
-              data-testid="showroom-reprise-new-badge"
-              className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-white tabular-nums"
-            >
-              {newRepriseCount}
-            </span>
-          ) : (
-            <span
-              className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
-                activeTab === 'reprise'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
-              }`}
-            >
-              {repriseRequests.length}
-            </span>
-          )}
-        </button>
-      </div>
-
       {/* Listings Management Section */}
       {activeTab === 'listings' && (
       <div
@@ -2665,6 +2664,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Modal 1: Add Vehicle from Garage Picker & Public Price/Description Pre-fill */}
       {isGaragePickerOpen && (
