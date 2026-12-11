@@ -13,9 +13,9 @@ export interface FrenchLocationSuggestion {
 }
 
 export const DISTANCE_RADIUS_OPTIONS_KM = [10, 20, 30, 50, 100] as const;
-export const DEFAULT_CITY_RADIUS_KM = 20;
+export const DEFAULT_CITY_RADIUS_KM = 30;
 export const MIN_CITY_RADIUS_KM = 0;
-export const MAX_CITY_RADIUS_KM = 100;
+export const MAX_CITY_RADIUS_KM = 200;
 export const CITY_RADIUS_STEP_KM = 5;
 
 export interface FrenchDepartment {
@@ -44,7 +44,7 @@ export type FrenchUnifiedSuggestion =
 
 export function formatCityRadiusLabel(radiusKm: number): string {
   const safe = Number.isFinite(radiusKm) ? Math.max(0, Math.round(radiusKm)) : DEFAULT_CITY_RADIUS_KM;
-  return safe === 0 ? 'Uniquement cette ville' : `${safe} km`;
+  return `${safe} km`;
 }
 
 export function normalizeFrenchText(raw: string): string {

@@ -1,27 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBrandFilterOptions,
+  buildGoogleMapsDirectionsUrl,
+  buildGoogleMapsEmbedUrl,
+  buildModelFilterOptions,
   buildPublicCarPath,
   buildPublicGaragePayload,
   buildPublicInquiryPayload,
   buildPublicListingPayload,
   buildPublicVehicleTechnicalRows,
+  buildRepriseClientReplyMailtoUrl,
+  buildRepriseClientWhatsappUrl,
+  buildRepriseGarageNotificationMailtoUrl,
+  buildRepriseRequestPayload,
   buildStandalonePublicListingPayload,
+  buildWazeNavigationUrl,
   filterPublicListings,
   FORBIDDEN_PUBLIC_LISTING_KEYS,
   formatFirstRegistrationDate,
+  formatPublicGarageFullAddress,
   getPublicListingId,
+  getRepriseConditionLabel,
+  getReprisePreferredContactLabel,
+  isGarageRepriseEnabled,
   isValidPublicSlug,
   mapVehicleBodyTypeToPublic,
   normalizeCritAir,
   normalizeWhatsappHref,
   parsePublicRoute,
+  pruneSelectedModelsForBrandChange,
+  PUBLIC_GARAGE_SERVICE_OPTIONS,
   PUBLIC_LISTING_ALLOWED_KEYS,
+  resolveShowroomSettingsFromGarage,
+  sanitizePublicGarageServices,
   shouldVehicleBePublished,
   slugifyGarageSlug,
   sortPublicListings,
   stripCoordinatesFromPayload,
   validatePublicInquiryInput,
+  validateRepriseRequestInput,
   validateStandaloneListingInput,
 } from './publicShowroomUtils';
 import { PublicGarageProfile, Vehicle } from '../types/garage';
@@ -739,6 +757,394 @@ test('filterPublicListings filters by departmentCode ("35") and radiusKm === 0 (
     ['v_rennes', 'v_saint_malo']
   );
 });
+
+test('filterPublicListings supports multi-select brands/fuelTypes/transmissions, maxYear, and buildBrandFilterOptions', () => {
+  const listings = [
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({
+        id: 'v1',
+        make: 'Peugeot',
+        year: 2020,
+        fuelType: 'Diesel',
+        gearbox: 'Automatique',
+      }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({
+        id: 'v2',
+        make: 'Peugeot',
+        year: 2024,
+        fuelType: 'Essence',
+        gearbox: 'Manuelle',
+      }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({
+        id: 'v3',
+        make: 'Citroen',
+        year: 2016,
+        fuelType: 'Diesel',
+        gearbox: 'Manuelle',
+      }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({
+        id: 'v4',
+        make: 'bugatti',
+        year: 2025,
+        fuelType: 'Essence',
+        gearbox: 'Automatique',
+      }),
+      garage: SAMPLE_GARAGE,
+    }),
+  ];
+
+  const brandCatalog = buildBrandFilterOptions(listings);
+  assert.equal(brandCatalog.popular.length, 6);
+  assert.equal(brandCatalog.popular.find((b) => b.label === 'Peugeot')?.count, 2);
+  assert.equal(brandCatalog.popular.find((b) => b.label === 'Renault')?.count, 0);
+  assert.ok(brandCatalog.alphabetical.some((b) => b.label === 'Citroen' && b.count === 1));
+  assert.ok(brandCatalog.alphabetical.some((b) => b.label === 'Bugatti' && b.count === 1));
+
+  // Multi-select brands (Peugeot + Bugatti)
+  assert.deepEqual(
+    filterPublicListings(listings, { brands: ['peugeot', 'bugatti'] }).map((l) => l.id),
+    ['v1', 'v2', 'v4']
+  );
+
+  // Multi-select fuels + maxYear
+  assert.deepEqual(
+    filterPublicListings(listings, {
+      fuelTypes: ['diesel', 'essence'],
+      minYear: 2019,
+      maxYear: 2022,
+    }).map((l) => l.id),
+    ['v1']
+  );
+
+  // Multi-select transmissions
+  assert.deepEqual(
+    filterPublicListings(listings, { transmissions: ['automatique'] }).map((l) => l.id),
+    ['v1', 'v4']
+  );
+});
+
+test('buildModelFilterOptions, pruneSelectedModelsForBrandChange, and filterPublicListings handle linked Marque -> Modèle', () => {
+  const listings = [
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'm1', make: 'Peugeot', model: '308' }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'm2', make: 'Peugeot', model: '208' }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'm3', make: 'Peugeot', model: '308' }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'm4', make: 'Citroen', model: 'C4' }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'm5', make: 'bugatti', model: 'veyronn' }),
+      garage: SAMPLE_GARAGE,
+    }),
+  ];
+
+  // No brand selected -> shows all models with brand prefix
+  const allModels = buildModelFilterOptions(listings, []);
+  assert.equal(allModels.length, 4);
+  assert.ok(allModels.some((m) => m.key === 'peugeot::308' && m.displayLabel === 'Peugeot 308' && m.count === 2));
+  assert.ok(allModels.some((m) => m.key === 'bugatti::veyronn' && m.displayLabel === 'Bugatti Veyronn' && m.count === 1));
+
+  // Single brand selected -> only Peugeot models, clean model label without repeating brand
+  const peugeotModels = buildModelFilterOptions(listings, ['peugeot']);
+  assert.deepEqual(
+    peugeotModels.map((m) => `${m.modelLabel} (${m.count})`),
+    ['208 (1)', '308 (2)']
+  );
+
+  // Two brands selected -> shows models of both brands with brand prefix
+  const twoBrandModels = buildModelFilterOptions(listings, ['peugeot', 'citroen']);
+  assert.deepEqual(
+    twoBrandModels.map((m) => m.displayLabel),
+    ['Citroen C4', 'Peugeot 208', 'Peugeot 308']
+  );
+
+  // Filtering by multiple selected models
+  assert.deepEqual(
+    filterPublicListings(listings, {
+      brands: ['peugeot', 'citroen'],
+      models: ['peugeot::308', 'citroen::c4'],
+    }).map((l) => l.id),
+    ['m1', 'm3', 'm4']
+  );
+
+  // Prune models when unchecking one of two brands
+  assert.deepEqual(
+    pruneSelectedModelsForBrandChange(
+      ['peugeot::308', 'citroen::c4'],
+      ['peugeot', 'citroen'],
+      ['citroen']
+    ),
+    ['citroen::c4']
+  );
+
+  // Prune models when unchecking the last selected brand
+  assert.deepEqual(
+    pruneSelectedModelsForBrandChange(['peugeot::308'], ['peugeot'], []),
+    []
+  );
+});
+
+test('dealership official website fields sanitize cleanly and generate Maps/Waze URLs', () => {
+  const showroomSettings = resolveShowroomSettingsFromGarage(
+    {
+      name: 'Garage Lumière',
+      siret: '842 910 331 00018',
+      streetNumber: '12',
+      streetType: 'Rue',
+      streetName: "de l'Industrie",
+      postalCode: '69007',
+      city: 'Lyon',
+      phone: '04 78 00 11 22',
+      email: 'contact@garage-lumiere.fr',
+    },
+    'garage_lumiere'
+  );
+
+  assert.equal(showroomSettings.streetAddress, "12 Rue de l'Industrie");
+  assert.equal(showroomSettings.siret, '842 910 331 00018');
+  assert.equal(showroomSettings.slug, 'garage-lumiere');
+
+  const dedupedServices = sanitizePublicGarageServices([
+    PUBLIC_GARAGE_SERVICE_OPTIONS[0],
+    '  garantie mécanique  ',
+    PUBLIC_GARAGE_SERVICE_OPTIONS[1],
+    '',
+    ...Array.from({ length: 15 }, (_, idx) => `Service ${idx + 1}`),
+  ]);
+  assert.equal(dedupedServices.length, 12);
+  assert.equal(dedupedServices[0], 'Véhicules révisés et contrôlés');
+  assert.equal(dedupedServices[1], 'garantie mécanique');
+
+  const garagePayload = buildPublicGaragePayload({
+    garageId: 'garage_lumiere',
+    ownerId: 'owner_1',
+    showroom: {
+      ...showroomSettings,
+      enabled: true,
+      tagline: '  Véhicules contrôlés et garantis  ',
+      aboutText: '  Notre équipe sélectionne chaque véhicule avec contrôle complet.  ',
+      bannerImageUrl: 'https://example.com/banner.jpg',
+      openingHours: 'Lun - Ven : 09h00 - 19h00 | Sam : 09h30 - 18h00',
+      services: [PUBLIC_GARAGE_SERVICE_OPTIONS[0], PUBLIC_GARAGE_SERVICE_OPTIONS[1]],
+    },
+    lat: 45.733631,
+    lng: 4.840586,
+  });
+
+  assert.equal(garagePayload.tagline, 'Véhicules contrôlés et garantis');
+  assert.equal(
+    garagePayload.aboutText,
+    'Notre équipe sélectionne chaque véhicule avec contrôle complet.'
+  );
+  assert.equal(garagePayload.bannerImageUrl, 'https://example.com/banner.jpg');
+  assert.equal(garagePayload.streetAddress, "12 Rue de l'Industrie");
+  assert.equal(garagePayload.openingHours, 'Lun - Ven : 09h00 - 19h00 | Sam : 09h30 - 18h00');
+  assert.equal(garagePayload.siret, '842 910 331 00018');
+  assert.deepEqual(garagePayload.services, [
+    'Véhicules révisés et contrôlés',
+    'Garantie mécanique',
+  ]);
+
+  const fullAddress = formatPublicGarageFullAddress(garagePayload);
+  assert.equal(fullAddress, "12 Rue de l'Industrie, 69007 Lyon");
+
+  const mapsDir = buildGoogleMapsDirectionsUrl(fullAddress);
+  assert.ok(mapsDir?.includes('google.com/maps/dir/?api=1&destination='));
+  assert.ok(mapsDir?.includes(encodeURIComponent("12 Rue de l'Industrie, 69007 Lyon")));
+
+  const mapsEmbed = buildGoogleMapsEmbedUrl(fullAddress);
+  assert.ok(mapsEmbed?.includes('maps.google.com/maps?q='));
+  assert.ok(mapsEmbed?.includes('output=embed'));
+
+  const wazeUrl = buildWazeNavigationUrl(fullAddress, {
+    lat: garagePayload.lat,
+    lng: garagePayload.lng,
+  });
+  assert.equal(
+    wazeUrl,
+    `https://waze.com/ul?ll=45.733631,4.840586&q=${encodeURIComponent(fullAddress)}&navigate=yes`
+  );
+  assert.equal(buildGoogleMapsEmbedUrl('', undefined), null);
+});
+
+test('repriseEnabled defaults to true and respects explicit false override', () => {
+  const defaultResolved = resolveShowroomSettingsFromGarage({ name: 'Garage Test' }, 'g1');
+  assert.equal(defaultResolved.repriseEnabled, true);
+
+  const disabledResolved = resolveShowroomSettingsFromGarage(
+    {
+      name: 'Garage Test',
+      publicShowroom: {
+        enabled: true,
+        slug: 'garage-test',
+        showInGlobalMarketplace: true,
+        title: 'Garage Test',
+        description: '',
+        city: '',
+        postalCode: '',
+        phone: '',
+        email: '',
+        whatsapp: '',
+        repriseEnabled: false,
+      },
+    },
+    'g1'
+  );
+  assert.equal(disabledResolved.repriseEnabled, false);
+
+  const garagePayloadDisabled = buildPublicGaragePayload({
+    garageId: 'g1',
+    ownerId: 'owner_1',
+    showroom: disabledResolved,
+  });
+  assert.equal(isGarageRepriseEnabled(garagePayloadDisabled), false);
+  assert.equal(isGarageRepriseEnabled({ repriseEnabled: undefined }), true);
+});
+
+test('validateRepriseRequestInput validates required vehicle/contact fields and email rules', () => {
+  const emptyErrors = validateRepriseRequestInput({
+    brand: '',
+    model: '',
+    year: '',
+    mileage: '',
+    fuelType: '',
+    transmission: '',
+    condition: '',
+    clientName: '',
+    clientPhone: '123',
+    clientEmail: 'not-an-email',
+    preferredContact: 'email',
+  });
+
+  assert.equal(emptyErrors.brand, true);
+  assert.equal(emptyErrors.model, true);
+  assert.equal(emptyErrors.year, true);
+  assert.equal(emptyErrors.mileage, true);
+  assert.equal(emptyErrors.fuelType, true);
+  assert.equal(emptyErrors.transmission, true);
+  assert.equal(emptyErrors.condition, true);
+  assert.equal(emptyErrors.clientName, true);
+  assert.equal(emptyErrors.clientPhone, true);
+  assert.equal(emptyErrors.clientEmail, true);
+
+  // Email required when preferredContact === 'email'
+  const missingPreferredEmailErrors = validateRepriseRequestInput({
+    brand: 'Peugeot',
+    model: '3008',
+    year: 2020,
+    mileage: 64000,
+    fuelType: 'Diesel',
+    transmission: 'Automatique',
+    condition: 'bon',
+    clientName: 'Jean Dupont',
+    clientPhone: '06 12 34 56 78',
+    clientEmail: '',
+    preferredContact: 'email',
+  });
+  assert.equal(missingPreferredEmailErrors.clientEmail, true);
+  assert.equal(missingPreferredEmailErrors.brand, undefined);
+
+  const validErrors = validateRepriseRequestInput({
+    licensePlate: 'aa-123-bb',
+    brand: 'Peugeot',
+    model: '3008',
+    year: 2020,
+    mileage: 64000,
+    fuelType: 'Diesel',
+    transmission: 'Automatique',
+    condition: 'excellent',
+    notes: 'Première main, carnet complet',
+    clientName: 'Jean Dupont',
+    clientPhone: '06 12 34 56 78',
+    clientEmail: 'jean.dupont@example.fr',
+    preferredContact: 'whatsapp',
+  });
+  assert.deepEqual(validErrors, {});
+});
+
+test('buildRepriseRequestPayload and French notification/reply templates work properly', () => {
+  const payload = buildRepriseRequestPayload({
+    id: 'rep_100',
+    garage: SAMPLE_GARAGE,
+    input: {
+      licensePlate: '  ab-456-cd  ',
+      brand: '  Renault ',
+      model: ' Clio V ',
+      year: '2021',
+      mileage: '42500',
+      fuelType: 'Essence',
+      transmission: 'Manuelle',
+      condition: 'bon',
+      notes: '  Pneus neufs  ',
+      clientName: '  Claire Martin ',
+      clientPhone: '06 11 22 33 44',
+      clientEmail: 'claire.martin@example.fr',
+      preferredContact: 'email',
+    },
+    createdAt: '2026-12-11T12:00:00.000Z',
+  });
+
+  assert.equal(payload.id, 'rep_100');
+  assert.equal(payload.garageId, SAMPLE_GARAGE.garageId);
+  assert.equal(payload.garageSlug, SAMPLE_GARAGE.slug);
+  assert.equal(payload.ownerId, SAMPLE_GARAGE.ownerId);
+  assert.equal(payload.licensePlate, 'AB-456-CD');
+  assert.equal(payload.brand, 'Renault');
+  assert.equal(payload.model, 'Clio V');
+  assert.equal(payload.year, 2021);
+  assert.equal(payload.mileage, 42500);
+  assert.equal(payload.notes, 'Pneus neufs');
+  assert.equal(payload.status, 'new');
+  assert.equal(getRepriseConditionLabel(payload.condition), 'Bon état');
+  assert.equal(getReprisePreferredContactLabel(payload.preferredContact), 'Email');
+
+  const notifyMailto = buildRepriseGarageNotificationMailtoUrl(
+    'contact@garage-prestige-lyon.fr',
+    payload
+  );
+  assert.ok(notifyMailto?.startsWith('mailto:contact@garage-prestige-lyon.fr?subject='));
+  const decodedNotify = decodeURIComponent(notifyMailto!);
+  assert.ok(decodedNotify.includes('Renault Clio V (2021)'));
+  assert.ok(decodedNotify.includes('AB-456-CD'));
+  assert.ok(decodedNotify.includes('Claire Martin'));
+  assert.ok(decodedNotify.includes('06 11 22 33 44'));
+  assert.equal(buildRepriseGarageNotificationMailtoUrl('', payload), null);
+
+  const quotedRequest = { ...payload, offeredPrice: 12500 };
+  const replyMailto = buildRepriseClientReplyMailtoUrl(quotedRequest, 'Garage Prestige Lyon');
+  assert.ok(replyMailto?.startsWith('mailto:claire.martin@example.fr?subject='));
+  const decodedReply = decodeURIComponent(replyMailto!);
+  assert.ok(decodedReply.includes('Bonjour Claire Martin'));
+  assert.ok(decodedReply.includes('12'));
+  assert.ok(decodedReply.includes('500 €'));
+  assert.ok(decodedReply.includes('Garage Prestige Lyon'));
+
+  const whatsappUrl = buildRepriseClientWhatsappUrl(quotedRequest, 'Garage Prestige Lyon');
+  assert.ok(whatsappUrl?.startsWith('https://wa.me/33611223344?text='));
+  const decodedWa = decodeURIComponent(whatsappUrl!);
+  assert.ok(decodedWa.includes('Renault Clio V'));
+  assert.ok(decodedWa.includes('500 €'));
+});
+
+
 
 
 

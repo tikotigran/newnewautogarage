@@ -1330,6 +1330,14 @@ export interface PublicShowroomSettings {
   email: string;
   whatsapp: string;
   accentColor?: string;
+  tagline?: string;
+  aboutText?: string;
+  bannerImageUrl?: string;
+  streetAddress?: string;
+  openingHours?: string;
+  siret?: string;
+  services?: string[];
+  repriseEnabled?: boolean;
 }
 
 export interface PublicGarageProfile {
@@ -1338,13 +1346,21 @@ export interface PublicGarageProfile {
   slug: string;
   enabled: boolean;
   showInGlobalMarketplace: boolean;
+  repriseEnabled?: boolean;
   title: string;
   description?: string;
+  tagline?: string;
+  aboutText?: string;
+  bannerImageUrl?: string;
+  streetAddress?: string;
   city?: string;
   postalCode?: string;
   phone?: string;
   email?: string;
   whatsapp?: string;
+  openingHours?: string;
+  siret?: string;
+  services?: string[];
   logoUrl?: string;
   accentColor?: string;
   lat?: number;
@@ -1419,4 +1435,31 @@ export interface PublicInquiryRecord {
   createdAt: string;
 }
 
+export type RepriseCondition = 'excellent' | 'bon' | 'moyen' | 'a_reviser';
 
+export type ReprisePreferredContact = 'phone' | 'email' | 'whatsapp';
+
+export type RepriseRequestStatus = 'new' | 'contacted' | 'quoted' | 'accepted' | 'rejected';
+
+export interface RepriseRequest {
+  id: string;
+  garageId: string;
+  garageSlug: string;
+  ownerId?: string;
+  licensePlate?: string;
+  brand: string;
+  model: string;
+  year: number;
+  mileage: number;
+  fuelType: string;
+  transmission: string;
+  condition: RepriseCondition;
+  notes?: string;
+  clientName: string;
+  clientPhone: string;
+  clientEmail?: string;
+  preferredContact: ReprisePreferredContact;
+  status: RepriseRequestStatus;
+  offeredPrice?: number;
+  createdAt: string;
+}

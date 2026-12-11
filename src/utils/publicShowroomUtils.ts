@@ -4,6 +4,10 @@ import {
   PublicInquiryRecord,
   PublicShowroomSettings,
   PublicVehicleListing,
+  RepriseCondition,
+  ReprisePreferredContact,
+  RepriseRequest,
+  RepriseRequestStatus,
   Vehicle,
 } from '../types/garage';
 import {
@@ -87,6 +91,15 @@ export const PUBLIC_SEATS_OPTIONS = [2, 4, 5, 7, 9] as const;
 export const PUBLIC_CRIT_AIR_LEVELS = ['0', '1', '2', '3', '4', '5'] as const;
 export const PUBLIC_WARRANTY_MONTHS_OPTIONS = [3, 6, 12, 24, 36] as const;
 
+export const PUBLIC_GARAGE_SERVICE_OPTIONS = [
+  'Véhicules révisés et contrôlés',
+  'Garantie mécanique',
+  'Reprise de votre véhicule',
+  'Service Carte Grise',
+  'Financement',
+  'Livraison possible en France',
+] as const;
+
 export const FORBIDDEN_PUBLIC_LISTING_KEYS = [
   'purchasePrice',
   'expenses',
@@ -141,16 +154,205 @@ export type PublicListingSortOrder =
 export interface PublicListingFilters {
   search?: string;
   brand?: string;
+  brands?: string[];
+  models?: string[];
   cityOrDept?: string;
   departmentCode?: string | null;
   buyerLocation?: Coordinates | null;
   buyerCity?: string | null;
   radiusKm?: number | null;
   fuelType?: string;
+  fuelTypes?: string[];
   transmission?: string;
+  transmissions?: string[];
   minPrice?: number | null;
   maxPrice?: number | null;
   minYear?: number | null;
+  maxYear?: number | null;
+}
+
+export const POPULAR_FRENCH_BRANDS = [
+  'Renault',
+  'Peugeot',
+  'Volkswagen',
+  'BMW',
+  'Audi',
+  'Mercedes',
+] as const;
+
+export interface BrandFilterOption {
+  value: string;
+  label: string;
+  count: number;
+}
+
+export function buildBrandFilterOptions(
+  listings: Pick<PublicVehicleListing, 'brand'>[]
+): {
+  popular: BrandFilterOption[];
+  alphabetical: BrandFilterOption[];
+} {
+  const countsByNorm = new Map<string, { display: string; count: number }>();
+
+  for (const item of listings) {
+    const raw = (item.brand || '').trim();
+    if (!raw) continue;
+    const norm = raw.toLowerCase();
+    const existing = countsByNorm.get(norm);
+    if (existing) {
+      existing.count += 1;
+      // Prefer capitalized label if available
+      if (/^[A-Z]/.test(raw) && !/^[A-Z]/.test(existing.display)) {
+        existing.display = raw;
+      }
+    } else {
+      const formatted =
+        raw.charAt(0) === raw.charAt(0).toLowerCase()
+          ? raw.charAt(0).toUpperCase() + raw.slice(1)
+          : raw;
+      countsByNorm.set(norm, { display: formatted, count: 1 });
+    }
+  }
+
+  const popular: BrandFilterOption[] = POPULAR_FRENCH_BRANDS.map((name) => {
+    const entry = countsByNorm.get(name.toLowerCase());
+    return {
+      value: name.toLowerCase(),
+      label: name,
+      count: entry?.count ?? 0,
+    };
+  });
+
+  // Ensure every popular brand + every catalog brand appears in the alphabetical list
+  for (const name of POPULAR_FRENCH_BRANDS) {
+    const norm = name.toLowerCase();
+    if (!countsByNorm.has(norm)) {
+      countsByNorm.set(norm, { display: name, count: 0 });
+    } else {
+      countsByNorm.get(norm)!.display = name;
+    }
+  }
+
+  const alphabetical: BrandFilterOption[] = Array.from(countsByNorm.entries())
+    .map(([value, entry]) => ({
+      value,
+      label: entry.display,
+      count: entry.count,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }));
+
+  return { popular, alphabetical };
+}
+
+export interface ModelFilterOption {
+  key: string; // `${brandNorm}::${modelNorm}`
+  brandValue: string;
+  brandLabel: string;
+  modelValue: string;
+  modelLabel: string;
+  displayLabel: string;
+  count: number;
+}
+
+function formatCatalogLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return trimmed.charAt(0) === trimmed.charAt(0).toLowerCase()
+    ? trimmed.charAt(0).toUpperCase() + trimmed.slice(1)
+    : trimmed;
+}
+
+export function buildModelFilterOptions(
+  listings: Pick<PublicVehicleListing, 'brand' | 'model'>[],
+  selectedBrands: string[] = []
+): ModelFilterOption[] {
+  const activeBrandSet = new Set(
+    selectedBrands.map((b) => b.trim().toLowerCase()).filter(Boolean)
+  );
+  const singleBrandSelected = activeBrandSet.size === 1;
+
+  const grouped = new Map<
+    string,
+    {
+      brandValue: string;
+      brandLabel: string;
+      modelValue: string;
+      modelLabel: string;
+      count: number;
+    }
+  >();
+
+  for (const item of listings) {
+    const rawBrand = (item.brand || '').trim();
+    const rawModel = (item.model || '').trim();
+    if (!rawBrand || !rawModel) continue;
+
+    const brandValue = rawBrand.toLowerCase();
+    if (activeBrandSet.size > 0 && !activeBrandSet.has(brandValue)) {
+      continue;
+    }
+
+    const modelValue = rawModel.toLowerCase();
+    const key = `${brandValue}::${modelValue}`;
+    const existing = grouped.get(key);
+
+    if (existing) {
+      existing.count += 1;
+      if (/^[A-Z]/.test(rawBrand) && !/^[A-Z]/.test(existing.brandLabel)) {
+        existing.brandLabel = rawBrand;
+      }
+      if (/^[A-Z]/.test(rawModel) && !/^[A-Z]/.test(existing.modelLabel)) {
+        existing.modelLabel = rawModel;
+      }
+    } else {
+      grouped.set(key, {
+        brandValue,
+        brandLabel: formatCatalogLabel(rawBrand),
+        modelValue,
+        modelLabel: formatCatalogLabel(rawModel),
+        count: 1,
+      });
+    }
+  }
+
+  return Array.from(grouped.entries())
+    .map(([key, entry]) => ({
+      key,
+      brandValue: entry.brandValue,
+      brandLabel: entry.brandLabel,
+      modelValue: entry.modelValue,
+      modelLabel: entry.modelLabel,
+      displayLabel: singleBrandSelected
+        ? entry.modelLabel
+        : `${entry.brandLabel} ${entry.modelLabel}`,
+      count: entry.count,
+    }))
+    .sort((a, b) => a.displayLabel.localeCompare(b.displayLabel, 'fr', { sensitivity: 'base' }));
+}
+
+export function pruneSelectedModelsForBrandChange(
+  selectedModels: string[],
+  prevBrands: string[],
+  nextBrands: string[]
+): string[] {
+  const prevSet = new Set(prevBrands.map((b) => b.trim().toLowerCase()).filter(Boolean));
+  const nextSet = new Set(nextBrands.map((b) => b.trim().toLowerCase()).filter(Boolean));
+  const removedBrands = new Set<string>();
+
+  for (const brand of prevSet) {
+    if (!nextSet.has(brand)) {
+      removedBrands.add(brand);
+    }
+  }
+
+  return selectedModels.filter((key) => {
+    const sepIdx = key.indexOf('::');
+    const brandPart = sepIdx >= 0 ? key.slice(0, sepIdx).trim().toLowerCase() : '';
+    if (!brandPart) return true;
+    if (removedBrands.has(brandPart)) return false;
+    if (nextSet.size > 0 && !nextSet.has(brandPart)) return false;
+    return true;
+  });
 }
 
 const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -283,6 +485,99 @@ export function sanitizePublicPhotos(photos?: unknown[]): string[] {
   return result;
 }
 
+export function sanitizePublicGarageServices(services?: unknown): string[] {
+  if (!Array.isArray(services)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of services) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim().slice(0, 80);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+    if (result.length >= 12) break;
+  }
+  return result;
+}
+
+export function sanitizePublicBannerUrl(raw?: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 550_000) return '';
+  return trimmed;
+}
+
+export function formatSettingsStreetAddress(
+  settings: Partial<
+    Pick<GarageSettings, 'streetNumber' | 'streetExtension' | 'streetType' | 'streetName'>
+  >
+): string {
+  return [
+    settings.streetNumber,
+    settings.streetExtension,
+    settings.streetType,
+    settings.streetName,
+  ]
+    .map((part) => (part || '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+export function formatPublicGarageFullAddress(
+  garage: Pick<PublicGarageProfile, 'streetAddress' | 'postalCode' | 'city'> | null | undefined
+): string {
+  if (!garage) return '';
+  const street = (garage.streetAddress || '').trim();
+  const cityLine = [garage.postalCode, garage.city]
+    .map((v) => (v || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  return [street, cityLine].filter(Boolean).join(', ');
+}
+
+export function buildGoogleMapsDirectionsUrl(
+  address: string,
+  coords?: { lat?: number; lng?: number }
+): string | null {
+  const cleanAddress = (address || '').trim();
+  if (cleanAddress) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanAddress)}`;
+  }
+  if (isValidCoordinates(coords?.lat, coords?.lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${coords!.lat},${coords!.lng}`;
+  }
+  return null;
+}
+
+export function buildGoogleMapsEmbedUrl(
+  address: string,
+  coords?: { lat?: number; lng?: number }
+): string | null {
+  const cleanAddress = (address || '').trim();
+  const queryTarget =
+    cleanAddress ||
+    (isValidCoordinates(coords?.lat, coords?.lng) ? `${coords!.lat},${coords!.lng}` : '');
+  if (!queryTarget) return null;
+  return `https://maps.google.com/maps?q=${encodeURIComponent(queryTarget)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+}
+
+export function buildWazeNavigationUrl(
+  address: string,
+  coords?: { lat?: number; lng?: number }
+): string | null {
+  const cleanAddress = (address || '').trim();
+  if (isValidCoordinates(coords?.lat, coords?.lng)) {
+    const queryParam = cleanAddress ? `&q=${encodeURIComponent(cleanAddress)}` : '';
+    return `https://waze.com/ul?ll=${coords!.lat},${coords!.lng}${queryParam}&navigate=yes`;
+  }
+  if (cleanAddress) {
+    return `https://waze.com/ul?q=${encodeURIComponent(cleanAddress)}&navigate=yes`;
+  }
+  return null;
+}
+
 export function resolveShowroomSettingsFromGarage(
   settings: Partial<GarageSettings>,
   fallbackGarageId = 'garage_default'
@@ -292,6 +587,7 @@ export function resolveShowroomSettingsFromGarage(
   const defaultSlug = existing?.slug
     ? slugifyGarageSlug(existing.slug)
     : slugifyGarageSlug(defaultTitle || fallbackGarageId);
+  const fallbackStreet = formatSettingsStreetAddress(settings);
 
   return {
     enabled: Boolean(existing?.enabled),
@@ -305,6 +601,14 @@ export function resolveShowroomSettingsFromGarage(
     email: (existing?.email ?? settings.email ?? '').trim(),
     whatsapp: (existing?.whatsapp ?? settings.phone ?? '').trim(),
     accentColor: (existing?.accentColor || settings.brandPrimaryColor || '#294E7A').trim(),
+    tagline: (existing?.tagline || '').trim(),
+    aboutText: (existing?.aboutText || '').trim(),
+    bannerImageUrl: sanitizePublicBannerUrl(existing?.bannerImageUrl),
+    streetAddress: (existing?.streetAddress ?? fallbackStreet).trim(),
+    openingHours: (existing?.openingHours || '').trim(),
+    siret: (existing?.siret ?? settings.siret ?? '').trim(),
+    services: sanitizePublicGarageServices(existing?.services),
+    repriseEnabled: existing?.repriseEnabled ?? true,
   };
 }
 
@@ -325,19 +629,35 @@ export function buildPublicGaragePayload(params: {
       : '';
   const hasValidCoords = isValidCoordinates(params.lat, params.lng);
 
+  const tagline = (params.showroom.tagline || '').trim().slice(0, 200);
+  const aboutText = (params.showroom.aboutText || '').trim().slice(0, 4000);
+  const bannerImageUrl = sanitizePublicBannerUrl(params.showroom.bannerImageUrl);
+  const streetAddress = (params.showroom.streetAddress || '').trim().slice(0, 240);
+  const openingHours = (params.showroom.openingHours || '').trim().slice(0, 300);
+  const siret = (params.showroom.siret || '').trim().slice(0, 40);
+  const services = sanitizePublicGarageServices(params.showroom.services);
+
   const payload: PublicGarageProfile = {
     garageId: String(params.garageId).trim().slice(0, 128),
     ownerId: String(params.ownerId).trim().slice(0, 128),
     slug,
     enabled: Boolean(params.showroom.enabled),
     showInGlobalMarketplace: Boolean(params.showroom.showInGlobalMarketplace),
+    repriseEnabled: params.showroom.repriseEnabled ?? true,
     title,
     description: (params.showroom.description || '').trim().slice(0, 1500),
+    ...(tagline ? { tagline } : {}),
+    ...(aboutText ? { aboutText } : {}),
+    ...(bannerImageUrl ? { bannerImageUrl } : {}),
+    ...(streetAddress ? { streetAddress } : {}),
     city: (params.showroom.city || '').trim().slice(0, 100),
     postalCode: (params.showroom.postalCode || '').trim().slice(0, 20),
     phone: (params.showroom.phone || '').trim().slice(0, 40),
     email: (params.showroom.email || '').trim().slice(0, 160),
     whatsapp: (params.showroom.whatsapp || '').trim().slice(0, 40),
+    ...(openingHours ? { openingHours } : {}),
+    ...(siret ? { siret } : {}),
+    ...(services.length > 0 ? { services } : {}),
     logoUrl,
     accentColor: (params.showroom.accentColor || '#294E7A').trim().slice(0, 20),
     ...(hasValidCoords
@@ -854,6 +1174,12 @@ export function filterPublicListings(
 ): PublicVehicleListing[] {
   const searchTerm = (filters.search || '').trim().toLowerCase();
   const brandFilter = (filters.brand || '').trim().toLowerCase();
+  const brandsSet = new Set(
+    (filters.brands || []).map((b) => b.trim().toLowerCase()).filter(Boolean)
+  );
+  const modelsSet = new Set(
+    (filters.models || []).map((m) => m.trim().toLowerCase()).filter(Boolean)
+  );
   const cityOrDept = (filters.cityOrDept || '').trim().toLowerCase();
   const departmentCode = (filters.departmentCode || '').trim();
   const buyerCityNorm = normalizeFrenchText(filters.buyerCity || '');
@@ -866,7 +1192,13 @@ export function filterPublicListings(
       ? Number(filters.radiusKm)
       : null;
   const fuelFilter = (filters.fuelType || '').trim().toLowerCase();
+  const fuelsSet = new Set(
+    (filters.fuelTypes || []).map((f) => f.trim().toLowerCase()).filter(Boolean)
+  );
   const txFilter = (filters.transmission || '').trim().toLowerCase();
+  const txSet = new Set(
+    (filters.transmissions || []).map((t) => t.trim().toLowerCase()).filter(Boolean)
+  );
   const minPrice =
     filters.minPrice != null && Number.isFinite(filters.minPrice) && filters.minPrice > 0
       ? filters.minPrice
@@ -879,9 +1211,14 @@ export function filterPublicListings(
     filters.minYear != null && Number.isFinite(filters.minYear) && filters.minYear > 1900
       ? filters.minYear
       : null;
+  const maxYear =
+    filters.maxYear != null && Number.isFinite(filters.maxYear) && filters.maxYear > 1900
+      ? filters.maxYear
+      : null;
 
   return listings.filter((item) => {
-    const brand = (item.brand || '').toLowerCase();
+    const brand = (item.brand || '').trim().toLowerCase();
+    const model = (item.model || '').trim().toLowerCase();
     const sellingPrice = Number.isFinite(Number(item.sellingPrice)) ? Number(item.sellingPrice) : 0;
     const year = Number.isFinite(Number(item.year)) ? Number(item.year) : 0;
 
@@ -889,8 +1226,16 @@ export function filterPublicListings(
       const hay = `${item.brand || ''} ${item.model || ''} ${item.commercialDesignation || ''} ${item.versionConstructeur || ''} ${item.finitionConstructeur || ''} ${item.bodyType || ''} ${item.garageTitle || ''} ${item.garageCity || ''} ${item.description || ''}`.toLowerCase();
       if (!hay.includes(searchTerm)) return false;
     }
-    if (brandFilter && brandFilter !== 'all' && brand !== brandFilter) {
+    if (brandsSet.size > 0) {
+      if (!brandsSet.has(brand)) return false;
+    } else if (brandFilter && brandFilter !== 'all' && brand !== brandFilter) {
       return false;
+    }
+    if (modelsSet.size > 0) {
+      const compositeKey = `${brand}::${model}`;
+      if (!modelsSet.has(compositeKey) && !modelsSet.has(model)) {
+        return false;
+      }
     }
     if (departmentCode) {
       if (!matchesFrenchDepartmentPostalCode(item.garagePostalCode, departmentCode)) {
@@ -935,10 +1280,14 @@ export function filterPublicListings(
         return false;
       }
     }
-    if (fuelFilter && fuelFilter !== 'all' && (item.fuelType || '').toLowerCase() !== fuelFilter) {
+    if (fuelsSet.size > 0) {
+      if (!fuelsSet.has((item.fuelType || '').trim().toLowerCase())) return false;
+    } else if (fuelFilter && fuelFilter !== 'all' && (item.fuelType || '').toLowerCase() !== fuelFilter) {
       return false;
     }
-    if (txFilter && txFilter !== 'all' && (item.transmission || '').toLowerCase() !== txFilter) {
+    if (txSet.size > 0) {
+      if (!txSet.has((item.transmission || '').trim().toLowerCase())) return false;
+    } else if (txFilter && txFilter !== 'all' && (item.transmission || '').toLowerCase() !== txFilter) {
       return false;
     }
     if (minPrice !== null && sellingPrice < minPrice) {
@@ -948,6 +1297,9 @@ export function filterPublicListings(
       return false;
     }
     if (minYear !== null && year < minYear) {
+      return false;
+    }
+    if (maxYear !== null && year > maxYear) {
       return false;
     }
     return true;
@@ -1080,4 +1432,296 @@ export function buildPublicVehicleTechnicalRows(
 
   return rows;
 }
+
+// --- Reprise (Client Vehicle Trade-In / Buyout Valuation) Helpers ---
+
+export const REPRISE_FUEL_OPTIONS = [
+  'Diesel',
+  'Essence',
+  'Hybride',
+  'Électrique',
+] as const;
+
+export const REPRISE_TRANSMISSION_OPTIONS = [
+  'Manuelle',
+  'Automatique',
+] as const;
+
+export const REPRISE_CONDITION_OPTIONS: ReadonlyArray<{
+  value: RepriseCondition;
+  label: string;
+}> = [
+  { value: 'excellent', label: 'Excellent état' },
+  { value: 'bon', label: 'Bon état' },
+  { value: 'moyen', label: 'État moyen' },
+  { value: 'a_reviser', label: 'Frais à prévoir' },
+];
+
+export const REPRISE_PREFERRED_CONTACT_OPTIONS: ReadonlyArray<{
+  value: ReprisePreferredContact;
+  label: string;
+}> = [
+  { value: 'phone', label: 'Téléphone' },
+  { value: 'email', label: 'Email' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+];
+
+export const REPRISE_STATUS_OPTIONS: readonly RepriseRequestStatus[] = [
+  'new',
+  'contacted',
+  'quoted',
+  'accepted',
+  'rejected',
+];
+
+export function isGarageRepriseEnabled(
+  garage: Pick<PublicGarageProfile, 'repriseEnabled'> | null | undefined
+): boolean {
+  return garage?.repriseEnabled !== false;
+}
+
+export function getRepriseConditionLabel(condition: RepriseCondition): string {
+  return (
+    REPRISE_CONDITION_OPTIONS.find((item) => item.value === condition)?.label ||
+    'Bon état'
+  );
+}
+
+export function getReprisePreferredContactLabel(
+  preferredContact: ReprisePreferredContact
+): string {
+  return (
+    REPRISE_PREFERRED_CONTACT_OPTIONS.find((item) => item.value === preferredContact)
+      ?.label || 'Téléphone'
+  );
+}
+
+export interface RepriseRequestInput {
+  licensePlate?: string;
+  brand: string;
+  model: string;
+  year: number | string;
+  mileage: number | string;
+  fuelType: string;
+  transmission: string;
+  condition: RepriseCondition | string;
+  notes?: string;
+  clientName: string;
+  clientPhone: string;
+  clientEmail?: string;
+  preferredContact: ReprisePreferredContact | string;
+}
+
+export interface RepriseValidationErrors {
+  brand?: boolean;
+  model?: boolean;
+  year?: boolean;
+  mileage?: boolean;
+  fuelType?: boolean;
+  transmission?: boolean;
+  condition?: boolean;
+  clientName?: boolean;
+  clientPhone?: boolean;
+  clientEmail?: boolean;
+  preferredContact?: boolean;
+}
+
+export function validateRepriseRequestInput(
+  input: RepriseRequestInput
+): RepriseValidationErrors {
+  const errors: RepriseValidationErrors = {};
+  const currentYear = new Date().getFullYear() + 1;
+
+  if (!(input.brand || '').trim()) errors.brand = true;
+  if (!(input.model || '').trim()) errors.model = true;
+
+  const yearRaw = String(input.year ?? '').trim();
+  const yearNum = Number(yearRaw);
+  if (!yearRaw || !Number.isFinite(yearNum) || yearNum < 1950 || yearNum > currentYear) {
+    errors.year = true;
+  }
+
+  const mileageRaw = String(input.mileage ?? '').trim();
+  const mileageNum = Number(mileageRaw);
+  if (
+    !mileageRaw ||
+    !Number.isFinite(mileageNum) ||
+    mileageNum < 0 ||
+    mileageNum > 2_000_000
+  ) {
+    errors.mileage = true;
+  }
+
+  if (!(input.fuelType || '').trim()) errors.fuelType = true;
+  if (!(input.transmission || '').trim()) errors.transmission = true;
+
+  if (
+    !['excellent', 'bon', 'moyen', 'a_reviser'].includes(
+      String(input.condition || '').trim()
+    )
+  ) {
+    errors.condition = true;
+  }
+
+  if (!(input.clientName || '').trim()) errors.clientName = true;
+
+  const phoneDigits = (input.clientPhone || '').replace(/\D/g, '');
+  if (!(input.clientPhone || '').trim() || phoneDigits.length < 6) {
+    errors.clientPhone = true;
+  }
+
+  const preferred = String(input.preferredContact || '').trim();
+  if (!['phone', 'email', 'whatsapp'].includes(preferred)) {
+    errors.preferredContact = true;
+  }
+
+  const emailTrimmed = (input.clientEmail || '').trim();
+  if (
+    (emailTrimmed && (!SIMPLE_EMAIL_REGEX.test(emailTrimmed) || emailTrimmed.length > 160)) ||
+    (preferred === 'email' && (!emailTrimmed || !SIMPLE_EMAIL_REGEX.test(emailTrimmed)))
+  ) {
+    errors.clientEmail = true;
+  }
+
+  return errors;
+}
+
+export function buildRepriseRequestPayload(params: {
+  id: string;
+  garage: Pick<PublicGarageProfile, 'garageId' | 'slug' | 'ownerId'>;
+  input: RepriseRequestInput;
+  createdAt?: string;
+}): RepriseRequest {
+  const { id, garage, input } = params;
+  const safeId = SAFE_ID_REGEX.test(id.trim()) ? id.trim() : `reprise_${Date.now()}`;
+  const cleanPlate = (input.licensePlate || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .slice(0, 24);
+  const cleanNotes = (input.notes || '').trim().slice(0, 2000);
+  const cleanEmail = (input.clientEmail || '').trim().slice(0, 160);
+  const condition: RepriseCondition = ['excellent', 'bon', 'moyen', 'a_reviser'].includes(
+    String(input.condition)
+  )
+    ? (input.condition as RepriseCondition)
+    : 'bon';
+  const preferredContact: ReprisePreferredContact = ['phone', 'email', 'whatsapp'].includes(
+    String(input.preferredContact)
+  )
+    ? (input.preferredContact as ReprisePreferredContact)
+    : 'phone';
+  const ownerId = (garage.ownerId || '').trim().slice(0, 128);
+
+  return {
+    id: safeId,
+    garageId: String(garage.garageId).trim().slice(0, 128),
+    garageSlug: slugifyGarageSlug(garage.slug),
+    ...(ownerId ? { ownerId } : {}),
+    ...(cleanPlate ? { licensePlate: cleanPlate } : {}),
+    brand: String(input.brand || '').trim().slice(0, 80),
+    model: String(input.model || '').trim().slice(0, 80),
+    year: Math.min(
+      new Date().getFullYear() + 1,
+      Math.max(1950, Math.round(Number(input.year) || new Date().getFullYear()))
+    ),
+    mileage: Math.max(0, Math.min(2_000_000, Math.round(Number(input.mileage) || 0))),
+    fuelType: String(input.fuelType || '').trim().slice(0, 60),
+    transmission: String(input.transmission || '').trim().slice(0, 60),
+    condition,
+    ...(cleanNotes ? { notes: cleanNotes } : {}),
+    clientName: String(input.clientName || '').trim().slice(0, 120),
+    clientPhone: String(input.clientPhone || '').trim().slice(0, 40),
+    ...(cleanEmail ? { clientEmail: cleanEmail } : {}),
+    preferredContact,
+    status: 'new',
+    createdAt: params.createdAt || new Date().toISOString(),
+  };
+}
+
+export function buildRepriseGarageNotificationMailtoUrl(
+  garageEmail: string | undefined,
+  request: RepriseRequest
+): string | null {
+  const email = (garageEmail || '').trim();
+  if (!email || !SIMPLE_EMAIL_REGEX.test(email)) return null;
+
+  const subject = `Nouvelle demande de reprise — ${request.brand} ${request.model} (${request.year})`;
+  const lines = [
+    'Bonjour,',
+    '',
+    'Une nouvelle demande d’estimation de reprise a été déposée sur votre site :',
+    '',
+    `Véhicule : ${request.brand} ${request.model} (${request.year})`,
+    ...(request.licensePlate ? [`Immatriculation : ${request.licensePlate}`] : []),
+    `Kilométrage : ${request.mileage.toLocaleString('fr-FR')} km`,
+    `Énergie : ${request.fuelType}`,
+    `Boîte de vitesses : ${request.transmission}`,
+    `État général : ${getRepriseConditionLabel(request.condition)}`,
+    ...(request.notes ? [`Commentaire : ${request.notes}`] : []),
+    '',
+    'Coordonnées du client :',
+    `Nom : ${request.clientName}`,
+    `Téléphone : ${request.clientPhone}`,
+    ...(request.clientEmail ? [`Email : ${request.clientEmail}`] : []),
+    `Moyen de contact souhaité : ${getReprisePreferredContactLabel(request.preferredContact)}`,
+  ];
+
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    lines.join('\n')
+  )}`;
+}
+
+function formatRepriseOfferSentence(request: RepriseRequest): string {
+  const hasOffer =
+    typeof request.offeredPrice === 'number' &&
+    Number.isFinite(request.offeredPrice) &&
+    request.offeredPrice > 0;
+  if (hasOffer) {
+    const formattedPrice = Math.round(request.offeredPrice!).toLocaleString('fr-FR');
+    return `Nous avons le plaisir de vous proposer une estimation de reprise de ${formattedPrice} € pour votre ${request.brand} ${request.model} (${request.year}, ${request.mileage.toLocaleString('fr-FR')} km), sous réserve d'inspection physique en atelier.`;
+  }
+  return `Nous avons bien reçu votre demande de reprise concernant votre ${request.brand} ${request.model} (${request.year}, ${request.mileage.toLocaleString('fr-FR')} km) et souhaitons échanger avec vous afin d'affiner notre estimation.`;
+}
+
+export function buildRepriseClientReplyMailtoUrl(
+  request: RepriseRequest,
+  garageTitle?: string
+): string | null {
+  const clientEmail = (request.clientEmail || '').trim();
+  if (!clientEmail || !SIMPLE_EMAIL_REGEX.test(clientEmail)) return null;
+
+  const cleanTitle = (garageTitle || '').trim() || 'Votre garage';
+  const subject = `Estimation de reprise — ${request.brand} ${request.model} (${request.year})`;
+  const body = [
+    `Bonjour ${request.clientName},`,
+    '',
+    formatRepriseOfferSentence(request),
+    '',
+    'Restant à votre disposition pour convenir d’un rendez-vous,',
+    `L’équipe ${cleanTitle}`,
+  ].join('\n');
+
+  return `mailto:${clientEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    body
+  )}`;
+}
+
+export function buildRepriseClientWhatsappUrl(
+  request: RepriseRequest,
+  garageTitle?: string
+): string | null {
+  const baseHref = normalizeWhatsappHref(request.clientPhone);
+  if (!baseHref) return null;
+
+  const cleanTitle = (garageTitle || '').trim() || 'votre garage';
+  const message = [
+    `Bonjour ${request.clientName},`,
+    `Suite à votre demande sur le site de ${cleanTitle} :`,
+    formatRepriseOfferSentence(request),
+  ].join(' ');
+
+  return `${baseHref}?text=${encodeURIComponent(message)}`;
+}
+
 

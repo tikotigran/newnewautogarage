@@ -1531,13 +1531,21 @@ service cloud.firestore {
                'slug',
                'enabled',
                'showInGlobalMarketplace',
+               'repriseEnabled',
                'title',
                'description',
+               'tagline',
+               'aboutText',
+               'bannerImageUrl',
+               'streetAddress',
                'city',
                'postalCode',
                'phone',
                'email',
                'whatsapp',
+               'openingHours',
+               'siret',
+               'services',
                'logoUrl',
                'accentColor',
                'lat',
@@ -1549,13 +1557,21 @@ service cloud.firestore {
              data.slug is string && data.slug == slug && isValidPublicSlug(data.slug) &&
              data.enabled is bool &&
              data.showInGlobalMarketplace is bool &&
+             (!('repriseEnabled' in data) || data.repriseEnabled is bool) &&
              data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
              (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
+             (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
+             (!('aboutText' in data) || (data.aboutText is string && data.aboutText.size() <= 4000)) &&
+             (!('bannerImageUrl' in data) || (data.bannerImageUrl is string && data.bannerImageUrl.size() <= 600000)) &&
+             (!('streetAddress' in data) || (data.streetAddress is string && data.streetAddress.size() <= 240)) &&
              (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
              (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
              (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
              (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
              (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40)) &&
+             (!('openingHours' in data) || (data.openingHours is string && data.openingHours.size() <= 300)) &&
+             (!('siret' in data) || (data.siret is string && data.siret.size() <= 40)) &&
+             (!('services' in data) || (data.services is list && data.services.size() <= 12 && (data.services.size() == 0 || (data.services[0] is string && data.services[0].size() <= 80)))) &&
              (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 450000)) &&
              (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 20)) &&
              (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
@@ -1819,6 +1835,115 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(inquiryId) && (
         isSuperAdmin() ||
         (resource != null && existing().ownerId == request.auth.uid)
+      );
+    }
+
+    function isValidRepriseRequest(data, requestId) {
+      return data.keys().hasAll([
+               'id',
+               'garageId',
+               'garageSlug',
+               'brand',
+               'model',
+               'year',
+               'mileage',
+               'fuelType',
+               'transmission',
+               'condition',
+               'clientName',
+               'clientPhone',
+               'preferredContact',
+               'status',
+               'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'id',
+               'garageId',
+               'garageSlug',
+               'ownerId',
+               'licensePlate',
+               'brand',
+               'model',
+               'year',
+               'mileage',
+               'fuelType',
+               'transmission',
+               'condition',
+               'notes',
+               'clientName',
+               'clientPhone',
+               'clientEmail',
+               'preferredContact',
+               'status',
+               'offeredPrice',
+               'createdAt'
+             ]) &&
+             data.id is string && data.id == requestId && isValidId(data.id) &&
+             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
+             data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
+             (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128)) &&
+             (!('licensePlate' in data) || (data.licensePlate is string && data.licensePlate.size() <= 24)) &&
+             data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
+             data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
+             data.year is number && data.year >= 1950 && data.year <= 2100 &&
+             data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000 &&
+             data.fuelType is string && data.fuelType.size() > 0 && data.fuelType.size() <= 60 &&
+             data.transmission is string && data.transmission.size() > 0 && data.transmission.size() <= 60 &&
+             data.condition in ['excellent', 'bon', 'moyen', 'a_reviser'] &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 120 &&
+             data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 40 &&
+             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&
+             data.preferredContact in ['phone', 'email', 'whatsapp'] &&
+             data.status in ['new', 'contacted', 'quoted', 'accepted', 'rejected'] &&
+             (!('offeredPrice' in data) || (data.offeredPrice is number && data.offeredPrice >= 0 && data.offeredPrice <= 50000000)) &&
+             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50;
+    }
+
+    function canManageRepriseRecord(data) {
+      return (
+        ('ownerId' in data &&
+         data.ownerId is string &&
+         data.ownerId.size() > 0 &&
+         ownerOrActiveEmployee(data.ownerId) &&
+         (!isActiveEmployeeDoc() || !('garageId' in employeeAccessData()) || employeeAccessData().garageId == data.garageId)) ||
+        (exists(/databases/$(database)/documents/public_garages/$(data.garageSlug)) &&
+         get(/databases/$(database)/documents/public_garages/$(data.garageSlug)).data.garageId == data.garageId &&
+         ownerOrActiveEmployee(get(/databases/$(database)/documents/public_garages/$(data.garageSlug)).data.ownerId) &&
+         (!isActiveEmployeeDoc() || !('garageId' in employeeAccessData()) || employeeAccessData().garageId == data.garageId))
+      );
+    }
+
+    match /reprise_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        isSuperAdmin() ||
+        (resource != null && canManageRepriseRecord(existing()))
+      );
+      allow list: if isSignedIn() && (
+        isSuperAdmin() ||
+        (('ownerId' in resource.data) &&
+         ownerOrActiveEmployee(resource.data.ownerId) &&
+         (!isActiveEmployeeDoc() || !('garageId' in employeeAccessData()) || employeeAccessData().garageId == resource.data.garageId))
+      );
+      allow create: if isValidId(requestId) &&
+        isValidRepriseRequest(incoming(), requestId) &&
+        incoming().status == 'new' &&
+        !('offeredPrice' in incoming()) &&
+        exists(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)) &&
+        get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
+        (!('ownerId' in incoming()) || incoming().ownerId == get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.ownerId);
+      allow update: if isSignedIn() && isValidId(requestId) && isValidRepriseRequest(incoming(), requestId) && (
+        isSuperAdmin() ||
+        (resource != null &&
+         canManageRepriseRecord(existing()) &&
+         incoming().id == existing().id &&
+         incoming().garageId == existing().garageId &&
+         incoming().garageSlug == existing().garageSlug &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice']))
+      );
+      allow delete: if isSignedIn() && isValidId(requestId) && (
+        isSuperAdmin() ||
+        (resource != null && canManageRepriseRecord(existing()))
       );
     }
   }

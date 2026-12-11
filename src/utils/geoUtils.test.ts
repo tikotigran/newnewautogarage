@@ -197,7 +197,7 @@ test('searchFrenchLocationsAndDepartments returns department ("Ille-et-Vilaine (
   assert.equal(cities[0]?.label, 'Rennes (35000)');
 });
 
-test('matchesFrenchDepartmentPostalCode and formatCityRadiusLabel handle departments, Corsica, and 0..100 km slider labels', () => {
+test('matchesFrenchDepartmentPostalCode and formatCityRadiusLabel handle departments, Corsica, and 0..200 km slider labels', () => {
   assert.equal(matchesFrenchDepartmentPostalCode('35000', '35'), true);
   assert.equal(matchesFrenchDepartmentPostalCode('35400', '35'), true);
   assert.equal(matchesFrenchDepartmentPostalCode('69007', '35'), false);
@@ -205,10 +205,10 @@ test('matchesFrenchDepartmentPostalCode and formatCityRadiusLabel handle departm
   assert.equal(matchesFrenchDepartmentPostalCode('20200', '2B'), true);
   assert.equal(matchesFrenchDepartmentPostalCode('', '35'), false);
 
-  assert.equal(DEFAULT_CITY_RADIUS_KM, 20);
-  assert.equal(formatCityRadiusLabel(0), 'Uniquement cette ville');
-  assert.equal(formatCityRadiusLabel(20), '20 km');
-  assert.equal(formatCityRadiusLabel(100), '100 km');
+  assert.equal(DEFAULT_CITY_RADIUS_KM, 30);
+  assert.equal(formatCityRadiusLabel(0), '0 km');
+  assert.equal(formatCityRadiusLabel(30), '30 km');
+  assert.equal(formatCityRadiusLabel(200), '200 km');
 });
 
 test('searchFrenchLocations routes 2-character queries through geo.api.gouv.fr without calling api-adresse (avoids HTTP 400)', async () => {

@@ -2,22 +2,31 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRightLeft,
+  Building2,
   CarFront,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
   Edit3,
   ExternalLink,
   Globe,
   ImagePlus,
   Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Phone,
   Plus,
   RefreshCw,
   Search,
   Settings2,
+  ShieldCheck,
   Store,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { auth } from '../services/firebase';
@@ -30,17 +39,22 @@ import {
 } from '../services/garageService';
 import {
   checkPublicSlugAvailability,
+  deleteRepriseRequest,
   deleteStandalonePublicListing,
   fetchAllGaragePublicListingsWithSyncState,
   removePublicListing,
   saveStandalonePublicListing,
+  subscribeGarageRepriseRequests,
   syncAllGaragePublicListings,
   syncVehicleToPublicListing,
+  updateRepriseRequest,
 } from '../services/publicShowroomService';
 import {
   GarageSettings,
   PublicShowroomSettings,
   PublicVehicleListing,
+  RepriseRequest,
+  RepriseRequestStatus,
   Vehicle,
 } from '../types/garage';
 import { useI18n } from '../i18n/I18nContext';
@@ -52,19 +66,28 @@ import { getNoAutofillProps } from '../utils/formAutofillUtils';
 import {
   buildPublicGaragePayload,
   buildPublicListingPayload,
+  buildRepriseClientReplyMailtoUrl,
+  buildRepriseClientWhatsappUrl,
+  formatSettingsStreetAddress,
   getEligibleGarageVehiclesForShowroom,
   getPublicListingId,
+  getRepriseConditionLabel,
+  getReprisePreferredContactLabel,
   isValidPublicSlug,
   mapVehicleBodyTypeToPublic,
   PUBLIC_BODY_TYPE_OPTIONS,
   PUBLIC_CRIT_AIR_LEVELS,
   PUBLIC_DOORS_OPTIONS,
   PUBLIC_FUEL_TYPE_SUGGESTIONS,
+  PUBLIC_GARAGE_SERVICE_OPTIONS,
   PUBLIC_SEATS_OPTIONS,
   PUBLIC_TRANSMISSION_SUGGESTIONS,
   PUBLIC_WARRANTY_MONTHS_OPTIONS,
+  REPRISE_STATUS_OPTIONS,
   resolveShowroomSettingsFromGarage,
   sanitizeBoundedInt,
+  sanitizePublicBannerUrl,
+  sanitizePublicGarageServices,
   sanitizePublicPhotos,
   slugifyGarageSlug,
   StandaloneListingValidationErrors,
@@ -122,6 +145,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const [retryingListingId, setRetryingListingId] = useState<string | null>(null);
   const [isLoadingShowroomListings, setIsLoadingShowroomListings] = useState(false);
   const [confirmDeleteListingId, setConfirmDeleteListingId] = useState<string | null>(null);
+
+  // Sub-tabs & Reprise requests management
+  const [activeTab, setActiveTab] = useState<'listings' | 'reprise'>('listings');
+  const [repriseRequests, setRepriseRequests] = useState<RepriseRequest[]>([]);
+  const [offerPriceDrafts, setOfferPriceDrafts] = useState<Record<string, string>>({});
+  const [savingRepriseId, setSavingRepriseId] = useState<string | null>(null);
+  const [confirmDeleteRepriseId, setConfirmDeleteRepriseId] = useState<string | null>(null);
 
   // Garage vehicle picker modal state
   const [isGaragePickerOpen, setIsGaragePickerOpen] = useState(false);
@@ -218,6 +248,8 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const [isSavingListing, setIsSavingListing] = useState(false);
   const [isUploadingListingPhotos, setIsUploadingListingPhotos] = useState(false);
   const listingPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const bannerUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
 
   // Load local + cloud garage settings for this garage
   useEffect(() => {
@@ -287,6 +319,31 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     };
   }, [targetGarageId, currentShowroom.slug, vehicles.length]);
 
+  useEffect(() => {
+    const includeDemo = !userId || resolvedUserId === 'garage_pro_dealer';
+    const unsubscribe = subscribeGarageRepriseRequests({
+      ownerId: resolvedUserId,
+      garageId: targetGarageId,
+      includeDemoLocal: includeDemo,
+      onData: (items) => {
+        setRepriseRequests(items);
+        setOfferPriceDrafts((prev) => {
+          const next = { ...prev };
+          for (const item of items) {
+            if (next[item.id] === undefined) {
+              next[item.id] =
+                typeof item.offeredPrice === 'number' && Number.isFinite(item.offeredPrice)
+                  ? String(item.offeredPrice)
+                  : '';
+            }
+          }
+          return next;
+        });
+      },
+    });
+    return () => unsubscribe();
+  }, [userId, resolvedUserId, targetGarageId]);
+
   const buildNormalizedShowroom = (base: PublicShowroomSettings): PublicShowroomSettings => {
     const cleanedSlug = slugifyGarageSlug(base.slug || base.title || settings.name || targetGarageId);
     return {
@@ -299,6 +356,14 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       whatsapp: (base.whatsapp || base.phone || settings.phone || '').trim(),
       email: (base.email || settings.email || '').trim(),
       accentColor: base.accentColor || settings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR,
+      tagline: (base.tagline || '').trim().slice(0, 200),
+      aboutText: (base.aboutText || '').trim().slice(0, 4000),
+      bannerImageUrl: sanitizePublicBannerUrl(base.bannerImageUrl),
+      streetAddress: (base.streetAddress || '').trim().slice(0, 240),
+      openingHours: (base.openingHours || '').trim().slice(0, 300),
+      siret: (base.siret || '').trim().slice(0, 40),
+      services: sanitizePublicGarageServices(base.services),
+      repriseEnabled: base.repriseEnabled ?? true,
     };
   };
 
@@ -316,6 +381,45 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
         },
       };
     });
+  };
+
+  const handleBannerFileUpload = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    setIsUploadingBanner(true);
+    setShowroomFeedback(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file);
+      const safeBanner = sanitizePublicBannerUrl(compressed.dataUrl);
+      if (!safeBanner) {
+        setShowroomFeedback({
+          type: 'error',
+          text: L(
+            'Image de bannière trop volumineuse (max 500 Ko après compression).',
+            'Изображение обложки слишком большое (макс. 500 КБ после сжатия).',
+            'Նկարի չափը չափազանց մեծ է։',
+            'ბანერის სურათი ძალიან დიდია.'
+          ),
+        });
+        return;
+      }
+      updateShowroomField({ bannerImageUrl: safeBanner });
+    } catch {
+      setShowroomFeedback({
+        type: 'error',
+        text: L(
+          'Impossible de charger l’image de couverture.',
+          'Не удалось обработать изображение обложки.',
+          'Չհաջողվեց բեռնել նկարը։',
+          'სურათის ჩატვირთვა ვერ მოხერხდა.'
+        ),
+      });
+    } finally {
+      setIsUploadingBanner(false);
+      if (bannerUploadInputRef.current) {
+        bannerUploadInputRef.current.value = '';
+      }
+    }
   };
 
   const handleCheckSlugAvailability = async (slugToCheck?: string) => {
@@ -1027,6 +1131,79 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     await loadShowroomListings();
   };
 
+  const handleSaveRepriseOfferPrice = async (req: RepriseRequest) => {
+    const raw = (offerPriceDrafts[req.id] ?? '').trim();
+    const parsed = raw === '' ? null : Number(raw);
+    if (raw !== '' && (!Number.isFinite(parsed) || (parsed as number) < 0)) {
+      return;
+    }
+    setSavingRepriseId(req.id);
+    try {
+      await updateRepriseRequest(req.id, {
+        offeredPrice: parsed === null ? null : Math.round(parsed),
+      });
+    } finally {
+      setSavingRepriseId(null);
+    }
+  };
+
+  const handleUpdateRepriseStatus = async (req: RepriseRequest, nextStatus: RepriseRequestStatus) => {
+    setSavingRepriseId(req.id);
+    try {
+      await updateRepriseRequest(req.id, { status: nextStatus });
+    } finally {
+      setSavingRepriseId(null);
+    }
+  };
+
+  const handleDeleteReprise = async (requestId: string) => {
+    setSavingRepriseId(requestId);
+    try {
+      await deleteRepriseRequest(requestId);
+      setConfirmDeleteRepriseId(null);
+    } finally {
+      setSavingRepriseId(null);
+    }
+  };
+
+  const getRepriseStatusLabel = (status: RepriseRequestStatus): string => {
+    switch (status) {
+      case 'new':
+        return L('Nouvelle', 'Новая', 'Նոր', 'ახალი');
+      case 'contacted':
+        return L('En cours', 'В работе', 'Ընթացքի մեջ', 'მუშავდება');
+      case 'quoted':
+        return L('Offre envoyée', 'Цена отправлена', 'Գինն ուղարկված է', 'ფასი გაგზავნილია');
+      case 'accepted':
+        return L('Rachetée', 'Выкуплена', 'Գնված է', 'გამოსყიდულია');
+      case 'rejected':
+        return L('Refusée', 'Отказ', 'Մերժված է', 'უარი');
+      default:
+        return status;
+    }
+  };
+
+  const getRepriseStatusBadgeClass = (status: RepriseRequestStatus): string => {
+    switch (status) {
+      case 'new':
+        return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30';
+      case 'contacted':
+        return 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30';
+      case 'quoted':
+        return 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
+      case 'accepted':
+        return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+      case 'rejected':
+      default:
+        return 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]';
+    }
+  };
+
+  const newRepriseCount = useMemo(
+    () => repriseRequests.filter((item) => item.status === 'new').length,
+    [repriseRequests]
+  );
+
   const normalizedDisplaySlug = slugifyGarageSlug(currentShowroom.slug);
   const isShowroomLive = currentShowroom.enabled && isValidPublicSlug(normalizedDisplaySlug);
   const cloudIdSet = new Set(cloudListingIds);
@@ -1368,16 +1545,19 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                       <button
                         type="button"
                         data-testid="showroom-prefill-btn"
-                        onClick={() =>
+                        onClick={() => {
+                          const streetFromCompany = formatSettingsStreetAddress(settings);
                           updateShowroomField({
                             title: settings.name || '',
+                            streetAddress: streetFromCompany || currentShowroom.streetAddress || '',
                             city: settings.city || '',
                             postalCode: settings.postalCode || '',
                             phone: settings.phone || '',
                             whatsapp: settings.phone || '',
                             email: settings.email || '',
-                          })
-                        }
+                            siret: settings.siret || currentShowroom.siret || '',
+                          });
+                        }}
                         className="text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
                       >
                         {L(
@@ -1487,7 +1667,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
 
                     <div>
                       <label htmlFor="showroom-desc-input" className={labelClass}>
-                        {L('Présentation du garage', 'Описание гаража для покупателей', 'Նկարագրություն գնորդների համար', 'გარაჟის აღწერა')}
+                        {L('Présentation du garage', 'Краткое описание гаража', 'Կարճ նկարագրություն', 'გარაჟის მოკლე აღწერა')}
                       </label>
                       <textarea
                         id="showroom-desc-input"
@@ -1503,6 +1683,294 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         )}
                         className={inputClass}
                       />
+                    </div>
+                  </div>
+
+                  {/* Official Website Info Section */}
+                  <div
+                    data-testid="showroom-official-website-section"
+                    className="p-3.5 sm:p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3.5"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                      <div>
+                        <h3 className="text-xs font-bold text-[var(--foreground)]">
+                          {L(
+                            'Informations pour le site officiel du garage',
+                            'Информация для официального сайта гаража',
+                            'Պաշտոնական կայքի տեղեկություններ',
+                            'ოფიციალური საიტის ინფორმაცია'
+                          )}
+                        </h3>
+                        <p className="text-[11px] text-[var(--muted-foreground)]">
+                          {L(
+                            'Slogan, section À propos, horaires, adresse sur carte et services affichés sur /v/' + (normalizedDisplaySlug || 'mon-garage'),
+                            'Слоган, раздел «О нас», режим работы, точный адрес на карте и услуги на /v/' + (normalizedDisplaySlug || 'mon-garage'),
+                            'Կարգախոս, «Մեր մասին», աշխատանքային ժամեր, հասցե քարտեզի վրա և ծառայություններ։',
+                            'სლოგანი, «ჩვენს შესახებ», სამუშაო საათები, მისამართი რუკაზე და სერვისები.'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="showroom-tagline-input" className={labelClass}>
+                          {L('Slogan (Hero)', 'Слоган в шапке сайта', 'Կարգախոս', 'სლოგანი')}
+                        </label>
+                        <input
+                          id="showroom-tagline-input"
+                          data-testid="showroom-tagline-input"
+                          type="text"
+                          {...getNoAutofillProps('showroom-tagline', 'standard')}
+                          value={currentShowroom.tagline || ''}
+                          onChange={(e) => updateShowroomField({ tagline: e.target.value })}
+                          placeholder="Achat, vente et reprise de véhicules d'occasion révisés et garantis"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="showroom-street-input" className={labelClass}>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3 text-[var(--muted-foreground)]" />
+                            <span>
+                              {L(
+                                'Adresse exacte (carte & Waze)',
+                                'Точный адрес улицы (для карты и Waze)',
+                                'Ճշգրիտ փողոցային հասցե',
+                                'ზუსტი მისამართი (რუკა და Waze)'
+                              )}
+                            </span>
+                          </span>
+                        </label>
+                        <input
+                          id="showroom-street-input"
+                          data-testid="showroom-street-input"
+                          type="text"
+                          {...getNoAutofillProps('showroom-street', 'standard')}
+                          value={currentShowroom.streetAddress || ''}
+                          onChange={(e) => updateShowroomField({ streetAddress: e.target.value })}
+                          placeholder="12 Rue de l'Industrie"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="showroom-hours-input" className={labelClass}>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-[var(--muted-foreground)]" />
+                            <span>
+                              {L('Horaires d’ouverture', 'Часы работы', 'Աշխատանքային ժամեր', 'სამუშაო საათები')}
+                            </span>
+                          </span>
+                        </label>
+                        <input
+                          id="showroom-hours-input"
+                          data-testid="showroom-hours-input"
+                          type="text"
+                          {...getNoAutofillProps('showroom-hours', 'standard')}
+                          value={currentShowroom.openingHours || ''}
+                          onChange={(e) => updateShowroomField({ openingHours: e.target.value })}
+                          placeholder="Lun - Ven : 09h00 - 19h00 | Sam : 09h30 - 18h00"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="showroom-siret-input" className={labelClass}>
+                          <span className="inline-flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                            <span>
+                              {L(
+                                'SIRET (badge Professionnel vérifié)',
+                                'SIRET (значок проверенного дилера)',
+                                'SIRET (ստուգված դիլեր)',
+                                'SIRET (დამოწმებული დილერი)'
+                              )}
+                            </span>
+                          </span>
+                        </label>
+                        <input
+                          id="showroom-siret-input"
+                          data-testid="showroom-siret-input"
+                          type="text"
+                          {...getNoAutofillProps('showroom-siret', 'standard')}
+                          value={currentShowroom.siret || ''}
+                          onChange={(e) => updateShowroomField({ siret: e.target.value })}
+                          placeholder="842 910 331 00018"
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="showroom-about-input" className={labelClass}>
+                        {L(
+                          'Texte détaillé « À propos » (histoire, contrôle, garantie)',
+                          'Подробный текст «О гараже» (история, диагностика, гарантия)',
+                          'Մանրամասն տեքստ «Մեր մասին» բաժնի համար',
+                          'დეტალური ტექსტი «ჩვენს შესახებ» სექციისთვის'
+                        )}
+                      </label>
+                      <textarea
+                        id="showroom-about-input"
+                        data-testid="showroom-about-input"
+                        rows={3}
+                        value={currentShowroom.aboutText || ''}
+                        onChange={(e) => updateShowroomField({ aboutText: e.target.value })}
+                        placeholder={L(
+                          'Présentez votre savoir-faire, les contrôles effectués sur chaque véhicule et vos solutions d’accompagnement...',
+                          'Расскажите о вашем автосалоне, проверке автомобилей, гарантии и сопровождении сделки...',
+                          'Ներկայացրեք ձեր ավտոսրահի փորձը և երաշխիքները...',
+                          'აღწერეთ თქვენი ავტოსალონის გამოცდილება და გარანტიები...'
+                        )}
+                        className={inputClass}
+                      />
+                    </div>
+
+                    {/* Reprise section visibility toggle */}
+                    <label
+                      data-testid="showroom-reprise-enabled-toggle"
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] cursor-pointer hover:border-[var(--primary)]/40 transition"
+                    >
+                      <div className="min-w-0">
+                        <span className="block text-xs font-bold text-[var(--foreground)]">
+                          {L(
+                            'Afficher la section « Reprise de véhicule » sur le site',
+                            'Включить раздел «Reprise / Выкуп авто» на сайте',
+                            'Ցուցադրել «Ավտոմեքենայի գնահատում / Reprise» բաժինը կայքում',
+                            'საიტზე «Reprise / ავტომობილის გამოსყიდვის» სექციის ჩართვა'
+                          )}
+                        </span>
+                        <span className="block text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                          {L(
+                            'Permet aux clients d’envoyer une demande d’estimation gratuite pour leur véhicule.',
+                            'Позволяет клиентам отправлять заявки на оценку и выкуп их автомобиля прямо с сайта.',
+                            'Թույլ է տալիս հաճախորդներին ուղարկել գնահատման հայտեր կայքից։',
+                            'მომხმარებლებს საშუალებას აძლევს საიტიდან გამოაგზავნონ შეფასების მოთხოვნები.'
+                          )}
+                        </span>
+                      </div>
+                      <input
+                        type="checkbox"
+                        data-testid="showroom-reprise-enabled-checkbox"
+                        checked={currentShowroom.repriseEnabled !== false}
+                        onChange={(e) => updateShowroomField({ repriseEnabled: e.target.checked })}
+                        className="w-4 h-4 rounded accent-emerald-600 shrink-0 cursor-pointer"
+                      />
+                    </label>
+
+                    {/* Services checkboxes */}
+                    <div>
+                      <span className={labelClass}>
+                        {L(
+                          'Services et engagements affichés sur le site',
+                          'Услуги и преимущества на сайте',
+                          'Ծառայություններ և առավելություններ',
+                          'სერვისები და უპირატესობები'
+                        )}
+                      </span>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {PUBLIC_GARAGE_SERVICE_OPTIONS.map((serviceLabel, idx) => {
+                          const currentServices = currentShowroom.services || [];
+                          const checked = currentServices.includes(serviceLabel);
+                          return (
+                            <label
+                              key={serviceLabel}
+                              data-testid={`showroom-service-option-${idx}`}
+                              className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs cursor-pointer transition ${
+                                checked
+                                  ? 'border-emerald-500/50 bg-emerald-500/10 text-[var(--foreground)] font-semibold'
+                                  : 'border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:border-[var(--primary)]/40'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => {
+                                  const nextServices = checked
+                                    ? currentServices.filter((s) => s !== serviceLabel)
+                                    : [...currentServices, serviceLabel];
+                                  updateShowroomField({ services: nextServices });
+                                }}
+                                className="w-3.5 h-3.5 rounded accent-emerald-600 shrink-0 cursor-pointer"
+                              />
+                              <span className="truncate">{serviceLabel}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Cover Banner upload or URL */}
+                    <div className="space-y-2">
+                      <label htmlFor="showroom-banner-url-input" className={labelClass}>
+                        {L(
+                          'Image de couverture / façade du garage (bannière du site)',
+                          'Фото обложки / фасада автосалона (баннер сайта)',
+                          'Կայքի գլխավոր բանների նկար',
+                          'საიტის მთავარი ბანერის სურათი'
+                        )}
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={bannerUploadInputRef}
+                          type="file"
+                          accept="image/*"
+                          data-testid="showroom-banner-file-input"
+                          onChange={(e) => void handleBannerFileUpload(e.target.files)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          data-testid="showroom-banner-upload-btn"
+                          disabled={isUploadingBanner}
+                          onClick={() => bannerUploadInputRef.current?.click()}
+                          className="h-9 px-3 rounded-xl text-xs font-semibold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                        >
+                          {isUploadingBanner ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
+                          )}
+                          <span>
+                            {L('Importer une image', 'Загрузить фото', 'Վերբեռնել նկար', 'ფოტოს ატვირთვა')}
+                          </span>
+                        </button>
+                        <input
+                          id="showroom-banner-url-input"
+                          data-testid="showroom-banner-url-input"
+                          type="url"
+                          {...getNoAutofillProps('showroom-banner-url', 'standard')}
+                          value={currentShowroom.bannerImageUrl || ''}
+                          onChange={(e) => updateShowroomField({ bannerImageUrl: e.target.value })}
+                          placeholder="https://... ou téléversez une image"
+                          className={`${inputClass} flex-1 min-w-[200px]`}
+                        />
+                        {currentShowroom.bannerImageUrl && (
+                          <button
+                            type="button"
+                            data-testid="showroom-banner-clear-btn"
+                            onClick={() => updateShowroomField({ bannerImageUrl: '' })}
+                            className="h-9 px-2.5 rounded-xl text-xs font-semibold border border-red-500/30 text-red-500 hover:bg-red-500/10 transition inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>{L('Retirer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
+                          </button>
+                        )}
+                      </div>
+                      {currentShowroom.bannerImageUrl && (
+                        <div className="relative h-24 w-full max-w-md rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--card)]">
+                          <img
+                            src={currentShowroom.bannerImageUrl}
+                            alt="Aperçu bannière"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -1550,8 +2018,399 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           </div>
         )}
       </div>
+      )}
+
+      {/* Reprise Requests Management Section */}
+      {activeTab === 'reprise' && (
+        <div
+          data-testid="showroom-reprise-management-section"
+          className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 shadow-sm space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-[var(--foreground)]">
+                {L(
+                  'Demandes d’estimation & reprise clients',
+                  'Заявки клиентов на оценку и выкуп (Reprise)',
+                  'Հաճախորդների Reprise հայտերը',
+                  'მომხმარებელთა Reprise მოთხოვნები'
+                )}{' '}
+                <span className="text-xs font-semibold text-[var(--muted-foreground)] tabular-nums">
+                  ({repriseRequests.length})
+                </span>
+              </h2>
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                {L(
+                  'Consultez les véhicules proposés par vos clients, indiquez votre prix de reprise et répondez par téléphone, Email ou WhatsApp.',
+                  'Просматривайте автомобили клиентов, указывайте предложенную цену выкупа и отвечайте по телефону, Email или WhatsApp.',
+                  'Դիտեք հաճախորդների մեքենաները, նշեք գնման գինը և պատասխանեք հեռախոսով, Email-ով կամ WhatsApp-ով։',
+                  'იხილეთ კლიენტების ავტომობილები, მიუთითეთ შეთავაზებული ფასი და უპასუხეთ ტელეფონით, Email-ით ან WhatsApp-ით.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          {repriseRequests.length === 0 ? (
+            <div
+              data-testid="showroom-reprise-empty"
+              className="p-6 rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-center space-y-2"
+            >
+              <ArrowRightLeft className="w-7 h-7 text-[var(--muted-foreground)] mx-auto opacity-70" />
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                {L(
+                  'Aucune demande de reprise pour le moment',
+                  'Заявок на выкуп (Reprise) пока нет',
+                  'Reprise հայտեր դեռ չկան',
+                  'Reprise მოთხოვნები ჯერ არ არის'
+                )}
+              </p>
+              <p className="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">
+                {L(
+                  'Dès qu’un client soumettra le formulaire « Reprise » sur votre site public, sa demande apparaîtra ici.',
+                  'Как только клиент заполнит форму оценки на вашем публичном сайте, заявка сразу появится здесь.',
+                  'Երբ հաճախորդը լրացնի ձևը կայքում, հայտը կհայտնվի այստեղ։',
+                  'როგორც კი კლიენტი შეავსებს ფორმას საიტზე, მოთხოვნა აქ გამოჩნდება.'
+                )}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {repriseRequests.map((req) => {
+                const draftPriceStr = offerPriceDrafts[req.id] ?? '';
+                const draftPriceNum =
+                  draftPriceStr.trim() !== '' && Number.isFinite(Number(draftPriceStr))
+                    ? Math.round(Number(draftPriceStr))
+                    : req.offeredPrice;
+                const reqForTemplates: RepriseRequest = {
+                  ...req,
+                  ...(typeof draftPriceNum === 'number' && draftPriceNum >= 0
+                    ? { offeredPrice: draftPriceNum }
+                    : {}),
+                };
+                const replyMailtoUrl = buildRepriseClientReplyMailtoUrl(
+                  reqForTemplates,
+                  currentShowroom.title
+                );
+                const replyWhatsappUrl = buildRepriseClientWhatsappUrl(
+                  reqForTemplates,
+                  currentShowroom.title
+                );
+                const isSavingThis = savingRepriseId === req.id;
+                const isConfirmingDelete = confirmDeleteRepriseId === req.id;
+                const createdLabel = req.createdAt
+                  ? new Date(req.createdAt).toLocaleDateString(intlLocale, {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  : '';
+
+                return (
+                  <div
+                    key={req.id}
+                    data-testid={`reprise-request-card-${req.id}`}
+                    className="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3.5"
+                  >
+                    {/* Header Row: Vehicle title + Plate + Status selector */}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm sm:text-base font-bold text-[var(--foreground)]">
+                            {req.brand} {req.model} ({req.year})
+                          </h3>
+                          {req.licensePlate && (
+                            <span className="px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] text-[11px] font-mono font-bold text-[var(--foreground)]">
+                              {req.licensePlate}
+                            </span>
+                          )}
+                          <span
+                            data-testid={`reprise-status-badge-${req.id}`}
+                            className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${getRepriseStatusBadgeClass(
+                              req.status
+                            )}`}
+                          >
+                            {getRepriseStatusLabel(req.status)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--muted-foreground)] tabular-nums">
+                          {req.mileage.toLocaleString(intlLocale)} km · {req.fuelType} · {req.transmission} ·{' '}
+                          <span className="font-semibold text-[var(--foreground)]">
+                            {getRepriseConditionLabel(req.condition)}
+                          </span>
+                          {createdLabel ? ` · ${createdLabel}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <select
+                          aria-label={L('Statut de la demande', 'Статус заявки', 'Կարգավիճակ', 'სტატუსი')}
+                          data-testid={`reprise-status-select-${req.id}`}
+                          disabled={isSavingThis}
+                          value={req.status}
+                          onChange={(e) =>
+                            void handleUpdateRepriseStatus(req, e.target.value as RepriseRequestStatus)
+                          }
+                          className="h-9 px-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] cursor-pointer"
+                        >
+                          {REPRISE_STATUS_OPTIONS.map((statusOpt) => (
+                            <option key={statusOpt} value={statusOpt}>
+                              {getRepriseStatusLabel(statusOpt)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* Client Notes if provided */}
+                    {req.notes && (
+                      <div className="p-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--secondary-foreground)] whitespace-pre-line">
+                        {req.notes}
+                      </div>
+                    )}
+
+                    {/* Client Contact + Offered Price + Quick Response Actions */}
+                    <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 pt-2 border-t border-[var(--border)]">
+                      {/* Client Contacts */}
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs sm:text-sm font-bold text-[var(--foreground)]">
+                            {req.clientName}
+                          </span>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--muted-foreground)]">
+                            {L('Contact préféré :', 'Предпочитает:', 'Նախընտրելի կապ՝', 'სასურველი კავშირი:')}{' '}
+                            <strong className="text-[var(--foreground)]">
+                              {getReprisePreferredContactLabel(req.preferredContact)}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)] tabular-nums">
+                          <span>{req.clientPhone}</span>
+                          {req.clientEmail && <span>{req.clientEmail}</span>}
+                        </div>
+                      </div>
+
+                      {/* Offered Price Input + Quick Actions */}
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5">
+                          <div className="relative">
+                            <input
+                              type="number"
+                              min={0}
+                              step={50}
+                              aria-label={L('Prix proposé (€)', 'Предложенная цена (€)', 'Առաջարկվող գին (€)', 'შეთავაზებული ფასი (€)')}
+                              data-testid={`reprise-offered-price-input-${req.id}`}
+                              value={draftPriceStr}
+                              onChange={(e) =>
+                                setOfferPriceDrafts((prev) => ({
+                                  ...prev,
+                                  [req.id]: e.target.value,
+                                }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void handleSaveRepriseOfferPrice(req);
+                                }
+                              }}
+                              placeholder={L('Prix proposé €', 'Цена выкупа €', 'Գին €', 'ფასი €')}
+                              className="w-32 h-9 pl-2.5 pr-6 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] tabular-nums focus:outline-none focus:border-[var(--primary)]"
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-[var(--muted-foreground)] pointer-events-none">
+                              €
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid={`reprise-save-price-btn-${req.id}`}
+                            disabled={isSavingThis}
+                            onClick={() => void handleSaveRepriseOfferPrice(req)}
+                            className="h-9 px-3 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-bold text-[var(--foreground)] transition cursor-pointer disabled:opacity-50"
+                          >
+                            {isSavingThis ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              L('OK', 'Ок', 'Լավ', 'OK')
+                            )}
+                          </button>
+                        </div>
+
+                        <a
+                          href={`tel:${req.clientPhone.replace(/\s+/g, '')}`}
+                          data-testid={`reprise-call-btn-${req.id}`}
+                          className="h-9 px-3 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] inline-flex items-center gap-1.5 transition"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-[var(--primary)]" />
+                          <span>{L('Appeler', 'Позвонить', 'Զանգել', 'დარეკვა')}</span>
+                        </a>
+
+                        {replyMailtoUrl ? (
+                          <a
+                            href={replyMailtoUrl}
+                            data-testid={`reprise-email-btn-${req.id}`}
+                            className="h-9 px-3 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] inline-flex items-center gap-1.5 transition"
+                          >
+                            <Mail className="w-3.5 h-3.5 text-sky-500" />
+                            <span>
+                              {L(
+                                'Répondre par Email',
+                                'Ответить по Email',
+                                'Պատասխանել Email-ով',
+                                'პასუხი Email-ით'
+                              )}
+                            </span>
+                          </a>
+                        ) : (
+                          <span
+                            title={L('Email non renseigné par le client', 'Клиент не указал Email', 'Email չկա', 'Email არ არის')}
+                            className="h-9 px-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-semibold text-[var(--muted-foreground)] inline-flex items-center gap-1.5 opacity-60 cursor-not-allowed"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>
+                              {L(
+                                'Répondre par Email',
+                                'Ответить по Email',
+                                'Պատասխանել Email-ով',
+                                'პასუხი Email-ით'
+                              )}
+                            </span>
+                          </span>
+                        )}
+
+                        {replyWhatsappUrl && (
+                          <a
+                            href={replyWhatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid={`reprise-whatsapp-btn-${req.id}`}
+                            className="h-9 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp</span>
+                          </a>
+                        )}
+
+                        {isConfirmingDelete ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              data-testid={`reprise-confirm-delete-btn-${req.id}`}
+                              disabled={isSavingThis}
+                              onClick={() => void handleDeleteReprise(req.id)}
+                              className="h-9 px-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition cursor-pointer"
+                            >
+                              {L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteRepriseId(null)}
+                              className="h-9 px-2 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
+                            >
+                              {L('Non', 'Отмена', 'Ոչ', 'არა')}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={L('Supprimer la demande', 'Удалить заявку', 'Ջնջել հայտը', 'მოთხოვნის წაშლა')}
+                            data-testid={`reprise-delete-btn-${req.id}`}
+                            onClick={() => setConfirmDeleteRepriseId(req.id)}
+                            className="h-9 w-9 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-500 text-[var(--muted-foreground)] inline-flex items-center justify-center transition cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Section Switcher Tabs: Vitrine/Annonces vs Заявки Reprise */}
+      <div
+        role="tablist"
+        aria-label={L('Onglets de la vitrine', 'Вкладки витрины', 'Ցուցափեղկի բաժիններ', 'ვიტრინის ჩანართები')}
+        className="flex flex-wrap items-center gap-2"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'listings'}
+          data-testid="showroom-tab-listings"
+          onClick={() => setActiveTab('listings')}
+          className={`h-10 px-4 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
+            activeTab === 'listings'
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
+          }`}
+        >
+          <CarFront className="w-4 h-4 shrink-0" />
+          <span>
+            {L(
+              'Vitrine & Annonces',
+              'Витрина и объявления',
+              'Ցուցափեղկ և հայտարարություններ',
+              'ვიტრინა და განცხადებები'
+            )}
+          </span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
+              activeTab === 'listings'
+                ? 'bg-white/20 text-white'
+                : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
+            }`}
+          >
+            {mergedShowroomRows.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'reprise'}
+          data-testid="showroom-tab-reprise"
+          onClick={() => setActiveTab('reprise')}
+          className={`h-10 px-4 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold border inline-flex items-center gap-2 transition cursor-pointer ${
+            activeTab === 'reprise'
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+              : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
+          }`}
+        >
+          <ArrowRightLeft className="w-4 h-4 shrink-0" />
+          <span>
+            {L(
+              'Demandes Reprise',
+              'Заявки Reprise',
+              'Reprise հայտեր',
+              'Reprise მოთხოვნები'
+            )}
+          </span>
+          {newRepriseCount > 0 ? (
+            <span
+              data-testid="showroom-reprise-new-badge"
+              className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-white tabular-nums"
+            >
+              {newRepriseCount}
+            </span>
+          ) : (
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
+                activeTab === 'reprise'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
+              }`}
+            >
+              {repriseRequests.length}
+            </span>
+          )}
+        </button>
+      </div>
 
       {/* Listings Management Section */}
+      {activeTab === 'listings' && (
       <div
         data-testid="showroom-listings-section"
         className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 shadow-sm space-y-4"

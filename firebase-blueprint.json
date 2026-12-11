@@ -901,13 +901,21 @@
         "slug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "Unique public URL slug (/v/:slug)" },
         "enabled": { "type": "boolean", "description": "Whether the personal garage showroom is live" },
         "showInGlobalMarketplace": { "type": "boolean", "description": "Whether published vehicles also appear on /catalogue" },
+        "repriseEnabled": { "type": "boolean", "description": "Whether the Reprise trade-in valuation section is visible on /v/:slug" },
         "title": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Public showroom display title" },
         "description": { "type": "string", "maxLength": 1500, "description": "Public showroom description" },
+        "tagline": { "type": "string", "maxLength": 200, "description": "Dealership official site hero tagline" },
+        "aboutText": { "type": "string", "maxLength": 4000, "description": "Detailed About Us dealership presentation text" },
+        "bannerImageUrl": { "type": "string", "maxLength": 600000, "description": "Dealership cover banner URL or compressed data URL" },
+        "streetAddress": { "type": "string", "maxLength": 240, "description": "Street address for customer visit and navigation" },
         "city": { "type": "string", "maxLength": 100, "description": "City" },
         "postalCode": { "type": "string", "maxLength": 20, "description": "Postal code" },
         "phone": { "type": "string", "maxLength": 40, "description": "Public buyer phone" },
         "email": { "type": "string", "maxLength": 160, "description": "Public buyer email" },
         "whatsapp": { "type": "string", "maxLength": 40, "description": "Public WhatsApp phone number" },
+        "openingHours": { "type": "string", "maxLength": 300, "description": "Opening hours text" },
+        "siret": { "type": "string", "maxLength": 40, "description": "French SIRET business registration number" },
+        "services": { "type": "array", "description": "Bounded list of dealership services and commitments (max 12)" },
         "logoUrl": { "type": "string", "maxLength": 450000, "description": "Public garage logo URL or compressed data URL" },
         "accentColor": { "type": "string", "maxLength": 20, "description": "Public showroom accent hex color" },
         "lat": { "type": "number", "description": "Optional WGS84 latitude coordinate" },
@@ -1033,6 +1041,50 @@
         "timestamp": { "type": "string", "maxLength": 50, "description": "ISO timestamp" }
       },
       "required": ["id", "section", "actionType", "actorUid", "actorEmail", "actorRole", "targetDoc", "summary", "changes", "timestamp"]
+    },
+    "RepriseRequest": {
+      "title": "RepriseRequest",
+      "description": "Client trade-in / buyout valuation request submitted from /v/:slug.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$", "description": "Reprise request document ID" },
+        "garageId": { "type": "string", "maxLength": 128, "description": "Target garage workspace ID" },
+        "garageSlug": { "type": "string", "minLength": 2, "maxLength": 80, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "description": "Target garage public slug" },
+        "ownerId": { "type": "string", "maxLength": 128, "description": "Owning garage owner Firebase Auth UID" },
+        "licensePlate": { "type": "string", "maxLength": 24, "description": "Optional vehicle registration plate" },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle brand" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Vehicle model" },
+        "year": { "type": "number", "description": "Vehicle model year" },
+        "mileage": { "type": "number", "description": "Vehicle mileage in km" },
+        "fuelType": { "type": "string", "minLength": 1, "maxLength": 60, "description": "Fuel type" },
+        "transmission": { "type": "string", "minLength": 1, "maxLength": 60, "description": "Transmission type" },
+        "condition": { "type": "string", "enum": ["excellent", "bon", "moyen", "a_reviser"], "description": "Overall vehicle condition" },
+        "notes": { "type": "string", "maxLength": 2000, "description": "Optional client notes, options, or defects" },
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Client full name" },
+        "clientPhone": { "type": "string", "minLength": 6, "maxLength": 40, "description": "Client phone number" },
+        "clientEmail": { "type": "string", "maxLength": 160, "description": "Optional client email" },
+        "preferredContact": { "type": "string", "enum": ["phone", "email", "whatsapp"], "description": "Preferred response channel" },
+        "status": { "type": "string", "enum": ["new", "contacted", "quoted", "accepted", "rejected"], "description": "Dealership handling status" },
+        "offeredPrice": { "type": "number", "description": "Optional buyout price offered by the garage in EUR" },
+        "createdAt": { "type": "string", "maxLength": 50, "description": "ISO creation timestamp" }
+      },
+      "required": [
+        "id",
+        "garageId",
+        "garageSlug",
+        "brand",
+        "model",
+        "year",
+        "mileage",
+        "fuelType",
+        "transmission",
+        "condition",
+        "clientName",
+        "clientPhone",
+        "preferredContact",
+        "status",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -1171,6 +1223,10 @@
     "/public_inquiries/{inquiryId}": {
       "schema": { "$ref": "#/entities/PublicInquiry" },
       "description": "Buyer inquiries created from public vehicle pages and readable/managed exclusively by the owning garage owner."
+    },
+    "/reprise_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/RepriseRequest" },
+      "description": "Client vehicle trade-in valuation requests submitted on /v/:slug and managed by the garage owner or active employees."
     },
     "/platform_audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/PlatformAuditLogEntry" },

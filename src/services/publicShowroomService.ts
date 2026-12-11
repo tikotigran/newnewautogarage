@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -17,17 +18,21 @@ import {
   PublicGarageProfile,
   PublicInquiryRecord,
   PublicVehicleListing,
+  RepriseRequest,
+  RepriseRequestStatus,
   Vehicle,
 } from '../types/garage';
 import {
   buildPublicGaragePayload,
   buildPublicInquiryPayload,
   buildPublicListingPayload,
+  buildRepriseRequestPayload,
   buildStandalonePublicListingPayload,
   extractPublicListingSpecs,
   getPublicListingId,
   isValidPublicSlug,
   PublicInquiryInput,
+  RepriseRequestInput,
   resolveShowroomSettingsFromGarage,
   sanitizePublicPhotos,
   shouldVehicleBePublished,
@@ -35,6 +40,7 @@ import {
   StandaloneListingInput,
   stripCoordinatesFromPayload,
   validatePublicInquiryInput,
+  validateRepriseRequestInput,
   validateStandaloneListingInput,
 } from '../utils/publicShowroomUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
@@ -43,6 +49,7 @@ import { geocodeFrenchLocation, isValidCoordinates } from '../utils/geoUtils';
 export const LOCAL_PUBLIC_GARAGES_KEY = 'autogarage_public_garages_store';
 export const LOCAL_PUBLIC_LISTINGS_KEY = 'autogarage_public_listings_store';
 export const LOCAL_PUBLIC_INQUIRIES_KEY = 'autogarage_public_inquiries_store';
+export const LOCAL_REPRISE_REQUESTS_KEY = 'autogarage_reprise_requests_store';
 
 function withPublicReadTimeout<T>(promise: Promise<T>, ms = 10000): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -247,13 +254,28 @@ const DEMO_PUBLIC_GARAGE: PublicGarageProfile = {
   enabled: true,
   showInGlobalMarketplace: true,
   title: 'Garage Prestige Lyon',
+  tagline: "Achat, vente et reprise de véhicules d'occasion révisés et garantis à Lyon",
   description:
     'Sélection contrôlée de véhicules d’occasion révisés, garantis et prêts à prendre la route. Reprise, carte grise et livraison France entière.',
+  aboutText:
+    "Installé à Lyon 7e depuis plus de 12 ans, Garage Prestige Lyon sélectionne des véhicules d'occasion rigoureusement inspectés sur plus de 100 points de contrôle. Chaque véhicule bénéficie d'un historique vérifié, d'une révision mécanique complète avant la remise des clés et d'une garantie contractuelle extensible jusqu'à 24 mois.",
+  bannerImageUrl:
+    'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=1600&q=80',
+  streetAddress: '48 Avenue Jean Jaurès',
   city: 'Lyon',
   postalCode: '69007',
   phone: '+33 4 78 55 12 90',
   whatsapp: '+33 6 42 18 90 12',
   email: 'contact@garage-prestige-lyon.fr',
+  openingHours: 'Lun - Ven : 09h00 - 19h00 | Sam : 09h30 - 18h00',
+  siret: '842 910 331 00018',
+  services: [
+    'Véhicules révisés et contrôlés',
+    'Garantie mécanique',
+    'Reprise de votre véhicule',
+    'Service Carte Grise',
+    'Financement',
+  ],
   logoUrl: '',
   accentColor: '#1E3A5F',
   lat: 45.733631,
@@ -268,13 +290,24 @@ const DEMO_PUBLIC_GARAGE_PARIS: PublicGarageProfile = {
   enabled: true,
   showInGlobalMarketplace: true,
   title: 'Atelier Auto Étoile',
+  tagline: 'Spécialiste citadines et hybrides inspectées à Paris 17e',
   description:
     'Spécialiste citadines et hybrides inspectées sur 100 points de contrôle. Essai sur rendez-vous.',
+  aboutText:
+    'Notre atelier parisien vous accompagne pour trouver votre prochaine citadine ou hybride faiblement kilométrée avec dossier complet et formalités carte grise sur place.',
+  streetAddress: '112 Avenue de Villiers',
   city: 'Paris',
   postalCode: '75017',
   phone: '+33 1 44 20 88 15',
   whatsapp: '+33 6 19 88 42 01',
   email: 'ventes@atelier-auto-etoile.fr',
+  openingHours: 'Lun - Sam : 09h30 - 19h00',
+  siret: '903 441 215 00024',
+  services: [
+    'Véhicules révisés et contrôlés',
+    'Garantie mécanique',
+    'Service Carte Grise',
+  ],
   logoUrl: '',
   accentColor: '#0F766E',
   lat: 48.8846,
@@ -1458,4 +1491,236 @@ export async function deletePublicInquiry(inquiryId: string): Promise<void> {
   if (!auth.currentUser) return;
   await deleteDoc(doc(db, 'public_inquiries', inquiryId)).catch(() => {});
 }
+
+// --- Client Reprise (Trade-In Valuation) Requests ---
+
+function readLocalRepriseRequestsList(): RepriseRequest[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_REPRISE_REQUESTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RepriseRequest[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalRepriseRequestsList(list: RepriseRequest[]): void {
+  try {
+    localStorage.setItem(LOCAL_REPRISE_REQUESTS_KEY, JSON.stringify(list.slice(0, 200)));
+    window.dispatchEvent(new Event('autogarage_reprise_requests_updated'));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+export async function submitRepriseRequest(params: {
+  garage: PublicGarageProfile;
+  input: RepriseRequestInput;
+}): Promise<RepriseRequest> {
+  const errors = validateRepriseRequestInput(params.input);
+  if (Object.keys(errors).length > 0) {
+    throw new Error('invalid_reprise_input');
+  }
+
+  const requestId = `reprise_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const payload = stripUndefined(
+    buildRepriseRequestPayload({
+      id: requestId,
+      garage: params.garage,
+      input: params.input,
+    })
+  );
+
+  // Persist locally so unauthenticated/demo storefronts also see the request immediately
+  const existing = readLocalRepriseRequestsList();
+  writeLocalRepriseRequestsList([payload, ...existing]);
+
+  const ownerId = (params.garage.ownerId || '').trim();
+  const isLocalOnlyDemo =
+    !ownerId ||
+    ownerId === 'demo_owner' ||
+    ownerId === 'demo_owner_2' ||
+    ownerId === 'garage_pro_dealer';
+
+  if (!isLocalOnlyDemo) {
+    try {
+      await setDoc(doc(db, 'reprise_requests', payload.id), payload);
+    } catch (err) {
+      // Do not block customer UX if the showroom only existed locally/offline
+      console.warn('submitRepriseRequest Firestore write warning:', err);
+    }
+  }
+
+  return payload;
+}
+
+export function subscribeGarageRepriseRequests(params: {
+  ownerId?: string | null;
+  garageId?: string | null;
+  onData: (requests: RepriseRequest[]) => void;
+  includeDemoLocal?: boolean;
+}): () => void {
+  const { ownerId, garageId, onData, includeDemoLocal = false } = params;
+  const targetGarageId = (garageId || '').trim();
+
+  const matchesScope = (item: RepriseRequest): boolean => {
+    if (targetGarageId) {
+      const sameGarage = item.garageId === targetGarageId;
+      const isDemoForLocal =
+        includeDemoLocal &&
+        (item.ownerId === 'demo_owner' ||
+          item.ownerId === 'demo_owner_2' ||
+          item.ownerId === 'garage_pro_dealer');
+      if (!sameGarage && !isDemoForLocal) {
+        return false;
+      }
+    }
+    if (
+      includeDemoLocal ||
+      !ownerId ||
+      item.ownerId === ownerId ||
+      item.ownerId === 'garage_pro_dealer' ||
+      item.ownerId === 'demo_owner'
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const mergeWithLocal = (cloudItems: RepriseRequest[]): RepriseRequest[] => {
+    const map = new Map<string, RepriseRequest>();
+    for (const item of cloudItems) {
+      if (!targetGarageId || item.garageId === targetGarageId) {
+        map.set(item.id, item);
+      }
+    }
+    const localItems = readLocalRepriseRequestsList();
+    for (const item of localItems) {
+      if (matchesScope(item) && !map.has(item.id)) {
+        map.set(item.id, item);
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+  };
+
+  let latestCloud: RepriseRequest[] = [];
+  onData(mergeWithLocal(latestCloud));
+
+  const onLocalEvent = () => {
+    onData(mergeWithLocal(latestCloud));
+  };
+  window.addEventListener('autogarage_reprise_requests_updated', onLocalEvent);
+
+  if (!auth.currentUser || !ownerId || ownerId === 'garage_pro_dealer') {
+    return () => {
+      window.removeEventListener('autogarage_reprise_requests_updated', onLocalEvent);
+    };
+  }
+
+  const q = query(
+    collection(db, 'reprise_requests'),
+    where('ownerId', '==', ownerId),
+    limit(100)
+  );
+
+  const unsubSnapshot = onSnapshot(
+    q,
+    (snap) => {
+      const next: RepriseRequest[] = [];
+      snap.forEach((d) => {
+        const data = d.data() as RepriseRequest;
+        next.push({ ...data, id: data.id || d.id });
+      });
+      latestCloud = next;
+      onData(mergeWithLocal(latestCloud));
+    },
+    (err) => {
+      console.warn('subscribeGarageRepriseRequests snapshot warning:', err);
+      onData(mergeWithLocal(latestCloud));
+    }
+  );
+
+  return () => {
+    window.removeEventListener('autogarage_reprise_requests_updated', onLocalEvent);
+    unsubSnapshot();
+  };
+}
+
+export async function updateRepriseRequest(
+  requestId: string,
+  patch: {
+    status?: RepriseRequestStatus;
+    offeredPrice?: number | null;
+  }
+): Promise<void> {
+  if (!requestId) return;
+
+  const cleanOfferedPrice =
+    patch.offeredPrice === null
+      ? undefined
+      : typeof patch.offeredPrice === 'number' &&
+          Number.isFinite(patch.offeredPrice) &&
+          patch.offeredPrice >= 0
+        ? Math.round(patch.offeredPrice)
+        : undefined;
+
+  const local = readLocalRepriseRequestsList();
+  let mutated = false;
+  const updated = local.map((item) => {
+    if (item.id !== requestId) return item;
+    mutated = true;
+    const nextItem: RepriseRequest = {
+      ...item,
+      ...(patch.status ? { status: patch.status } : {}),
+    };
+    if (patch.offeredPrice === null) {
+      delete nextItem.offeredPrice;
+    } else if (cleanOfferedPrice !== undefined) {
+      nextItem.offeredPrice = cleanOfferedPrice;
+    }
+    return nextItem;
+  });
+  if (mutated) {
+    writeLocalRepriseRequestsList(updated);
+  }
+
+  if (!auth.currentUser) return;
+  const firestoreUpdate: Record<string, unknown> = {};
+  if (patch.status) {
+    firestoreUpdate.status = patch.status;
+  }
+  if (patch.offeredPrice === null) {
+    firestoreUpdate.offeredPrice = deleteField();
+  } else if (cleanOfferedPrice !== undefined) {
+    firestoreUpdate.offeredPrice = cleanOfferedPrice;
+  }
+
+  if (Object.keys(firestoreUpdate).length === 0) return;
+
+  try {
+    await updateDoc(doc(db, 'reprise_requests', requestId), firestoreUpdate);
+  } catch (err) {
+    console.warn('updateRepriseRequest Firestore warning:', err);
+  }
+}
+
+export async function deleteRepriseRequest(requestId: string): Promise<void> {
+  if (!requestId) return;
+  const local = readLocalRepriseRequestsList();
+  const next = local.filter((item) => item.id !== requestId);
+  if (next.length !== local.length) {
+    writeLocalRepriseRequestsList(next);
+  }
+
+  if (!auth.currentUser) return;
+  try {
+    await deleteDoc(doc(db, 'reprise_requests', requestId));
+  } catch (err) {
+    console.warn('deleteRepriseRequest Firestore warning:', err);
+  }
+}
+
 
