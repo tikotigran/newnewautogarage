@@ -1347,6 +1347,9 @@ export interface PublicShowroomSettings {
   aboutText?: string;
   bannerImageUrl?: string;
   streetAddress?: string;
+  showroomAddress?: string;
+  legalName?: string;
+  legalAddress?: string;
   openingHours?: string;
   weeklySchedule?: WeeklySchedule;
   siret?: string;
@@ -1369,6 +1372,10 @@ export interface PublicGarageProfile {
   aboutText?: string;
   bannerImageUrl?: string;
   streetAddress?: string;
+  showroomAddress?: string;
+  address?: string;
+  legalName?: string;
+  legalAddress?: string;
   city?: string;
   postalCode?: string;
   phone?: string;

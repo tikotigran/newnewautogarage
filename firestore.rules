@@ -2,15 +2,25 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Default deny all
-    match /{document=**} {
-      allow read, write: if false;
-    }
-
-    // Helper functions
     function isSignedIn() {
       return request.auth != null;
     }
+
+    function isSuperAdmin() {
+      return request.auth != null && (
+        (request.auth.token.get('email_verified', false) == true &&
+         request.auth.token.get('email', '').lower() in ['blackproduction999@gmail.com', 'victoria.leroy456@gmail.com', 'tikjan1983@gmail.com', 'tikofrance1983@gmail.com']) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['superadmin', 'platform_owner'])
+      );
+    }
+
+    match /{document=**} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // --- Compact Root Helpers ---
 
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
@@ -24,84 +34,72 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function optStr(d, k, m) {
+      return d.get(k, '') is string && d.get(k, '').size() <= m;
+    }
+
+    function reqStr(d, k, m) {
+      return d.get(k, '') is string && d.get(k, '').size() > 0 && d.get(k, '').size() <= m;
+    }
+
+    function optNum(d, k, min) {
+      return d.get(k, min) is number && d.get(k, min) >= min;
+    }
+
+    function optNumRange(d, k, min, max) {
+      return d.get(k, min) is number && d.get(k, min) >= min && d.get(k, min) <= max;
+    }
+
+    function optBool(d, k) {
+      return d.get(k, false) is bool;
+    }
+
     function hasAuthEmail() {
-      return isSignedIn() &&
-             'email' in request.auth.token &&
-             request.auth.token.email is string &&
-             request.auth.token.email.size() > 0;
+      return request.auth != null && request.auth.token.get('email', '') != '';
     }
 
     function authEmailLower() {
       return request.auth.token.email.lower();
     }
 
-    function isSuperAdmin() {
-      return isSignedIn() && (
-        (hasAuthEmail() &&
-         authEmailLower() in [
-           'blackproduction999@gmail.com',
-           'victoria.leroy456@gmail.com',
-           'tikjan1983@gmail.com',
-           'tikofrance1983@gmail.com'
-         ] &&
-         'email_verified' in request.auth.token &&
-         request.auth.token.email_verified == true) ||
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['superadmin', 'platform_owner'])
-      );
-    }
-
-    function isValidEmailDocId(id) {
-      return id is string &&
-             id.size() >= 3 &&
-             id.size() <= 160 &&
-             id.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
-    }
-
-    function isValidTeamAccessDocId(id) {
-      return isValidEmailDocId(id) || isValidId(id);
-    }
-
-    function teamAccessPath() {
-      return /databases/$(database)/documents/team_access/$(authEmailLower());
+    function empDoc() {
+      return get(/databases/$(database)/documents/team_access/$(request.auth.token.email.lower())).data;
     }
 
     function isActiveEmployeeDoc() {
-      return hasAuthEmail() &&
-        exists(teamAccessPath()) &&
-        (!('blocked' in get(teamAccessPath()).data) || get(teamAccessPath()).data.blocked == false) &&
-        (!('status' in get(teamAccessPath()).data) || get(teamAccessPath()).data.status == 'active');
-    }
-
-    function employeeAccessData() {
-      return get(teamAccessPath()).data;
+      return request.auth != null &&
+        request.auth.token.get('email', '') != '' &&
+        exists(/databases/$(database)/documents/team_access/$(request.auth.token.email.lower())) &&
+        empDoc().get('blocked', false) == false &&
+        empDoc().get('status', 'active') == 'active';
     }
 
     function employeeOwnerUid() {
-      return 'ownerUserId' in employeeAccessData()
-        ? employeeAccessData().ownerUserId
-        : employeeAccessData().ownerUid;
+      return empDoc().get('ownerUserId', empDoc().get('ownerUid', ''));
     }
 
     function employeePermissions() {
-      return employeeAccessData().permissions;
+      return empDoc().permissions;
     }
 
     function isActiveEmployeeOf(ownerUid) {
-      return ownerUid is string && isActiveEmployeeDoc() && employeeOwnerUid() == ownerUid;
+      return request.auth != null &&
+        ownerUid is string &&
+        request.auth.token.get('email', '') != '' &&
+        exists(/databases/$(database)/documents/team_access/$(request.auth.token.email.lower())) &&
+        empDoc().get('blocked', false) == false &&
+        empDoc().get('status', 'active') == 'active' &&
+        empDoc().get('ownerUserId', empDoc().get('ownerUid', '')) == ownerUid;
     }
 
     function ownerOrActiveEmployee(ownerUid) {
-      return isSignedIn() && ownerUid is string && (
-        ownerUid == request.auth.uid ||
-        isActiveEmployeeOf(ownerUid)
+      return request.auth != null && ownerUid is string && (
+        ownerUid == request.auth.uid || isActiveEmployeeOf(ownerUid)
       );
     }
 
     function employeeHasFinanceAccess() {
-      return employeePermissions() is map &&
-        'canViewOwnerFinances' in employeePermissions() &&
-        employeePermissions().canViewOwnerFinances == true;
+      return empDoc().get('permissions', {}).get('canViewOwnerFinances', false) == true;
     }
 
     function isActiveFinanceEmployeeOf(ownerUid) {
@@ -109,1675 +107,38 @@ service cloud.firestore {
     }
 
     function ownerOrFinanceEmployee(ownerUid) {
-      return isSignedIn() && ownerUid is string && (
-        ownerUid == request.auth.uid ||
-        isActiveFinanceEmployeeOf(ownerUid)
+      return request.auth != null && ownerUid is string && (
+        ownerUid == request.auth.uid || isActiveFinanceEmployeeOf(ownerUid)
       );
-    }
-
-    function employeeHasAnyExpensePermission() {
-      return employeePermissions() is map && (
-        employeeHasFinanceAccess() ||
-        ('canUseChecklistAndReminders' in employeePermissions() && employeePermissions().canUseChecklistAndReminders == true) ||
-        ('canEditAndSellVehicles' in employeePermissions() && employeePermissions().canEditAndSellVehicles == true) ||
-        ('canAddVehicles' in employeePermissions() && employeePermissions().canAddVehicles == true)
-      );
-    }
-
-    function isOwnEmployeeExpense(data) {
-      return ('createdByRole' in data && data.createdByRole == 'employee') && (
-        (hasAuthEmail() &&
-         'createdByEmail' in data &&
-         data.createdByEmail is string &&
-         data.createdByEmail.lower() == authEmailLower()) ||
-        ('createdByUserId' in data &&
-         data.createdByUserId is string && (
-           data.createdByUserId == request.auth.uid ||
-           ('memberId' in employeeAccessData() &&
-            employeeAccessData().memberId is string &&
-            data.createdByUserId == employeeAccessData().memberId)
-         ))
-      );
-    }
-
-    function existingOwnerUid(data) {
-      return 'ownerUserId' in data ? data.ownerUserId : data.ownerUid;
     }
 
     function isValidTeamPermissionsMap(perms) {
       return perms is map &&
-        (!('canAddVehicles' in perms) || perms.canAddVehicles is bool) &&
-        (!('canEditAndSellVehicles' in perms) || perms.canEditAndSellVehicles is bool) &&
-        (!('canDeleteVehicles' in perms) || perms.canDeleteVehicles is bool) &&
-        (!('canCreateDocsAndWarranty' in perms) || perms.canCreateDocsAndWarranty is bool) &&
-        (!('canUseChecklistAndReminders' in perms) || perms.canUseChecklistAndReminders is bool) &&
-        (!('canViewOwnerFinances' in perms) || perms.canViewOwnerFinances is bool);
-    }
-
-    function isValidTeamAccess(data, docId) {
-      return data.keys().hasOnly([
-               'email',
-               'employeeEmail',
-               'employeeUid',
-               'employeeFirebaseUid',
-               'memberId',
-               'ownerUserId',
-               'ownerUid',
-               'ownerEmail',
-               'ownerDisplayName',
-               'garageId',
-               'garageName',
-               'name',
-               'displayName',
-               'status',
-               'blocked',
-               'permissions',
-               'createdAt',
-               'updatedAt'
-             ]) &&
-             isValidTeamPermissionsMap(data.permissions) &&
-             (('ownerUserId' in data && data.ownerUserId is string && data.ownerUserId.size() > 0 && data.ownerUserId.size() <= 128) ||
-              ('ownerUid' in data && data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128)) &&
-             (!('ownerUserId' in data) || !('ownerUid' in data) || data.ownerUserId == data.ownerUid) &&
-             (('email' in data && data.email is string && data.email.size() > 0 && data.email.size() <= 160) ||
-              ('employeeEmail' in data && data.employeeEmail is string && data.employeeEmail.size() > 0 && data.employeeEmail.size() <= 160)) &&
-             (!isValidEmailDocId(docId) || ('email' in data && data.email == docId) || ('employeeEmail' in data && data.employeeEmail == docId)) &&
-             (('name' in data && data.name is string && data.name.size() > 0 && data.name.size() <= 120) ||
-              ('displayName' in data && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120)) &&
-             data.status in ['active', 'blocked'] &&
-             (!('blocked' in data) || data.blocked is bool) &&
-             (!('employeeUid' in data) || (data.employeeUid is string && data.employeeUid.size() <= 128)) &&
-             (!('employeeFirebaseUid' in data) || (data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() <= 128)) &&
-             (!('memberId' in data) || (data.memberId is string && data.memberId.size() > 0 && data.memberId.size() <= 128)) &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128)) &&
-             (!('garageName' in data) || (data.garageName is string && data.garageName.size() <= 120)) &&
-             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
-             (!('ownerDisplayName' in data) || (data.ownerDisplayName is string && data.ownerDisplayName.size() <= 120)) &&
-             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
-    }
-
-    function isValidSubTeamMember(data, userId, memberId) {
-      return data.keys().hasOnly([
-               'id',
-               'ownerUserId',
-               'ownerUid',
-               'ownerEmail',
-               'ownerDisplayName',
-               'garageId',
-               'garageName',
-               'email',
-               'name',
-               'displayName',
-               'role',
-               'passwordHash',
-               'employeeUid',
-               'employeeFirebaseUid',
-               'blocked',
-               'status',
-               'permissions',
-               'lastLoginAt',
-               'createdAt',
-               'updatedAt'
-             ]) &&
-             isValidId(memberId) &&
-             data.id is string && data.id == memberId &&
-             data.ownerUserId is string && data.ownerUserId == userId &&
-             data.ownerUid is string && data.ownerUid == userId &&
-             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-             data.role == 'employee' &&
-             data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
-             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
-             (!('displayName' in data) || (data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120)) &&
-             (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 200)) &&
-             (!('employeeUid' in data) || (data.employeeUid is string && data.employeeUid.size() <= 128)) &&
-             (!('employeeFirebaseUid' in data) || (data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() <= 128)) &&
-             data.blocked is bool &&
-             data.status in ['active', 'blocked'] &&
-             isValidTeamPermissionsMap(data.permissions) &&
-             (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
-             (!('ownerDisplayName' in data) || (data.ownerDisplayName is string && data.ownerDisplayName.size() <= 120)) &&
-             (!('garageName' in data) || (data.garageName is string && data.garageName.size() <= 120)) &&
-             (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 50)) &&
-             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
-    }
-
-    function isValidTeamMember(data) {
-      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
-        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
-        (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId == data.ownerUid)) &&
-        data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-        data.role == 'employee' &&
-        data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 120 &&
-        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
-        (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 200)) &&
-        data.blocked is bool &&
-        (!('status' in data) || data.status in ['active', 'blocked']) &&
-        isValidTeamPermissionsMap(data.permissions) &&
-        (!('employeeFirebaseUid' in data) || (data.employeeFirebaseUid is string && data.employeeFirebaseUid.size() <= 128));
-    }
-
-    function isValidTeamNotification(data) {
-      return data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
-        data.ownerUid is string && data.ownerUid.size() > 0 && data.ownerUid.size() <= 128 &&
-        data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-        data.actorRole == 'employee' &&
-        data.actorMemberId is string && data.actorMemberId.size() > 0 && data.actorMemberId.size() <= 128 &&
-        data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 120 &&
-        data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
-        data.actionType in ['vehicle_added', 'vehicle_sold', 'vehicle_status', 'expense_added', 'billing_created', 'warranty_created'] &&
-        data.read is bool &&
-        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
-        (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-        (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
-        (!('billingDocId' in data) || (data.billingDocId is string && data.billingDocId.size() <= 128)) &&
-        (!('warrantyId' in data) || (data.warrantyId is string && data.warrantyId.size() <= 128)) &&
-        (!('docNumber' in data) || (data.docNumber is string && data.docNumber.size() <= 60)) &&
-        (!('amount' in data) || (data.amount is number && data.amount >= 0)) &&
-        (!('statusLabel' in data) || (data.statusLabel is string && data.statusLabel.size() <= 80)) &&
-        (!('details' in data) || (data.details is string && data.details.size() <= 300));
-    }
-
-    function isValidVehicle(data) {
-      return data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.make is string && data.make.size() > 0 && data.make.size() <= 80 &&
-             data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
-             data.year is number && data.year >= 1900 && data.year <= 2100 &&
-             data.mileage is number && data.mileage >= 0 &&
-             data.purchasePrice is number && data.purchasePrice >= 0 &&
-             data.status is string && data.status.size() > 0 && data.status.size() <= 64 && data.status.matches('^[a-zA-Z0-9_\\-]+$') &&
-             (!('purchaseStatus' in data) || data.purchaseStatus in ['micro', 'particulier']) &&
-             (!('purchaseBasis' in data) || data.purchaseBasis in ['company', 'private']) &&
-             (!('purchasePaymentMethod' in data) || data.purchasePaymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other']) &&
-             (!('sellerProfileId' in data) || (data.sellerProfileId is string && data.sellerProfileId.size() <= 128)) &&
-             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
-             (!('registrationNumber' in data) || (data.registrationNumber is string && data.registrationNumber.size() <= 30)) &&
-             (!('totalExpenses' in data) || (data.totalExpenses is number && data.totalExpenses >= 0)) &&
-             (!('totalInvested' in data) || (data.totalInvested is number && data.totalInvested >= 0)) &&
-             (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
-             (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
-             (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120)) &&
-             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160)) &&
-             (!('versionConstructeur' in data) || (data.versionConstructeur is string && data.versionConstructeur.size() <= 140)) &&
-             (!('finitionConstructeur' in data) || (data.finitionConstructeur is string && data.finitionConstructeur.size() <= 80)) &&
-             (!('firstRegistrationDate' in data) || (data.firstRegistrationDate is string && data.firstRegistrationDate.size() <= 30)) &&
-             (!('bodyType' in data) || (data.bodyType is string && data.bodyType.size() <= 60)) &&
-             (!('doors' in data) || (data.doors is number && data.doors >= 2 && data.doors <= 9)) &&
-             (!('seats' in data) || (data.seats is number && data.seats >= 1 && data.seats <= 15)) &&
-             (!('fiscalPowerCv' in data) || (data.fiscalPowerCv is number && data.fiscalPowerCv >= 1 && data.fiscalPowerCv <= 200)) &&
-             (!('critAir' in data) || data.critAir in ['0', '1', '2', '3', '4', '5', '']) &&
-             (!('warrantyMonths' in data) || (data.warrantyMonths is number && data.warrantyMonths >= 0 && data.warrantyMonths <= 120));
-    }
-
-    function isValidRepairTask(data) {
-      return data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.vehicleId is string &&
-             data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
-             data.status in ['todo', 'in_progress', 'done'] &&
-             data.partsCost is number && data.partsCost >= 0 &&
-             data.laborCost is number && data.laborCost >= 0;
-    }
-
-    function isValidGeneralExpense(data) {
-      return data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.vehicleId is string &&
-             data.category is string &&
-             data.category.size() >= 1 &&
-             data.category.size() <= 64 &&
-             data.category.matches('^[a-zA-Z0-9_\\-]+$') &&
-             data.description is string && data.description.size() > 0 && data.description.size() <= 200 &&
-             data.amount is number && data.amount >= 0 &&
-             data.date is string &&
-             (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
-             (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
-             (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120)) &&
-             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160));
-    }
-
-    function isValidUserProfile(data, userId) {
-      return data.uid is string &&
-             data.uid == userId &&
-             data.email is string && data.email.size() <= 160 &&
-             (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
-             data.role in ['user', 'superadmin', 'platform_owner'] &&
-             data.planId in ['starter', 'pro', 'enterprise'] &&
-             (!('plan' in data) || data.plan in ['starter', 'pro', 'enterprise']) &&
-             (!('subscriptionTier' in data) || data.subscriptionTier in ['starter', 'pro', 'enterprise']) &&
-             (!('billingCycle' in data) || data.billingCycle in ['monthly', 'annual']) &&
-             data.vehicleLimit is number && data.vehicleLimit >= 0 && data.vehicleLimit <= 10000 &&
-             (!('mrrAmount' in data) || (data.mrrAmount is number && data.mrrAmount >= 0 && data.mrrAmount <= 100000)) &&
-             (!('lastPaymentDate' in data) || (data.lastPaymentDate is string && data.lastPaymentDate.size() <= 50)) &&
-             (!('nextRenewalDate' in data) || (data.nextRenewalDate is string && data.nextRenewalDate.size() <= 50)) &&
-             data.subscriptionStatus in ['active', 'trial', 'past_due', 'canceled'];
-    }
-
-    function isValidSystemConfig(data) {
-      return data.primaryAccentColor is string && data.primaryAccentColor.size() <= 20 &&
-             data.cardBorderRadius in ['6px', '12px', '16px', '24px'] &&
-             (!('buttonBorderRadius' in data) || data.buttonBorderRadius in ['6px', '10px', '12px', '16px']) &&
-             (!('cardPadding' in data) || data.cardPadding in ['compact', 'comfortable', 'spacious']) &&
-             (!('sectionGap' in data) || data.sectionGap in ['16px', '24px', '32px']) &&
-             data.defaultInventoryViewMode in ['grid', 'list'];
-    }
-
-    function isValidUiCustomization(data) {
-      return (!('overrides' in data) || data.overrides is map) &&
-             (!('layout' in data) || data.layout is map);
-    }
-
-    function isValidCerfaTemplatesCalibration(data) {
-      return data.keys().hasOnly(['cerfa_15776_02', 'cerfa_13750_07', 'declaration_achat', 'updatedAtIso', 'updatedBy', 'updatedAt']) &&
-             ('cerfa_15776_02' in data) && data.cerfa_15776_02 is map &&
-             ('offsets' in data.cerfa_15776_02) && data.cerfa_15776_02.offsets is map &&
-             ('config' in data.cerfa_15776_02) && data.cerfa_15776_02.config is map &&
-             (!('cerfa_13750_07' in data) || data.cerfa_13750_07 is map) &&
-             (!('declaration_achat' in data) || data.declaration_achat is map) &&
-             (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 50)) &&
-             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
-    }
-
-    function isValidFeatureFlags(data) {
-      return data.keys().hasOnly([
-        'cerfaGenerator',
-        'pnlCalculator',
-        'expenseAnalytics',
-        'multiGarage',
-        'repairChecklist',
-        'suppliersModule',
-        'documentsModule',
-        'exportsBackup',
-        'updatedAt',
-        'updatedAtIso',
-        'updatedBy'
-      ]) &&
-      (!('cerfaGenerator' in data) || data.cerfaGenerator is bool) &&
-      (!('pnlCalculator' in data) || data.pnlCalculator is bool) &&
-      (!('expenseAnalytics' in data) || data.expenseAnalytics is bool) &&
-      (!('multiGarage' in data) || data.multiGarage is bool) &&
-      (!('repairChecklist' in data) || data.repairChecklist is bool) &&
-      (!('suppliersModule' in data) || data.suppliersModule is bool) &&
-      (!('documentsModule' in data) || data.documentsModule is bool) &&
-      (!('exportsBackup' in data) || data.exportsBackup is bool) &&
-      (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 50)) &&
-      (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
-    }
-
-    function isValidSubscriptionPlansConfig(data) {
-      return data.keys().hasOnly(['plans', 'updatedAt', 'updatedAtIso', 'updatedBy']) &&
-             ('plans' in data) && data.plans is list && data.plans.size() > 0 && data.plans.size() <= 10 &&
-             (!('updatedAtIso' in data) || (data.updatedAtIso is string && data.updatedAtIso.size() <= 50)) &&
-             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128));
-    }
-
-    function isValidGarageWorkspace(data) {
-      return data.userId is string &&
-             (data.userId == request.auth.uid || isSuperAdmin()) &&
-             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
-             data.entityType in ['morale', 'physique'] &&
-             (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
-             (!('taxRegime' in data) || data.taxRegime in ['sarl', 'sas', 'micro', 'custom', 'none']) &&
-             (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100)) &&
-             (!('planId' in data) || data.planId in ['starter', 'pro', 'enterprise']) &&
-             (!('plan' in data) || data.plan in ['starter', 'pro', 'enterprise']) &&
-             (!('subscriptionTier' in data) || data.subscriptionTier in ['starter', 'pro', 'enterprise']) &&
-             (!('billingCycle' in data) || data.billingCycle in ['monthly', 'annual']);
-    }
-
-    function isValidGarageSettings(data) {
-      return data.name is string && data.name.size() <= 120 &&
-             (!('entityType' in data) || data.entityType in ['morale', 'physique']) &&
-             (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
-             (!('taxRegime' in data) || data.taxRegime in ['sarl', 'sas', 'micro', 'custom', 'none']) &&
-             (!('taxRatePercent' in data) || (data.taxRatePercent is number && data.taxRatePercent >= 0 && data.taxRatePercent <= 100)) &&
-             (!('businessProfiles' in data) || (data.businessProfiles is list && data.businessProfiles.size() <= 20)) &&
-             (!('personalProfiles' in data) || (data.personalProfiles is list && data.personalProfiles.size() <= 50)) &&
-             (!('voDeskStatuses' in data) || (data.voDeskStatuses is list && data.voDeskStatuses.size() <= 10)) &&
-             (!('hideSensitivePrices' in data) || data.hideSensitivePrices is bool) &&
-             (!('billingRates' in data) || (
-               data.billingRates is map &&
-               (!('t1' in data.billingRates) || (data.billingRates.t1 is number && data.billingRates.t1 >= 0)) &&
-               (!('t2' in data.billingRates) || (data.billingRates.t2 is number && data.billingRates.t2 >= 0)) &&
-               (!('t3' in data.billingRates) || (data.billingRates.t3 is number && data.billingRates.t3 >= 0)) &&
-               (!('defaultVatRate' in data.billingRates) || (data.billingRates.defaultVatRate is number && data.billingRates.defaultVatRate >= 0 && data.billingRates.defaultVatRate <= 100)) &&
-               (!('defaultDueDays' in data.billingRates) || (data.billingRates.defaultDueDays is number && data.billingRates.defaultDueDays >= 0 && data.billingRates.defaultDueDays <= 365))
-             ));
-    }
-
-    function isValidSupplier(data) {
-      return data.userId is string &&
-             ownerOrFinanceEmployee(data.userId) &&
-             data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
-             data.type in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('supplierMode' in data) || data.supplierMode in ['individual', 'professional']) &&
-             (!('professionalOrigin' in data) || data.professionalOrigin in ['french', 'foreign']) &&
-             (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 120)) &&
-             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
-             (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
-             (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
-             (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
-             (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
-             (!('siret' in data) || (data.siret is string && data.siret.size() <= 30)) &&
-             (!('vatNumber' in data) || (data.vatNumber is string && data.vatNumber.size() <= 40)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
-             (!('civility' in data) || data.civility in ['M', 'Mme', '']) &&
-             (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80)) &&
-             (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 80)) &&
-             (!('professionOrQuality' in data) || (data.professionOrQuality is string && data.professionOrQuality.size() <= 120)) &&
-             (!('identityDocType' in data) || data.identityDocType in ['cni', 'passport', 'driving_license', 'residence_permit', 'other', '']) &&
-             (!('identityDocNumber' in data) || (data.identityDocNumber is string && data.identityDocNumber.size() <= 80)) &&
-             (!('identityDocIssueDate' in data) || (data.identityDocIssueDate is string && data.identityDocIssueDate.size() <= 30)) &&
-             (!('identityDocIssuer' in data) || (data.identityDocIssuer is string && data.identityDocIssuer.size() <= 160)) &&
-             (!('repLastName' in data) || (data.repLastName is string && data.repLastName.size() <= 80)) &&
-             (!('repFirstName' in data) || (data.repFirstName is string && data.repFirstName.size() <= 80)) &&
-             (!('repAddress' in data) || (data.repAddress is string && data.repAddress.size() <= 240)) &&
-             (!('isConsignor' in data) || data.isConsignor is bool) &&
-             (!('isDemo' in data) || data.isDemo is bool);
-    }
-
-    function isValidClient(data) {
-      return data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.type in ['individual', 'company'] &&
-             data.name is string && data.name.size() > 0 && data.name.size() <= 140 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('civility' in data) || data.civility in ['M', 'Mme', '']) &&
-             (!('lastName' in data) || (data.lastName is string && data.lastName.size() <= 80)) &&
-             (!('firstName' in data) || (data.firstName is string && data.firstName.size() <= 80)) &&
-             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 30)) &&
-             (!('birthPlace' in data) || (data.birthPlace is string && data.birthPlace.size() <= 120)) &&
-             (!('identityDocType' in data) || data.identityDocType in ['cni', 'passport', 'driving_license', 'residence_permit', 'other', '']) &&
-             (!('identityDocNumber' in data) || (data.identityDocNumber is string && data.identityDocNumber.size() <= 80)) &&
-             (!('identityDocIssueDate' in data) || (data.identityDocIssueDate is string && data.identityDocIssueDate.size() <= 30)) &&
-             (!('identityDocIssuer' in data) || (data.identityDocIssuer is string && data.identityDocIssuer.size() <= 160)) &&
-             (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 140)) &&
-             (!('siret' in data) || (data.siret is string && data.siret.size() <= 30)) &&
-             (!('vatNumber' in data) || (data.vatNumber is string && data.vatNumber.size() <= 40)) &&
-             (!('repLastName' in data) || (data.repLastName is string && data.repLastName.size() <= 80)) &&
-             (!('repFirstName' in data) || (data.repFirstName is string && data.repFirstName.size() <= 80)) &&
-             (!('repRole' in data) || (data.repRole is string && data.repRole.size() <= 120)) &&
-             (!('contactPerson' in data) || (data.contactPerson is string && data.contactPerson.size() <= 120)) &&
-             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
-             (!('address' in data) || (data.address is string && data.address.size() <= 240)) &&
-             (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
-             (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
-             (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
-             (!('streetNumber' in data) || (data.streetNumber is string && data.streetNumber.size() <= 20)) &&
-             (!('streetExtension' in data) || (data.streetExtension is string && data.streetExtension.size() <= 20)) &&
-             (!('streetType' in data) || (data.streetType is string && data.streetType.size() <= 40)) &&
-             (!('streetName' in data) || (data.streetName is string && data.streetName.size() <= 160)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
-             (!('isDemo' in data) || data.isDemo is bool);
-    }
-
-    function isValidPurchase(data) {
-      return data.userId is string &&
-             ownerOrFinanceEmployee(data.userId) &&
-             data.supplierId is string && data.supplierId.size() > 0 && data.supplierId.size() <= 128 &&
-             data.supplierName is string && data.supplierName.size() > 0 && data.supplierName.size() <= 120 &&
-             data.supplierType in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
-             data.category in ['vehicle', 'parts', 'repair', 'transport', 'other'] &&
-             data.description is string && data.description.size() > 0 && data.description.size() <= 240 &&
-             data.amount is number && data.amount >= 0 &&
-             data.date is string && data.date.size() > 0 && data.date.size() <= 30 &&
-             data.paymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other'] &&
-             data.vehicleDocuments is list && data.vehicleDocuments.size() <= 20 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-             (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
-             (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 80)) &&
-             (!('invoiceProofName' in data) || (data.invoiceProofName is string && data.invoiceProofName.size() <= 160)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
-    }
-
-    function isValidGarageDocument(data) {
-      return data.userId is string &&
-             ownerOrFinanceEmployee(data.userId) &&
-             data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
-             data.category in [
-               'carte_grise',
-               'certificat_cession',
-               'controle_technique',
-               'facture_achat',
-               'facture_reparation',
-               'facture_vente',
-               'photos_vehicule',
-               'contrats',
-               'justificatif_paiement',
-               'documents_administratifs'
-             ] &&
-             data.bindingType in ['vehicle', 'client'] &&
-             data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 200 &&
-             data.mimeType is string && data.mimeType.size() > 0 && data.mimeType.size() <= 100 &&
-             data.fileSize is number && data.fileSize >= 0 &&
-             data.fileUrl is string && data.fileUrl.size() > 0 &&
-             data.documentDate is string && data.documentDate.size() > 0 && data.documentDate.size() <= 30 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-             (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
-             (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 140)) &&
-             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&
-             (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 40)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
-    }
-
-    function isValidDocumentHistoryEvent(data) {
-      return data.userId is string &&
-             ownerOrFinanceEmployee(data.userId) &&
-             data.documentId is string && data.documentId.size() > 0 && data.documentId.size() <= 128 &&
-             data.documentTitle is string && data.documentTitle.size() > 0 && data.documentTitle.size() <= 160 &&
-             data.category in [
-               'carte_grise',
-               'certificat_cession',
-               'controle_technique',
-               'facture_achat',
-               'facture_reparation',
-               'facture_vente',
-               'photos_vehicule',
-               'contrats',
-               'justificatif_paiement',
-               'documents_administratifs'
-             ] &&
-             data.action in ['uploaded', 'updated', 'downloaded', 'linked', 'deleted'] &&
-             data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 50 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('actorEmail' in data) || (data.actorEmail is string && data.actorEmail.size() <= 160)) &&
-             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-             (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
-             (!('clientName' in data) || (data.clientName is string && data.clientName.size() <= 140)) &&
-             (!('details' in data) || (data.details is string && data.details.size() <= 300));
-    }
-
-    function isValidUserActivityLog(data) {
-      return data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
-             data.action in [
-               'export_csv',
-               'export_excel',
-               'export_pdf',
-               'export_facturx',
-               'backup_created',
-               'backup_restored',
-               'vehicle_created',
-               'vehicle_updated',
-               'vehicle_sold',
-               'vehicle_deleted',
-               'supplier_created',
-               'client_created',
-               'purchase_created',
-               'document_uploaded',
-               'settings_updated',
-               'tax_settings_updated',
-               'is_calculation_recorded',
-               'auth_login',
-               'billing_doc_created',
-               'billing_doc_updated'
-             ] &&
-             data.targetLabel is string && data.targetLabel.size() > 0 && data.targetLabel.size() <= 200 &&
-             data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 50 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('entityType' in data) || (data.entityType is string && data.entityType.size() <= 40)) &&
-             (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128)) &&
-             (!('details' in data) || (data.details is string && data.details.size() <= 500));
-    }
-
-    function isValidChangeLogEntry(data) {
-      return data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
-             data.operation in ['create', 'update', 'delete', 'restore'] &&
-             data.entityType in ['vehicle', 'repair', 'expense', 'supplier', 'client', 'purchase', 'document', 'billing_document', 'billing_catalog', 'settings', 'backup'] &&
-             data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128 &&
-             data.entityLabel is string && data.entityLabel.size() > 0 && data.entityLabel.size() <= 200 &&
-             data.changes is list &&
-             data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 50 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128));
-    }
-
-    function isValidBackupSnapshot(data) {
-      return data.userId is string &&
-             data.userId == request.auth.uid &&
-             data.label is string && data.label.size() > 0 && data.label.size() <= 160 &&
-             data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
-             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50 &&
-             data.sizeBytes is number && data.sizeBytes >= 0 &&
-             data.counts is map &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('payloadJson' in data) || (data.payloadJson is string && data.payloadJson.size() <= 850000));
-    }
-
-    function isValidBillingDocument(data) {
-      return data.userId is string &&
-             ownerOrFinanceEmployee(data.userId) &&
-             data.type in ['devis', 'facture', 'odr'] &&
-             data.status in ['draft', 'sent', 'accepted', 'refused', 'converted', 'signed', 'issued', 'pending', 'paid'] &&
-             data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 30 &&
-             data.clientType in ['individual', 'company'] &&
-             data.clientName is string && data.clientName.size() <= 160 &&
-             data.lines is list && data.lines.size() <= 100 &&
-             data.partsHt is number && data.partsHt >= 0 &&
-             data.laborHt is number && data.laborHt >= 0 &&
-             data.forfaitsHt is number && data.forfaitsHt >= 0 &&
-             data.sivTotal is number && data.sivTotal >= 0 &&
-             data.totalHt is number && data.totalHt >= 0 &&
-             data.totalTva is number && data.totalTva >= 0 &&
-             data.totalTtc is number && data.totalTtc >= 0 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('docNumber' in data) || (data.docNumber is string && data.docNumber.size() <= 40)) &&
-             (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 30)) &&
-             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-             (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
-             (!('vehicleMake' in data) || (data.vehicleMake is string && data.vehicleMake.size() <= 80)) &&
-             (!('vehicleModel' in data) || (data.vehicleModel is string && data.vehicleModel.size() <= 80)) &&
-             (!('vehiclePlate' in data) || (data.vehiclePlate is string && data.vehiclePlate.size() <= 30)) &&
-             (!('vehicleVin' in data) || (data.vehicleVin is string && data.vehicleVin.size() <= 40)) &&
-             (!('vehicleMileage' in data) || (data.vehicleMileage is number && data.vehicleMileage >= 0)) &&
-             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
-             (!('clientLastName' in data) || (data.clientLastName is string && data.clientLastName.size() <= 80)) &&
-             (!('clientFirstName' in data) || (data.clientFirstName is string && data.clientFirstName.size() <= 80)) &&
-             (!('clientCompanyName' in data) || (data.clientCompanyName is string && data.clientCompanyName.size() <= 140)) &&
-             (!('clientSiret' in data) || (data.clientSiret is string && data.clientSiret.size() <= 30)) &&
-             (!('clientPhone' in data) || (data.clientPhone is string && data.clientPhone.size() <= 40)) &&
-             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&
-             (!('clientAddress' in data) || (data.clientAddress is string && data.clientAddress.size() <= 240)) &&
-             (!('clientPostalCode' in data) || (data.clientPostalCode is string && data.clientPostalCode.size() <= 20)) &&
-             (!('clientCity' in data) || (data.clientCity is string && data.clientCity.size() <= 100)) &&
-             (!('clientCountry' in data) || (data.clientCountry is string && data.clientCountry.size() <= 80)) &&
-             (!('selectedLaborTier' in data) || data.selectedLaborTier in ['T1', 'T2', 'T3']) &&
-             (!('appliedLaborRateHt' in data) || (data.appliedLaborRateHt is number && data.appliedLaborRateHt >= 0)) &&
-             (!('paymentMethod' in data) || data.paymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other', '']) &&
-             (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
-             (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'partial', 'paid']) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
-             (!('convertedFromId' in data) || (data.convertedFromId is string && data.convertedFromId.size() <= 128)) &&
-             (!('convertedFromNumber' in data) || (data.convertedFromNumber is string && data.convertedFromNumber.size() <= 40)) &&
-             (!('convertedToId' in data) || (data.convertedToId is string && data.convertedToId.size() <= 128)) &&
-             (!('convertedToNumber' in data) || (data.convertedToNumber is string && data.convertedToNumber.size() <= 40)) &&
-             (!('isDemo' in data) || data.isDemo is bool);
-    }
-
-    function isValidBillingCatalogItem(data) {
-      return data.userId is string &&
-             ownerOrFinanceEmployee(data.userId) &&
-             data.type in ['piece', 'labor', 'forfait'] &&
-             data.name is string && data.name.size() > 0 && data.name.size() <= 160 &&
-             data.salePriceHt is number && data.salePriceHt >= 0 &&
-             data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 100 &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('ref' in data) || (data.ref is string && data.ref.size() <= 60)) &&
-             (!('purchasePriceHt' in data) || (data.purchasePriceHt is number && data.purchasePriceHt >= 0)) &&
-             (!('isDemo' in data) || data.isDemo is bool);
-    }
-
-    function isValidExpenseTemplate(data) {
-      return data.keys().hasAll(['userId', 'label', 'category']) &&
-             data.keys().hasOnly(['id', 'userId', 'label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'createdAt', 'updatedAt']) &&
-             data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.label is string && data.label.size() > 0 && data.label.size() <= 140 &&
-             data.category is string &&
-             data.category.size() >= 1 &&
-             data.category.size() <= 64 &&
-             data.category.matches('^[a-zA-Z0-9_\\-]+$') &&
-             (!('id' in data) || isValidId(data.id)) &&
-             (!('sourceLang' in data) || data.sourceLang in ['fr', 'ru', 'hy', 'ka', 'en']) &&
-             (!('isDefault' in data) || data.isDefault is bool) &&
-             (!('isDeleted' in data) || data.isDeleted is bool) &&
-             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50)) &&
-             (!('labels' in data) || (
-               data.labels is map &&
-               data.labels.keys().hasOnly(['fr', 'ru', 'hy', 'ka', 'en']) &&
-               (!('fr' in data.labels) || (data.labels.fr is string && data.labels.fr.size() <= 140)) &&
-               (!('ru' in data.labels) || (data.labels.ru is string && data.labels.ru.size() <= 140)) &&
-               (!('hy' in data.labels) || (data.labels.hy is string && data.labels.hy.size() <= 140)) &&
-               (!('ka' in data.labels) || (data.labels.ka is string && data.labels.ka.size() <= 140)) &&
-               (!('en' in data.labels) || (data.labels.en is string && data.labels.en.size() <= 140))
-             ));
-    }
-
-    function isValidWarranty(data) {
-      return data.keys().hasAll([
-               'userId',
-               'sourceMode',
-               'docNumber',
-               'vehicleMake',
-               'vehicleModel',
-               'buyerName',
-               'startDate',
-               'durationMonths',
-               'endDate',
-               'mileageLimitKm',
-               'coveredComponents'
-             ]) &&
-             data.keys().hasOnly([
-               'id',
-               'userId',
-               'garageId',
-               'sourceMode',
-               'docNumber',
-               'vehicleId',
-               'vehiclePlate',
-               'vehicleMake',
-               'vehicleModel',
-               'vehicleMileage',
-               'vehicleVin',
-               'buyerName',
-               'buyerPhone',
-               'buyerAddress',
-               'buyerEmail',
-               'startDate',
-               'durationMonths',
-               'endDate',
-               'mileageLimitKm',
-               'coveredComponents',
-               'conditionsText',
-               'createdByRole',
-               'createdByUserId',
-               'createdByName',
-               'createdByEmail',
-               'createdAt',
-               'updatedAt'
-             ]) &&
-             data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.sourceMode in ['from_vehicle', 'manual'] &&
-             data.docNumber is string && data.docNumber.size() >= 1 && data.docNumber.size() <= 40 &&
-             data.docNumber.matches('^[0-9]+$') &&
-             data.vehicleMake is string && data.vehicleMake.size() >= 1 && data.vehicleMake.size() <= 80 &&
-             data.vehicleModel is string && data.vehicleModel.size() >= 1 && data.vehicleModel.size() <= 80 &&
-             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 160 &&
-             data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 30 &&
-             data.durationMonths is number && data.durationMonths >= 1 && data.durationMonths <= 120 &&
-             data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 30 &&
-             data.mileageLimitKm is number && data.mileageLimitKm >= 0 &&
-             data.coveredComponents is list && data.coveredComponents.size() <= 30 &&
-             (data.coveredComponents.size() == 0 || (data.coveredComponents[0] is string && data.coveredComponents[0].size() <= 80)) &&
-             (!('id' in data) || isValidId(data.id)) &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-             (!('vehiclePlate' in data) || (data.vehiclePlate is string && data.vehiclePlate.size() <= 30)) &&
-             (!('vehicleMileage' in data) || (data.vehicleMileage is number && data.vehicleMileage >= 0)) &&
-             (!('vehicleVin' in data) || (data.vehicleVin is string && data.vehicleVin.size() <= 40)) &&
-             (!('buyerPhone' in data) || (data.buyerPhone is string && data.buyerPhone.size() <= 40)) &&
-             (!('buyerAddress' in data) || (data.buyerAddress is string && data.buyerAddress.size() <= 240)) &&
-             (!('buyerEmail' in data) || (data.buyerEmail is string && data.buyerEmail.size() <= 160)) &&
-             (!('conditionsText' in data) || (data.conditionsText is string && data.conditionsText.size() <= 4000)) &&
-             (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
-             (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
-             (!('createdByName' in data) || (data.createdByName is string && data.createdByName.size() <= 120)) &&
-             (!('createdByEmail' in data) || (data.createdByEmail is string && data.createdByEmail.size() <= 160)) &&
-             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
-    }
-
-    function isValidReminder(data) {
-      return data.keys().hasAll([
-               'userId',
-               'text',
-               'date',
-               'completed'
-             ]) &&
-             data.keys().hasOnly([
-               'id',
-               'userId',
-               'garageId',
-               'text',
-               'date',
-               'time',
-               'vehicleId',
-               'vehicleLabel',
-               'completed',
-               'completedAt',
-               'createdAt',
-               'updatedAt'
-             ]) &&
-             data.userId is string &&
-             ownerOrActiveEmployee(data.userId) &&
-             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
-             data.date is string && data.date.size() >= 4 && data.date.size() <= 30 &&
-             data.completed is bool &&
-             (!('id' in data) || isValidId(data.id)) &&
-             (!('garageId' in data) || (data.garageId is string && data.garageId.size() <= 128)) &&
-             (!('time' in data) || (data.time is string && data.time.size() <= 10)) &&
-             (!('vehicleId' in data) || (data.vehicleId is string && data.vehicleId.size() <= 128)) &&
-             (!('vehicleLabel' in data) || (data.vehicleLabel is string && data.vehicleLabel.size() <= 160)) &&
-             (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 50)) &&
-             (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
-             (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
-    }
-
-    // Connection testing endpoint for boot verification
-    match /test/connection {
-      allow read: if true;
-    }
-
-    // User profiles & RBAC
-    match /users/{userId} {
-      allow get: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
-      allow list: if isSuperAdmin();
-      allow create: if isSignedIn() && isValidId(userId) &&
-                    isValidUserProfile(incoming(), userId) && (
-                      isSuperAdmin() ||
-                      (request.auth.uid == userId &&
-                       incoming().role == 'user' &&
-                       incoming().planId == 'starter' &&
-                       (!('plan' in incoming()) || incoming().plan == 'starter') &&
-                       (!('subscriptionTier' in incoming()) || incoming().subscriptionTier == 'starter') &&
-                       (!('billingCycle' in incoming()) || incoming().billingCycle == 'monthly') &&
-                       incoming().vehicleLimit <= 5 &&
-                       incoming().subscriptionStatus in ['active', 'trial'] &&
-                       (!('mrrAmount' in incoming()) || incoming().mrrAmount == 0) &&
-                       !('lastPaymentDate' in incoming()) &&
-                       !('nextRenewalDate' in incoming()))
-                    );
-      allow update: if isSignedIn() && isValidId(userId) &&
-                    isValidUserProfile(incoming(), userId) && (
-                      isSuperAdmin() ||
-                      (request.auth.uid == userId &&
-                       incoming().role == existing().role &&
-                       incoming().subscriptionStatus == existing().subscriptionStatus &&
-                       incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName',
-                         'garageName',
-                         'profileType',
-                         'activeVehiclesCount',
-                         'updatedAt'
-                       ]))
-                    );
-      allow delete: if isSuperAdmin();
-
-      // Owner-managed Employee Sub-accounts (users/{ownerUserId}/team_members/{memberId})
-      match /team_members/{memberId} {
-        allow get: if isSignedIn() && isValidId(memberId) && (
-          request.auth.uid == userId ||
-          isSuperAdmin()
-        );
-        allow list: if isSignedIn() && (
-          request.auth.uid == userId ||
-          isSuperAdmin()
-        );
-        allow create: if isSignedIn() && isValidId(memberId) &&
-                      isValidSubTeamMember(incoming(), userId, memberId) && (
-                        request.auth.uid == userId ||
-                        isSuperAdmin()
-                      );
-        allow update: if isSignedIn() && isValidId(memberId) &&
-                      isValidSubTeamMember(incoming(), userId, memberId) && (
-                        request.auth.uid == userId ||
-                        isSuperAdmin()
-                      );
-        allow delete: if isSignedIn() && isValidId(memberId) && (
-          request.auth.uid == userId ||
-          isSuperAdmin()
-        );
-      }
-    }
-
-    // Global System Config (Theme, Layout, Cerfa, Expenses, Features, Texts)
-    match /system_config/{configId} {
-      allow get: if true;
-      allow list: if isSuperAdmin();
-      allow create, update, delete: if isSuperAdmin() && isValidId(configId) &&
-        (configId != 'global' || isValidSystemConfig(incoming()));
-    }
-
-    // Garage Workspaces collection
-    match /garages/{garageId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(garageId) && isValidGarageWorkspace(incoming()) && (
-        isSuperAdmin() ||
-        ((!('planId' in incoming()) || incoming().planId == 'starter') &&
-         (!('plan' in incoming()) || incoming().plan == 'starter') &&
-         (!('subscriptionTier' in incoming()) || incoming().subscriptionTier == 'starter') &&
-         (!('billingCycle' in incoming()) || incoming().billingCycle == 'monthly'))
-      );
-      allow update: if isSignedIn() && isValidId(garageId) &&
-                    (isSuperAdmin() || (
-                      existing().userId == request.auth.uid &&
-                      incoming().userId == existing().userId &&
-                      !incoming().diff(existing()).affectedKeys().hasAny(['planId', 'plan', 'subscriptionTier', 'billingCycle'])
-                    )) &&
-                    isValidGarageWorkspace(incoming());
-      allow delete: if isSignedIn() && isValidId(garageId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Global Branding & Theme Tokens (/settings/branding)
-    match /settings/branding {
-      allow get: if true;
-      allow create, update, delete: if isSuperAdmin() && isValidSystemConfig(incoming());
-    }
-
-    // Global UI Customization & Copywriting Overrides (/settings/ui_customization, /settings/copywriting)
-    match /settings/ui_customization {
-      allow get: if true;
-      allow create, update, delete: if isSuperAdmin() && isValidUiCustomization(incoming());
-    }
-
-    match /settings/copywriting {
-      allow get: if true;
-      allow create, update, delete: if isSuperAdmin() && isValidUiCustomization(incoming());
-    }
-
-    // Platform-wide default French tax rules (/settings/tax_defaults)
-    match /settings/tax_defaults {
-      allow get: if true;
-      allow create, update: if isSuperAdmin() &&
-        incoming().keys().hasOnly(['config', 'updatedAt', 'updatedBy']) &&
-        ('config' in incoming()) &&
-        incoming().config is map;
-      allow delete: if isSuperAdmin();
-    }
-
-    // Global Cerfa template field calibration coordinates (/platform_settings/cerfa_templates)
-    match /platform_settings/cerfa_templates {
-      allow get: if true;
-      allow create, update: if isSuperAdmin() && isValidCerfaTemplatesCalibration(incoming());
-      allow delete: if isSuperAdmin();
-    }
-
-    // Global Feature Flags (/platform_settings/feature_flags)
-    match /platform_settings/feature_flags {
-      allow get: if true;
-      allow create, update: if isSuperAdmin() && isValidFeatureFlags(incoming());
-      allow delete: if isSuperAdmin();
-    }
-
-    // Global SaaS Subscription Plans (/platform_settings/subscription_plans)
-    match /platform_settings/subscription_plans {
-      allow get: if true;
-      allow create, update: if isSuperAdmin() && isValidSubscriptionPlansConfig(incoming());
-      allow delete: if isSuperAdmin();
-    }
-
-    function isValidPlatformAuditLog(data, logId) {
-      return data.keys().hasAll([
-               'id',
-               'section',
-               'actionType',
-               'actorUid',
-               'actorEmail',
-               'actorRole',
-               'targetDoc',
-               'summary',
-               'changes',
-               'timestamp'
-             ]) &&
-             data.keys().hasOnly([
-               'id',
-               'section',
-               'actionType',
-               'actorUid',
-               'actorEmail',
-               'actorRole',
-               'targetDoc',
-               'summary',
-               'changes',
-               'timestamp'
-             ]) &&
-             data.id is string && data.id == logId && isValidId(data.id) &&
-             data.section in ['feature_flags', 'tax_defaults'] &&
-             data.actionType in [
-               'feature_flag_updated',
-               'feature_flags_bulk_saved',
-               'feature_flags_reset',
-               'tax_defaults_updated',
-               'tax_defaults_reset'
-             ] &&
-             data.actorUid is string && data.actorUid.size() > 0 && data.actorUid.size() <= 128 &&
-             data.actorEmail is string && data.actorEmail.size() > 0 && data.actorEmail.size() <= 160 &&
-             data.actorRole in ['superadmin', 'platform_owner'] &&
-             data.targetDoc is string && data.targetDoc.size() > 0 && data.targetDoc.size() <= 160 &&
-             data.summary is string && data.summary.size() > 0 && data.summary.size() <= 240 &&
-             data.changes is list && data.changes.size() <= 40 &&
-             data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 50;
-    }
-
-    // Immutable SuperAdmin Audit Logs (/platform_audit_logs/{logId})
-    match /platform_audit_logs/{logId} {
-      allow get, list: if isSuperAdmin();
-      allow create: if isSuperAdmin() && isValidId(logId) && isValidPlatformAuditLog(incoming(), logId);
-      allow update, delete: if false;
-    }
-
-    // Scoped Garage Settings collection ({userId}_{garageId})
-    match /settings/{settingsId} {
-      allow get: if isSignedIn() && isValidId(settingsId) && (
-        settingsId.matches('^' + request.auth.uid + '_.*') ||
-        (isActiveEmployeeDoc() && employeeHasFinanceAccess() && settingsId.matches('^' + employeeOwnerUid() + '_.*')) ||
-        isSuperAdmin()
-      );
-      allow create, update: if isSignedIn() && isValidId(settingsId) &&
-        (settingsId.matches('^' + request.auth.uid + '_.*') || isSuperAdmin()) &&
-        isValidGarageSettings(incoming());
-      allow delete: if isSignedIn() && isValidId(settingsId) &&
-        (settingsId.matches('^' + request.auth.uid + '_.*') || isSuperAdmin());
-    }
-
-    // Vehicles collection
-    match /vehicles/{vehicleId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(vehicleId) && isValidVehicle(incoming()) && (
-        incoming().userId == request.auth.uid ||
-        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canAddVehicles == true) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(vehicleId) &&
-                    incoming().userId == existing().userId &&
-                    isValidVehicle(incoming()) && (
-                      existing().userId == request.auth.uid ||
-                      isActiveFinanceEmployeeOf(existing().userId) ||
-                      (isActiveEmployeeOf(existing().userId) &&
-                       employeePermissions().canEditAndSellVehicles == true &&
-                       !incoming().diff(existing()).affectedKeys().hasAny([
-                         'purchasePrice',
-                         'repairCostTotal',
-                         'generalExpensesTotal',
-                         'totalExpenses',
-                         'totalInvested',
-                         'netProfit',
-                         'marginPercentage',
-                         'userId'
-                       ])) ||
-                      isSuperAdmin()
-                    );
-      allow delete: if isSignedIn() && isValidId(vehicleId) && (
-        existing().userId == request.auth.uid ||
-        (isActiveEmployeeOf(existing().userId) && employeePermissions().canDeleteVehicles == true) ||
-        isSuperAdmin()
-      );
-
-      // Subcollection for vehicle repairs & tasks
-      match /repairs/{repairId} {
-        allow get, list: if isSignedIn() && (
-          ownerOrFinanceEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
-          isSuperAdmin()
-        );
-        allow create: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) &&
-          isValidRepairTask(incoming()) && (
-            get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid ||
-            isActiveFinanceEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
-            (isActiveEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
-             employeePermissions().canUseChecklistAndReminders == true &&
-             incoming().partsCost == 0 &&
-             incoming().laborCost == 0) ||
-            isSuperAdmin()
-          );
-        allow update: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) &&
-          incoming().userId == existing().userId &&
-          isValidRepairTask(incoming()) && (
-            (get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-             existing().userId == request.auth.uid) ||
-            isActiveFinanceEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
-            (isActiveEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
-             isActiveEmployeeOf(existing().userId) &&
-             employeePermissions().canUseChecklistAndReminders == true &&
-             incoming().partsCost == existing().partsCost &&
-             incoming().laborCost == existing().laborCost) ||
-            isSuperAdmin()
-          );
-        allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) && (
-          (get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid &&
-           existing().userId == request.auth.uid) ||
-          isActiveFinanceEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
-          isSuperAdmin()
-        );
-      }
-
-      // Subcollection for vehicle general expenses
-      match /expenses/{expenseId} {
-        allow get, list: if isSignedIn() && (
-          ownerOrFinanceEmployee(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) ||
-          isSuperAdmin() ||
-          (isActiveEmployeeOf(get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId) &&
-           employeeHasAnyExpensePermission() &&
-           isOwnEmployeeExpense(resource.data))
-        );
-        allow create: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) &&
-          isValidGeneralExpense(incoming()) &&
-          incoming().vehicleId == vehicleId &&
-          incoming().userId == get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId && (
-            incoming().userId == request.auth.uid ||
-            isSuperAdmin() ||
-            (isActiveFinanceEmployeeOf(incoming().userId) && employeeHasAnyExpensePermission()) ||
-            (isActiveEmployeeOf(incoming().userId) &&
-             employeeHasAnyExpensePermission() &&
-             isOwnEmployeeExpense(incoming()))
-          );
-        allow update: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) &&
-          incoming().userId == existing().userId &&
-          incoming().vehicleId == existing().vehicleId &&
-          isValidGeneralExpense(incoming()) && (
-            (existing().userId == request.auth.uid &&
-             get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid) ||
-            isSuperAdmin() ||
-            (isActiveFinanceEmployeeOf(existing().userId) && employeeHasAnyExpensePermission()) ||
-            (isActiveEmployeeOf(existing().userId) &&
-             employeeHasAnyExpensePermission() &&
-             isOwnEmployeeExpense(existing()) &&
-             isOwnEmployeeExpense(incoming()) &&
-             !incoming().diff(existing()).affectedKeys().hasAny(['createdByRole', 'createdByUserId', 'createdByEmail', 'userId', 'vehicleId']))
-          );
-        allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) && (
-          (existing().userId == request.auth.uid &&
-           get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId == request.auth.uid) ||
-          isSuperAdmin() ||
-          (isActiveFinanceEmployeeOf(existing().userId) && employeeHasAnyExpensePermission()) ||
-          (isActiveEmployeeOf(existing().userId) &&
-           employeeHasAnyExpensePermission() &&
-           isOwnEmployeeExpense(existing()))
-        );
-      }
-    }
-
-    // Suppliers collection
-    match /suppliers/{supplierId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(supplierId) && isValidSupplier(incoming());
-      allow update: if isSignedIn() && isValidId(supplierId) &&
-                    (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin()) &&
-                    incoming().userId == existing().userId &&
-                    isValidSupplier(incoming());
-      allow delete: if isSignedIn() && isValidId(supplierId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Clients (buyers) collection
-    match /clients/{clientId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(clientId) && isValidClient(incoming());
-      allow update: if isSignedIn() && isValidId(clientId) &&
-                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
-                    incoming().userId == existing().userId &&
-                    isValidClient(incoming());
-      allow delete: if isSignedIn() && isValidId(clientId) && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
-    }
-
-    // Purchases collection
-    match /purchases/{purchaseId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(purchaseId) && isValidPurchase(incoming());
-      allow update: if isSignedIn() && isValidId(purchaseId) &&
-                    (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin()) &&
-                    incoming().userId == existing().userId &&
-                    isValidPurchase(incoming());
-      allow delete: if isSignedIn() && isValidId(purchaseId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Garage Documents vault collection
-    match /garage_documents/{documentId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(documentId) && isValidGarageDocument(incoming());
-      allow update: if isSignedIn() && isValidId(documentId) &&
-                    (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin()) &&
-                    incoming().userId == existing().userId &&
-                    isValidGarageDocument(incoming());
-      allow delete: if isSignedIn() && isValidId(documentId) && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-    }
-
-    // Document History audit log collection
-    match /document_history/{eventId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(eventId) && isValidDocumentHistoryEvent(incoming());
-      allow delete: if isSignedIn() && isValidId(eventId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // User Activity Logs collection
-    match /user_activity_logs/{logId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(logId) && isValidUserActivityLog(incoming());
-      allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Structured Entity Change Logs collection
-    match /change_logs/{logId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(logId) && isValidChangeLogEntry(incoming());
-      allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Named Garage Backup Snapshots collection (Owner only)
-    match /backup_snapshots/{snapshotId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(snapshotId) && isValidBackupSnapshot(incoming());
-      allow delete: if isSignedIn() && isValidId(snapshotId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Devis, Factures & Ordres de réparation collection
-    match /billing_documents/{documentId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming()) && (
-        incoming().userId == request.auth.uid ||
-        (isActiveFinanceEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(documentId) &&
-                    incoming().userId == existing().userId &&
-                    isValidBillingDocument(incoming()) && (
-                      existing().userId == request.auth.uid ||
-                      (isActiveFinanceEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-                      isSuperAdmin()
-                    );
-      allow delete: if isSignedIn() && isValidId(documentId) && (
-        existing().userId == request.auth.uid ||
-        (isActiveFinanceEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-        isSuperAdmin()
-      );
-    }
-
-    // Billing Catalog (Parts, Labor presets, Packages) collection
-    match /billing_catalog/{itemId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(itemId) && isValidBillingCatalogItem(incoming());
-      allow update: if isSignedIn() && isValidId(itemId) &&
-                    (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin()) &&
-                    incoming().userId == existing().userId &&
-                    isValidBillingCatalogItem(incoming());
-      allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Account-wide Multilingual Expense Templates collection
-    match /expense_templates/{templateId} {
-      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId) || isSuperAdmin());
-      allow create: if isSignedIn() && isValidId(templateId) && isValidExpenseTemplate(incoming());
-      allow update: if isSignedIn() && isValidId(templateId) &&
-                    (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin()) &&
-                    incoming().userId == existing().userId &&
-                    isValidExpenseTemplate(incoming()) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly(['label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'updatedAt']);
-      allow delete: if isSignedIn() && isValidId(templateId) && (existing().userId == request.auth.uid || isSuperAdmin());
-    }
-
-    // Vehicle Warranties collection
-    match /warranties/{warrantyId} {
-      allow get: if isSignedIn() && isValidId(warrantyId) && (
-        existing().userId == request.auth.uid ||
-        (isActiveEmployeeOf(existing().userId) && (employeePermissions().canCreateDocsAndWarranty == true || employeeHasFinanceAccess())) ||
-        isSuperAdmin()
-      );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid ||
-        (isActiveEmployeeOf(resource.data.userId) && (employeePermissions().canCreateDocsAndWarranty == true || employeeHasFinanceAccess())) ||
-        isSuperAdmin()
-      );
-      allow create: if isSignedIn() && isValidId(warrantyId) && isValidWarranty(incoming()) && (
-        incoming().userId == request.auth.uid ||
-        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(warrantyId) &&
-                    incoming().userId == existing().userId &&
-                    isValidWarranty(incoming()) && (
-                      existing().userId == request.auth.uid ||
-                      (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-                      isSuperAdmin()
-                    ) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'garageId',
-                      'sourceMode',
-                      'docNumber',
-                      'vehicleId',
-                      'vehiclePlate',
-                      'vehicleMake',
-                      'vehicleModel',
-                      'vehicleMileage',
-                      'vehicleVin',
-                      'buyerName',
-                      'buyerPhone',
-                      'buyerAddress',
-                      'buyerEmail',
-                      'startDate',
-                      'durationMonths',
-                      'endDate',
-                      'mileageLimitKm',
-                      'coveredComponents',
-                      'conditionsText',
-                      'updatedAt'
-                    ]);
-      allow delete: if isSignedIn() && isValidId(warrantyId) && (
-        existing().userId == request.auth.uid ||
-        (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-        isSuperAdmin()
-      );
-    }
-
-    // Reminders & Calendar collection
-    match /reminders/{reminderId} {
-      allow get: if isSignedIn() && isValidId(reminderId) && (
-        existing().userId == request.auth.uid ||
-        (isActiveEmployeeOf(existing().userId) && (employeePermissions().canUseChecklistAndReminders == true || employeeHasFinanceAccess())) ||
-        isSuperAdmin()
-      );
-      allow list: if isSignedIn() && (
-        resource.data.userId == request.auth.uid ||
-        (isActiveEmployeeOf(resource.data.userId) && (employeePermissions().canUseChecklistAndReminders == true || employeeHasFinanceAccess())) ||
-        isSuperAdmin()
-      );
-      allow create: if isSignedIn() && isValidId(reminderId) && isValidReminder(incoming()) && (
-        incoming().userId == request.auth.uid ||
-        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canUseChecklistAndReminders == true) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(reminderId) &&
-                    incoming().userId == existing().userId &&
-                    isValidReminder(incoming()) && (
-                      existing().userId == request.auth.uid ||
-                      (isActiveEmployeeOf(existing().userId) && employeePermissions().canUseChecklistAndReminders == true) ||
-                      isSuperAdmin()
-                    ) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'garageId',
-                      'text',
-                      'date',
-                      'time',
-                      'vehicleId',
-                      'vehicleLabel',
-                      'completed',
-                      'completedAt',
-                      'updatedAt'
-                    ]);
-      allow delete: if isSignedIn() && isValidId(reminderId) && (
-        existing().userId == request.auth.uid ||
-        (isActiveEmployeeOf(existing().userId) && employeePermissions().canUseChecklistAndReminders == true) ||
-        isSuperAdmin()
-      );
+        optBool(perms, 'canAddVehicles') &&
+        optBool(perms, 'canEditAndSellVehicles') &&
+        optBool(perms, 'canDeleteVehicles') &&
+        optBool(perms, 'canCreateDocsAndWarranty') &&
+        optBool(perms, 'canUseChecklistAndReminders') &&
+        optBool(perms, 'canViewOwnerFinances');
     }
 
     function isRecordOwner(data) {
-      return ('ownerUid' in data && data.ownerUid == request.auth.uid) ||
-             ('ownerUserId' in data && data.ownerUserId == request.auth.uid);
+      return data.get('ownerUid', '') == request.auth.uid ||
+             data.get('ownerUserId', '') == request.auth.uid;
     }
 
-    function canEmployeeSelfLinkEmailAccess(docEmail) {
-      return hasAuthEmail() &&
-        authEmailLower() == docEmail &&
-        resource != null &&
-        (!('blocked' in existing()) || existing().blocked == false) &&
-        (!('status' in existing()) || existing().status == 'active') &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['employeeUid', 'employeeFirebaseUid', 'updatedAt']) &&
-        (!('employeeUid' in incoming()) || incoming().employeeUid == request.auth.uid) &&
-        (!('employeeFirebaseUid' in incoming()) || incoming().employeeFirebaseUid == request.auth.uid);
+    function isValidSystemConfig(data) {
+      return data.get('primaryAccentColor', null) is string &&
+             data.get('primaryAccentColor', '').size() <= 20 &&
+             data.get('cardBorderRadius', '') in ['6px', '12px', '16px', '24px'] &&
+             (!('buttonBorderRadius' in data) || data.buttonBorderRadius in ['6px', '10px', '12px', '16px']) &&
+             (!('cardPadding' in data) || data.cardPadding in ['compact', 'comfortable', 'spacious']) &&
+             (!('sectionGap' in data) || data.sectionGap in ['16px', '24px', '32px']) &&
+             data.get('defaultInventoryViewMode', '') in ['grid', 'list'];
     }
-
-    // Email-keyed Employee Access Lookup (team_access/{normalizedEmail})
-    match /team_access/{email} {
-      allow get: if isSignedIn() && isValidTeamAccessDocId(email) && (
-        (hasAuthEmail() && authEmailLower() == email) ||
-        request.auth.uid == email ||
-        isSuperAdmin() ||
-        (resource != null && (
-          isRecordOwner(existing()) ||
-          ('employeeUid' in existing() && existing().employeeUid == request.auth.uid) ||
-          ('employeeFirebaseUid' in existing() && existing().employeeFirebaseUid == request.auth.uid) ||
-          (hasAuthEmail() && (
-            ('email' in existing() && existing().email == authEmailLower()) ||
-            ('employeeEmail' in existing() && existing().employeeEmail == authEmailLower())
-          ))
-        ))
-      );
-      allow list: if isSignedIn() && (
-        isRecordOwner(resource.data) ||
-        ('employeeUid' in resource.data && resource.data.employeeUid == request.auth.uid) ||
-        ('employeeFirebaseUid' in resource.data && resource.data.employeeFirebaseUid == request.auth.uid) ||
-        (hasAuthEmail() && (
-          ('email' in resource.data && resource.data.email == authEmailLower()) ||
-          ('employeeEmail' in resource.data && resource.data.employeeEmail == authEmailLower())
-        )) ||
-        isSuperAdmin()
-      );
-      allow create: if isSignedIn() && isValidTeamAccessDocId(email) && isValidTeamAccess(incoming(), email) && (
-        isRecordOwner(incoming()) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidTeamAccessDocId(email) && isValidTeamAccess(incoming(), email) && (
-        (isRecordOwner(existing()) && existingOwnerUid(incoming()) == existingOwnerUid(existing())) ||
-        canEmployeeSelfLinkEmailAccess(email) ||
-        isSuperAdmin()
-      );
-      allow delete: if isSignedIn() && isValidTeamAccessDocId(email) && (
-        isSuperAdmin() || (resource != null && isRecordOwner(existing()))
-      );
-    }
-
-    // Owner-managed Employee Account Records (Owner / SuperAdmin only; never readable by employees)
-    match /team_members/{memberId} {
-      allow get: if isSignedIn() && isValidId(memberId) && (
-        isSuperAdmin() ||
-        (resource != null && isRecordOwner(existing()))
-      );
-      allow list: if isSignedIn() && (
-        isRecordOwner(resource.data) ||
-        isSuperAdmin()
-      );
-      allow create: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && (
-        incoming().ownerUid == request.auth.uid || isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && (
-        (isRecordOwner(existing()) && incoming().ownerUid == (
-          'ownerUid' in existing() ? existing().ownerUid : existing().ownerUserId
-        )) ||
-        isSuperAdmin()
-      );
-      allow delete: if isSignedIn() && isValidId(memberId) && (
-        isSuperAdmin() || (resource != null && isRecordOwner(existing()))
-      );
-    }
-
-    // Owner Notifications triggered exclusively by Employee Actions
-    match /team_notifications/{notificationId} {
-      allow get: if isSignedIn() && isValidId(notificationId) && (
-        isRecordOwner(existing()) || isSuperAdmin()
-      );
-      allow list: if isSignedIn() && (
-        isRecordOwner(resource.data) || isSuperAdmin()
-      );
-      allow create: if isSignedIn() && isValidId(notificationId) && isValidTeamNotification(incoming()) && (
-        isRecordOwner(incoming()) ||
-        isActiveEmployeeOf(incoming().ownerUid) ||
-        isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidId(notificationId) && (
-        (isRecordOwner(existing()) &&
-         incoming().ownerUid == existing().ownerUid &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['read'])) ||
-        isSuperAdmin()
-      );
-      allow delete: if isSignedIn() && isValidId(notificationId) && (
-        isRecordOwner(existing()) || isSuperAdmin()
-      );
-    }
-
-    // --- Public Garage Showrooms (/v/:slug) & Global Marketplace (/catalogue) ---
 
     function isValidPublicSlug(slug) {
-      return slug is string &&
-        slug.size() >= 2 &&
-        slug.size() <= 80 &&
-        slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
-    }
-
-    function isValidScheduleTime(val) {
-      return val is string &&
-        val.size() == 5 &&
-        val >= '00:00' &&
-        val <= '23:59';
-    }
-
-    function isValidDaySchedule(day) {
-      return day is map &&
-        day.keys().hasOnly(['isOpen', 'openTime', 'closeTime', 'hasLunchBreak', 'lunchStart', 'lunchEnd']) &&
-        'isOpen' in day && day.isOpen is bool &&
-        'openTime' in day && isValidScheduleTime(day.openTime) &&
-        'closeTime' in day && isValidScheduleTime(day.closeTime) &&
-        (!('hasLunchBreak' in day) || day.hasLunchBreak is bool) &&
-        (!('lunchStart' in day) || isValidScheduleTime(day.lunchStart)) &&
-        (!('lunchEnd' in day) || isValidScheduleTime(day.lunchEnd));
-    }
-
-    function isValidWeeklySchedule(ws) {
-      return ws is map &&
-        ws.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
-        'mon' in ws && isValidDaySchedule(ws.mon) &&
-        'tue' in ws && isValidDaySchedule(ws.tue) &&
-        'wed' in ws && isValidDaySchedule(ws.wed) &&
-        'thu' in ws && isValidDaySchedule(ws.thu) &&
-        'fri' in ws && isValidDaySchedule(ws.fri) &&
-        'sat' in ws && isValidDaySchedule(ws.sat) &&
-        'sun' in ws && isValidDaySchedule(ws.sun);
-    }
-
-    function isValidPublicGarage(data, slug) {
-      return data.keys().hasAll([
-               'garageId',
-               'ownerId',
-               'slug',
-               'enabled',
-               'showInGlobalMarketplace',
-               'title',
-               'updatedAt'
-             ]) &&
-             data.keys().hasOnly([
-               'garageId',
-               'ownerId',
-               'slug',
-               'enabled',
-               'showInGlobalMarketplace',
-               'repriseEnabled',
-               'repriseEmail',
-               'title',
-               'description',
-               'tagline',
-               'aboutText',
-               'bannerImageUrl',
-               'streetAddress',
-               'city',
-               'postalCode',
-               'phone',
-               'email',
-               'whatsapp',
-               'openingHours',
-               'weeklySchedule',
-               'siret',
-               'services',
-               'logoUrl',
-               'accentColor',
-               'lat',
-               'lng',
-               'updatedAt'
-             ]) &&
-             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-             data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
-             data.slug is string && data.slug == slug && isValidPublicSlug(data.slug) &&
-             data.enabled is bool &&
-             data.showInGlobalMarketplace is bool &&
-             (!('repriseEnabled' in data) || data.repriseEnabled is bool) &&
-             (!('repriseEmail' in data) || (data.repriseEmail is string && data.repriseEmail.size() <= 160)) &&
-             data.title is string && data.title.size() > 0 && data.title.size() <= 120 &&
-             (!('description' in data) || (data.description is string && data.description.size() <= 1500)) &&
-             (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
-             (!('aboutText' in data) || (data.aboutText is string && data.aboutText.size() <= 4000)) &&
-             (!('bannerImageUrl' in data) || (data.bannerImageUrl is string && data.bannerImageUrl.size() <= 600000)) &&
-             (!('streetAddress' in data) || (data.streetAddress is string && data.streetAddress.size() <= 240)) &&
-             (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
-             (!('postalCode' in data) || (data.postalCode is string && data.postalCode.size() <= 20)) &&
-             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
-             (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40)) &&
-             (!('openingHours' in data) || (data.openingHours is string && data.openingHours.size() <= 300)) &&
-             (!('weeklySchedule' in data) || isValidWeeklySchedule(data.weeklySchedule)) &&
-             (!('siret' in data) || (data.siret is string && data.siret.size() <= 40)) &&
-             (!('services' in data) || (data.services is list && data.services.size() <= 12 && (data.services.size() == 0 || (data.services[0] is string && data.services[0].size() <= 80)))) &&
-             (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 450000)) &&
-             (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() <= 20)) &&
-             (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
-             (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
-             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50;
-    }
-
-    function isValidPublicListing(data, listingId) {
-      return data.keys().hasAll([
-               'garageId',
-               'garageSlug',
-               'garageTitle',
-               'showInGlobalMarketplace',
-               'vehicleId',
-               'brand',
-               'model',
-               'year',
-               'mileage',
-               'sellingPrice',
-               'photos',
-               'status',
-               'updatedAt'
-             ]) &&
-             data.keys().hasOnly([
-               'id',
-               'source',
-               'garageId',
-               'garageSlug',
-               'garageTitle',
-               'garageCity',
-               'garagePostalCode',
-               'garagePhone',
-               'garageWhatsapp',
-               'garageEmail',
-               'lat',
-               'lng',
-               'showInGlobalMarketplace',
-               'vehicleId',
-               'brand',
-               'model',
-               'commercialDesignation',
-               'versionConstructeur',
-               'finitionConstructeur',
-               'year',
-               'firstRegistrationDate',
-               'mileage',
-               'fuelType',
-               'transmission',
-               'bodyType',
-               'doors',
-               'seats',
-               'fiscalPowerCv',
-               'powerHp',
-               'critAir',
-               'color',
-               'warrantyMonths',
-               'sellingPrice',
-               'description',
-               'photos',
-               'status',
-               'updatedAt'
-             ]) &&
-             (!('id' in data) || (data.id is string && data.id == listingId && isValidId(data.id))) &&
-             (!('source' in data) || data.source in ['inventory', 'standalone']) &&
-             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-             data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
-             data.garageTitle is string && data.garageTitle.size() > 0 && data.garageTitle.size() <= 120 &&
-             (!('garageCity' in data) || (data.garageCity is string && data.garageCity.size() <= 100)) &&
-             (!('garagePostalCode' in data) || (data.garagePostalCode is string && data.garagePostalCode.size() <= 20)) &&
-             (!('garagePhone' in data) || (data.garagePhone is string && data.garagePhone.size() <= 40)) &&
-             (!('garageWhatsapp' in data) || (data.garageWhatsapp is string && data.garageWhatsapp.size() <= 40)) &&
-             (!('garageEmail' in data) || (data.garageEmail is string && data.garageEmail.size() <= 160)) &&
-             (!('lat' in data) || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
-             (!('lng' in data) || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
-             data.showInGlobalMarketplace is bool &&
-             ((('source' in data) && data.source == 'standalone' && data.vehicleId == null) ||
-              (data.vehicleId is string && data.vehicleId == listingId && isValidId(data.vehicleId))) &&
-             data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
-             data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
-             (!('commercialDesignation' in data) || (data.commercialDesignation is string && data.commercialDesignation.size() <= 120)) &&
-             (!('versionConstructeur' in data) || (data.versionConstructeur is string && data.versionConstructeur.size() <= 140)) &&
-             (!('finitionConstructeur' in data) || (data.finitionConstructeur is string && data.finitionConstructeur.size() <= 80)) &&
-             data.year is number && data.year >= 1900 && data.year <= 2100 &&
-             (!('firstRegistrationDate' in data) || (data.firstRegistrationDate is string && data.firstRegistrationDate.size() <= 20)) &&
-             data.mileage is number && data.mileage >= 0 &&
-             (!('fuelType' in data) || (data.fuelType is string && data.fuelType.size() <= 60)) &&
-             (!('transmission' in data) || (data.transmission is string && data.transmission.size() <= 60)) &&
-             (!('bodyType' in data) || (data.bodyType is string && data.bodyType.size() <= 60)) &&
-             (!('doors' in data) || (data.doors is number && data.doors >= 2 && data.doors <= 9)) &&
-             (!('seats' in data) || (data.seats is number && data.seats >= 1 && data.seats <= 15)) &&
-             (!('fiscalPowerCv' in data) || (data.fiscalPowerCv is number && data.fiscalPowerCv >= 1 && data.fiscalPowerCv <= 200)) &&
-             (!('powerHp' in data) || (data.powerHp is number && data.powerHp >= 0 && data.powerHp <= 5000)) &&
-             (!('critAir' in data) || data.critAir in ['0', '1', '2', '3', '4', '5']) &&
-             (!('color' in data) || (data.color is string && data.color.size() <= 60)) &&
-             (!('warrantyMonths' in data) || (data.warrantyMonths is number && data.warrantyMonths >= 0 && data.warrantyMonths <= 120)) &&
-             data.sellingPrice is number && data.sellingPrice >= 0 &&
-             (!('description' in data) || (data.description is string && data.description.size() <= 3000)) &&
-             data.photos is list && data.photos.size() <= 12 &&
-             (data.photos.size() == 0 || (data.photos[0] is string && data.photos[0].size() <= 600000)) &&
-             data.status is string && data.status != 'sold' && data.status.size() > 0 && data.status.size() <= 64 && data.status.matches('^[a-zA-Z0-9_\\-]+$') &&
-             data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 50;
-    }
-
-    function isValidPublicInquiry(data, inquiryId) {
-      return data.keys().hasAll([
-               'id',
-               'garageId',
-               'ownerId',
-               'garageSlug',
-               'garageTitle',
-               'listingId',
-               'vehicleId',
-               'brand',
-               'model',
-               'year',
-               'mileage',
-               'sellingPrice',
-               'vehicleTitle',
-               'vehicleUrl',
-               'firstName',
-               'lastName',
-               'phone',
-               'message',
-               'read',
-               'createdAt'
-             ]) &&
-             data.keys().hasOnly([
-               'id',
-               'garageId',
-               'ownerId',
-               'garageSlug',
-               'garageTitle',
-               'listingId',
-               'vehicleId',
-               'brand',
-               'model',
-               'year',
-               'mileage',
-               'sellingPrice',
-               'vehicleTitle',
-               'vehiclePhoto',
-               'vehicleUrl',
-               'firstName',
-               'lastName',
-               'phone',
-               'email',
-               'message',
-               'read',
-               'createdAt'
-             ]) &&
-             data.id is string && data.id == inquiryId && isValidId(data.id) &&
-             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-             data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128 &&
-             data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
-             data.garageTitle is string && data.garageTitle.size() > 0 && data.garageTitle.size() <= 120 &&
-             data.listingId is string && isValidId(data.listingId) &&
-             (data.vehicleId == null || (data.vehicleId is string && isValidId(data.vehicleId))) &&
-             data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
-             data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
-             data.year is number && data.year >= 1900 && data.year <= 2100 &&
-             data.mileage is number && data.mileage >= 0 &&
-             data.sellingPrice is number && data.sellingPrice >= 0 &&
-             data.vehicleTitle is string && data.vehicleTitle.size() > 0 && data.vehicleTitle.size() <= 180 &&
-             (!('vehiclePhoto' in data) || (data.vehiclePhoto is string && data.vehiclePhoto.size() <= 400000)) &&
-             data.vehicleUrl is string && data.vehicleUrl.size() > 0 && data.vehicleUrl.size() <= 300 &&
-             data.firstName is string && data.firstName.size() > 0 && data.firstName.size() <= 80 &&
-             data.lastName is string && data.lastName.size() > 0 && data.lastName.size() <= 80 &&
-             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40 &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
-             data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
-             data.read is bool && data.read == false &&
-             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50;
+      return slug is string && slug.size() >= 2 && slug.size() <= 80 && slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
     }
 
     function ownsPublicGarage(slug) {
@@ -1795,42 +156,1077 @@ service cloud.firestore {
         );
     }
 
-    match /public_garages/{slug} {
+    match /test/connection {
       allow read: if true;
-      allow create: if isSignedIn() && isValidPublicSlug(slug) && isValidPublicGarage(incoming(), slug) && (
-        incoming().ownerId == request.auth.uid || isSuperAdmin()
-      );
-      allow update: if isSignedIn() && isValidPublicSlug(slug) && isValidPublicGarage(incoming(), slug) && (
+    }
+
+    match /users/{userId} {
+      function isValidUserProfile(data) {
+        return data.get('uid', '') == userId &&
+               data.get('email', null) is string && data.get('email', '').size() <= 160 &&
+               (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
+               data.get('role', '') in ['user', 'superadmin', 'platform_owner'] &&
+               data.get('planId', '') in ['starter', 'pro', 'enterprise'] &&
+               (!('plan' in data) || data.plan in ['starter', 'pro', 'enterprise']) &&
+               (!('subscriptionTier' in data) || data.subscriptionTier in ['starter', 'pro', 'enterprise']) &&
+               (!('billingCycle' in data) || data.billingCycle in ['monthly', 'annual']) &&
+               data.get('vehicleLimit', -1) is number && data.vehicleLimit >= 0 && data.vehicleLimit <= 10000 &&
+               optNumRange(data, 'mrrAmount', 0, 100000) &&
+               optStr(data, 'lastPaymentDate', 50) &&
+               optStr(data, 'nextRenewalDate', 50) &&
+               data.get('subscriptionStatus', '') in ['active', 'trial', 'past_due', 'canceled'];
+      }
+
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
         isSuperAdmin() ||
+        (resource == null &&
+         request.auth.uid == userId &&
+         incoming().role == 'user' &&
+         incoming().planId == 'starter' &&
+         incoming().get('plan', 'starter') == 'starter' &&
+         incoming().get('subscriptionTier', 'starter') == 'starter' &&
+         incoming().get('billingCycle', 'monthly') == 'monthly' &&
+         incoming().vehicleLimit <= 5 &&
+         incoming().subscriptionStatus in ['active', 'trial'] &&
+         incoming().get('mrrAmount', 0) == 0 &&
+         !('lastPaymentDate' in incoming()) &&
+         !('nextRenewalDate' in incoming())) ||
         (resource != null &&
-         existing().ownerId == request.auth.uid &&
-         incoming().ownerId == existing().ownerId &&
-         incoming().garageId == existing().garageId)
+         request.auth.uid == userId &&
+         incoming().role == existing().role &&
+         incoming().subscriptionStatus == existing().subscriptionStatus &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'displayName', 'garageName', 'profileType', 'activeVehiclesCount', 'updatedAt'
+         ]))
       );
-      allow delete: if isSignedIn() && isValidPublicSlug(slug) && (
+      allow delete: if isSuperAdmin();
+
+      match /team_members/{memberId} {
+        function isValidSubTeamMember(data) {
+          return data.keys().hasOnly([
+                   'id', 'ownerUserId', 'ownerUid', 'ownerEmail', 'ownerDisplayName',
+                   'garageId', 'garageName', 'email', 'name', 'displayName', 'role',
+                   'passwordHash', 'employeeUid', 'employeeFirebaseUid', 'blocked',
+                   'status', 'permissions', 'lastLoginAt', 'createdAt', 'updatedAt'
+                 ]) &&
+                 data.get('id', '') == memberId &&
+                 data.get('ownerUserId', '') == userId &&
+                 data.get('ownerUid', '') == userId &&
+                 reqStr(data, 'garageId', 128) &&
+                 data.get('role', '') == 'employee' &&
+                 reqStr(data, 'email', 160) &&
+                 reqStr(data, 'name', 120) &&
+                 (!('displayName' in data) || reqStr(data, 'displayName', 120)) &&
+                 optStr(data, 'passwordHash', 200) &&
+                 optStr(data, 'employeeUid', 128) &&
+                 optStr(data, 'employeeFirebaseUid', 128) &&
+                 data.get('blocked', null) is bool &&
+                 data.get('status', '') in ['active', 'blocked'] &&
+                 isValidTeamPermissionsMap(data.permissions) &&
+                 optStr(data, 'ownerEmail', 160) &&
+                 optStr(data, 'ownerDisplayName', 120) &&
+                 optStr(data, 'garageName', 120) &&
+                 optStr(data, 'lastLoginAt', 50) &&
+                 optStr(data, 'createdAt', 50) &&
+                 optStr(data, 'updatedAt', 50);
+        }
+
+        allow read: if isSignedIn() && request.auth.uid == userId;
+        allow create, update: if isSignedIn() && isValidId(memberId) &&
+                              isValidSubTeamMember(incoming()) &&
+                              (request.auth.uid == userId || isSuperAdmin());
+        allow delete: if isSignedIn() && isValidId(memberId) &&
+                      (request.auth.uid == userId || isSuperAdmin());
+      }
+    }
+
+    match /system_config/{configId} {
+      allow get: if true;
+      allow create, update, delete: if isSuperAdmin() && isValidId(configId) &&
+        (configId != 'global' || isValidSystemConfig(incoming()));
+    }
+
+    match /garages/{garageId} {
+      function isValidGarageWorkspace(data) {
+        return data.userId is string &&
+               (data.userId == request.auth.uid || isSuperAdmin()) &&
+               reqStr(data, 'name', 120) &&
+               data.entityType in ['morale', 'physique'] &&
+               (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
+               (!('taxRegime' in data) || data.taxRegime in ['sarl', 'sas', 'micro', 'custom', 'none']) &&
+               optNumRange(data, 'taxRatePercent', 0, 100) &&
+               (!('planId' in data) || data.planId in ['starter', 'pro', 'enterprise']) &&
+               (!('plan' in data) || data.plan in ['starter', 'pro', 'enterprise']) &&
+               (!('subscriptionTier' in data) || data.subscriptionTier in ['starter', 'pro', 'enterprise']) &&
+               (!('billingCycle' in data) || data.billingCycle in ['monthly', 'annual']);
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(garageId) && isValidGarageWorkspace(incoming()) && (
         isSuperAdmin() ||
-        (resource != null && existing().ownerId == request.auth.uid)
+        (resource == null &&
+         incoming().get('planId', 'starter') == 'starter' &&
+         incoming().get('plan', 'starter') == 'starter' &&
+         incoming().get('subscriptionTier', 'starter') == 'starter' &&
+         incoming().get('billingCycle', 'monthly') == 'monthly') ||
+        (resource != null &&
+         existing().userId == request.auth.uid &&
+         incoming().userId == existing().userId &&
+         !incoming().diff(existing()).affectedKeys().hasAny(['planId', 'plan', 'subscriptionTier', 'billingCycle']))
+      );
+      allow delete: if isSignedIn() && isValidId(garageId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /settings/branding {
+      allow get: if true;
+      allow create, update, delete: if isSuperAdmin() && isValidSystemConfig(incoming());
+    }
+
+    match /settings/ui_customization {
+      allow get: if true;
+      allow create, update, delete: if isSuperAdmin() &&
+        (!('overrides' in incoming()) || incoming().overrides is map) &&
+        (!('layout' in incoming()) || incoming().layout is map);
+    }
+
+    match /settings/copywriting {
+      allow get: if true;
+      allow create, update, delete: if isSuperAdmin() &&
+        (!('overrides' in incoming()) || incoming().overrides is map) &&
+        (!('layout' in incoming()) || incoming().layout is map);
+    }
+
+    match /settings/tax_defaults {
+      allow get: if true;
+      allow create, update: if isSuperAdmin() &&
+        incoming().keys().hasOnly(['config', 'updatedAt', 'updatedBy']) &&
+        ('config' in incoming()) && incoming().config is map;
+      allow delete: if isSuperAdmin();
+    }
+
+    match /platform_settings/cerfa_templates {
+      allow get: if true;
+      allow create, update: if isSuperAdmin() &&
+        incoming().keys().hasOnly(['cerfa_15776_02', 'cerfa_13750_07', 'declaration_achat', 'updatedAtIso', 'updatedBy', 'updatedAt']) &&
+        ('cerfa_15776_02' in incoming()) && incoming().cerfa_15776_02 is map &&
+        ('offsets' in incoming().cerfa_15776_02) && incoming().cerfa_15776_02.offsets is map &&
+        ('config' in incoming().cerfa_15776_02) && incoming().cerfa_15776_02.config is map &&
+        (!('cerfa_13750_07' in incoming()) || incoming().cerfa_13750_07 is map) &&
+        (!('declaration_achat' in incoming()) || incoming().declaration_achat is map) &&
+        optStr(incoming(), 'updatedAtIso', 50) &&
+        optStr(incoming(), 'updatedBy', 128);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /platform_settings/feature_flags {
+      allow get: if true;
+      allow create, update: if isSuperAdmin() &&
+        incoming().keys().hasOnly([
+          'cerfaGenerator', 'pnlCalculator', 'expenseAnalytics', 'multiGarage',
+          'repairChecklist', 'suppliersModule', 'documentsModule', 'exportsBackup',
+          'updatedAt', 'updatedAtIso', 'updatedBy'
+        ]) &&
+        optBool(incoming(), 'cerfaGenerator') &&
+        optBool(incoming(), 'pnlCalculator') &&
+        optBool(incoming(), 'expenseAnalytics') &&
+        optBool(incoming(), 'multiGarage') &&
+        optBool(incoming(), 'repairChecklist') &&
+        optBool(incoming(), 'suppliersModule') &&
+        optBool(incoming(), 'documentsModule') &&
+        optBool(incoming(), 'exportsBackup') &&
+        optStr(incoming(), 'updatedAtIso', 50) &&
+        optStr(incoming(), 'updatedBy', 128);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /platform_settings/subscription_plans {
+      allow get: if true;
+      allow create, update: if isSuperAdmin() &&
+        incoming().keys().hasOnly(['plans', 'updatedAt', 'updatedAtIso', 'updatedBy']) &&
+        ('plans' in incoming()) && incoming().plans is list &&
+        incoming().plans.size() > 0 && incoming().plans.size() <= 10 &&
+        optStr(incoming(), 'updatedAtIso', 50) &&
+        optStr(incoming(), 'updatedBy', 128);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /platform_audit_logs/{logId} {
+      allow create: if isSuperAdmin() && isValidId(logId) &&
+        incoming().keys().hasAll(['id', 'section', 'actionType', 'actorUid', 'actorEmail', 'actorRole', 'targetDoc', 'summary', 'changes', 'timestamp']) &&
+        incoming().keys().hasOnly(['id', 'section', 'actionType', 'actorUid', 'actorEmail', 'actorRole', 'targetDoc', 'summary', 'changes', 'timestamp']) &&
+        incoming().id == logId &&
+        incoming().section in ['feature_flags', 'tax_defaults'] &&
+        incoming().actionType in ['feature_flag_updated', 'feature_flags_bulk_saved', 'feature_flags_reset', 'tax_defaults_updated', 'tax_defaults_reset'] &&
+        reqStr(incoming(), 'actorUid', 128) &&
+        reqStr(incoming(), 'actorEmail', 160) &&
+        incoming().actorRole in ['superadmin', 'platform_owner'] &&
+        reqStr(incoming(), 'targetDoc', 160) &&
+        reqStr(incoming(), 'summary', 240) &&
+        incoming().changes is list && incoming().changes.size() <= 40 &&
+        reqStr(incoming(), 'timestamp', 50);
+      allow update, delete: if false;
+    }
+
+    match /settings/{settingsId} {
+      function isValidGarageSettings(data) {
+        return data.get('name', null) is string && data.get('name', '').size() <= 120 &&
+               (!('entityType' in data) || data.entityType in ['morale', 'physique']) &&
+               (!('profileType' in data) || data.profileType in ['particulier', 'micro_entrepreneur']) &&
+               (!('taxRegime' in data) || data.taxRegime in ['sarl', 'sas', 'micro', 'custom', 'none']) &&
+               optNumRange(data, 'taxRatePercent', 0, 100) &&
+               (!('businessProfiles' in data) || (data.businessProfiles is list && data.businessProfiles.size() <= 20)) &&
+               (!('personalProfiles' in data) || (data.personalProfiles is list && data.personalProfiles.size() <= 50)) &&
+               (!('voDeskStatuses' in data) || (data.voDeskStatuses is list && data.voDeskStatuses.size() <= 10)) &&
+               optBool(data, 'hideSensitivePrices') &&
+               (!('billingRates' in data) || (
+                 data.billingRates is map &&
+                 optNum(data.billingRates, 't1', 0) &&
+                 optNum(data.billingRates, 't2', 0) &&
+                 optNum(data.billingRates, 't3', 0) &&
+                 optNumRange(data.billingRates, 'defaultVatRate', 0, 100) &&
+                 optNumRange(data.billingRates, 'defaultDueDays', 0, 365)
+               ));
+      }
+
+      allow get: if isSignedIn() && isValidId(settingsId) && (
+        settingsId.matches('^' + request.auth.uid + '_.*') ||
+        (isActiveEmployeeDoc() && employeeHasFinanceAccess() && settingsId.matches('^' + employeeOwnerUid() + '_.*'))
+      );
+      allow create, update: if isSignedIn() && isValidId(settingsId) &&
+        (settingsId.matches('^' + request.auth.uid + '_.*') || isSuperAdmin()) &&
+        isValidGarageSettings(incoming());
+      allow delete: if isSignedIn() && isValidId(settingsId) &&
+        (settingsId.matches('^' + request.auth.uid + '_.*') || isSuperAdmin());
+    }
+
+    match /vehicles/{vehicleId} {
+      function isValidVehicle(data) {
+        return data.userId is string &&
+               reqStr(data, 'make', 80) &&
+               reqStr(data, 'model', 80) &&
+               data.year is number && data.year >= 1900 && data.year <= 2100 &&
+               data.mileage is number && data.mileage >= 0 &&
+               data.purchasePrice is number && data.purchasePrice >= 0 &&
+               data.status is string && data.status.size() > 0 && data.status.size() <= 64 && data.status.matches('^[a-zA-Z0-9_\\-]+$') &&
+               (!('purchaseStatus' in data) || data.purchaseStatus in ['micro', 'particulier']) &&
+               (!('purchaseBasis' in data) || data.purchaseBasis in ['company', 'private']) &&
+               (!('purchasePaymentMethod' in data) || data.purchasePaymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other']) &&
+               optStr(data, 'sellerProfileId', 128) &&
+               optStr(data, 'clientId', 128) &&
+               optStr(data, 'registrationNumber', 30) &&
+               optNum(data, 'totalExpenses', 0) &&
+               optNum(data, 'totalInvested', 0) &&
+               (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
+               optStr(data, 'createdByUserId', 128) &&
+               optStr(data, 'createdByName', 120) &&
+               optStr(data, 'createdByEmail', 160) &&
+               optStr(data, 'versionConstructeur', 140) &&
+               optStr(data, 'finitionConstructeur', 80) &&
+               optStr(data, 'firstRegistrationDate', 30) &&
+               optStr(data, 'bodyType', 60) &&
+               optNumRange(data, 'doors', 2, 9) &&
+               optNumRange(data, 'seats', 1, 15) &&
+               optNumRange(data, 'fiscalPowerCv', 1, 200) &&
+               (!('critAir' in data) || data.critAir in ['0', '1', '2', '3', '4', '5', '']) &&
+               optNumRange(data, 'warrantyMonths', 0, 120);
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(vehicleId) && isValidVehicle(incoming()) && (
+        (resource == null && (
+          incoming().userId == request.auth.uid ||
+          (isActiveEmployeeOf(incoming().userId) && employeePermissions().canAddVehicles == true) ||
+          isSuperAdmin()
+        )) ||
+        (resource != null && incoming().userId == existing().userId && (
+          existing().userId == request.auth.uid ||
+          isActiveFinanceEmployeeOf(existing().userId) ||
+          (isActiveEmployeeOf(existing().userId) &&
+           employeePermissions().canEditAndSellVehicles == true &&
+           !incoming().diff(existing()).affectedKeys().hasAny([
+             'purchasePrice', 'repairCostTotal', 'generalExpensesTotal',
+             'totalExpenses', 'totalInvested', 'netProfit', 'marginPercentage', 'userId'
+           ])) ||
+          isSuperAdmin()
+        ))
+      );
+      allow delete: if isSignedIn() && isValidId(vehicleId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveEmployeeOf(existing().userId) && employeePermissions().canDeleteVehicles == true) ||
+        isSuperAdmin()
+      );
+
+      match /repairs/{repairId} {
+        function parentVehicleOwner() {
+          return get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId;
+        }
+        function isValidRepairTask(data) {
+          return data.userId is string &&
+                 data.vehicleId is string &&
+                 reqStr(data, 'title', 160) &&
+                 data.status in ['todo', 'in_progress', 'done'] &&
+                 data.partsCost is number && data.partsCost >= 0 &&
+                 data.laborCost is number && data.laborCost >= 0;
+        }
+
+        allow read: if isSignedIn() && ownerOrFinanceEmployee(parentVehicleOwner());
+        allow create, update: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) && isValidRepairTask(incoming()) && (
+          (resource == null && (
+            parentVehicleOwner() == request.auth.uid ||
+            isActiveFinanceEmployeeOf(parentVehicleOwner()) ||
+            (isActiveEmployeeOf(parentVehicleOwner()) &&
+             employeePermissions().canUseChecklistAndReminders == true &&
+             incoming().partsCost == 0 && incoming().laborCost == 0) ||
+            isSuperAdmin()
+          )) ||
+          (resource != null && incoming().userId == existing().userId && (
+            (parentVehicleOwner() == request.auth.uid && existing().userId == request.auth.uid) ||
+            isActiveFinanceEmployeeOf(parentVehicleOwner()) ||
+            (isActiveEmployeeOf(parentVehicleOwner()) &&
+             isActiveEmployeeOf(existing().userId) &&
+             employeePermissions().canUseChecklistAndReminders == true &&
+             incoming().partsCost == existing().partsCost &&
+             incoming().laborCost == existing().laborCost) ||
+            isSuperAdmin()
+          ))
+        );
+        allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(repairId) && (
+          (parentVehicleOwner() == request.auth.uid && existing().userId == request.auth.uid) ||
+          isActiveFinanceEmployeeOf(parentVehicleOwner()) ||
+          isSuperAdmin()
+        );
+      }
+
+      match /expenses/{expenseId} {
+        function parentVehicleOwner() {
+          return get(/databases/$(database)/documents/vehicles/$(vehicleId)).data.userId;
+        }
+        function employeeHasAnyExpensePermission() {
+          return employeePermissions() is map && (
+            employeeHasFinanceAccess() ||
+            employeePermissions().get('canUseChecklistAndReminders', false) == true ||
+            employeePermissions().get('canEditAndSellVehicles', false) == true ||
+            employeePermissions().get('canAddVehicles', false) == true
+          );
+        }
+        function isOwnEmployeeExpense(data) {
+          return data.get('createdByRole', '') == 'employee' && (
+            (hasAuthEmail() && data.get('createdByEmail', '') is string && data.get('createdByEmail', '').lower() == authEmailLower()) ||
+            (data.get('createdByUserId', '') is string && (
+              data.get('createdByUserId', '') == request.auth.uid ||
+              ('memberId' in empDoc() && empDoc().memberId is string && data.get('createdByUserId', '') == empDoc().memberId)
+            ))
+          );
+        }
+        function isValidGeneralExpense(data) {
+          return data.userId is string &&
+                 data.vehicleId is string &&
+                 data.category is string && data.category.size() >= 1 && data.category.size() <= 64 && data.category.matches('^[a-zA-Z0-9_\\-]+$') &&
+                 reqStr(data, 'description', 200) &&
+                 data.amount is number && data.amount >= 0 &&
+                 data.date is string &&
+                 (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
+                 optStr(data, 'createdByUserId', 128) &&
+                 optStr(data, 'createdByName', 120) &&
+                 optStr(data, 'createdByEmail', 160);
+        }
+
+        function canEmpExpense(ownerUid, data) {
+          return isActiveEmployeeOf(ownerUid) &&
+            employeeHasAnyExpensePermission() &&
+            (employeeHasFinanceAccess() || isOwnEmployeeExpense(data));
+        }
+
+        allow read: if isSignedIn() && (
+          ownerOrFinanceEmployee(parentVehicleOwner()) ||
+          (isActiveEmployeeOf(parentVehicleOwner()) && employeeHasAnyExpensePermission() && isOwnEmployeeExpense(resource.data))
+        );
+        allow create, update: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) && isValidGeneralExpense(incoming()) && (
+          (resource == null &&
+           incoming().vehicleId == vehicleId &&
+           incoming().userId == parentVehicleOwner() && (
+             incoming().userId == request.auth.uid ||
+             isSuperAdmin() ||
+             canEmpExpense(incoming().userId, incoming())
+           )) ||
+          (resource != null &&
+           incoming().userId == existing().userId &&
+           incoming().vehicleId == existing().vehicleId && (
+             (existing().userId == request.auth.uid && parentVehicleOwner() == request.auth.uid) ||
+             isSuperAdmin() ||
+             (canEmpExpense(existing().userId, existing()) &&
+              (employeeHasFinanceAccess() || (
+                isOwnEmployeeExpense(incoming()) &&
+                !incoming().diff(existing()).affectedKeys().hasAny(['createdByRole', 'createdByUserId', 'createdByEmail', 'userId', 'vehicleId'])
+              )))
+           ))
+        );
+        allow delete: if isSignedIn() && isValidId(vehicleId) && isValidId(expenseId) && (
+          (existing().userId == request.auth.uid && parentVehicleOwner() == request.auth.uid) ||
+          isSuperAdmin() ||
+          canEmpExpense(existing().userId, existing())
+        );
+      }
+    }
+
+    match /suppliers/{supplierId} {
+      function isValidSupplier(data) {
+        return data.userId is string &&
+               reqStr(data, 'name', 120) &&
+               data.type in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
+               optStr(data, 'garageId', 128) &&
+               (!('supplierMode' in data) || data.supplierMode in ['individual', 'professional']) &&
+               (!('professionalOrigin' in data) || data.professionalOrigin in ['french', 'foreign']) &&
+               optStr(data, 'contactPerson', 120) &&
+               optStr(data, 'phone', 40) &&
+               optStr(data, 'email', 160) &&
+               optStr(data, 'city', 100) &&
+               optStr(data, 'postalCode', 20) &&
+               optStr(data, 'country', 80) &&
+               optStr(data, 'address', 240) &&
+               optStr(data, 'siret', 30) &&
+               optStr(data, 'vatNumber', 40) &&
+               optStr(data, 'notes', 1000) &&
+               (!('civility' in data) || data.civility in ['M', 'Mme', '']) &&
+               optStr(data, 'lastName', 80) &&
+               optStr(data, 'firstName', 80) &&
+               optStr(data, 'professionOrQuality', 120) &&
+               (!('identityDocType' in data) || data.identityDocType in ['cni', 'passport', 'driving_license', 'residence_permit', 'other', '']) &&
+               optStr(data, 'identityDocNumber', 80) &&
+               optStr(data, 'identityDocIssueDate', 30) &&
+               optStr(data, 'identityDocIssuer', 160) &&
+               optStr(data, 'repLastName', 80) &&
+               optStr(data, 'repFirstName', 80) &&
+               optStr(data, 'repAddress', 240) &&
+               optBool(data, 'isConsignor') &&
+               optBool(data, 'isDemo');
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(supplierId) && isValidSupplier(incoming()) && (
+        isSuperAdmin() ||
+        (ownerOrFinanceEmployee(incoming().userId) && (resource == null || incoming().userId == existing().userId))
+      );
+      allow delete: if isSignedIn() && isValidId(supplierId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /clients/{clientId} {
+      function isValidClient(data) {
+        return data.userId is string &&
+               data.type in ['individual', 'company'] &&
+               reqStr(data, 'name', 140) &&
+               optStr(data, 'garageId', 128) &&
+               (!('civility' in data) || data.civility in ['M', 'Mme', '']) &&
+               optStr(data, 'lastName', 80) &&
+               optStr(data, 'firstName', 80) &&
+               optStr(data, 'birthDate', 30) &&
+               optStr(data, 'birthPlace', 120) &&
+               (!('identityDocType' in data) || data.identityDocType in ['cni', 'passport', 'driving_license', 'residence_permit', 'other', '']) &&
+               optStr(data, 'identityDocNumber', 80) &&
+               optStr(data, 'identityDocIssueDate', 30) &&
+               optStr(data, 'identityDocIssuer', 160) &&
+               optStr(data, 'companyName', 140) &&
+               optStr(data, 'siret', 30) &&
+               optStr(data, 'vatNumber', 40) &&
+               optStr(data, 'repLastName', 80) &&
+               optStr(data, 'repFirstName', 80) &&
+               optStr(data, 'repRole', 120) &&
+               optStr(data, 'contactPerson', 120) &&
+               optStr(data, 'phone', 40) &&
+               optStr(data, 'email', 160) &&
+               optStr(data, 'address', 240) &&
+               optStr(data, 'postalCode', 20) &&
+               optStr(data, 'city', 100) &&
+               optStr(data, 'country', 80) &&
+               optStr(data, 'streetNumber', 20) &&
+               optStr(data, 'streetExtension', 20) &&
+               optStr(data, 'streetType', 40) &&
+               optStr(data, 'streetName', 160) &&
+               optStr(data, 'notes', 1000) &&
+               optBool(data, 'isDemo');
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(clientId) && isValidClient(incoming()) && (
+        isSuperAdmin() ||
+        (ownerOrActiveEmployee(incoming().userId) && (resource == null || incoming().userId == existing().userId))
+      );
+      allow delete: if isSignedIn() && isValidId(clientId) && (existing().userId == request.auth.uid || isActiveEmployeeOf(existing().userId) || isSuperAdmin());
+    }
+
+    match /purchases/{purchaseId} {
+      function isValidPurchase(data) {
+        return data.userId is string &&
+               reqStr(data, 'supplierId', 128) &&
+               reqStr(data, 'supplierName', 120) &&
+               data.supplierType in ['private_seller', 'dealership', 'auction', 'parts_supplier', 'workshop', 'transport_company'] &&
+               data.category in ['vehicle', 'parts', 'repair', 'transport', 'other'] &&
+               reqStr(data, 'description', 240) &&
+               data.amount is number && data.amount >= 0 &&
+               reqStr(data, 'date', 30) &&
+               data.paymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other'] &&
+               data.vehicleDocuments is list && data.vehicleDocuments.size() <= 20 &&
+               optStr(data, 'garageId', 128) &&
+               optStr(data, 'vehicleId', 128) &&
+               optStr(data, 'vehicleLabel', 160) &&
+               optStr(data, 'invoiceNumber', 80) &&
+               optStr(data, 'invoiceProofName', 160) &&
+               optStr(data, 'notes', 1000);
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(purchaseId) && isValidPurchase(incoming()) && (
+        isSuperAdmin() ||
+        (ownerOrFinanceEmployee(incoming().userId) && (resource == null || incoming().userId == existing().userId))
+      );
+      allow delete: if isSignedIn() && isValidId(purchaseId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /garage_documents/{documentId} {
+      function isValidGarageDocument(data) {
+        return data.userId is string &&
+               reqStr(data, 'title', 160) &&
+               data.category in [
+                 'carte_grise', 'certificat_cession', 'controle_technique',
+                 'facture_achat', 'facture_reparation', 'facture_vente',
+                 'photos_vehicule', 'contrats', 'justificatif_paiement', 'documents_administratifs'
+               ] &&
+               data.bindingType in ['vehicle', 'client'] &&
+               reqStr(data, 'fileName', 200) &&
+               reqStr(data, 'mimeType', 100) &&
+               data.fileSize is number && data.fileSize >= 0 &&
+               data.fileUrl is string && data.fileUrl.size() > 0 &&
+               reqStr(data, 'documentDate', 30) &&
+               optStr(data, 'garageId', 128) &&
+               optStr(data, 'vehicleId', 128) &&
+               optStr(data, 'vehicleLabel', 160) &&
+               optStr(data, 'clientName', 140) &&
+               optStr(data, 'clientEmail', 160) &&
+               optStr(data, 'clientPhone', 40) &&
+               optStr(data, 'notes', 1000);
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(documentId) && isValidGarageDocument(incoming()) && (
+        isSuperAdmin() ||
+        (ownerOrFinanceEmployee(incoming().userId) && (resource == null || incoming().userId == existing().userId))
+      );
+      allow delete: if isSignedIn() && isValidId(documentId) && (existing().userId == request.auth.uid || isActiveFinanceEmployeeOf(existing().userId) || isSuperAdmin());
+    }
+
+    match /document_history/{eventId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create: if isSignedIn() && isValidId(eventId) &&
+        incoming().userId is string && ownerOrFinanceEmployee(incoming().userId) &&
+        reqStr(incoming(), 'documentId', 128) &&
+        reqStr(incoming(), 'documentTitle', 160) &&
+        incoming().category in [
+          'carte_grise', 'certificat_cession', 'controle_technique',
+          'facture_achat', 'facture_reparation', 'facture_vente',
+          'photos_vehicule', 'contrats', 'justificatif_paiement', 'documents_administratifs'
+        ] &&
+        incoming().action in ['uploaded', 'updated', 'downloaded', 'linked', 'deleted'] &&
+        reqStr(incoming(), 'timestamp', 50) &&
+        optStr(incoming(), 'garageId', 128) &&
+        optStr(incoming(), 'actorEmail', 160) &&
+        optStr(incoming(), 'vehicleId', 128) &&
+        optStr(incoming(), 'vehicleLabel', 160) &&
+        optStr(incoming(), 'clientName', 140) &&
+        optStr(incoming(), 'details', 300);
+      allow delete: if isSignedIn() && isValidId(eventId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /user_activity_logs/{logId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create: if isSignedIn() && isValidId(logId) &&
+        incoming().userId is string && ownerOrActiveEmployee(incoming().userId) &&
+        reqStr(incoming(), 'actorEmail', 160) &&
+        incoming().action in [
+          'export_csv', 'export_excel', 'export_pdf', 'export_facturx',
+          'backup_created', 'backup_restored',
+          'vehicle_created', 'vehicle_updated', 'vehicle_sold', 'vehicle_deleted',
+          'supplier_created', 'client_created', 'purchase_created', 'document_uploaded',
+          'settings_updated', 'tax_settings_updated', 'is_calculation_recorded',
+          'auth_login', 'billing_doc_created', 'billing_doc_updated'
+        ] &&
+        reqStr(incoming(), 'targetLabel', 200) &&
+        reqStr(incoming(), 'timestamp', 50) &&
+        optStr(incoming(), 'garageId', 128) &&
+        optStr(incoming(), 'entityType', 40) &&
+        optStr(incoming(), 'entityId', 128) &&
+        optStr(incoming(), 'details', 500);
+      allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /change_logs/{logId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create: if isSignedIn() && isValidId(logId) &&
+        incoming().userId is string && ownerOrActiveEmployee(incoming().userId) &&
+        reqStr(incoming(), 'actorEmail', 160) &&
+        incoming().operation in ['create', 'update', 'delete', 'restore'] &&
+        incoming().entityType in ['vehicle', 'repair', 'expense', 'supplier', 'client', 'purchase', 'document', 'billing_document', 'billing_catalog', 'settings', 'backup'] &&
+        reqStr(incoming(), 'entityId', 128) &&
+        reqStr(incoming(), 'entityLabel', 200) &&
+        incoming().changes is list &&
+        reqStr(incoming(), 'timestamp', 50) &&
+        optStr(incoming(), 'garageId', 128);
+      allow delete: if isSignedIn() && isValidId(logId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /backup_snapshots/{snapshotId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(snapshotId) &&
+        incoming().userId == request.auth.uid &&
+        reqStr(incoming(), 'label', 160) &&
+        reqStr(incoming(), 'actorEmail', 160) &&
+        reqStr(incoming(), 'createdAt', 50) &&
+        incoming().sizeBytes is number && incoming().sizeBytes >= 0 &&
+        incoming().counts is map &&
+        optStr(incoming(), 'garageId', 128) &&
+        optStr(incoming(), 'payloadJson', 850000);
+      allow delete: if isSignedIn() && isValidId(snapshotId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /billing_documents/{documentId} {
+      function isValidBillingDocument(data) {
+        return data.userId is string &&
+               data.type in ['devis', 'facture', 'odr'] &&
+               data.status in ['draft', 'sent', 'accepted', 'refused', 'converted', 'signed', 'issued', 'pending', 'paid'] &&
+               reqStr(data, 'issueDate', 30) &&
+               data.clientType in ['individual', 'company'] &&
+               data.clientName is string && data.clientName.size() <= 160 &&
+               data.lines is list && data.lines.size() <= 100 &&
+               data.partsHt is number && data.partsHt >= 0 &&
+               data.laborHt is number && data.laborHt >= 0 &&
+               data.forfaitsHt is number && data.forfaitsHt >= 0 &&
+               data.sivTotal is number && data.sivTotal >= 0 &&
+               data.totalHt is number && data.totalHt >= 0 &&
+               data.totalTva is number && data.totalTva >= 0 &&
+               data.totalTtc is number && data.totalTtc >= 0 &&
+               optStr(data, 'garageId', 128) &&
+               optStr(data, 'docNumber', 40) &&
+               optStr(data, 'dueDate', 30) &&
+               optStr(data, 'vehicleId', 128) &&
+               optStr(data, 'vehicleLabel', 160) &&
+               optStr(data, 'vehicleMake', 80) &&
+               optStr(data, 'vehicleModel', 80) &&
+               optStr(data, 'vehiclePlate', 30) &&
+               optStr(data, 'vehicleVin', 40) &&
+               optNum(data, 'vehicleMileage', 0) &&
+               optStr(data, 'clientId', 128) &&
+               optStr(data, 'clientLastName', 80) &&
+               optStr(data, 'clientFirstName', 80) &&
+               optStr(data, 'clientCompanyName', 140) &&
+               optStr(data, 'clientSiret', 30) &&
+               optStr(data, 'clientPhone', 40) &&
+               optStr(data, 'clientEmail', 160) &&
+               optStr(data, 'clientAddress', 240) &&
+               optStr(data, 'clientPostalCode', 20) &&
+               optStr(data, 'clientCity', 100) &&
+               optStr(data, 'clientCountry', 80) &&
+               (!('selectedLaborTier' in data) || data.selectedLaborTier in ['T1', 'T2', 'T3']) &&
+               optNum(data, 'appliedLaborRateHt', 0) &&
+               (!('paymentMethod' in data) || data.paymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other', '']) &&
+               optStr(data, 'paymentReference', 120) &&
+               (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'partial', 'paid']) &&
+               optStr(data, 'notes', 2000) &&
+               optStr(data, 'convertedFromId', 128) &&
+               optStr(data, 'convertedFromNumber', 40) &&
+               optStr(data, 'convertedToId', 128) &&
+               optStr(data, 'convertedToNumber', 40) &&
+               optBool(data, 'isDemo');
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming()) && (
+        resource == null || incoming().userId == existing().userId
+      ) && (
+        incoming().userId == request.auth.uid ||
+        (isActiveFinanceEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(documentId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveFinanceEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
       );
     }
 
-    match /public_listings/{listingId} {
-      allow read: if true;
-      allow create: if isSignedIn() && isValidId(listingId) && isValidPublicListing(incoming(), listingId) && (
+    match /billing_catalog/{itemId} {
+      function isValidBillingCatalogItem(data) {
+        return data.userId is string &&
+               data.type in ['piece', 'labor', 'forfait'] &&
+               reqStr(data, 'name', 160) &&
+               data.salePriceHt is number && data.salePriceHt >= 0 &&
+               data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 100 &&
+               optStr(data, 'garageId', 128) &&
+               optStr(data, 'ref', 60) &&
+               optNum(data, 'purchasePriceHt', 0) &&
+               optBool(data, 'isDemo');
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(itemId) && isValidBillingCatalogItem(incoming()) && (
         isSuperAdmin() ||
-        (canManagePublicGarageListings(incoming().garageSlug) &&
-         get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId)
+        (ownerOrFinanceEmployee(incoming().userId) && (resource == null || incoming().userId == existing().userId))
       );
-      allow update: if isSignedIn() && isValidId(listingId) && isValidPublicListing(incoming(), listingId) && (
+      allow delete: if isSignedIn() && isValidId(itemId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /expense_templates/{templateId} {
+      function isValidExpenseTemplate(data) {
+        return data.keys().hasAll(['userId', 'label', 'category']) &&
+               data.keys().hasOnly(['id', 'userId', 'label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'createdAt', 'updatedAt']) &&
+               data.userId is string &&
+               reqStr(data, 'label', 140) &&
+               data.category is string && data.category.size() >= 1 && data.category.size() <= 64 && data.category.matches('^[a-zA-Z0-9_\\-]+$') &&
+               (!('id' in data) || isValidId(data.id)) &&
+               (!('sourceLang' in data) || data.sourceLang in ['fr', 'ru', 'hy', 'ka', 'en']) &&
+               optBool(data, 'isDefault') &&
+               optBool(data, 'isDeleted') &&
+               optStr(data, 'createdAt', 50) &&
+               optStr(data, 'updatedAt', 50) &&
+               (!('labels' in data) || (
+                 data.labels is map &&
+                 data.labels.keys().hasOnly(['fr', 'ru', 'hy', 'ka', 'en']) &&
+                 optStr(data.labels, 'fr', 140) &&
+                 optStr(data.labels, 'ru', 140) &&
+                 optStr(data.labels, 'hy', 140) &&
+                 optStr(data.labels, 'ka', 140) &&
+                 optStr(data.labels, 'en', 140)
+               ));
+      }
+
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveEmployeeOf(resource.data.userId));
+      allow create, update: if isSignedIn() && isValidId(templateId) && isValidExpenseTemplate(incoming()) && (
         isSuperAdmin() ||
-        (resource != null &&
-         canManagePublicGarageListings(incoming().garageSlug) &&
-         get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
-         incoming().garageId == existing().garageId &&
-         incoming().vehicleId == existing().vehicleId &&
-         (canManagePublicGarageListings(existing().garageSlug) ||
-          (existing().vehicleId is string &&
+        (ownerOrActiveEmployee(incoming().userId) && (
+          resource == null ||
+          (incoming().userId == existing().userId &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['label', 'labels', 'category', 'sourceLang', 'isDefault', 'isDeleted', 'updatedAt']))
+        ))
+      );
+      allow delete: if isSignedIn() && isValidId(templateId) && (existing().userId == request.auth.uid || isSuperAdmin());
+    }
+
+    match /warranties/{warrantyId} {
+      function isValidWarranty(data) {
+        return data.keys().hasAll([
+                 'userId', 'sourceMode', 'docNumber', 'vehicleMake', 'vehicleModel',
+                 'buyerName', 'startDate', 'durationMonths', 'endDate', 'mileageLimitKm', 'coveredComponents'
+               ]) &&
+               data.keys().hasOnly([
+                 'id', 'userId', 'garageId', 'sourceMode', 'docNumber',
+                 'vehicleId', 'vehiclePlate', 'vehicleMake', 'vehicleModel',
+                 'vehicleMileage', 'vehicleVin', 'buyerName', 'buyerPhone',
+                 'buyerAddress', 'buyerEmail', 'startDate', 'durationMonths',
+                 'endDate', 'mileageLimitKm', 'coveredComponents', 'conditionsText',
+                 'createdByRole', 'createdByUserId', 'createdByName', 'createdByEmail',
+                 'createdAt', 'updatedAt'
+               ]) &&
+               data.userId is string &&
+               data.sourceMode in ['from_vehicle', 'manual'] &&
+               data.docNumber is string && data.docNumber.size() >= 1 && data.docNumber.size() <= 40 && data.docNumber.matches('^[0-9]+$') &&
+               reqStr(data, 'vehicleMake', 80) &&
+               reqStr(data, 'vehicleModel', 80) &&
+               reqStr(data, 'buyerName', 160) &&
+               data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 30 &&
+               data.durationMonths is number && data.durationMonths >= 1 && data.durationMonths <= 120 &&
+               data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 30 &&
+               data.mileageLimitKm is number && data.mileageLimitKm >= 0 &&
+               data.coveredComponents is list && data.coveredComponents.size() <= 30 &&
+               (data.coveredComponents.size() == 0 || (data.coveredComponents[0] is string && data.coveredComponents[0].size() <= 80)) &&
+               (!('id' in data) || isValidId(data.id)) &&
+               optStr(data, 'garageId', 128) &&
+               optStr(data, 'vehicleId', 128) &&
+               optStr(data, 'vehiclePlate', 30) &&
+               optNum(data, 'vehicleMileage', 0) &&
+               optStr(data, 'vehicleVin', 40) &&
+               optStr(data, 'buyerPhone', 40) &&
+               optStr(data, 'buyerAddress', 240) &&
+               optStr(data, 'buyerEmail', 160) &&
+               optStr(data, 'conditionsText', 4000) &&
+               (!('createdByRole' in data) || data.createdByRole in ['owner', 'employee']) &&
+               optStr(data, 'createdByUserId', 128) &&
+               optStr(data, 'createdByName', 120) &&
+               optStr(data, 'createdByEmail', 160) &&
+               optStr(data, 'createdAt', 50) &&
+               optStr(data, 'updatedAt', 50);
+      }
+
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        (isActiveEmployeeOf(resource.data.userId) && (employeePermissions().canCreateDocsAndWarranty == true || employeeHasFinanceAccess()))
+      );
+      allow create, update: if isSignedIn() && isValidId(warrantyId) && isValidWarranty(incoming()) && (
+        resource == null ||
+        (incoming().userId == existing().userId &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'garageId', 'sourceMode', 'docNumber', 'vehicleId', 'vehiclePlate',
+           'vehicleMake', 'vehicleModel', 'vehicleMileage', 'vehicleVin',
+           'buyerName', 'buyerPhone', 'buyerAddress', 'buyerEmail',
+           'startDate', 'durationMonths', 'endDate', 'mileageLimitKm',
+           'coveredComponents', 'conditionsText', 'updatedAt'
+         ]))
+      ) && (
+        incoming().userId == request.auth.uid ||
+        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(warrantyId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
+        isSuperAdmin()
+      );
+    }
+
+    match /reminders/{reminderId} {
+      function isValidReminder(data) {
+        return data.keys().hasAll(['userId', 'text', 'date', 'completed']) &&
+               data.keys().hasOnly([
+                 'id', 'userId', 'garageId', 'text', 'date', 'time',
+                 'vehicleId', 'vehicleLabel', 'completed', 'completedAt', 'createdAt', 'updatedAt'
+               ]) &&
+               data.userId is string &&
+               reqStr(data, 'text', 500) &&
+               data.date is string && data.date.size() >= 4 && data.date.size() <= 30 &&
+               data.completed is bool &&
+               (!('id' in data) || isValidId(data.id)) &&
+               optStr(data, 'garageId', 128) &&
+               optStr(data, 'time', 10) &&
+               optStr(data, 'vehicleId', 128) &&
+               optStr(data, 'vehicleLabel', 160) &&
+               optStr(data, 'completedAt', 50) &&
+               optStr(data, 'createdAt', 50) &&
+               optStr(data, 'updatedAt', 50);
+      }
+
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        (isActiveEmployeeOf(resource.data.userId) && (employeePermissions().canUseChecklistAndReminders == true || employeeHasFinanceAccess()))
+      );
+      allow create, update: if isSignedIn() && isValidId(reminderId) && isValidReminder(incoming()) && (
+        resource == null ||
+        (incoming().userId == existing().userId &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'garageId', 'text', 'date', 'time', 'vehicleId', 'vehicleLabel',
+           'completed', 'completedAt', 'updatedAt'
+         ]))
+      ) && (
+        incoming().userId == request.auth.uid ||
+        (isActiveEmployeeOf(incoming().userId) && employeePermissions().canUseChecklistAndReminders == true) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(reminderId) && (
+        existing().userId == request.auth.uid ||
+        (isActiveEmployeeOf(existing().userId) && employeePermissions().canUseChecklistAndReminders == true) ||
+        isSuperAdmin()
+      );
+    }
+
+    match /team_access/{email} {
+      function isValidEmailDocId(id) {
+        return id is string && id.size() >= 3 && id.size() <= 160 && id.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+      }
+      function isValidTeamAccessDocId(id) {
+        return isValidEmailDocId(id) || isValidId(id);
+      }
+      function existingOwnerUid(data) {
+        return data.get('ownerUserId', data.get('ownerUid', ''));
+      }
+      function isValidTeamAccess(data) {
+        return data.keys().hasOnly([
+                 'email', 'employeeEmail', 'employeeUid', 'employeeFirebaseUid', 'memberId',
+                 'ownerUserId', 'ownerUid', 'ownerEmail', 'ownerDisplayName',
+                 'garageId', 'garageName', 'name', 'displayName', 'status', 'blocked',
+                 'permissions', 'createdAt', 'updatedAt'
+               ]) &&
+               isValidTeamPermissionsMap(data.permissions) &&
+               (reqStr(data, 'ownerUserId', 128) || reqStr(data, 'ownerUid', 128)) &&
+               (!('ownerUserId' in data) || !('ownerUid' in data) || data.ownerUserId == data.ownerUid) &&
+               (reqStr(data, 'email', 160) || reqStr(data, 'employeeEmail', 160)) &&
+               (!isValidEmailDocId(email) || data.get('email', '') == email || data.get('employeeEmail', '') == email) &&
+               (reqStr(data, 'name', 120) || reqStr(data, 'displayName', 120)) &&
+               data.status in ['active', 'blocked'] &&
+               optBool(data, 'blocked') &&
+               optStr(data, 'employeeUid', 128) &&
+               optStr(data, 'employeeFirebaseUid', 128) &&
+               (!('memberId' in data) || reqStr(data, 'memberId', 128)) &&
+               (!('garageId' in data) || reqStr(data, 'garageId', 128)) &&
+               optStr(data, 'garageName', 120) &&
+               optStr(data, 'ownerEmail', 160) &&
+               optStr(data, 'ownerDisplayName', 120) &&
+               optStr(data, 'createdAt', 50) &&
+               optStr(data, 'updatedAt', 50);
+      }
+
+      allow get: if isSignedIn() && isValidTeamAccessDocId(email) && (
+        (hasAuthEmail() && authEmailLower() == email) ||
+        request.auth.uid == email ||
+        (resource != null && (
+          isRecordOwner(existing()) ||
+          existing().get('employeeUid', '') == request.auth.uid ||
+          existing().get('employeeFirebaseUid', '') == request.auth.uid ||
+          (hasAuthEmail() && (
+            existing().get('email', '') == authEmailLower() ||
+            existing().get('employeeEmail', '') == authEmailLower()
+          ))
+        ))
+      );
+      allow list: if isSignedIn() && (
+        isRecordOwner(resource.data) ||
+        resource.data.get('employeeUid', '') == request.auth.uid ||
+        resource.data.get('employeeFirebaseUid', '') == request.auth.uid ||
+        (hasAuthEmail() && (
+          resource.data.get('email', '') == authEmailLower() ||
+          resource.data.get('employeeEmail', '') == authEmailLower()
+        ))
+      );
+      allow create, update: if isSignedIn() && isValidTeamAccessDocId(email) && isValidTeamAccess(incoming()) && (
+        isSuperAdmin() ||
+        (resource == null && isRecordOwner(incoming())) ||
+        (resource != null && (
+          (isRecordOwner(existing()) && existingOwnerUid(incoming()) == existingOwnerUid(existing())) ||
+          (hasAuthEmail() && authEmailLower() == email &&
+           existing().get('blocked', false) == false &&
+           existing().get('status', 'active') == 'active' &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['employeeUid', 'employeeFirebaseUid', 'updatedAt']) &&
+           incoming().get('employeeUid', request.auth.uid) == request.auth.uid &&
+           incoming().get('employeeFirebaseUid', request.auth.uid) == request.auth.uid)
+        ))
+      );
+      allow delete: if isSignedIn() && isValidTeamAccessDocId(email) && (
+        isSuperAdmin() || (resource != null && isRecordOwner(existing()))
+      );
+    }
+
+    match /team_members/{memberId} {
+      function isValidTeamMember(data) {
+        return reqStr(data, 'id', 128) &&
+               reqStr(data, 'ownerUid', 128) &&
+               (!('ownerUserId' in data) || (data.ownerUserId is string && data.ownerUserId == data.ownerUid)) &&
+               reqStr(data, 'garageId', 128) &&
+               data.role == 'employee' &&
+               reqStr(data, 'displayName', 120) &&
+               reqStr(data, 'email', 160) &&
+               optStr(data, 'passwordHash', 200) &&
+               data.blocked is bool &&
+               (!('status' in data) || data.status in ['active', 'blocked']) &&
+               isValidTeamPermissionsMap(data.permissions) &&
+               optStr(data, 'employeeFirebaseUid', 128);
+      }
+
+      allow read: if isSignedIn() && resource != null && isRecordOwner(resource.data);
+      allow create, update: if isSignedIn() && isValidId(memberId) && isValidTeamMember(incoming()) && (
+        isSuperAdmin() ||
+        (resource == null && incoming().ownerUid == request.auth.uid) ||
+        (resource != null && isRecordOwner(existing()) && incoming().ownerUid == existing().get('ownerUid', existing().get('ownerUserId', '')))
+      );
+      allow delete: if isSignedIn() && isValidId(memberId) && (
+        isSuperAdmin() || (resource != null && isRecordOwner(existing()))
+      );
+    }
+
+    match /team_notifications/{notificationId} {
+      function isValidTeamNotification(data) {
+        return reqStr(data, 'id', 128) &&
+               reqStr(data, 'ownerUid', 128) &&
+               reqStr(data, 'garageId', 128) &&
+               data.actorRole == 'employee' &&
+               reqStr(data, 'actorMemberId', 128) &&
+               reqStr(data, 'actorName', 120) &&
+               reqStr(data, 'actorEmail', 160) &&
+               data.actionType in ['vehicle_added', 'vehicle_sold', 'vehicle_status', 'expense_added', 'billing_created', 'warranty_created'] &&
+               data.read is bool &&
+               reqStr(data, 'createdAt', 50) &&
+               optStr(data, 'vehicleId', 128) &&
+               optStr(data, 'vehicleLabel', 160) &&
+               optStr(data, 'billingDocId', 128) &&
+               optStr(data, 'warrantyId', 128) &&
+               optStr(data, 'docNumber', 60) &&
+               optNum(data, 'amount', 0) &&
+               optStr(data, 'statusLabel', 80) &&
+               optStr(data, 'details', 300);
+      }
+
+      allow read: if isSignedIn() && resource != null && isRecordOwner(resource.data);
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidTeamNotification(incoming()) && (
+        isRecordOwner(incoming()) || isActiveEmployeeOf(incoming().ownerUid) || isSuperAdmin()
+      );
+      allow update: if isSignedIn() && isValidId(notificationId) && (
+        (isRecordOwner(existing()) && incoming().ownerUid == existing().ownerUid && incoming().diff(existing()).affectedKeys().hasOnly(['read'])) ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && isValidId(notificationId) && (isRecordOwner(existing()) || isSuperAdmin());
+    }
+
+    match /public_garages/{slug} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null
+        && (
+          !('ownerId' in resource.data)
+          || resource.data.ownerId == null
+          || resource.data.ownerId == ''
+          || resource.data.ownerId == request.auth.uid
+        )
+        && request.resource.data.ownerId == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+
+      match /{subcollection}/{docId} {
+        allow read: if true;
+        allow create, update, delete: if request.auth != null
+          && exists(/databases/$(database)/documents/public_garages/$(slug))
+          && get(/databases/$(database)/documents/public_garages/$(slug)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    match /public_listings/{listingId} {
+      function isValidPublicListing(data) {
+        return data.keys().hasAll([
+                 'garageId', 'garageSlug', 'garageTitle', 'showInGlobalMarketplace',
+                 'vehicleId', 'brand', 'model', 'year', 'mileage', 'sellingPrice',
+                 'photos', 'status', 'updatedAt'
+               ]) &&
+               !data.keys().hasAny([
+                 'vin', 'registrationNumber', 'typeVariantVersion', 'purchasePrice',
+                 'expenses', 'repairs', 'repairCostTotal', 'generalExpensesTotal',
+                 'totalExpenses', 'totalInvested', 'netProfit', 'margin',
+                 'marginPercentage', 'buyer', 'buyerInfo', 'documents',
+                 'supplierName', 'supplierId', 'clientId'
+               ]) &&
+               data.garageId is string && data.garageId.size() > 0 &&
+               data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
+               data.garageTitle is string && data.garageTitle.size() > 0 &&
+               data.showInGlobalMarketplace is bool &&
+               ((data.get('source', '') == 'standalone' && data.vehicleId == null) ||
+                (data.vehicleId is string && data.vehicleId == listingId)) &&
+               data.brand is string && data.brand.size() > 0 &&
+               data.model is string && data.model.size() > 0 &&
+               data.year is number &&
+               data.mileage is number && data.mileage >= 0 &&
+               data.sellingPrice is number && data.sellingPrice >= 0 &&
+               data.photos is list && data.photos.size() <= 12 &&
+               data.status is string && data.status != 'sold' && data.status.size() > 0 &&
+               data.updatedAt is string && data.updatedAt.size() > 0;
+      }
+
+      allow read: if true;
+      allow create, update: if isSignedIn() && isValidId(listingId) && isValidPublicListing(incoming()) && (
+        isSuperAdmin() ||
+        (canManagePublicGarageListings(incoming().garageSlug) && (
+          resource == null ||
+          ownsPublicGarage(incoming().garageSlug) ||
+          canManagePublicGarageListings(existing().get('garageSlug', '')) ||
+          !('garageSlug' in existing()) ||
+          !exists(/databases/$(database)/documents/public_garages/$(existing().garageSlug)) ||
+          (existing().get('vehicleId', null) is string &&
            exists(/databases/$(database)/documents/vehicles/$(listingId)) &&
-           ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId))))
+           ownerOrActiveEmployee(get(/databases/$(database)/documents/vehicles/$(listingId)).data.userId))
+        ))
       );
       allow delete: if isSignedIn() && isValidId(listingId) && (
         isSuperAdmin() ||
@@ -1844,16 +1240,46 @@ service cloud.firestore {
     }
 
     match /public_inquiries/{inquiryId} {
-      allow get: if isSignedIn() && isValidId(inquiryId) && (
-        isSuperAdmin() ||
-        (resource != null && existing().ownerId == request.auth.uid)
-      );
-      allow list: if isSignedIn() && (
-        isSuperAdmin() ||
-        resource.data.ownerId == request.auth.uid
-      );
+      function isValidPublicInquiry(data) {
+        return data.keys().hasAll([
+                 'id', 'garageId', 'ownerId', 'garageSlug', 'garageTitle',
+                 'listingId', 'vehicleId', 'brand', 'model', 'year', 'mileage',
+                 'sellingPrice', 'vehicleTitle', 'vehicleUrl', 'firstName', 'lastName',
+                 'phone', 'message', 'read', 'createdAt'
+               ]) &&
+               data.keys().hasOnly([
+                 'id', 'garageId', 'ownerId', 'garageSlug', 'garageTitle',
+                 'listingId', 'vehicleId', 'brand', 'model', 'year', 'mileage',
+                 'sellingPrice', 'vehicleTitle', 'vehiclePhoto', 'vehicleUrl',
+                 'firstName', 'lastName', 'phone', 'email', 'message', 'read', 'createdAt'
+               ]) &&
+               data.id is string && data.id == inquiryId && isValidId(data.id) &&
+               reqStr(data, 'garageId', 128) &&
+               reqStr(data, 'ownerId', 128) &&
+               data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
+               reqStr(data, 'garageTitle', 120) &&
+               data.listingId is string && isValidId(data.listingId) &&
+               (data.vehicleId == null || (data.vehicleId is string && isValidId(data.vehicleId))) &&
+               reqStr(data, 'brand', 80) &&
+               reqStr(data, 'model', 80) &&
+               data.year is number && data.year >= 1900 && data.year <= 2100 &&
+               data.mileage is number && data.mileage >= 0 &&
+               data.sellingPrice is number && data.sellingPrice >= 0 &&
+               reqStr(data, 'vehicleTitle', 180) &&
+               optStr(data, 'vehiclePhoto', 400000) &&
+               reqStr(data, 'vehicleUrl', 300) &&
+               reqStr(data, 'firstName', 80) &&
+               reqStr(data, 'lastName', 80) &&
+               data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40 &&
+               optStr(data, 'email', 160) &&
+               reqStr(data, 'message', 2000) &&
+               data.read == false &&
+               reqStr(data, 'createdAt', 50);
+      }
+
+      allow read: if isSignedIn() && resource != null && resource.data.ownerId == request.auth.uid;
       allow create: if isValidId(inquiryId) &&
-        isValidPublicInquiry(incoming(), inquiryId) &&
+        isValidPublicInquiry(incoming()) &&
         exists(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)) &&
         get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.ownerId == incoming().ownerId &&
         get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
@@ -1867,153 +1293,97 @@ service cloud.firestore {
          incoming().read is bool)
       );
       allow delete: if isSignedIn() && isValidId(inquiryId) && (
-        isSuperAdmin() ||
-        (resource != null && existing().ownerId == request.auth.uid)
-      );
-    }
-
-    function isValidReprisePhotoUrl(url) {
-      return url is string &&
-             url.size() > 0 &&
-             (
-               (url.size() <= 2000 && url.matches('^https?://.+')) ||
-               (url.size() <= 180000 && url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$'))
-             );
-    }
-
-    function isValidReprisePhotoUrls(listData) {
-      return listData is list &&
-             listData.size() <= 5 &&
-             (listData.size() < 1 || isValidReprisePhotoUrl(listData[0])) &&
-             (listData.size() < 2 || isValidReprisePhotoUrl(listData[1])) &&
-             (listData.size() < 3 || isValidReprisePhotoUrl(listData[2])) &&
-             (listData.size() < 4 || isValidReprisePhotoUrl(listData[3])) &&
-             (listData.size() < 5 || isValidReprisePhotoUrl(listData[4]));
-    }
-
-    function isValidRepriseRequest(data, requestId) {
-      return data.keys().hasAll([
-               'id',
-               'garageId',
-               'garageSlug',
-               'brand',
-               'model',
-               'year',
-               'mileage',
-               'fuelType',
-               'transmission',
-               'condition',
-               'clientName',
-               'clientPhone',
-               'preferredContact',
-               'status',
-               'createdAt'
-             ]) &&
-             data.keys().hasOnly([
-               'id',
-               'garageId',
-               'garageSlug',
-               'ownerId',
-               'licensePlate',
-               'brand',
-               'model',
-               'year',
-               'bodyType',
-               'mileage',
-               'fuelType',
-               'transmission',
-               'doors',
-               'version',
-               'condition',
-               'sellTimeline',
-               'notes',
-               'internalNote',
-               'photoUrls',
-               'clientName',
-               'clientPhone',
-               'clientEmail',
-               'preferredContact',
-               'status',
-               'offeredPrice',
-               'createdAt'
-             ]) &&
-             data.id is string && data.id == requestId && isValidId(data.id) &&
-             data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
-             data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
-             (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128)) &&
-             (!('licensePlate' in data) || (data.licensePlate is string && data.licensePlate.size() >= 2 && data.licensePlate.size() <= 24)) &&
-             data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
-             data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
-             data.year is number && data.year >= 1950 && data.year <= 2100 &&
-             (!('bodyType' in data) || (data.bodyType is string && data.bodyType.size() <= 60)) &&
-             data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000 &&
-             data.fuelType is string && data.fuelType.size() > 0 && data.fuelType.size() <= 60 &&
-             data.transmission is string && data.transmission.size() > 0 && data.transmission.size() <= 60 &&
-             (!('doors' in data) || (data.doors is string && data.doors.size() <= 24)) &&
-             (!('version' in data) || (data.version is string && data.version.size() <= 120)) &&
-             data.condition in ['excellent', 'bon', 'moyen', 'a_reviser'] &&
-             (!('sellTimeline' in data) || (data.sellTimeline is string && data.sellTimeline.size() <= 80)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
-             (!('internalNote' in data) || (data.internalNote is string && data.internalNote.size() <= 2000)) &&
-             (!('photoUrls' in data) || isValidReprisePhotoUrls(data.photoUrls)) &&
-             data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 120 &&
-             data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 40 &&
-             (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&
-             data.preferredContact in ['phone', 'email', 'whatsapp'] &&
-             data.status in ['new', 'waiting_call', 'contacted', 'thinking', 'bought', 'not_interested', 'client_refused', 'quoted', 'accepted', 'rejected'] &&
-             (!('offeredPrice' in data) || (data.offeredPrice is number && data.offeredPrice >= 0 && data.offeredPrice <= 50000000)) &&
-             data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50;
-    }
-
-    function canManageRepriseRecord(data) {
-      return (
-        ('ownerId' in data &&
-         data.ownerId is string &&
-         data.ownerId.size() > 0 &&
-         ownerOrActiveEmployee(data.ownerId) &&
-         (!isActiveEmployeeDoc() || !('garageId' in employeeAccessData()) || employeeAccessData().garageId == data.garageId)) ||
-        (exists(/databases/$(database)/documents/public_garages/$(data.garageSlug)) &&
-         get(/databases/$(database)/documents/public_garages/$(data.garageSlug)).data.garageId == data.garageId &&
-         ownerOrActiveEmployee(get(/databases/$(database)/documents/public_garages/$(data.garageSlug)).data.ownerId) &&
-         (!isActiveEmployeeDoc() || !('garageId' in employeeAccessData()) || employeeAccessData().garageId == data.garageId))
+        isSuperAdmin() || (resource != null && existing().ownerId == request.auth.uid)
       );
     }
 
     match /reprise_requests/{requestId} {
-      allow get: if isSignedIn() && isValidId(requestId) && (
-        isSuperAdmin() ||
-        (resource != null && canManageRepriseRecord(existing()))
-      );
-      allow list: if isSignedIn() && (
-        isSuperAdmin() ||
-        (('ownerId' in resource.data) &&
-         ownerOrActiveEmployee(resource.data.ownerId) &&
-         (!isActiveEmployeeDoc() || !('garageId' in employeeAccessData()) || employeeAccessData().garageId == resource.data.garageId))
-      );
-      allow create: if isValidId(requestId) &&
-        isValidRepriseRequest(incoming(), requestId) &&
-        'licensePlate' in incoming() &&
-        incoming().licensePlate is string &&
-        incoming().licensePlate.size() >= 2 &&
-        incoming().licensePlate.size() <= 24 &&
-        incoming().status == 'new' &&
-        !('offeredPrice' in incoming()) &&
-        !('internalNote' in incoming()) &&
-        exists(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)) &&
-        get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
-        (!('ownerId' in incoming()) || incoming().ownerId == get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.ownerId);
-      allow update: if isSignedIn() && isValidId(requestId) && isValidRepriseRequest(incoming(), requestId) && (
-        isSuperAdmin() ||
-        (resource != null &&
-         canManageRepriseRecord(existing()) &&
-         incoming().id == existing().id &&
-         incoming().garageId == existing().garageId &&
-         incoming().garageSlug == existing().garageSlug &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice', 'internalNote']))
+      function isValidReprisePhotoUrl(url) {
+        return url is string && url.size() > 0 &&
+               ((url.size() <= 2000 && url.matches('^https?://.+')) ||
+                (url.size() <= 180000 && url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')));
+      }
+      function isValidReprisePhotoUrls(listData) {
+        return listData is list && listData.size() <= 5 &&
+               (listData.size() < 1 || isValidReprisePhotoUrl(listData[0])) &&
+               (listData.size() < 2 || isValidReprisePhotoUrl(listData[1])) &&
+               (listData.size() < 3 || isValidReprisePhotoUrl(listData[2])) &&
+               (listData.size() < 4 || isValidReprisePhotoUrl(listData[3])) &&
+               (listData.size() < 5 || isValidReprisePhotoUrl(listData[4]));
+      }
+      function isValidRepriseRequest(data) {
+        return data.keys().hasAll([
+                 'id', 'garageId', 'garageSlug', 'brand', 'model', 'year', 'mileage',
+                 'fuelType', 'transmission', 'condition', 'clientName', 'clientPhone',
+                 'preferredContact', 'status', 'createdAt'
+               ]) &&
+               data.keys().hasOnly([
+                 'id', 'garageId', 'garageSlug', 'ownerId', 'licensePlate', 'brand',
+                 'model', 'year', 'bodyType', 'mileage', 'fuelType', 'transmission',
+                 'doors', 'version', 'condition', 'sellTimeline', 'notes', 'internalNote',
+                 'photoUrls', 'clientName', 'clientPhone', 'clientEmail',
+                 'preferredContact', 'status', 'offeredPrice', 'createdAt'
+               ]) &&
+               data.id is string && data.id == requestId && isValidId(data.id) &&
+               reqStr(data, 'garageId', 128) &&
+               data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
+               (!('ownerId' in data) || reqStr(data, 'ownerId', 128)) &&
+               (!('licensePlate' in data) || (data.licensePlate is string && data.licensePlate.size() >= 2 && data.licensePlate.size() <= 24)) &&
+               reqStr(data, 'brand', 80) &&
+               reqStr(data, 'model', 80) &&
+               data.year is number && data.year >= 1950 && data.year <= 2100 &&
+               optStr(data, 'bodyType', 60) &&
+               data.mileage is number && data.mileage >= 0 && data.mileage <= 2000000 &&
+               reqStr(data, 'fuelType', 60) &&
+               reqStr(data, 'transmission', 60) &&
+               optStr(data, 'doors', 24) &&
+               optStr(data, 'version', 120) &&
+               data.condition in ['excellent', 'bon', 'moyen', 'a_reviser'] &&
+               optStr(data, 'sellTimeline', 80) &&
+               optStr(data, 'notes', 2000) &&
+               optStr(data, 'internalNote', 2000) &&
+               (!('photoUrls' in data) || isValidReprisePhotoUrls(data.photoUrls)) &&
+               reqStr(data, 'clientName', 120) &&
+               data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 40 &&
+               optStr(data, 'clientEmail', 160) &&
+               data.preferredContact in ['phone', 'email', 'whatsapp'] &&
+               data.status in ['new', 'waiting_call', 'contacted', 'thinking', 'bought', 'not_interested', 'client_refused', 'quoted', 'accepted', 'rejected'] &&
+               optNumRange(data, 'offeredPrice', 0, 50000000) &&
+               reqStr(data, 'createdAt', 50);
+      }
+      function canManageRepriseRecord(data) {
+        return (!isActiveEmployeeDoc() || !('garageId' in empDoc()) || empDoc().garageId == data.garageId) && (
+          (reqStr(data, 'ownerId', 128) && ownerOrActiveEmployee(data.ownerId)) ||
+          (exists(/databases/$(database)/documents/public_garages/$(data.garageSlug)) &&
+           get(/databases/$(database)/documents/public_garages/$(data.garageSlug)).data.garageId == data.garageId &&
+           ownerOrActiveEmployee(get(/databases/$(database)/documents/public_garages/$(data.garageSlug)).data.ownerId))
+        );
+      }
+
+      allow get: if isSignedIn() && isValidId(requestId) && resource != null && canManageRepriseRecord(existing());
+      allow list: if isSignedIn() && ('ownerId' in resource.data) && ownerOrActiveEmployee(resource.data.ownerId) &&
+        (!isActiveEmployeeDoc() || !('garageId' in empDoc()) || empDoc().garageId == resource.data.garageId);
+      allow create, update: if isValidId(requestId) && isValidRepriseRequest(incoming()) && (
+        (resource == null &&
+         'licensePlate' in incoming() &&
+         incoming().licensePlate is string && incoming().licensePlate.size() >= 2 && incoming().licensePlate.size() <= 24 &&
+         incoming().status == 'new' &&
+         !('offeredPrice' in incoming()) &&
+         !('internalNote' in incoming()) &&
+         exists(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)) &&
+         get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
+         (!('ownerId' in incoming()) || incoming().ownerId == get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.ownerId)) ||
+        (resource != null && isSignedIn() && (
+          isSuperAdmin() ||
+          (canManageRepriseRecord(existing()) &&
+           incoming().id == existing().id &&
+           incoming().garageId == existing().garageId &&
+           incoming().garageSlug == existing().garageSlug &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice', 'internalNote']))
+        ))
       );
       allow delete: if isSignedIn() && isValidId(requestId) && (
-        isSuperAdmin() ||
-        (resource != null && canManageRepriseRecord(existing()))
+        isSuperAdmin() || (resource != null && canManageRepriseRecord(existing()))
       );
     }
   }

@@ -43,6 +43,7 @@ import {
   deleteRepriseRequest,
   deleteStandalonePublicListing,
   fetchAllGaragePublicListingsWithSyncState,
+  GaragePublicListingsFetchResult,
   removePublicListing,
   saveStandalonePublicListing,
   subscribeGarageRepriseRequests,
@@ -65,6 +66,8 @@ import { DEFAULT_BRAND_PRIMARY_COLOR } from '../utils/voStatusUtils';
 import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
 import {
+  arePublicListingsEqualForSync,
+  areShowroomSettingsEqual,
   buildPublicGaragePayload,
   buildPublicListingPayload,
   buildRepriseClientReplyMailtoUrl,
@@ -88,6 +91,7 @@ import {
   PUBLIC_TRANSMISSION_SUGGESTIONS,
   PUBLIC_WARRANTY_MONTHS_OPTIONS,
   REPRISE_STATUS_OPTIONS,
+  resolveCompanyLegalInfoFromSettings,
   resolveShowroomSettingsFromGarage,
   sanitizeBoundedInt,
   sanitizePublicBannerUrl,
@@ -130,7 +134,10 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     getGarageSettings(targetGarageId) || DEFAULT_GARAGE_SETTINGS
   );
   const previousSavedSlugRef = useRef<string>('');
+  const savedShowroomSnapshotRef = useRef<PublicShowroomSettings | null>(null);
   const hasSettingsEditsRef = useRef(false);
+  const isSavingRef = useRef(false);
+  const showroomListingsRef = useRef<PublicVehicleListing[]>([]);
 
   const [settingsExpanded, setSettingsExpanded] = useState(false);
   const [slugCheckStatus, setSlugCheckStatus] = useState<{
@@ -264,30 +271,60 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     hasSettingsEditsRef.current = false;
     const localSettings = getGarageSettings(targetGarageId) || DEFAULT_GARAGE_SETTINGS;
     setSettings(localSettings);
-    const localSlug = resolveShowroomSettingsFromGarage(localSettings, targetGarageId).slug;
+    const localShowroom = resolveShowroomSettingsFromGarage(localSettings, targetGarageId);
+    const localSlug = localShowroom.slug;
     previousSavedSlugRef.current = localSlug;
+    savedShowroomSnapshotRef.current = localSettings.publicShowroom?.slug
+      ? {
+          ...buildNormalizedShowroom(localShowroom, localSettings),
+          legalName: localSettings.publicShowroom.legalName || '',
+          legalAddress: localSettings.publicShowroom.legalAddress || '',
+        }
+      : null;
     setSlugCheckStatus({ state: 'idle', checkedSlug: localSlug });
     setShowroomFeedback(null);
 
     if (userId) {
       void fetchGarageSettingsFromCloud(userId, targetGarageId).then((cloudSettings) => {
-        if (isCancelled || hasSettingsEditsRef.current) return;
+        if (isCancelled || hasSettingsEditsRef.current || isSavingRef.current) return;
         setSettings((prev) => ({
           ...prev,
           ...cloudSettings,
         }));
-        const cloudSlug = resolveShowroomSettingsFromGarage(cloudSettings, targetGarageId).slug;
+        const cloudShowroom = resolveShowroomSettingsFromGarage(cloudSettings, targetGarageId);
+        const cloudSlug = cloudShowroom.slug;
+        if (cloudSettings.publicShowroom?.slug) {
+          savedShowroomSnapshotRef.current = {
+            ...buildNormalizedShowroom(cloudShowroom, cloudSettings),
+            legalName: cloudSettings.publicShowroom.legalName || '',
+            legalAddress: cloudSettings.publicShowroom.legalAddress || '',
+          };
+        }
         if (cloudSlug) {
+          const prevSlug = previousSavedSlugRef.current;
           previousSavedSlugRef.current = cloudSlug;
+          if (cloudSlug !== prevSlug) {
+            void loadShowroomListings(cloudSlug, { silent: true });
+          }
         }
       });
     }
 
     const onSettingsUpdated = () => {
-      if (hasSettingsEditsRef.current) return;
+      if (hasSettingsEditsRef.current || isSavingRef.current) return;
       const latest = getGarageSettings(targetGarageId);
       if (latest) {
         setSettings(latest);
+        if (latest.publicShowroom?.slug) {
+          savedShowroomSnapshotRef.current = {
+            ...buildNormalizedShowroom(
+              resolveShowroomSettingsFromGarage(latest, targetGarageId),
+              latest
+            ),
+            legalName: latest.publicShowroom.legalName || '',
+            legalAddress: latest.publicShowroom.legalAddress || '',
+          };
+        }
       }
     };
     window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
@@ -302,29 +339,45 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     [settings, targetGarageId]
   );
 
-  const loadShowroomListings = async (slugOverride?: string) => {
-    setIsLoadingShowroomListings(true);
+  const companyLegal = useMemo(
+    () => resolveCompanyLegalInfoFromSettings(settings),
+    [settings]
+  );
+
+  const loadShowroomListings = async (
+    slugOverride?: string,
+    options?: { silent?: boolean }
+  ) => {
+    const showLoader = !options?.silent && showroomListingsRef.current.length === 0;
+    if (showLoader) {
+      setIsLoadingShowroomListings(true);
+    }
     try {
-      const slugToUse = slugOverride || currentShowroom.slug;
+      const slugToUse =
+        slugOverride || previousSavedSlugRef.current || currentShowroom.slug;
       const result = await fetchAllGaragePublicListingsWithSyncState(targetGarageId, slugToUse);
+      showroomListingsRef.current = result.listings;
       setShowroomListings(result.listings);
       setCloudListingIds(result.cloudIds);
       setHasVerifiedCloudListings(result.cloudCheckSucceeded);
     } finally {
-      setIsLoadingShowroomListings(false);
+      if (showLoader) {
+        setIsLoadingShowroomListings(false);
+      }
     }
   };
 
   useEffect(() => {
-    void loadShowroomListings();
+    void loadShowroomListings(previousSavedSlugRef.current || undefined);
     const onShowroomUpdated = () => {
-      void loadShowroomListings();
+      if (isSavingRef.current) return;
+      void loadShowroomListings(previousSavedSlugRef.current || undefined, { silent: true });
     };
     window.addEventListener('autogarage_public_showroom_updated', onShowroomUpdated);
     return () => {
       window.removeEventListener('autogarage_public_showroom_updated', onShowroomUpdated);
     };
-  }, [targetGarageId, currentShowroom.slug, vehicles.length]);
+  }, [targetGarageId, vehicles.length]);
 
   useEffect(() => {
     const includeDemo = !userId || resolvedUserId === 'garage_pro_dealer';
@@ -360,31 +413,41 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     return () => unsubscribe();
   }, [userId, resolvedUserId, targetGarageId]);
 
-  const buildNormalizedShowroom = (base: PublicShowroomSettings): PublicShowroomSettings => {
-    const cleanedSlug = slugifyGarageSlug(base.slug || base.title || settings.name || targetGarageId);
+  const buildNormalizedShowroom = (
+    base: PublicShowroomSettings,
+    sourceSettings: GarageSettings = settings
+  ): PublicShowroomSettings => {
+    const cleanedSlug = slugifyGarageSlug(base.slug || base.title || sourceSettings.name || targetGarageId);
+    const resolvedLegal = resolveCompanyLegalInfoFromSettings(sourceSettings);
     const normalizedWeeklySchedule =
       sanitizeWeeklySchedule(base.weeklySchedule) ??
       (!(base.openingHours || '').trim() ? createDefaultWeeklySchedule() : undefined);
     const normalizedOpeningHours = normalizedWeeklySchedule
       ? formatWeeklyScheduleSummaryFr(normalizedWeeklySchedule)
       : (base.openingHours || '').trim().slice(0, 300);
+    const showroomAddress = (base.showroomAddress || '').trim().slice(0, 300);
+    const legalName = (resolvedLegal.legalName || base.legalName || '').trim().slice(0, 140);
+    const legalAddress = (resolvedLegal.legalAddress || base.legalAddress || '').trim().slice(0, 300);
     return {
       ...base,
       slug: cleanedSlug,
-      title: (base.title || settings.name || 'Garage').trim(),
-      city: (base.city || settings.city || '').trim(),
-      postalCode: (base.postalCode || settings.postalCode || '').trim(),
-      phone: (base.phone || settings.phone || '').trim(),
-      whatsapp: (base.whatsapp || base.phone || settings.phone || '').trim(),
-      email: (base.email || settings.email || '').trim(),
-      accentColor: base.accentColor || settings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR,
+      title: (base.title || sourceSettings.name || 'Garage').trim(),
+      city: (base.city || sourceSettings.city || '').trim(),
+      postalCode: (base.postalCode || sourceSettings.postalCode || '').trim(),
+      phone: (base.phone || sourceSettings.phone || '').trim(),
+      whatsapp: (base.whatsapp || base.phone || sourceSettings.phone || '').trim(),
+      email: (base.email || sourceSettings.email || '').trim(),
+      accentColor: base.accentColor || sourceSettings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR,
       tagline: (base.tagline || '').trim().slice(0, 200),
       aboutText: (base.aboutText || '').trim().slice(0, 4000),
       bannerImageUrl: sanitizePublicBannerUrl(base.bannerImageUrl),
       streetAddress: (base.streetAddress || '').trim().slice(0, 240),
+      showroomAddress,
+      legalName,
+      legalAddress,
       openingHours: normalizedOpeningHours,
       ...(normalizedWeeklySchedule ? { weeklySchedule: normalizedWeeklySchedule } : {}),
-      siret: (base.siret || '').trim().slice(0, 40),
+      siret: (base.siret || resolvedLegal.siret || '').trim().slice(0, 40),
       services: sanitizePublicGarageServices(base.services),
       repriseEnabled: base.repriseEnabled ?? true,
       repriseEmail: (base.repriseEmail || '').trim().slice(0, 160),
@@ -466,8 +529,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   };
 
   const persistAndSyncShowroomSettings = async (overrideShowroom?: PublicShowroomSettings) => {
-    if (isEmployee || isSyncingShowroom) return;
-    setShowroomFeedback(null);
+    if (isEmployee || isSavingRef.current || isSyncingShowroom) return;
 
     const normalizedShowroom = buildNormalizedShowroom(overrideShowroom ?? currentShowroom);
     const cleanedSlug = normalizedShowroom.slug;
@@ -487,63 +549,213 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       return;
     }
 
+    const savedSnapshot = savedShowroomSnapshotRef.current;
+    const slugChanged = cleanedSlug !== previousSavedSlugRef.current;
+    const profileChanged =
+      !savedSnapshot || slugChanged || !areShowroomSettingsEqual(normalizedShowroom, savedSnapshot);
+
+    const existingCloudById = new Map<string, PublicVehicleListing>();
+    for (const item of showroomListings) {
+      const lid = getPublicListingId(item);
+      if (lid) existingCloudById.set(lid, item);
+    }
+    const existingCloudIdSet = new Set(cloudListingIds);
+    const authoritativeOwnerUid = (!isEmployee
+      ? (auth.currentUser?.uid || resolvedUserId)
+      : (resolvedUserId || auth.currentUser?.uid)) || '';
+
+    const hasPendingOrErrorListings = (() => {
+      if (Object.keys(showroomSyncErrors).length > 0 || isLoadingShowroomListings) {
+        return true;
+      }
+      if (!auth.currentUser) {
+        return false;
+      }
+      if (!hasVerifiedCloudListings) {
+        return true;
+      }
+      if (!normalizedShowroom.enabled) {
+        return existingCloudIdSet.size > 0;
+      }
+      const previewGarage = buildPublicGaragePayload({
+        garageId: targetGarageId,
+        ownerId: authoritativeOwnerUid,
+        showroom: normalizedShowroom,
+        logoUrl: settings.logoDataUrl || '',
+      });
+      for (const v of vehicles) {
+        if (v.garageId && v.garageId !== targetGarageId) continue;
+        if (v.publishedToPublic && v.status !== 'sold') {
+          if (!existingCloudIdSet.has(v.id)) return true;
+          const existing = existingCloudById.get(v.id);
+          if (!existing) return true;
+          const candidate = buildPublicListingPayload({
+            vehicle: v,
+            garage: {
+              ...previewGarage,
+              lat: existing.lat ?? previewGarage.lat,
+              lng: existing.lng ?? previewGarage.lng,
+            },
+          });
+          if (!arePublicListingsEqualForSync(candidate, existing)) {
+            return true;
+          }
+        } else if (existingCloudIdSet.has(v.id)) {
+          return true;
+        }
+      }
+      return false;
+    })();
+
+    // Fast 0ms path: nothing changed and all listings are already synced cleanly
+    if (!profileChanged && !hasPendingOrErrorListings) {
+      hasSettingsEditsRef.current = false;
+      setSlugCheckStatus({ state: 'available', checkedSlug: cleanedSlug });
+      setShowroomFeedback({
+        type: 'success',
+        text: L(
+          'Paramètres à jour (aucune modification).',
+          'Настройки актуальны (изменений нет).',
+          'Կարգավորումները թարմ են (փոփոխություն չկա)։',
+          'პარამეტრები აქტუალურია (ცვლილებები არ არის).'
+        ),
+      });
+      return;
+    }
+
+    isSavingRef.current = true;
     setIsSyncingShowroom(true);
+
+    let nextSettingsToCommit: GarageSettings | null = null;
+    let nextSlugStatusToCommit: {
+      state: 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
+      checkedSlug: string;
+    } | null = null;
+    let shouldExpandSettings = false;
+    let nextSyncErrorsToCommit: Record<string, string> | null = null;
+    let nextListingsToCommit: GaragePublicListingsFetchResult | null = null;
+    let nextFeedbackToCommit: { type: 'success' | 'error'; text: string } | null = null;
+    let nextSavedSlugToCommit: string | null = null;
+    let nextSavedShowroomToCommit: PublicShowroomSettings | null = null;
+
     try {
-      const slugCheck = await checkPublicSlugAvailability(cleanedSlug, targetGarageId, resolvedUserId);
-      if (!slugCheck.available) {
-        setSlugCheckStatus({
-          state: slugCheck.reason === 'invalid' ? 'invalid' : 'taken',
-          checkedSlug: slugCheck.normalizedSlug,
-        });
-        setSettingsExpanded(true);
-        setShowroomFeedback({
-          type: 'error',
-          text: L(
-            'Ce lien de vitrine est déjà utilisé par un autre garage. Choisissez un autre slug.',
-            'Этот адрес витрины уже занят другим гаражом. Выберите другой адрес.',
-            'Այս հղումն արդեն զբաղված է այլ ավտոսրահի կողմից։',
-            'ეს მისამართი უკვე დაკავებულია სხვა გარაჟის მიერ.'
-          ),
-        });
-        return;
+      // Only check slug availability when slug changed or was not previously saved
+      if (slugChanged || !savedSnapshot) {
+        const slugCheck = await checkPublicSlugAvailability(
+          cleanedSlug,
+          targetGarageId,
+          authoritativeOwnerUid
+        );
+        if (!slugCheck.available) {
+          nextSlugStatusToCommit = {
+            state: slugCheck.reason === 'invalid' ? 'invalid' : 'taken',
+            checkedSlug: slugCheck.normalizedSlug,
+          };
+          shouldExpandSettings = true;
+          nextFeedbackToCommit = {
+            type: 'error',
+            text: L(
+              'Ce lien de vitrine est déjà utilisé par un autre garage. Choisissez un autre slug.',
+              'Этот адрес витрины уже занят другим гаражом. Выберите другой адрес.',
+              'Այս հղումն արդեն զբաղված է այլ ավտոսրահի կողմից։',
+              'ეს მისამართი უკვე დაკავებულია სხვა გარაჟის მიერ.'
+            ),
+          };
+          return;
+        }
       }
 
-      setSlugCheckStatus({ state: 'available', checkedSlug: cleanedSlug });
+      nextSlugStatusToCommit = { state: 'available', checkedSlug: cleanedSlug };
       const nextSettings: GarageSettings = {
         ...settings,
         garageId: targetGarageId,
         publicShowroom: normalizedShowroom,
       };
-      setSettings(nextSettings);
-      await saveGarageSettings(nextSettings, userId, targetGarageId);
-      hasSettingsEditsRef.current = false;
 
-      const syncResult = await syncAllGaragePublicListings({
+      const syncParams = {
         vehicles,
         settings: nextSettings,
-        ownerId: resolvedUserId || auth.currentUser?.uid,
+        ownerId: authoritativeOwnerUid,
         garageId: targetGarageId,
         previousSlug: previousSavedSlugRef.current,
-      });
-      previousSavedSlugRef.current = cleanedSlug;
-      setShowroomSyncErrors(syncResult.errorsByVehicleId);
-      await loadShowroomListings(cleanedSlug);
-      onSettingsSaved?.(nextSettings);
+        silentLocalEvents: true,
+        skipProfileWrite: !profileChanged,
+        skipUnchanged: true,
+        knownCloudListings: showroomListings,
+        knownCloudListingIds: cloudListingIds,
+        hasVerifiedCloudListings,
+        syncErrorVehicleIds: Object.keys(showroomSyncErrors),
+      };
+
+      // Run independent settings write & showroom/listings sync in parallel when profile changed
+      const [, syncResult] = await Promise.all([
+        profileChanged ? saveGarageSettings(nextSettings, userId, targetGarageId) : Promise.resolve(),
+        syncAllGaragePublicListings(syncParams),
+      ]);
+
+      // Construct updated listings state in memory when cloud state was already verified (0 extra getDocs)
+      const listingsResult: GaragePublicListingsFetchResult = hasVerifiedCloudListings
+        ? (() => {
+            const nextCloudIdSet = new Set(cloudListingIds);
+            for (const id of syncResult.syncedVehicleIds) {
+              nextCloudIdSet.add(id);
+            }
+            for (const id of syncResult.removedVehicleIds) {
+              nextCloudIdSet.delete(id);
+            }
+            for (const id of syncResult.failedVehicleIds) {
+              nextCloudIdSet.delete(id);
+            }
+
+            const mergedMap = new Map<string, PublicVehicleListing>();
+            for (const item of showroomListings) {
+              const lid = getPublicListingId(item);
+              if (lid) mergedMap.set(lid, item);
+            }
+            for (const id of syncResult.removedVehicleIds) {
+              mergedMap.delete(id);
+            }
+            for (const [id, listing] of Object.entries(syncResult.updatedListingsById)) {
+              mergedMap.set(id, listing);
+            }
+            const sorted = Array.from(mergedMap.values()).sort(
+              (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+            );
+            return {
+              listings: sorted,
+              cloudIds: Array.from(nextCloudIdSet),
+              cloudCheckSucceeded: true,
+            };
+          })()
+        : await fetchAllGaragePublicListingsWithSyncState(targetGarageId, cleanedSlug);
+
+      nextSettingsToCommit = nextSettings;
+      if (syncResult.profileSynced) {
+        nextSavedSlugToCommit = cleanedSlug;
+        nextSavedShowroomToCommit = normalizedShowroom;
+      }
+      nextSyncErrorsToCommit = syncResult.errorsByVehicleId;
+      nextListingsToCommit = listingsResult;
 
       if (!syncResult.profileSynced || syncResult.failedCount > 0) {
-        setShowroomFeedback({
+        const firstListingError = Object.values(syncResult.errorsByVehicleId)[0];
+        const baseErrorMsg =
+          syncResult.profileError ||
+          L(
+            `Vitrine enregistrée (/v/${cleanedSlug}), mais ${syncResult.failedCount} annonce(s) n'ont pas pu être synchronisées (${syncResult.syncedCount} OK).`,
+            `Витрина сохранена (/v/${cleanedSlug}), но ${syncResult.failedCount} авто не удалось синхронизировать с базой (успешно: ${syncResult.syncedCount}).`,
+            `Ցուցափեղկը պահպանված է (/v/${cleanedSlug}), բայց ${syncResult.failedCount} հայտարարություն չհաջողվեց համաժամեցնել։`,
+            `ვიტრინა შენახულია (/v/${cleanedSlug}), მაგრამ ${syncResult.failedCount} განცხადების სინქრონიზაცია ვერ მოხერხდა.`
+          );
+        nextFeedbackToCommit = {
           type: 'error',
           text:
-            syncResult.profileError ||
-            L(
-              `Vitrine enregistrée (/v/${cleanedSlug}), mais ${syncResult.failedCount} annonce(s) n'ont pas pu être synchronisées (${syncResult.syncedCount} OK).`,
-              `Витрина сохранена (/v/${cleanedSlug}), но ${syncResult.failedCount} авто не удалось синхронизировать с базой (успешно: ${syncResult.syncedCount}).`,
-              `Ցուցափեղկը պահպանված է (/v/${cleanedSlug}), բայց ${syncResult.failedCount} հայտարարություն չհաջողվեց համաժամեցնել։`,
-              `ვიტრინა შენახულია (/v/${cleanedSlug}), მაგრამ ${syncResult.failedCount} განცხადების სინქრონიზაცია ვერ მოხერხდა.`
-            ),
-        });
+            !syncResult.profileError && firstListingError
+              ? `${baseErrorMsg} (${firstListingError})`
+              : baseErrorMsg,
+        };
       } else {
-        setShowroomFeedback({
+        nextFeedbackToCommit = {
           type: 'success',
           text: normalizedShowroom.enabled
             ? L(
@@ -558,17 +770,47 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                 'Ցուցափեղկ կայքը անջատված է, հայտարարությունները հանված են։',
                 'ვიტრინა გამორთულია და განცხადებები მოხსნილია.'
               ),
-        });
+        };
       }
     } catch (err) {
-      setShowroomFeedback({
+      nextFeedbackToCommit = {
         type: 'error',
         text:
           err instanceof Error
             ? err.message
             : L('Erreur de synchronisation.', 'Ошибка синхронизации.', 'Համաժամեցման սխալ։', 'სინქრონიზაციის შეცდომა.'),
-      });
+      };
     } finally {
+      if (nextSavedSlugToCommit !== null) {
+        previousSavedSlugRef.current = nextSavedSlugToCommit;
+      }
+      if (nextSavedShowroomToCommit) {
+        savedShowroomSnapshotRef.current = nextSavedShowroomToCommit;
+      }
+      if (nextSettingsToCommit) {
+        hasSettingsEditsRef.current = false;
+        setSettings(nextSettingsToCommit);
+        onSettingsSaved?.(nextSettingsToCommit);
+      }
+      if (nextSlugStatusToCommit) {
+        setSlugCheckStatus(nextSlugStatusToCommit);
+      }
+      if (shouldExpandSettings) {
+        setSettingsExpanded(true);
+      }
+      if (nextSyncErrorsToCommit !== null) {
+        setShowroomSyncErrors(nextSyncErrorsToCommit);
+      }
+      if (nextListingsToCommit) {
+        showroomListingsRef.current = nextListingsToCommit.listings;
+        setShowroomListings(nextListingsToCommit.listings);
+        setCloudListingIds(nextListingsToCommit.cloudIds);
+        setHasVerifiedCloudListings(nextListingsToCommit.cloudCheckSucceeded);
+      }
+      if (nextFeedbackToCommit) {
+        setShowroomFeedback(nextFeedbackToCommit);
+      }
+      isSavingRef.current = false;
       setIsSyncingShowroom(false);
     }
   };
@@ -656,6 +898,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     e.preventDefault();
     if (!selectedGarageVehicle || isPublishingFromGarage) return;
     setGaragePublishError(null);
+    isSavingRef.current = true;
     setIsPublishingFromGarage(true);
 
     try {
@@ -720,10 +963,8 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       };
 
       if (shouldAutoEnableForOwner) {
-        setSettings(effectiveSettings);
         await saveGarageSettings(effectiveSettings, userId, targetGarageId);
         previousSavedSlugRef.current = effectiveShowroom.slug;
-        onSettingsSaved?.(effectiveSettings);
       }
 
       await updateVehicle(selectedGarageVehicle.id, updates);
@@ -740,16 +981,24 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       await syncVehicleToPublicListing({
         vehicle: updatedVehicle,
         settings: effectiveSettings,
-        ownerId: selectedGarageVehicle.userId || resolvedUserId || auth.currentUser?.uid,
+        ownerId: !isEmployee
+          ? (auth.currentUser?.uid || selectedGarageVehicle.userId || resolvedUserId)
+          : (selectedGarageVehicle.userId || resolvedUserId || auth.currentUser?.uid),
         garageId: targetGarageId,
       });
 
+      await loadShowroomListings(effectiveShowroom.slug, { silent: true });
+      if (shouldAutoEnableForOwner) {
+        hasSettingsEditsRef.current = false;
+        savedShowroomSnapshotRef.current = effectiveShowroom;
+        setSettings(effectiveSettings);
+        onSettingsSaved?.(effectiveSettings);
+      }
       setShowroomSyncErrors((prev) => {
         const next = { ...prev };
         delete next[selectedGarageVehicle.id];
         return next;
       });
-      await loadShowroomListings(effectiveShowroom.slug);
       setIsGaragePickerOpen(false);
       setSelectedGarageVehicle(null);
       setShowroomFeedback({
@@ -780,6 +1029,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
             )
       );
     } finally {
+      isSavingRef.current = false;
       setIsPublishingFromGarage(false);
     }
   };
@@ -930,6 +1180,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     setListingEditorError(null);
     if (Object.keys(errs).length > 0) return;
 
+    isSavingRef.current = true;
     setIsSavingListing(true);
     try {
       const normalizedShowroom = buildNormalizedShowroom(currentShowroom);
@@ -956,13 +1207,14 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
         publicShowroom: effectiveShowroom,
       };
 
-      if (!isEmployee && (!currentShowroom.enabled || currentShowroom.slug !== cleanedSlug)) {
-        setSettings(nextSettings);
+      const shouldSaveEnabledSettings =
+        !isEmployee && (!currentShowroom.enabled || currentShowroom.slug !== cleanedSlug);
+      if (shouldSaveEnabledSettings) {
         await saveGarageSettings(nextSettings, userId, targetGarageId);
         previousSavedSlugRef.current = cleanedSlug;
-        onSettingsSaved?.(nextSettings);
       }
 
+      let clearedErrorId = '';
       if (listingEditor.mode === 'edit_inventory' && listingEditor.vehicleId) {
         const parsedDoors = sanitizeBoundedInt(listingEditor.doors, 2, 9);
         const parsedSeats = sanitizeBoundedInt(listingEditor.seats, 1, 15);
@@ -1009,31 +1261,40 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           await syncVehicleToPublicListing({
             vehicle: syncedVehicle,
             settings: nextSettings,
-            ownerId: existingVeh.userId || resolvedUserId || auth.currentUser?.uid,
+            ownerId: !isEmployee
+              ? (auth.currentUser?.uid || existingVeh.userId || resolvedUserId)
+              : (existingVeh.userId || resolvedUserId || auth.currentUser?.uid),
             garageId: targetGarageId,
           });
         }
-        setShowroomSyncErrors((prev) => {
-          const next = { ...prev };
-          delete next[listingEditor.vehicleId!];
-          return next;
-        });
+        clearedErrorId = listingEditor.vehicleId;
       } else {
         const savedStandalone = await saveStandalonePublicListing({
           garageId: targetGarageId,
-          ownerId: resolvedUserId || auth.currentUser?.uid,
+          ownerId: !isEmployee
+            ? (auth.currentUser?.uid || resolvedUserId)
+            : (resolvedUserId || auth.currentUser?.uid),
           settings: nextSettings,
           listingId: listingEditor.mode === 'edit_standalone' ? listingEditor.listingId : undefined,
           input: inputPayload,
         });
+        clearedErrorId = getPublicListingId(savedStandalone);
+      }
+
+      await loadShowroomListings(cleanedSlug, { silent: true });
+      if (shouldSaveEnabledSettings) {
+        hasSettingsEditsRef.current = false;
+        savedShowroomSnapshotRef.current = effectiveShowroom;
+        setSettings(nextSettings);
+        onSettingsSaved?.(nextSettings);
+      }
+      if (clearedErrorId) {
         setShowroomSyncErrors((prev) => {
           const next = { ...prev };
-          delete next[getPublicListingId(savedStandalone)];
+          delete next[clearedErrorId];
           return next;
         });
       }
-
-      await loadShowroomListings(cleanedSlug);
       setListingEditor((prev) => ({ ...prev, isOpen: false }));
       setShowroomFeedback({
         type: 'success',
@@ -1064,6 +1325,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
             )
       );
     } finally {
+      isSavingRef.current = false;
       setIsSavingListing(false);
     }
   };
@@ -1071,6 +1333,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const handleRetrySyncListing = async (item: PublicVehicleListing) => {
     const id = getPublicListingId(item);
     if (!id || retryingListingId) return;
+    isSavingRef.current = true;
     setRetryingListingId(id);
     try {
       const normalizedShowroom = buildNormalizedShowroom(currentShowroom);
@@ -1089,14 +1352,18 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           await syncVehicleToPublicListing({
             vehicle: matchedVeh,
             settings: effectiveSettings,
-            ownerId: matchedVeh.userId || resolvedUserId || auth.currentUser?.uid,
+            ownerId: !isEmployee
+              ? (auth.currentUser?.uid || matchedVeh.userId || resolvedUserId)
+              : (matchedVeh.userId || resolvedUserId || auth.currentUser?.uid),
             garageId: targetGarageId,
           });
         }
       } else {
         await saveStandalonePublicListing({
           garageId: targetGarageId,
-          ownerId: resolvedUserId || auth.currentUser?.uid,
+          ownerId: !isEmployee
+            ? (auth.currentUser?.uid || resolvedUserId)
+            : (resolvedUserId || auth.currentUser?.uid),
           settings: effectiveSettings,
           listingId: id,
           input: {
@@ -1125,18 +1392,19 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           },
         });
       }
+      await loadShowroomListings(normalizedShowroom.slug, { silent: true });
       setShowroomSyncErrors((prev) => {
         const next = { ...prev };
         delete next[id];
         return next;
       });
-      await loadShowroomListings(normalizedShowroom.slug);
     } catch (err) {
       setShowroomSyncErrors((prev) => ({
         ...prev,
         [id]: err instanceof Error ? err.message : 'Erreur de synchronisation',
       }));
     } finally {
+      isSavingRef.current = false;
       setRetryingListingId(null);
     }
   };
@@ -1144,15 +1412,20 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const handleDeleteShowroomListing = async (item: PublicVehicleListing) => {
     const id = getPublicListingId(item);
     if (!id) return;
-    const isStandalone = item.source === 'standalone' || item.vehicleId === null;
-    if (isStandalone) {
-      await deleteStandalonePublicListing(id);
-    } else if (item.vehicleId) {
-      await updateVehicle(item.vehicleId, { publishedToPublic: false });
-      await removePublicListing(id);
+    isSavingRef.current = true;
+    try {
+      const isStandalone = item.source === 'standalone' || item.vehicleId === null;
+      if (isStandalone) {
+        await deleteStandalonePublicListing(id);
+      } else if (item.vehicleId) {
+        await updateVehicle(item.vehicleId, { publishedToPublic: false });
+        await removePublicListing(id);
+      }
+      await loadShowroomListings(undefined, { silent: true });
+      setConfirmDeleteListingId(null);
+    } finally {
+      isSavingRef.current = false;
     }
-    setConfirmDeleteListingId(null);
-    await loadShowroomListings();
   };
 
   const handleSaveRepriseOfferPrice = async (req: RepriseRequest) => {
@@ -1630,15 +1903,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         data-testid="showroom-prefill-btn"
                         onClick={() => {
                           const streetFromCompany = formatSettingsStreetAddress(settings);
+                          const legalFromCompany = resolveCompanyLegalInfoFromSettings(settings);
                           updateShowroomField({
                             title: settings.name || '',
                             streetAddress: streetFromCompany || currentShowroom.streetAddress || '',
+                            showroomAddress:
+                              legalFromCompany.legalAddress || currentShowroom.showroomAddress || '',
                             city: settings.city || '',
                             postalCode: settings.postalCode || '',
                             phone: settings.phone || '',
                             whatsapp: settings.phone || '',
                             email: settings.email || '',
-                            siret: settings.siret || currentShowroom.siret || '',
+                            siret: legalFromCompany.siret || settings.siret || currentShowroom.siret || '',
+                            legalName: legalFromCompany.legalName || currentShowroom.legalName || '',
+                            legalAddress:
+                              legalFromCompany.legalAddress || currentShowroom.legalAddress || '',
                           });
                         }}
                         className="text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
@@ -1838,6 +2117,82 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                           className={inputClass}
                         />
                       </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg bg-[var(--card)] border border-[var(--border)] space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label htmlFor="showroom-physical-address-input" className={`${labelClass} mb-0`}>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[var(--primary)]" />
+                            <span>
+                              {L(
+                                'Adresse physique du garage / parc (pour les clients et la carte)',
+                                'Фактический адрес гаража / площадки (для клиентов и карты)',
+                                'Ավտոսրահի / հրապարակի փաստացի հասցեն (հաճախորդների և քարտեզի համար)',
+                                'გარაჟის / მოედნის ფაქტობრივი მისამართი (კლიენტებისა და რუკისთვის)'
+                              )}
+                            </span>
+                          </span>
+                        </label>
+                        <button
+                          type="button"
+                          data-testid="showroom-copy-legal-address-btn"
+                          disabled={!companyLegal.legalAddress}
+                          onClick={() => {
+                            if (!companyLegal.legalAddress) return;
+                            updateShowroomField({ showroomAddress: companyLegal.legalAddress });
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--primary)] hover:underline disabled:opacity-40 disabled:no-underline cursor-pointer"
+                        >
+                          <Copy className="w-3 h-3" />
+                          <span>
+                            {L(
+                              'Copier depuis les coordonnées entreprise',
+                              'Скопировать из реквизитов компании',
+                              'Պատճենել ընկերության տվյալներից',
+                              'კომპანიის რეკვიზიტებიდან კოპირება'
+                            )}
+                          </span>
+                        </button>
+                      </div>
+                      <input
+                        id="showroom-physical-address-input"
+                        data-testid="showroom-physical-address-input"
+                        type="text"
+                        {...getNoAutofillProps('showroom-physical-address', 'standard')}
+                        value={currentShowroom.showroomAddress || ''}
+                        onChange={(e) => updateShowroomField({ showroomAddress: e.target.value })}
+                        placeholder={companyLegal.legalAddress || '25 Avenue de la Gare, 35000 Rennes'}
+                        className={inputClass}
+                      />
+                      <p className="text-[11px] text-[var(--muted-foreground)] leading-relaxed">
+                        {L(
+                          'Si votre parc ou lieu de visite est différent du siège social SIRET, saisissez ici l’adresse complète où viennent les clients (utilisée pour la carte Google Maps et Waze).',
+                          'Если ваша стоянка или площадка осмотра находится не по юридическому адресу SIRET, укажите здесь полный адрес, куда приезжают покупатели (используется для карты Google Maps и Waze).',
+                          'Եթե կայանատեղին տարբերվում է SIRET իրավաբանական հասցեից, նշեք հաճախորդների այցելության ամբողջական հասցեն։',
+                          'თუ ავტოსადგომი განსხვავდება SIRET-ის იურიდიული მისამართისგან, მიუთითეთ მომხმარებლების ვიზიტის სრული მისამართი.'
+                        )}
+                      </p>
+                      {(companyLegal.legalAddress || companyLegal.siret) && (
+                        <p className="text-[11px] text-[var(--muted-foreground)]">
+                          {L(
+                            'Siège social (SIRET)',
+                            'Юридический адрес (SIRET)',
+                            'Իրավաբանական հասցե (SIRET)',
+                            'იურიდიული მისამართი (SIRET)'
+                          )}
+                          :{' '}
+                          <span className="font-medium text-[var(--foreground)]">
+                            {[
+                              companyLegal.legalName,
+                              companyLegal.legalAddress,
+                              companyLegal.siret ? `SIRET ${companyLegal.siret}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </span>
+                        </p>
+                      )}
                     </div>
 
                     <div>
@@ -2424,6 +2779,11 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                             : L('Prix sur demande', 'По запросу', 'Պայմանագրային', 'შეთანხმებით')}
                         </span>
                       </p>
+                      {showroomSyncErrors[listingId] && (
+                        <p className="text-[11px] text-red-500 mt-1 break-all">
+                          {showroomSyncErrors[listingId]}
+                        </p>
+                      )}
                     </div>
                   </div>
 

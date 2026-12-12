@@ -270,12 +270,12 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
       {summaryPreview && (
         <div
           data-testid="schedule-summary-preview"
-          className="text-[11px] text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]/60 flex flex-wrap items-center gap-1.5"
+          className="text-[11px] text-[var(--muted-foreground)] pt-1.5 border-t border-[var(--border)]/60 flex flex-wrap items-start gap-1.5"
         >
           <span className="font-semibold text-[var(--foreground)]">
             {L('Aperçu site (FR) :', 'На сайте (FR):')}
           </span>
-          <span>{summaryPreview}</span>
+          <span className="whitespace-pre-line leading-relaxed">{summaryPreview}</span>
         </div>
       )}
     </div>

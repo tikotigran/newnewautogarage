@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  arePublicListingsEqualForSync,
+  areShowroomSettingsEqual,
   buildBrandFilterOptions,
   buildGoogleMapsDirectionsUrl,
   buildGoogleMapsEmbedUrl,
@@ -25,7 +27,9 @@ import {
   FORBIDDEN_PUBLIC_LISTING_KEYS,
   formatDayScheduleFr,
   formatFirstRegistrationDate,
+  formatGroupedScheduleLines,
   formatPublicGarageFullAddress,
+  formatPublicGarageLegalAddress,
   formatWeeklyScheduleSummaryFr,
   getCurrentFrenchWeekdayKey,
   getPublicListingId,
@@ -34,6 +38,7 @@ import {
   getRepriseStatusFilterGroup,
   getRepriseYearOptions,
   getVisibleRepriseStepCount,
+  hasPublicListingGarageMetadataChanged,
   isGarageOpenAtTime,
   isGarageRepriseEnabled,
   isValidPublicSlug,
@@ -48,6 +53,7 @@ import {
   isAllowedRepriseImageFile,
   REPRISE_MANUAL_STATUS_OPTIONS,
   REPRISE_STATUS_OPTIONS,
+  resolveCompanyLegalInfoFromSettings,
   resolveShowroomSettingsFromGarage,
   sanitizePublicGarageServices,
   sanitizeReprisePhotoUrls,
@@ -1559,7 +1565,7 @@ test('Weekly schedule builder helpers format French hours, copy Mon-Fri, evaluat
   const summary = formatWeeklyScheduleSummaryFr(copied);
   assert.equal(
     summary,
-    'Lun - Ven : 08h30 - 12h00 / 14h00 - 19h00 | Sam : 10h00 - 17h00 | Dim : Fermé'
+    'Lun - Ven : 08h30 - 12h00 / 14h00 - 19h00\nSam : 10h00 - 17h00\nDim : Fermé'
   );
 
   // Open status evaluation: Monday 10:30 (open), Monday 13:00 (lunch closed), Sunday 11:00 (closed)
@@ -1755,4 +1761,291 @@ test('AMGarage public_garages payload with weeklySchedule satisfies all firestor
   }
 });
 
+test('areShowroomSettingsEqual, hasPublicListingGarageMetadataChanged, and arePublicListingsEqualForSync detect dirty vs unchanged state accurately', () => {
+  const baseShowroom = resolveShowroomSettingsFromGarage(
+    {
+      name: 'AMGarage',
+      city: 'Rennes',
+      postalCode: '35000',
+      phone: '+33 6 00 00 00 00',
+      email: 'contact@amgarage.fr',
+      publicShowroom: {
+        enabled: true,
+        slug: 'amgarage',
+        showInGlobalMarketplace: true,
+        title: 'AMGarage',
+        description: 'Garage Rennes',
+        city: 'Rennes',
+        postalCode: '35000',
+        phone: '+33 6 00 00 00 00',
+        email: 'contact@amgarage.fr',
+        whatsapp: '+33 6 00 00 00 00',
+        services: ['Garantie mécanique'],
+        weeklySchedule: createDefaultWeeklySchedule(),
+      },
+    },
+    'g_am'
+  );
+
+  // Identical values with extra whitespace should compare equal
+  assert.equal(
+    areShowroomSettingsEqual(baseShowroom, {
+      ...baseShowroom,
+      title: '  AMGarage  ',
+      services: ['Garantie mécanique'],
+    }),
+    true
+  );
+
+  // Any changed field invalidates equality
+  assert.equal(
+    areShowroomSettingsEqual(baseShowroom, {
+      ...baseShowroom,
+      phone: '+33 6 11 22 33 44',
+    }),
+    false
+  );
+  assert.equal(
+    areShowroomSettingsEqual(baseShowroom, {
+      ...baseShowroom,
+      weeklySchedule: {
+        ...createDefaultWeeklySchedule(),
+        sat: { ...createDefaultWeeklySchedule().sat, isOpen: false },
+      },
+    }),
+    false
+  );
+
+  const baseProfile = buildPublicGaragePayload({
+    garageId: 'g_am',
+    ownerId: 'owner_1',
+    showroom: baseShowroom,
+    lat: 48.11,
+    lng: -1.68,
+  });
+
+  // Changing non-listing profile fields (aboutText / tagline) does NOT require listing rewrites
+  const aboutOnlyChanged = buildPublicGaragePayload({
+    garageId: 'g_am',
+    ownerId: 'owner_1',
+    showroom: { ...baseShowroom, aboutText: 'Nouveau texte à propos', tagline: 'Nouveau slogan' },
+    lat: 48.11,
+    lng: -1.68,
+  });
+  assert.equal(hasPublicListingGarageMetadataChanged(baseProfile, aboutOnlyChanged), false);
+
+  // Changing city DOES require listing updates
+  const cityChanged = buildPublicGaragePayload({
+    garageId: 'g_am',
+    ownerId: 'owner_1',
+    showroom: { ...baseShowroom, city: 'Nantes' },
+    lat: 48.11,
+    lng: -1.68,
+  });
+  assert.equal(hasPublicListingGarageMetadataChanged(baseProfile, cityChanged), true);
+
+  // Listing equality ignores updatedAt timestamp
+  const veh = makeSensitiveVehicle({ id: 'v_sync_1', targetSalePrice: 18500 });
+  const listingA = buildPublicListingPayload({
+    vehicle: veh,
+    garage: baseProfile,
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  });
+  const listingB = buildPublicListingPayload({
+    vehicle: veh,
+    garage: baseProfile,
+    updatedAt: '2026-12-12T12:00:00.000Z',
+  });
+  assert.equal(arePublicListingsEqualForSync(listingA, listingB), true);
+
+  const listingPriceChanged = buildPublicListingPayload({
+    vehicle: { ...veh, targetSalePrice: 19200 },
+    garage: baseProfile,
+  });
+  assert.equal(arePublicListingsEqualForSync(listingA, listingPriceChanged), false);
+});
+
+test('formatGroupedScheduleLines groups consecutive identical days across all 3 standard showroom scenarios and writes newline-separated openingHours', () => {
+  const weekdaySchedule = {
+    isOpen: true,
+    openTime: '09:00',
+    closeTime: '18:30',
+    hasLunchBreak: true,
+    lunchStart: '12:00',
+    lunchEnd: '14:00',
+  };
+
+  // Scenario 1: Lun-Ven same, Sam different, Dim closed
+  const scenario1: WeeklySchedule = {
+    mon: { ...weekdaySchedule },
+    tue: { ...weekdaySchedule },
+    wed: { ...weekdaySchedule },
+    thu: { ...weekdaySchedule },
+    fri: { ...weekdaySchedule },
+    sat: { isOpen: true, openTime: '09:00', closeTime: '15:00', hasLunchBreak: false },
+    sun: { isOpen: false, openTime: '09:00', closeTime: '18:00', hasLunchBreak: false },
+  };
+  assert.deepEqual(formatGroupedScheduleLines(scenario1), [
+    'Lun - Ven : 09h00 - 12h00 / 14h00 - 18h30',
+    'Sam : 09h00 - 15h00',
+    'Dim : Fermé',
+  ]);
+
+  // Scenario 2: Lun-Sam same, Dim closed
+  const scenario2: WeeklySchedule = {
+    mon: { ...weekdaySchedule },
+    tue: { ...weekdaySchedule },
+    wed: { ...weekdaySchedule },
+    thu: { ...weekdaySchedule },
+    fri: { ...weekdaySchedule },
+    sat: { ...weekdaySchedule },
+    sun: { isOpen: false, openTime: '09:00', closeTime: '18:00', hasLunchBreak: false },
+  };
+  assert.deepEqual(formatGroupedScheduleLines(scenario2), [
+    'Lun - Sam : 09h00 - 12h00 / 14h00 - 18h30',
+    'Dim : Fermé',
+  ]);
+
+  // Scenario 3: Lun-Ven same, Sam & Dim closed
+  const scenario3: WeeklySchedule = {
+    mon: { ...weekdaySchedule },
+    tue: { ...weekdaySchedule },
+    wed: { ...weekdaySchedule },
+    thu: { ...weekdaySchedule },
+    fri: { ...weekdaySchedule },
+    sat: { isOpen: false, openTime: '09:00', closeTime: '18:00', hasLunchBreak: false },
+    sun: { isOpen: false, openTime: '09:00', closeTime: '18:00', hasLunchBreak: false },
+  };
+  assert.deepEqual(formatGroupedScheduleLines(scenario3), [
+    'Lun - Ven : 09h00 - 12h00 / 14h00 - 18h30',
+    'Sam - Dim : Fermé',
+  ]);
+
+  // Verify saving showroom profile writes newline-separated grouped openingHours even if legacy string had pipes
+  const payload = buildPublicGaragePayload({
+    garageId: 'garage_test_hours',
+    ownerId: 'owner_test',
+    showroom: {
+      enabled: true,
+      slug: 'garage-test-hours',
+      showInGlobalMarketplace: true,
+      title: 'Garage Test Hours',
+      description: '',
+      city: 'Lyon',
+      postalCode: '69000',
+      phone: '',
+      email: '',
+      whatsapp: '',
+      openingHours: 'Lun - Ven : 09h00 - 12h00 | Sam - Dim : Fermé',
+      weeklySchedule: scenario3,
+    },
+  });
+  assert.equal(
+    payload.openingHours,
+    'Lun - Ven : 09h00 - 12h00 / 14h00 - 18h30\nSam - Dim : Fermé'
+  );
+  assert.equal(payload.openingHours?.includes('|'), false);
+
+  const resolved = resolveShowroomSettingsFromGarage({
+    name: 'Garage Test Hours',
+    publicShowroom: {
+      enabled: true,
+      slug: 'garage-test-hours',
+      showInGlobalMarketplace: true,
+      title: 'Garage Test Hours',
+      description: '',
+      city: 'Lyon',
+      postalCode: '69000',
+      phone: '',
+      email: '',
+      whatsapp: '',
+      openingHours: 'old | pipe | format',
+      weeklySchedule: scenario2,
+    },
+  });
+  assert.equal(
+    resolved.openingHours,
+    'Lun - Sam : 09h00 - 12h00 / 14h00 - 18h30\nDim : Fermé'
+  );
+});
+
+test('legal company address (SIRET) and physical showroom address stay cleanly separated across settings, payload, and formatters', () => {
+  const companySettings = {
+    name: 'AMGarage SAS',
+    siret: '95292976800010',
+    streetNumber: '12',
+    streetType: 'Rue',
+    streetName: 'de Rennes',
+    postalCode: '35131',
+    city: 'Chartres-de-Bretagne',
+    publicShowroom: {
+      enabled: true,
+      slug: 'amgarage',
+      showInGlobalMarketplace: true,
+      title: 'AMGarage Parc Auto',
+      description: '',
+      city: 'Rennes',
+      postalCode: '35000',
+      phone: '+33 6 00 00 00 00',
+      email: 'contact@amgarage.fr',
+      whatsapp: '+33 6 00 00 00 00',
+      openingHours: 'Lun - Sam : 09h00 - 18h30',
+      showroomAddress: '25 Avenue de la Gare, 35000 Rennes',
+    },
+  };
+
+  const legalInfo = resolveCompanyLegalInfoFromSettings(companySettings);
+  assert.deepEqual(legalInfo, {
+    legalName: 'AMGarage SAS',
+    siret: '95292976800010',
+    legalAddress: '12 Rue de Rennes, 35131 Chartres-de-Bretagne',
+  });
+
+  const resolvedShowroom = resolveShowroomSettingsFromGarage(companySettings);
+  assert.equal(resolvedShowroom.legalName, 'AMGarage SAS');
+  assert.equal(resolvedShowroom.siret, '95292976800010');
+  assert.equal(resolvedShowroom.legalAddress, '12 Rue de Rennes, 35131 Chartres-de-Bretagne');
+  assert.equal(resolvedShowroom.showroomAddress, '25 Avenue de la Gare, 35000 Rennes');
+
+  const payload = buildPublicGaragePayload({
+    garageId: 'garage_test',
+    ownerId: 'owner_test',
+    showroom: resolvedShowroom,
+  });
+  assert.equal(payload.legalName, 'AMGarage SAS');
+  assert.equal(payload.siret, '95292976800010');
+  assert.equal(payload.legalAddress, '12 Rue de Rennes, 35131 Chartres-de-Bretagne');
+  assert.equal(payload.showroomAddress, '25 Avenue de la Gare, 35000 Rennes');
+  assert.equal(payload.address, '25 Avenue de la Gare, 35000 Rennes');
+
+  // Public contact/map formatter prioritizes physical showroomAddress over streetAddress and legalAddress
+  assert.equal(formatPublicGarageFullAddress(payload), '25 Avenue de la Gare, 35000 Rennes');
+  assert.equal(
+    formatPublicGarageLegalAddress(payload),
+    '12 Rue de Rennes, 35131 Chartres-de-Bretagne'
+  );
+
+  // When physical showroomAddress and structured street/city are empty, fallback to legalAddress
+  assert.equal(
+    formatPublicGarageFullAddress({
+      showroomAddress: '',
+      address: '',
+      streetAddress: '',
+      postalCode: '',
+      city: '',
+      legalAddress: '12 Rue de Rennes, 35131 Chartres-de-Bretagne',
+    }),
+    '12 Rue de Rennes, 35131 Chartres-de-Bretagne'
+  );
+
+  // Dirty check detects changes to showroomAddress
+  assert.equal(
+    areShowroomSettingsEqual(resolvedShowroom, {
+      ...resolvedShowroom,
+      showroomAddress: '99 Boulevard Voltaire, 35000 Rennes',
+    }),
+    false
+  );
+  assert.equal(areShowroomSettingsEqual(resolvedShowroom, { ...resolvedShowroom }), true);
+});
 

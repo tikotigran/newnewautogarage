@@ -28,6 +28,7 @@ import {
   Vehicle,
 } from '../types/garage';
 import {
+  arePublicListingsEqualForSync,
   buildPublicGaragePayload,
   buildPublicInquiryPayload,
   buildPublicListingPayload,
@@ -35,6 +36,7 @@ import {
   buildStandalonePublicListingPayload,
   extractPublicListingSpecs,
   getPublicListingId,
+  hasPublicListingGarageMetadataChanged,
   isValidPublicSlug,
   PublicInquiryInput,
   RepriseRequestInput,
@@ -49,7 +51,7 @@ import {
   validateStandaloneListingInput,
 } from '../utils/publicShowroomUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
-import { geocodeFrenchLocation, isValidCoordinates } from '../utils/geoUtils';
+import { geocodeFrenchAddress, geocodeFrenchLocation, isValidCoordinates } from '../utils/geoUtils';
 
 export const LOCAL_PUBLIC_GARAGES_KEY = 'autogarage_public_garages_store';
 export const LOCAL_PUBLIC_LISTINGS_KEY = 'autogarage_public_listings_store';
@@ -74,16 +76,21 @@ function withPublicReadTimeout<T>(promise: Promise<T>, ms = 10000): Promise<T> {
   });
 }
 
+function isUnownedOrPlaceholderOwnerId(ownerId?: unknown): boolean {
+  if (typeof ownerId !== 'string') return true;
+  const clean = ownerId.trim();
+  return (
+    !clean ||
+    clean === 'garage_pro_dealer' ||
+    clean === 'demo_owner' ||
+    clean === 'demo_owner_2'
+  );
+}
+
 function resolveAuthoritativeOwnerId(explicitOwnerId?: string | null): string {
   const authUid = auth.currentUser?.uid;
   const clean = (explicitOwnerId || '').trim();
-  if (
-    authUid &&
-    (!clean ||
-      clean === 'garage_pro_dealer' ||
-      clean === 'demo_owner' ||
-      clean === 'demo_owner_2')
-  ) {
+  if (authUid && isUnownedOrPlaceholderOwnerId(clean)) {
     return authUid;
   }
   return clean || authUid || 'garage_pro_dealer';
@@ -103,16 +110,65 @@ function isPermissionDeniedFirestoreError(err: unknown): boolean {
 
 async function setDocWithGeoFallback<T extends object>(
   ref: ReturnType<typeof doc>,
-  payload: T
+  payload: T,
+  options?: { merge?: boolean }
 ): Promise<void> {
+  const cleanPayload = stripUndefined(payload);
   try {
-    await setDoc(ref, payload);
+    if (options?.merge) {
+      await setDoc(ref, cleanPayload, { merge: true });
+    } else {
+      await setDoc(ref, cleanPayload);
+    }
   } catch (err) {
-    const record = payload as { lat?: unknown; lng?: unknown };
+    const record = cleanPayload as { lat?: unknown; lng?: unknown };
     const hasCoords = record.lat !== undefined || record.lng !== undefined;
     if (hasCoords && isPermissionDeniedFirestoreError(err)) {
-      await setDoc(ref, stripCoordinatesFromPayload(payload));
+      const stripped = stripUndefined(stripCoordinatesFromPayload(cleanPayload));
+      if (options?.merge) {
+        await setDoc(ref, stripped, { merge: true });
+      } else {
+        await setDoc(ref, stripped);
+      }
       return;
+    }
+    throw err;
+  }
+}
+
+async function upsertPublicGarageDoc(
+  garageRef: ReturnType<typeof doc>,
+  garageProfile: PublicGarageProfile,
+  passedOwnerId?: string | null
+): Promise<PublicGarageProfile> {
+  const currentUid = auth.currentUser?.uid;
+  if (!currentUid) return garageProfile;
+
+  const isActingAsOwner =
+    !passedOwnerId ||
+    isUnownedOrPlaceholderOwnerId(passedOwnerId) ||
+    passedOwnerId === currentUid;
+
+  // If acting as an employee on an owner-owned showroom, avoid overwriting ownerId on public_garages/{slug}
+  if (!isActingAsOwner) {
+    return garageProfile;
+  }
+
+  const cleanData = stripUndefined({
+    ...garageProfile,
+    showroomAddress: garageProfile.showroomAddress || '',
+    address: garageProfile.showroomAddress || '',
+    ownerId: currentUid,
+  });
+
+  try {
+    await setDocWithGeoFallback(garageRef, cleanData, { merge: true });
+    return cleanData;
+  } catch (err) {
+    if (isPermissionDeniedFirestoreError(err)) {
+      throw new Error(
+        'Ce lien de vitrine (/v/' + garageProfile.slug + ') appartient déjà à un autre garage.'
+      );
     }
     throw err;
   }
@@ -198,7 +254,9 @@ function sanitizePublicListingForWrite(
 
 function stripUndefined<T>(value: T): T {
   if (Array.isArray(value)) {
-    return value.map((item) => stripUndefined(item)) as unknown as T;
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefined(item)) as unknown as T;
   }
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
@@ -223,10 +281,15 @@ function readLocalGaragesMap(): Record<string, PublicGarageProfile> {
   }
 }
 
-function writeLocalGaragesMap(map: Record<string, PublicGarageProfile>): void {
+function writeLocalGaragesMap(
+  map: Record<string, PublicGarageProfile>,
+  options?: { silent?: boolean }
+): void {
   try {
     localStorage.setItem(LOCAL_PUBLIC_GARAGES_KEY, JSON.stringify(map));
-    window.dispatchEvent(new Event('autogarage_public_showroom_updated'));
+    if (!options?.silent) {
+      window.dispatchEvent(new Event('autogarage_public_showroom_updated'));
+    }
   } catch {
     // ignore storage quota
   }
@@ -243,10 +306,15 @@ function readLocalListingsMap(): Record<string, PublicVehicleListing> {
   }
 }
 
-function writeLocalListingsMap(map: Record<string, PublicVehicleListing>): void {
+function writeLocalListingsMap(
+  map: Record<string, PublicVehicleListing>,
+  options?: { silent?: boolean }
+): void {
   try {
     localStorage.setItem(LOCAL_PUBLIC_LISTINGS_KEY, JSON.stringify(map));
-    window.dispatchEvent(new Event('autogarage_public_showroom_updated'));
+    if (!options?.silent) {
+      window.dispatchEvent(new Event('autogarage_public_showroom_updated'));
+    }
   } catch {
     // ignore storage quota
   }
@@ -496,12 +564,14 @@ export async function checkPublicSlugAvailability(
     const snap = await withPublicReadTimeout(getDoc(doc(db, 'public_garages', normalizedSlug)));
     if (snap.exists()) {
       const data = snap.data() as PublicGarageProfile;
-      const sameGarage = data.garageId === currentGarageId;
-      const sameOwnerSingle =
+      const sameOwner =
         Boolean(currentOwnerId) &&
-        data.ownerId === currentOwnerId &&
-        data.garageId === currentGarageId;
-      if (!sameGarage && !sameOwnerSingle) {
+        Boolean(data.ownerId) &&
+        data.ownerId === currentOwnerId;
+      const sameGarageOrUnowned =
+        data.garageId === currentGarageId &&
+        (!data.ownerId || !currentOwnerId || data.ownerId === currentOwnerId);
+      if (!sameOwner && !sameGarageOrUnowned) {
         return { available: false, normalizedSlug, reason: 'taken' };
       }
     }
@@ -514,27 +584,50 @@ export async function checkPublicSlugAvailability(
 
 async function resolveGarageCoordinates(params: {
   slug: string;
+  showroomAddress?: string;
+  streetAddress?: string;
   postalCode?: string;
   city?: string;
+  legalAddress?: string;
 }): Promise<{ lat?: number; lng?: number }> {
+  const cleanShowroomAddress = (params.showroomAddress || '').trim();
+  const cleanStreet = (params.streetAddress || '').trim();
   const cleanPostal = (params.postalCode || '').trim();
   const cleanCity = (params.city || '').trim();
-  if (!cleanPostal && !cleanCity) return {};
+  const cleanLegalAddress = (params.legalAddress || '').trim();
+
+  const structuredPhysical = [cleanStreet, [cleanPostal, cleanCity].filter(Boolean).join(' ')]
+    .filter(Boolean)
+    .join(', ');
+  const primaryQuery = cleanShowroomAddress || structuredPhysical || cleanLegalAddress;
+  if (!primaryQuery && !cleanPostal && !cleanCity) return {};
 
   const localGarages = readLocalGaragesMap();
   const cached = localGarages[params.slug];
   if (
     cached &&
+    (cached.showroomAddress || cached.address || '').trim() === cleanShowroomAddress &&
+    (cached.streetAddress || '').trim() === cleanStreet &&
     (cached.postalCode || '').trim() === cleanPostal &&
     (cached.city || '').trim().toLowerCase() === cleanCity.toLowerCase() &&
+    (cached.legalAddress || '').trim() === cleanLegalAddress &&
     isValidCoordinates(cached.lat, cached.lng)
   ) {
     return { lat: Number(cached.lat), lng: Number(cached.lng) };
   }
 
-  const geocoded = await geocodeFrenchLocation(cleanPostal, cleanCity);
-  if (geocoded) {
-    return geocoded;
+  if (primaryQuery) {
+    const geocodedByAddress = await geocodeFrenchAddress(primaryQuery, { timeoutMs: 1200 });
+    if (geocodedByAddress) {
+      return geocodedByAddress;
+    }
+  }
+
+  if (cleanPostal || cleanCity) {
+    const geocodedByCity = await geocodeFrenchLocation(cleanPostal, cleanCity, { timeoutMs: 1200 });
+    if (geocodedByCity) {
+      return geocodedByCity;
+    }
   }
   return {};
 }
@@ -544,6 +637,8 @@ export async function syncPublicGarageProfile(params: {
   ownerId?: string | null;
   settings: GarageSettings;
   previousSlug?: string;
+  silentLocalEvents?: boolean;
+  skipListingPropagation?: boolean;
 }): Promise<PublicGarageProfile | null> {
   const garageId = params.garageId || params.settings.garageId || DEFAULT_GARAGE_ID;
   const ownerId = resolveAuthoritativeOwnerId(params.ownerId);
@@ -555,8 +650,11 @@ export async function syncPublicGarageProfile(params: {
 
   const coords = await resolveGarageCoordinates({
     slug: showroom.slug,
+    showroomAddress: showroom.showroomAddress,
+    streetAddress: showroom.streetAddress,
     postalCode: showroom.postalCode,
     city: showroom.city,
+    legalAddress: showroom.legalAddress,
   });
 
   const profile = stripUndefined(
@@ -572,30 +670,46 @@ export async function syncPublicGarageProfile(params: {
   // Update local cache
   const localGarages = readLocalGaragesMap();
   const prevSlug = params.previousSlug ? slugifyGarageSlug(params.previousSlug) : '';
+  const previousCachedProfile = localGarages[prevSlug || profile.slug] || localGarages[profile.slug];
   if (prevSlug && prevSlug !== profile.slug && localGarages[prevSlug]?.garageId === garageId) {
     delete localGarages[prevSlug];
   }
   localGarages[profile.slug] = profile;
-  writeLocalGaragesMap(localGarages);
+  writeLocalGaragesMap(localGarages, { silent: params.silentLocalEvents });
 
-  // Update local listings metadata referencing this garageId
-  const localListings = readLocalListingsMap();
-  let listingsMutated = false;
-  for (const [id, listing] of Object.entries(localListings)) {
-    const belongsToGarage =
-      listing.garageId === garageId &&
-      (!prevSlug || listing.garageSlug === prevSlug || listing.garageSlug === profile.slug || garageId !== DEFAULT_GARAGE_ID);
-    if (belongsToGarage) {
-      if (!profile.enabled || listing.status === 'sold') {
-        delete localListings[id];
-      } else {
-        localListings[id] = sanitizePublicListingForWrite({ ...listing, id: listing.id || id }, profile);
+  const slugChanged = Boolean(prevSlug && prevSlug !== profile.slug);
+  const listingGarageMetaChanged =
+    slugChanged ||
+    !profile.enabled ||
+    hasPublicListingGarageMetadataChanged(previousCachedProfile, profile);
+
+  // Update local listings metadata referencing this garageId only if listing-relevant garage data changed
+  if (listingGarageMetaChanged) {
+    const localListings = readLocalListingsMap();
+    let listingsMutated = false;
+    for (const [id, listing] of Object.entries(localListings)) {
+      const belongsToGarage =
+        listing.garageId === garageId &&
+        (!prevSlug || listing.garageSlug === prevSlug || listing.garageSlug === profile.slug || garageId !== DEFAULT_GARAGE_ID);
+      if (belongsToGarage) {
+        if (!profile.enabled || listing.status === 'sold') {
+          delete localListings[id];
+          listingsMutated = true;
+        } else {
+          const nextLocalListing = sanitizePublicListingForWrite(
+            { ...listing, id: listing.id || id },
+            profile
+          );
+          if (!arePublicListingsEqualForSync(listing, nextLocalListing)) {
+            localListings[id] = nextLocalListing;
+            listingsMutated = true;
+          }
+        }
       }
-      listingsMutated = true;
     }
-  }
-  if (listingsMutated) {
-    writeLocalListingsMap(localListings);
+    if (listingsMutated) {
+      writeLocalListingsMap(localListings, { silent: params.silentLocalEvents });
+    }
   }
 
   if (!auth.currentUser) {
@@ -604,82 +718,56 @@ export async function syncPublicGarageProfile(params: {
 
   let activePath = `public_garages/${profile.slug}`;
   try {
-    // 1) Ensure public_garages/{slug} exists and matches owner/garageId before writing listings
+    // 1) Write public_garages/{slug} directly with merge:true (no prior getDoc round-trip)
     const targetRef = doc(db, 'public_garages', profile.slug);
-    const existingTargetSnap = await getDoc(targetRef);
-    if (existingTargetSnap.exists()) {
-      const existingData = existingTargetSnap.data() as PublicGarageProfile;
-      if (
-        existingData.ownerId === auth.currentUser.uid &&
-        existingData.garageId === profile.garageId
-      ) {
-        await setDocWithGeoFallback(targetRef, {
-          ...profile,
-          ownerId: existingData.ownerId,
-        });
-      } else if (existingData.garageId !== profile.garageId) {
-        return await Promise.reject(
-          new Error('Ce lien de vitrine (/v/' + profile.slug + ') appartient déjà à un autre garage.')
-        );
-      }
-      // If existingData.ownerId !== auth.currentUser.uid but garageId matches (e.g. employee), leave owner profile intact
-    } else {
-      await setDocWithGeoFallback(targetRef, {
-        ...profile,
-        ownerId: auth.currentUser.uid,
-      });
-    }
+    const persistedProfile = await upsertPublicGarageDoc(targetRef, profile, params.ownerId);
 
-    // 2) Propagate garage profile updates & slug changes to all matching public_listings BEFORE deleting prevSlug
-    const slugsToSync = Array.from(
-      new Set([profile.slug, ...(prevSlug && prevSlug !== profile.slug ? [prevSlug] : [])].filter(isValidPublicSlug))
-    );
-    const seenDocIds = new Set<string>();
-    for (const slugCandidate of slugsToSync) {
-      const listingsSnap = await getDocs(
-        query(collection(db, 'public_listings'), where('garageSlug', '==', slugCandidate), limit(150))
+    // 2) Propagate garage profile updates & slug changes only when listing-facing metadata changed
+    if (!params.skipListingPropagation && listingGarageMetaChanged) {
+      const slugsToSync = Array.from(
+        new Set([profile.slug, ...(slugChanged ? [prevSlug] : [])].filter(isValidPublicSlug))
       );
-      for (const lDoc of listingsSnap.docs) {
-        if (seenDocIds.has(lDoc.id)) continue;
-        seenDocIds.add(lDoc.id);
-        const lData = lDoc.data() as PublicVehicleListing;
-        if (lData.garageId !== garageId) continue;
+      const seenDocIds = new Set<string>();
+      const snaps = await Promise.all(
+        slugsToSync.map((slugCandidate) =>
+          getDocs(query(collection(db, 'public_listings'), where('garageSlug', '==', slugCandidate), limit(150)))
+        )
+      );
+      const propagationTasks: Promise<void>[] = [];
+      for (const listingsSnap of snaps) {
+        for (const lDoc of listingsSnap.docs) {
+          if (seenDocIds.has(lDoc.id)) continue;
+          seenDocIds.add(lDoc.id);
+          const lData = lDoc.data() as PublicVehicleListing;
+          if (lData.garageId !== garageId) continue;
 
-        if (!profile.enabled || lData.status === 'sold') {
-          await deleteDoc(doc(db, 'public_listings', lDoc.id)).catch(() => {});
-          continue;
-        }
+          if (!profile.enabled || lData.status === 'sold') {
+            propagationTasks.push(deleteDoc(doc(db, 'public_listings', lDoc.id)).catch(() => {}));
+            continue;
+          }
 
-        const isStandalone = lData.source === 'standalone' || lData.vehicleId === null;
-        const metadataChanged =
-          (prevSlug && prevSlug !== profile.slug) ||
-          lData.garageCity !== profile.city ||
-          lData.garagePostalCode !== profile.postalCode ||
-          lData.lat !== profile.lat ||
-          lData.lng !== profile.lng;
-        if (isStandalone || metadataChanged) {
-          activePath = `public_listings/${lDoc.id}`;
-          await setDocWithGeoFallback(
-            doc(db, 'public_listings', lDoc.id),
-            sanitizePublicListingForWrite({ ...lData, id: lDoc.id }, profile)
-          );
+          const nextListingData = sanitizePublicListingForWrite({ ...lData, id: lDoc.id }, profile);
+          if (!arePublicListingsEqualForSync(lData, nextListingData)) {
+            const listingPath = `public_listings/${lDoc.id}`;
+            propagationTasks.push(
+              setDocWithGeoFallback(doc(db, 'public_listings', lDoc.id), nextListingData).catch((err) => {
+                activePath = listingPath;
+                throw err;
+              })
+            );
+          }
         }
+      }
+      if (propagationTasks.length > 0) {
+        await Promise.all(propagationTasks);
       }
     }
 
-    if (prevSlug && prevSlug !== profile.slug) {
-      const oldGarageRef = doc(db, 'public_garages', prevSlug);
-      const oldGarageSnap = await getDoc(oldGarageRef).catch(() => null);
-      if (
-        oldGarageSnap?.exists() &&
-        oldGarageSnap.data()?.ownerId === auth.currentUser.uid &&
-        oldGarageSnap.data()?.garageId === garageId
-      ) {
-        await deleteDoc(oldGarageRef).catch(() => {});
-      }
+    if (slugChanged) {
+      await deleteDoc(doc(db, 'public_garages', prevSlug)).catch(() => {});
     }
 
-    return profile;
+    return persistedProfile;
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('Ce lien de vitrine')) {
       throw err;
@@ -757,27 +845,7 @@ export async function syncVehicleToPublicListing(params: {
   let activePath = `public_garages/${garageProfile.slug}`;
   try {
     const garageRef = doc(db, 'public_garages', garageProfile.slug);
-    const existingGarageSnap = await getDoc(garageRef);
-    if (!existingGarageSnap.exists()) {
-      await setDocWithGeoFallback(garageRef, {
-        ...stripUndefined(garageProfile),
-        ownerId: auth.currentUser.uid,
-      });
-    } else {
-      const existingData = existingGarageSnap.data() as PublicGarageProfile;
-      if (
-        existingData.ownerId === auth.currentUser.uid &&
-        existingData.garageId === garageProfile.garageId
-      ) {
-        await setDocWithGeoFallback(garageRef, {
-          ...stripUndefined(garageProfile),
-          ownerId: existingData.ownerId,
-        });
-      } else if (existingData.garageId !== garageProfile.garageId) {
-        throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
-      }
-      // If existingData.ownerId !== auth.currentUser.uid and same garageId (e.g. employee), skip overwriting public_garages
-    }
+    await upsertPublicGarageDoc(garageRef, garageProfile, params.ownerId || vehicle.userId);
 
     activePath = `public_listings/${vehicle.id}`;
     await setDocWithGeoFallback(doc(db, 'public_listings', vehicle.id), listing);
@@ -795,10 +863,12 @@ export interface SyncAllPublicListingsResult {
   removedCount: number;
   failedCount: number;
   syncedVehicleIds: string[];
+  removedVehicleIds: string[];
   failedVehicleIds: string[];
   errorsByVehicleId: Record<string, string>;
   profileSynced: boolean;
   profileError?: string;
+  updatedListingsById: Record<string, PublicVehicleListing>;
 }
 
 export async function syncAllGaragePublicListings(params: {
@@ -807,6 +877,13 @@ export async function syncAllGaragePublicListings(params: {
   ownerId?: string | null;
   garageId?: string | null;
   previousSlug?: string;
+  silentLocalEvents?: boolean;
+  skipProfileWrite?: boolean;
+  skipUnchanged?: boolean;
+  knownCloudListings?: PublicVehicleListing[];
+  knownCloudListingIds?: string[];
+  hasVerifiedCloudListings?: boolean;
+  syncErrorVehicleIds?: string[];
 }): Promise<SyncAllPublicListingsResult> {
   const garageId = params.garageId || params.settings.garageId || DEFAULT_GARAGE_ID;
   const ownerId = resolveAuthoritativeOwnerId(params.ownerId);
@@ -815,16 +892,10 @@ export async function syncAllGaragePublicListings(params: {
   let profileSynced = true;
   let profileError: string | undefined;
 
-  try {
-    profile = await syncPublicGarageProfile({
-      garageId,
-      ownerId,
-      settings: params.settings,
-      previousSlug: params.previousSlug,
-    });
-  } catch (err) {
-    profileSynced = false;
-    profileError = err instanceof Error ? err.message : String(err);
+  const canSkipProfileWrite = Boolean(params.skipProfileWrite);
+
+  // 1) Resolve or save public_garages/{slug} profile first (without triggering per-step UI events)
+  if (canSkipProfileWrite) {
     const showroom = resolveShowroomSettingsFromGarage(params.settings, garageId);
     if (isValidPublicSlug(showroom.slug)) {
       const coords = await resolveGarageCoordinates({
@@ -832,59 +903,257 @@ export async function syncAllGaragePublicListings(params: {
         postalCode: showroom.postalCode,
         city: showroom.city,
       });
-      profile = buildPublicGaragePayload({
+      profile = stripUndefined(
+        buildPublicGaragePayload({
+          garageId,
+          ownerId,
+          showroom,
+          logoUrl: params.settings.logoDataUrl || '',
+          ...coords,
+        })
+      );
+    }
+  } else {
+    try {
+      profile = await syncPublicGarageProfile({
         garageId,
         ownerId,
-        showroom,
-        logoUrl: params.settings.logoDataUrl || '',
-        ...coords,
+        settings: params.settings,
+        previousSlug: params.previousSlug,
+        silentLocalEvents: true,
+        skipListingPropagation: Boolean(params.hasVerifiedCloudListings),
       });
+    } catch (err) {
+      profileSynced = false;
+      profileError = err instanceof Error ? err.message : String(err);
+      const showroom = resolveShowroomSettingsFromGarage(params.settings, garageId);
+      if (isValidPublicSlug(showroom.slug)) {
+        const coords = await resolveGarageCoordinates({
+          slug: showroom.slug,
+          postalCode: showroom.postalCode,
+          city: showroom.city,
+        });
+        profile = buildPublicGaragePayload({
+          garageId,
+          ownerId,
+          showroom,
+          logoUrl: params.settings.logoDataUrl || '',
+          ...coords,
+        });
+      }
     }
   }
-
-  let syncedCount = 0;
-  let removedCount = 0;
-  let failedCount = 0;
-  const syncedVehicleIds: string[] = [];
-  const failedVehicleIds: string[] = [];
-  const errorsByVehicleId: Record<string, string> = {};
 
   const scopedVehicles = params.vehicles.filter(
     (v) => !v.garageId || v.garageId === garageId
   );
 
+  const localListings = readLocalListingsMap();
+  let localListingsMutated = false;
+
+  const knownCloudById = new Map<string, PublicVehicleListing>();
+  for (const item of params.knownCloudListings || []) {
+    const lid = getPublicListingId(item);
+    if (lid) knownCloudById.set(lid, item);
+  }
+  const knownCloudIdSet = new Set(params.knownCloudListingIds || []);
+  const syncErrorIdSet = new Set(params.syncErrorVehicleIds || []);
+  const canDiffCloud = Boolean(params.skipUnchanged && params.hasVerifiedCloudListings);
+
+  type ListingSyncTaskResult =
+    | { kind: 'synced'; id: string; listing?: PublicVehicleListing }
+    | { kind: 'removed'; id: string }
+    | { kind: 'failed'; id: string; error: string };
+
+  const tasks: Array<Promise<ListingSyncTaskResult>> = [];
+  const immediateResults: ListingSyncTaskResult[] = [];
+  const updatedListingsById: Record<string, PublicVehicleListing> = {};
+
   for (const v of scopedVehicles) {
     if (profile && shouldVehicleBePublished(v, profile)) {
       const listing = stripUndefined(buildPublicListingPayload({ vehicle: v, garage: profile }));
-      const localListings = readLocalListingsMap();
-      localListings[v.id] = listing;
-      writeLocalListingsMap(localListings);
+      const existingCloud = knownCloudById.get(v.id);
+      const isAlreadySyncedAndUnchanged =
+        canDiffCloud &&
+        knownCloudIdSet.has(v.id) &&
+        !syncErrorIdSet.has(v.id) &&
+        Boolean(existingCloud) &&
+        arePublicListingsEqualForSync(listing, existingCloud);
 
-      if (auth.currentUser) {
-        if (!profileSynced) {
-          failedCount += 1;
-          failedVehicleIds.push(v.id);
-          errorsByVehicleId[v.id] = profileError || 'Erreur de profil vitrine';
-          continue;
-        }
-        try {
-          await setDocWithGeoFallback(doc(db, 'public_listings', v.id), listing);
-          syncedCount += 1;
-          syncedVehicleIds.push(v.id);
-        } catch (err) {
-          console.warn('syncAllGaragePublicListings write error:', v.id, err);
-          failedCount += 1;
-          failedVehicleIds.push(v.id);
-          errorsByVehicleId[v.id] = err instanceof Error ? err.message : String(err);
-        }
-      } else {
-        syncedCount += 1;
-        syncedVehicleIds.push(v.id);
+      if (isAlreadySyncedAndUnchanged && existingCloud) {
+        updatedListingsById[v.id] = existingCloud;
+        immediateResults.push({ kind: 'synced', id: v.id, listing: existingCloud });
+        continue;
       }
-    } else if (v.publishedToPublic || readLocalListingsMap()[v.id]) {
-      await removePublicListing(v.id);
-      removedCount += 1;
+
+      if (!arePublicListingsEqualForSync(localListings[v.id], listing)) {
+        localListings[v.id] = listing;
+        localListingsMutated = true;
+      }
+      updatedListingsById[v.id] = listing;
+
+      tasks.push(
+        (async (): Promise<ListingSyncTaskResult> => {
+          if (!auth.currentUser) {
+            return { kind: 'synced', id: v.id, listing };
+          }
+          if (!profileSynced) {
+            return {
+              kind: 'failed',
+              id: v.id,
+              error: profileError || 'Erreur de profil vitrine',
+            };
+          }
+          try {
+            await setDocWithGeoFallback(doc(db, 'public_listings', v.id), listing);
+            return { kind: 'synced', id: v.id, listing };
+          } catch (err) {
+            console.warn('syncAllGaragePublicListings write error:', v.id, err);
+            return {
+              kind: 'failed',
+              id: v.id,
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
+        })()
+      );
+    } else {
+      const existsInCloud = params.hasVerifiedCloudListings ? knownCloudIdSet.has(v.id) : true;
+      const existsLocally = Boolean(localListings[v.id]);
+      if (!v.publishedToPublic && !existsLocally && (!params.hasVerifiedCloudListings || !existsInCloud)) {
+        continue;
+      }
+      if (existsLocally) {
+        delete localListings[v.id];
+        localListingsMutated = true;
+      }
+      if (!existsInCloud && params.hasVerifiedCloudListings) {
+        immediateResults.push({ kind: 'removed', id: v.id });
+        continue;
+      }
+      tasks.push(
+        (async (): Promise<ListingSyncTaskResult> => {
+          if (auth.currentUser && v.id) {
+            try {
+              await deleteDoc(doc(db, 'public_listings', v.id));
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              if (!msg.includes('not-found') && !msg.includes('permission-denied')) {
+                handleFirestoreError(err, OperationType.DELETE, `public_listings/${v.id}`);
+              }
+            }
+          }
+          return { kind: 'removed', id: v.id };
+        })()
+      );
     }
+  }
+
+  // Also diff standalone listings when verified cloud listings were provided
+  if (params.hasVerifiedCloudListings && params.knownCloudListings && profile) {
+    for (const item of params.knownCloudListings) {
+      const isStandalone = item.source === 'standalone' || item.vehicleId === null;
+      if (!isStandalone) continue;
+      const lid = getPublicListingId(item);
+      if (!lid) continue;
+
+      if (!profile.enabled || item.status === 'sold') {
+        if (localListings[lid]) {
+          delete localListings[lid];
+          localListingsMutated = true;
+        }
+        if (knownCloudIdSet.has(lid)) {
+          tasks.push(
+            (async (): Promise<ListingSyncTaskResult> => {
+              if (auth.currentUser) {
+                try {
+                  await deleteDoc(doc(db, 'public_listings', lid));
+                } catch {
+                  // ignore
+                }
+              }
+              return { kind: 'removed', id: lid };
+            })()
+          );
+        }
+        continue;
+      }
+
+      const nextStandalone = sanitizePublicListingForWrite({ ...item, id: lid }, profile);
+      const isUnchangedStandalone =
+        canDiffCloud &&
+        knownCloudIdSet.has(lid) &&
+        !syncErrorIdSet.has(lid) &&
+        arePublicListingsEqualForSync(nextStandalone, item);
+
+      if (isUnchangedStandalone) {
+        updatedListingsById[lid] = item;
+        immediateResults.push({ kind: 'synced', id: lid, listing: item });
+        continue;
+      }
+
+      localListings[lid] = nextStandalone;
+      localListingsMutated = true;
+      updatedListingsById[lid] = nextStandalone;
+      tasks.push(
+        (async (): Promise<ListingSyncTaskResult> => {
+          if (!auth.currentUser) {
+            return { kind: 'synced', id: lid, listing: nextStandalone };
+          }
+          if (!profileSynced) {
+            return {
+              kind: 'failed',
+              id: lid,
+              error: profileError || 'Erreur de profil vitrine',
+            };
+          }
+          try {
+            await setDocWithGeoFallback(doc(db, 'public_listings', lid), nextStandalone);
+            return { kind: 'synced', id: lid, listing: nextStandalone };
+          } catch (err) {
+            return {
+              kind: 'failed',
+              id: lid,
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
+        })()
+      );
+    }
+  }
+
+  if (localListingsMutated) {
+    writeLocalListingsMap(localListings, { silent: true });
+  }
+
+  // 2) Sync only changed / unsynced public_listings in parallel
+  const taskResults = tasks.length > 0 ? await Promise.all(tasks) : [];
+  const allResults = [...immediateResults, ...taskResults];
+
+  let syncedCount = 0;
+  let removedCount = 0;
+  let failedCount = 0;
+  const syncedVehicleIds: string[] = [];
+  const removedVehicleIds: string[] = [];
+  const failedVehicleIds: string[] = [];
+  const errorsByVehicleId: Record<string, string> = {};
+
+  for (const res of allResults) {
+    if (res.kind === 'synced') {
+      syncedCount += 1;
+      syncedVehicleIds.push(res.id);
+    } else if (res.kind === 'removed') {
+      removedCount += 1;
+      removedVehicleIds.push(res.id);
+    } else {
+      failedCount += 1;
+      failedVehicleIds.push(res.id);
+      errorsByVehicleId[res.id] = res.error;
+    }
+  }
+
+  if (!params.silentLocalEvents && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('autogarage_public_showroom_updated'));
   }
 
   return {
@@ -892,10 +1161,12 @@ export async function syncAllGaragePublicListings(params: {
     removedCount,
     failedCount,
     syncedVehicleIds,
+    removedVehicleIds,
     failedVehicleIds,
     errorsByVehicleId,
     profileSynced,
     profileError,
+    updatedListingsById,
   };
 }
 
@@ -1306,26 +1577,7 @@ export async function saveStandalonePublicListing(params: {
   let activePath = `public_garages/${garageProfile.slug}`;
   try {
     const garageRef = doc(db, 'public_garages', garageProfile.slug);
-    const existingGarageSnap = await getDoc(garageRef);
-    if (!existingGarageSnap.exists()) {
-      await setDocWithGeoFallback(garageRef, {
-        ...garageProfile,
-        ownerId: auth.currentUser.uid,
-      });
-    } else {
-      const existingData = existingGarageSnap.data() as PublicGarageProfile;
-      if (
-        existingData.ownerId === auth.currentUser.uid &&
-        existingData.garageId === garageProfile.garageId
-      ) {
-        await setDocWithGeoFallback(garageRef, {
-          ...garageProfile,
-          ownerId: existingData.ownerId,
-        });
-      } else if (existingData.garageId !== garageProfile.garageId) {
-        throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
-      }
-    }
+    await upsertPublicGarageDoc(garageRef, garageProfile, params.ownerId);
     activePath = `public_listings/${safeListingId}`;
     await setDocWithGeoFallback(doc(db, 'public_listings', safeListingId), payload);
     return payload;

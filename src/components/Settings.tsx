@@ -42,6 +42,7 @@ import {
   Search,
   ListFilter,
   Users,
+  Loader2,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -105,6 +106,11 @@ import {
   importGarageDatabase,
   clearLocalGarageCache,
 } from '../services/garageService';
+import {
+  cleanSiretInput,
+  isValidCleanSiret,
+  lookupFrenchCompanyBySiret,
+} from '../services/frenchCompanyLookup';
 import { logEntityChange, logUserActivity } from '../services/auditAndBackupService';
 import { computeEntityFieldDiffs } from '../utils/exportBackup';
 import {
@@ -368,6 +374,34 @@ export const Settings: React.FC<SettingsProps> = ({
     text: string;
   } | null>(null);
   const bulkTplFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isLookingUpSiret, setIsLookingUpSiret] = useState(false);
+  const [siretLookupStatus, setSiretLookupStatus] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
+  const siretDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const siretAbortRef = useRef<AbortController | null>(null);
+  const lastAutoLookupSiretRef = useRef<string>('');
+
+  const resetSiretLookupState = () => {
+    if (siretDebounceRef.current) {
+      clearTimeout(siretDebounceRef.current);
+      siretDebounceRef.current = null;
+    }
+    if (siretAbortRef.current) {
+      siretAbortRef.current.abort();
+      siretAbortRef.current = null;
+    }
+    setIsLookingUpSiret(false);
+    setSiretLookupStatus(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (siretDebounceRef.current) clearTimeout(siretDebounceRef.current);
+      if (siretAbortRef.current) siretAbortRef.current.abort();
+    };
+  }, []);
 
   useEffect(() => {
     const unsubTemplates = subscribeExpenseTemplates(userId, lang, (templates) => {
@@ -671,8 +705,166 @@ export const Settings: React.FC<SettingsProps> = ({
     });
   };
 
+  const runSiretLookup = async (rawSiretValue: string) => {
+    const clean = cleanSiretInput(rawSiretValue);
+    if (!isValidCleanSiret(clean)) {
+      setSiretLookupStatus({
+        type: 'error',
+        text: L(
+          'Saisissez 14 chiffres SIRET pour lancer la recherche automatique.',
+          'Введите 14 цифр SIRET для автопоиска данных компании.',
+          'Մուտքագրեք 14 նիշանոց SIRET ավտոմատ որոնման համար։',
+          'შეიყვანეთ 14-ნიშნა SIRET ავტომატური ძებნისთვის.'
+        ),
+      });
+      return;
+    }
+
+    if (siretAbortRef.current) {
+      siretAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    siretAbortRef.current = controller;
+
+    setIsLookingUpSiret(true);
+    setSiretLookupStatus(null);
+
+    try {
+      const res = await lookupFrenchCompanyBySiret(clean, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+
+      if (!res.ok) {
+        if (res.reason === 'not_found') {
+          setSiretLookupStatus({
+            type: 'warning',
+            text: L(
+              'SIRET introuvable dans le répertoire officiel — vous pouvez remplir les champs manuellement.',
+              'SIRET не найден в официальном реестре — можно заполнить поля вручную.',
+              'SIRET-ը չի գտնվել — կարող եք լրացնել դաշտերը ձեռքով։',
+              'SIRET ვერ მოიძებნა — შეგიძლიათ შეავსოთ ველები ხელით.'
+            ),
+          });
+        } else if (res.reason === 'invalid_siret') {
+          setSiretLookupStatus({
+            type: 'error',
+            text: L(
+              'Format SIRET invalide (14 chiffres attendus).',
+              'Некорректный SIRET (ожидается 14 цифр).',
+              'Անվավեր SIRET ձևաչափ (14 նիշ)։',
+              'არასწორი SIRET ფორმატი (14 ციფრი).'
+            ),
+          });
+        } else {
+          setSiretLookupStatus({
+            type: 'error',
+            text: L(
+              'Service INSEE momentanément indisponible — vous pouvez remplir les champs manuellement.',
+              'Сервис поиска временно недоступен — можно заполнить поля вручную.',
+              'Ծառայությունը ժամանակավորապես անհասանելի է — կարող եք լրացնել ձեռքով։',
+              'სერვისი დროებით მიუწვდომელია — შეგიძლიათ შეავსოთ ხელით.'
+            ),
+          });
+        }
+        return;
+      }
+
+      // Apply company & address fields + VAT number, intentionally preserving phone, email, and iban
+      updateBusinessField({
+        ...(res.data.companyName ? { name: res.data.companyName } : {}),
+        siret: res.data.siret,
+        streetNumber: res.data.streetNumber,
+        streetExtension: res.data.streetSuffix,
+        streetType: res.data.streetType,
+        streetName: res.data.streetName,
+        postalCode: res.data.postalCode,
+        city: res.data.city,
+        country: res.data.country,
+        ...(res.data.vatNumber ? { vatNumber: res.data.vatNumber } : {}),
+      });
+
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next.name;
+        delete next.siret;
+        delete next.streetNumber;
+        delete next.streetName;
+        delete next.postalCode;
+        delete next.city;
+        return next;
+      });
+
+      if (res.warning === 'company_closed') {
+        setSiretLookupStatus({
+          type: 'warning',
+          text: L(
+            'Attention : cet établissement est déclaré fermé (C). Données préremplies et modifiables.',
+            'Внимание: компания числится закрытой в реестре. Данные подставлены, можно отредактировать вручную.',
+            'Ուշադրություն․ ընկերությունը նշված է փակված։ Տվյալները լրացված են և խմբագրելի։',
+            'ყურადღება: კომპანია დახურულად ფიქსირდება. მონაცემები შეივსო და რედაქტირებადია.'
+          ),
+        });
+      } else {
+        setSiretLookupStatus({
+          type: 'success',
+          text: L(
+            'Entreprise trouvée — coordonnées et N° TVA préremplis (modifiables).',
+            'Компания найдена — реквизиты и N° TVA подставлены (доступно ручное редактирование).',
+            'Ընկերությունը գտնվեց — տվյալները և ԱԱՀ-ն լրացված են։',
+            'კომპანია მოიძებნა — რეკვიზიტები და დღგ შევსებულია.'
+          ),
+        });
+      }
+    } finally {
+      if (siretAbortRef.current === controller) {
+        siretAbortRef.current = null;
+        setIsLookingUpSiret(false);
+      }
+    }
+  };
+
+  const handleSiretInputChange = (nextRawValue: string) => {
+    updateBusinessField({ siret: nextRawValue });
+
+    if (siretDebounceRef.current) {
+      clearTimeout(siretDebounceRef.current);
+      siretDebounceRef.current = null;
+    }
+
+    const clean = cleanSiretInput(nextRawValue);
+    if (clean.length < 14) {
+      lastAutoLookupSiretRef.current = '';
+      if (siretLookupStatus) {
+        setSiretLookupStatus(null);
+      }
+      return;
+    }
+
+    if (isValidCleanSiret(clean) && clean !== lastAutoLookupSiretRef.current) {
+      siretDebounceRef.current = setTimeout(() => {
+        siretDebounceRef.current = null;
+        lastAutoLookupSiretRef.current = clean;
+        void runSiretLookup(clean);
+      }, 400);
+    }
+  };
+
+  const handleManualSiretLookup = () => {
+    if (siretDebounceRef.current) {
+      clearTimeout(siretDebounceRef.current);
+      siretDebounceRef.current = null;
+    }
+    const raw = activeBusinessFields.siret || '';
+    const clean = cleanSiretInput(raw);
+    if (isValidCleanSiret(clean)) {
+      lastAutoLookupSiretRef.current = clean;
+    }
+    void runSiretLookup(raw);
+  };
+
   const handleAddBusinessProfile = () => {
     hasProfileEditsRef.current = true;
+    resetSiretLookupState();
+    lastAutoLookupSiretRef.current = '';
     const currentBiz = ensureBusinessProfiles(settings);
     const currentPers = ensurePersonalProfiles(settings);
     const created = upsertSellerProfileEntry(
@@ -2280,6 +2472,8 @@ export const Settings: React.FC<SettingsProps> = ({
                     value={activeBusinessProfile?.id || ''}
                     onChange={(val) => {
                       setErrors({});
+                      resetSiretLookupState();
+                      lastAutoLookupSiretRef.current = '';
                       setSelectedBusinessId(val);
                     }}
                     options={businessProfilesList.map((b) => ({
@@ -2367,19 +2561,82 @@ export const Settings: React.FC<SettingsProps> = ({
                     </span>
                   )}
                 </div>
-                <div className="relative">
-                  <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
-                  <input
-                    id="settings-siret"
-                    type="text"
-                    {...getNoAutofillProps('settings-siret', 'sensitive')}
-                    value={activeBusinessFields.siret || ''}
-                    onChange={(e) => updateBusinessField({ siret: e.target.value })}
-                    placeholder="ex. 123 456 789 00012"
-                    className={`${inputClass} pl-9 font-mono`}
-                  />
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 min-w-0">
+                    <Hash className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
+                    <input
+                      id="settings-siret"
+                      type="text"
+                      {...getNoAutofillProps('settings-siret', 'sensitive')}
+                      value={activeBusinessFields.siret || ''}
+                      onChange={(e) => handleSiretInputChange(e.target.value)}
+                      placeholder="ex. 123 456 789 00012"
+                      className={`${inputClass} pl-9 font-mono`}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="settings-siret-lookup-btn"
+                    onClick={handleManualSiretLookup}
+                    disabled={isLookingUpSiret}
+                    title={L(
+                      'Rechercher et préremplir via API INSEE (SIRET 14 chiffres)',
+                      'Найти и автозаполнить реквизиты по SIRET (INSEE)',
+                      'Որոնել և լրացնել SIRET-ով',
+                      'ძებნა და ავტოშევსება SIRET-ით'
+                    )}
+                    className="h-9 px-3 rounded-xl text-xs font-bold bg-amber-500/15 text-[var(--primary)] border border-amber-500/40 hover:bg-amber-500/25 disabled:opacity-60 transition inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+                  >
+                    {isLookingUpSiret ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {isLookingUpSiret
+                        ? L('Recherche...', 'Поиск...', 'Որոնում...', 'ძებნა...')
+                        : L('Remplir', 'Найти', 'Լրացնել', 'შევსება')}
+                    </span>
+                  </button>
                 </div>
                 {errors.siret && <p className="text-[11px] text-red-500 mt-1">{errors.siret}</p>}
+                {isLookingUpSiret && (
+                  <p
+                    data-testid="settings-siret-lookup-loading"
+                    className="text-[11px] text-[var(--muted-foreground)] mt-1 flex items-center gap-1.5"
+                  >
+                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                    <span>
+                      {L(
+                        'Recherche des informations officielles (INSEE)...',
+                        'Поиск официальных реквизитов по базе Франции...',
+                        'Տվյալների որոնում...',
+                        'ოფიციალური მონაცემების ძებნა...'
+                      )}
+                    </span>
+                  </p>
+                )}
+                {!isLookingUpSiret && siretLookupStatus && (
+                  <p
+                    data-testid="settings-siret-lookup-status"
+                    className={`text-[11px] mt-1 flex items-start gap-1.5 ${
+                      siretLookupStatus.type === 'success'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : siretLookupStatus.type === 'warning'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-red-500'
+                    }`}
+                  >
+                    {siretLookupStatus.type === 'success' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    ) : siretLookupStatus.type === 'warning' ? (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    )}
+                    <span>{siretLookupStatus.text}</span>
+                  </p>
+                )}
               </div>
             </div>
 

@@ -185,6 +185,40 @@ export interface GeoFetchOptions {
   timeoutMs?: number;
 }
 
+export async function geocodeFrenchAddress(
+  fullAddress?: string,
+  options: GeoFetchOptions = {}
+): Promise<Coordinates | null> {
+  const query = (fullAddress || '').replace(/\s+/g, ' ').trim();
+  if (!query) return null;
+
+  const cacheKey = `addr|${query.toLowerCase()}`;
+  const cached = geocodeCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const fetchImpl = options.fetchImpl ?? (typeof fetch !== 'undefined' ? fetch : undefined);
+  if (!fetchImpl) return null;
+
+  try {
+    const url = `https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(query)}&limit=1`;
+    const data = (await fetchJsonWithTimeout(url, fetchImpl, options.timeoutMs)) as {
+      features?: unknown[];
+    } | null;
+
+    const first = Array.isArray(data?.features) ? data.features[0] : null;
+    const parsed = parseGeoJsonFeatureToLocation(first);
+    if (!parsed) return null;
+
+    const coords: Coordinates = { lat: parsed.lat, lng: parsed.lng };
+    geocodeCache.set(cacheKey, coords);
+    return coords;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Geocodes a French postal code and/or city via the free official BAN API
  * (`https://api-adresse.data.gouv.fr`). Never throws so saving garages/listings is never blocked.

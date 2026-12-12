@@ -26,7 +26,7 @@ import {
   buildPublicReprisePath,
   buildPublicVehiclesPath,
   buildWazeNavigationUrl,
-  formatDayScheduleFr,
+  formatGroupedScheduleLines,
   formatPublicGarageFullAddress,
   getPublicListingId,
   isGarageOpenAtTime,
@@ -34,8 +34,6 @@ import {
   normalizeWhatsappHref,
   sanitizeWeeklySchedule,
   sortPublicListings,
-  WEEKDAY_KEYS,
-  WEEKDAY_LABELS_FR,
 } from '../../utils/publicShowroomUtils';
 import {
   PublicGarageFooter,
@@ -604,14 +602,37 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                             Adresse
                           </p>
-                          <p className="text-sm font-semibold text-slate-900 mt-0.5">
-                            {garage.streetAddress && (
-                              <span className="block">{garage.streetAddress}</span>
-                            )}
-                            <span>
-                              {[garage.postalCode, garage.city].filter(Boolean).join(' ')}
-                            </span>
-                          </p>
+                          {(() => {
+                            const explicitPhysicalAddress = (
+                              garage.showroomAddress ||
+                              garage.address ||
+                              ''
+                            ).trim();
+                            const cityLine = [garage.postalCode, garage.city]
+                              .map((part) => (part || '').trim())
+                              .filter(Boolean)
+                              .join(' ');
+                            const hasStructured = Boolean((garage.streetAddress || '').trim() || cityLine);
+                            return (
+                              <p
+                                data-testid="public-contact-address"
+                                className="text-sm font-semibold text-slate-900 mt-0.5"
+                              >
+                                {explicitPhysicalAddress ? (
+                                  <span>{explicitPhysicalAddress}</span>
+                                ) : hasStructured ? (
+                                  <>
+                                    {garage.streetAddress && (
+                                      <span className="block">{garage.streetAddress}</span>
+                                    )}
+                                    {cityLine && <span>{cityLine}</span>}
+                                  </>
+                                ) : (
+                                  <span>{fullAddress}</span>
+                                )}
+                              </p>
+                            );
+                          })()}
                         </div>
                       </div>
                     )}
@@ -619,7 +640,13 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                     {(() => {
                       const weeklySchedule = sanitizeWeeklySchedule(garage.weeklySchedule);
                       const openStatus = weeklySchedule ? isGarageOpenAtTime(weeklySchedule) : null;
-                      if (!weeklySchedule && !garage.openingHours) return null;
+                      const scheduleLines = weeklySchedule
+                        ? formatGroupedScheduleLines(weeklySchedule)
+                        : (garage.openingHours || '')
+                            .split(/\s*\|\s*|\r?\n/)
+                            .map((line) => line.trim())
+                            .filter(Boolean);
+                      if (scheduleLines.length === 0) return null;
                       return (
                         <div className="flex items-start gap-3" data-testid="public-opening-hours-block">
                           <div className="w-9 h-9 rounded-xl bg-stone-100 text-slate-700 flex items-center justify-center shrink-0">
@@ -628,7 +655,7 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                                Horaires d’ouverture
+                                HORAIRES D&apos;OUVERTURE
                               </p>
                               {openStatus && (
                                 <span
@@ -644,64 +671,52 @@ export const PublicGarageShowroom: React.FC<PublicGarageShowroomProps> = ({
                                       openStatus.isOpenNow ? 'bg-emerald-500' : 'bg-slate-400'
                                     }`}
                                   />
-                                  {openStatus.isOpenNow ? 'Ouvert actuellement' : 'Fermé actuellement'}
+                                  {openStatus.isOpenNow ? 'Ouvert' : 'Fermé'}
                                 </span>
                               )}
                             </div>
 
-                            {weeklySchedule ? (
-                              <div
-                                data-testid="public-weekly-schedule-table"
-                                className="mt-2 rounded-xl border border-stone-200 bg-stone-50/70 divide-y divide-stone-200/70 overflow-hidden"
-                              >
-                                {WEEKDAY_KEYS.map((dayKey) => {
-                                  const day = weeklySchedule[dayKey];
-                                  const isToday = openStatus?.todayKey === dayKey;
-                                  const hoursText = formatDayScheduleFr(day);
+                            <div
+                              data-testid="public-weekly-schedule-table"
+                              className="mt-2 rounded-xl border border-stone-200 bg-stone-50/70 divide-y divide-stone-200/70 overflow-hidden"
+                            >
+                              {scheduleLines.map((line, idx) => {
+                                const sepIdx = line.indexOf(' : ');
+                                if (sepIdx === -1) {
                                   return (
                                     <div
-                                      key={dayKey}
-                                      data-testid={`public-schedule-row-${dayKey}`}
-                                      data-today={isToday ? 'true' : 'false'}
-                                      className={`flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs ${
-                                        isToday
-                                          ? 'bg-slate-900 text-white font-semibold'
-                                          : 'text-slate-700'
-                                      }`}
+                                      key={`${idx}-${line}`}
+                                      className="px-3 py-2 text-xs font-medium text-slate-800"
                                     >
-                                      <span className="inline-flex items-center gap-1.5 shrink-0">
-                                        <span>{WEEKDAY_LABELS_FR[dayKey]}</span>
-                                        {isToday && (
-                                          <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/15 text-white font-bold">
-                                            Aujourd’hui
-                                          </span>
-                                        )}
-                                      </span>
-                                      <span
-                                        className={`tabular-nums text-right whitespace-nowrap ${
-                                          !day.isOpen
-                                            ? isToday
-                                              ? 'text-stone-300 font-medium'
-                                              : 'text-slate-400 font-medium'
-                                            : isToday
-                                              ? 'text-white'
-                                              : 'text-slate-900 font-semibold'
-                                        }`}
-                                      >
-                                        {hoursText}
-                                      </span>
+                                      {line}
                                     </div>
                                   );
-                                })}
-                              </div>
-                            ) : (
-                              <p
-                                data-testid="public-opening-hours-legacy"
-                                className="text-sm font-medium text-slate-800 mt-0.5 whitespace-pre-line"
-                              >
-                                {garage.openingHours}
-                              </p>
-                            )}
+                                }
+                                const dayRange = line.slice(0, sepIdx).trim();
+                                const hoursText = line.slice(sepIdx + 3).trim();
+                                const isClosed = hoursText.toLowerCase() === 'fermé';
+                                return (
+                                  <div
+                                    key={`${dayRange}-${idx}`}
+                                    data-testid={`public-schedule-group-${idx}`}
+                                    className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                                  >
+                                    <span className="font-bold text-slate-900 shrink-0">
+                                      {dayRange}
+                                    </span>
+                                    {isClosed ? (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-stone-200/80 text-slate-600 text-[11px] font-semibold">
+                                        Fermé
+                                      </span>
+                                    ) : (
+                                      <span className="tabular-nums text-right font-semibold text-slate-700 whitespace-nowrap">
+                                        {hoursText}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         </div>
                       );

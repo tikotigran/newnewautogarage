@@ -4,10 +4,13 @@ import { PublicGarageProfile, PublicVehicleListing } from '../../types/garage';
 import {
   buildPublicReprisePath,
   buildPublicVehiclesPath,
+  formatGroupedScheduleLines,
   formatPublicGarageFullAddress,
+  formatPublicGarageLegalAddress,
   getPublicListingId,
   isGarageRepriseEnabled,
   normalizeWhatsappHref,
+  sanitizeWeeklySchedule,
 } from '../../utils/publicShowroomUtils';
 
 export type PublicGarageActivePage = 'home' | 'vehicles' | 'reprise';
@@ -243,6 +246,11 @@ export const PublicGarageFooter: React.FC<PublicGarageFooterProps> = ({
   const accentColor = garage?.accentColor || '#1E3A5F';
   const heroSubtitle = (garage?.tagline || garage?.description || '').trim();
   const fullAddress = formatPublicGarageFullAddress(garage);
+  const legalAddress = formatPublicGarageLegalAddress(garage);
+  const legalName = (garage?.legalName || '').trim();
+  const showDistinctLegalName = Boolean(
+    legalName && legalName.toLowerCase() !== (garage?.title || '').trim().toLowerCase()
+  );
   const showReprise = isGarageRepriseEnabled(garage);
 
   return (
@@ -285,10 +293,24 @@ export const PublicGarageFooter: React.FC<PublicGarageFooterProps> = ({
                 {heroSubtitle}
               </p>
             )}
-            {garage?.siret && (
-              <p className="text-xs text-slate-400 tabular-nums">
-                SIRET : {garage.siret}
-              </p>
+            {(showDistinctLegalName || garage?.siret || legalAddress) && (
+              <div className="space-y-0.5 text-xs text-slate-400">
+                {showDistinctLegalName && (
+                  <p data-testid="footer-legal-name" className="font-medium text-slate-300">
+                    {legalName}
+                  </p>
+                )}
+                {garage?.siret && (
+                  <p data-testid="footer-siret" className="tabular-nums">
+                    SIRET : {garage.siret}
+                  </p>
+                )}
+                {legalAddress && (
+                  <p data-testid="footer-legal-address" className="leading-relaxed max-w-sm">
+                    Siège social : {legalAddress}
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
@@ -355,10 +377,24 @@ export const PublicGarageFooter: React.FC<PublicGarageFooterProps> = ({
               Contact &amp; Horaires
             </h3>
             <div className="space-y-1.5 text-xs text-slate-300">
-              {fullAddress && <p>{fullAddress}</p>}
-              {garage?.openingHours && (
-                <p className="text-slate-400 whitespace-pre-line">{garage.openingHours}</p>
-              )}
+              {fullAddress && <p data-testid="footer-physical-address">{fullAddress}</p>}
+              {(() => {
+                const weeklySchedule = sanitizeWeeklySchedule(garage?.weeklySchedule);
+                const scheduleLines = weeklySchedule
+                  ? formatGroupedScheduleLines(weeklySchedule)
+                  : (garage?.openingHours || '')
+                      .split(/\s*\|\s*|\r?\n/)
+                      .map((line) => line.trim())
+                      .filter(Boolean);
+                if (scheduleLines.length === 0) return null;
+                return (
+                  <div data-testid="footer-opening-hours" className="space-y-0.5 text-slate-400">
+                    {scheduleLines.map((line, idx) => (
+                      <p key={`${idx}-${line}`}>{line}</p>
+                    ))}
+                  </div>
+                );
+              })()}
               {garage?.phone && (
                 <p>
                   <a

@@ -562,16 +562,71 @@ export function formatSettingsStreetAddress(
     .join(' ');
 }
 
+export function formatSettingsLegalAddress(
+  settings: Partial<
+    Pick<
+      GarageSettings,
+      'streetNumber' | 'streetExtension' | 'streetType' | 'streetName' | 'postalCode' | 'city'
+    >
+  >
+): string {
+  const street = formatSettingsStreetAddress(settings);
+  const cityLine = [settings.postalCode, settings.city]
+    .map((v) => (v || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  return [street, cityLine].filter(Boolean).join(', ');
+}
+
+export function resolveCompanyLegalInfoFromSettings(
+  settings: Partial<GarageSettings>
+): { legalName: string; siret: string; legalAddress: string } {
+  const profiles = Array.isArray(settings.businessProfiles) ? settings.businessProfiles : [];
+  const defaultBiz = profiles.find((b) => b?.isDefault) || profiles[0];
+  const legalName = (defaultBiz?.name || settings.name || '').trim();
+  const siret = (defaultBiz?.siret || settings.siret || '').trim();
+  const legalAddress = formatSettingsLegalAddress({
+    streetNumber: defaultBiz?.streetNumber ?? settings.streetNumber,
+    streetExtension: defaultBiz?.streetExtension ?? settings.streetExtension,
+    streetType: defaultBiz?.streetType ?? settings.streetType,
+    streetName: defaultBiz?.streetName ?? settings.streetName,
+    postalCode: defaultBiz?.postalCode ?? settings.postalCode,
+    city: defaultBiz?.city ?? settings.city,
+  });
+  return { legalName, siret, legalAddress };
+}
+
 export function formatPublicGarageFullAddress(
-  garage: Pick<PublicGarageProfile, 'streetAddress' | 'postalCode' | 'city'> | null | undefined
+  garage:
+    | Pick<
+        PublicGarageProfile,
+        'showroomAddress' | 'address' | 'streetAddress' | 'postalCode' | 'city' | 'legalAddress'
+      >
+    | null
+    | undefined
 ): string {
   if (!garage) return '';
+  const explicitPhysicalAddress = (garage.showroomAddress || garage.address || '').trim();
+  if (explicitPhysicalAddress) {
+    return explicitPhysicalAddress;
+  }
   const street = (garage.streetAddress || '').trim();
   const cityLine = [garage.postalCode, garage.city]
     .map((v) => (v || '').trim())
     .filter(Boolean)
     .join(' ');
-  return [street, cityLine].filter(Boolean).join(', ');
+  const structuredAddress = [street, cityLine].filter(Boolean).join(', ');
+  if (structuredAddress) {
+    return structuredAddress;
+  }
+  return (garage.legalAddress || '').trim();
+}
+
+export function formatPublicGarageLegalAddress(
+  garage: Pick<PublicGarageProfile, 'legalAddress'> | null | undefined
+): string {
+  if (!garage) return '';
+  return (garage.legalAddress || '').trim();
 }
 
 export function buildGoogleMapsDirectionsUrl(
@@ -779,35 +834,34 @@ export function formatDayScheduleFr(day: DaySchedule): string {
   return `${openFr} - ${closeFr}`;
 }
 
-export function formatWeeklyScheduleSummaryFr(schedule?: WeeklySchedule | null): string {
-  const clean = sanitizeWeeklySchedule(schedule);
-  if (!clean) return '';
+export function formatGroupedScheduleLines(weeklySchedule?: WeeklySchedule | null): string[] {
+  const clean = sanitizeWeeklySchedule(weeklySchedule);
+  if (!clean) return [];
 
-  const allClosed = WEEKDAY_KEYS.every((k) => !clean[k].isOpen);
-  if (allClosed) return 'Fermé 7j/7';
-
-  const groups: { start: WeekdayKey; end: WeekdayKey; label: string }[] = [];
+  const groups: { start: WeekdayKey; end: WeekdayKey; hours: string }[] = [];
   for (const key of WEEKDAY_KEYS) {
-    const label = formatDayScheduleFr(clean[key]);
+    const hours = formatDayScheduleFr(clean[key]);
     const prev = groups[groups.length - 1];
-    if (prev && prev.label === label) {
+    if (prev && prev.hours === hours) {
       prev.end = key;
     } else {
-      groups.push({ start: key, end: key, label });
+      groups.push({ start: key, end: key, hours });
     }
   }
 
-  const formatted = groups
-    .map((g) => {
-      const dayRange =
-        g.start === g.end
-          ? WEEKDAY_SHORT_FR[g.start]
-          : `${WEEKDAY_SHORT_FR[g.start]} - ${WEEKDAY_SHORT_FR[g.end]}`;
-      return `${dayRange} : ${g.label}`;
-    })
-    .join(' | ');
+  return groups.map((g) => {
+    const dayRange =
+      g.start === g.end
+        ? WEEKDAY_SHORT_FR[g.start]
+        : `${WEEKDAY_SHORT_FR[g.start]} - ${WEEKDAY_SHORT_FR[g.end]}`;
+    return `${dayRange} : ${g.hours}`;
+  });
+}
 
-  return formatted.slice(0, 300);
+export function formatWeeklyScheduleSummaryFr(schedule?: WeeklySchedule | null): string {
+  const lines = formatGroupedScheduleLines(schedule);
+  if (lines.length === 0) return '';
+  return lines.join('\n').slice(0, 300);
 }
 
 export function getCurrentFrenchWeekdayKey(now: Date = new Date()): WeekdayKey {
@@ -875,10 +929,14 @@ export function resolveShowroomSettingsFromGarage(
     ? slugifyGarageSlug(existing.slug)
     : slugifyGarageSlug(defaultTitle || fallbackGarageId);
   const fallbackStreet = formatSettingsStreetAddress(settings);
+  const companyLegal = resolveCompanyLegalInfoFromSettings(settings);
   const weeklySchedule = sanitizeWeeklySchedule(existing?.weeklySchedule);
-  const openingHours =
-    (existing?.openingHours || '').trim() ||
-    (weeklySchedule ? formatWeeklyScheduleSummaryFr(weeklySchedule) : '');
+  const openingHours = weeklySchedule
+    ? formatWeeklyScheduleSummaryFr(weeklySchedule)
+    : (existing?.openingHours || '').trim();
+  const showroomAddress = (existing?.showroomAddress || '').trim();
+  const legalName = companyLegal.legalName || (existing?.legalName || '').trim();
+  const legalAddress = companyLegal.legalAddress || (existing?.legalAddress || '').trim();
 
   return {
     enabled: Boolean(existing?.enabled),
@@ -896,9 +954,12 @@ export function resolveShowroomSettingsFromGarage(
     aboutText: (existing?.aboutText || '').trim(),
     bannerImageUrl: sanitizePublicBannerUrl(existing?.bannerImageUrl),
     streetAddress: (existing?.streetAddress ?? fallbackStreet).trim(),
+    ...(showroomAddress ? { showroomAddress } : {}),
+    ...(legalName ? { legalName } : {}),
+    ...(legalAddress ? { legalAddress } : {}),
     openingHours,
     ...(weeklySchedule ? { weeklySchedule } : {}),
-    siret: (existing?.siret ?? settings.siret ?? '').trim(),
+    siret: (existing?.siret ?? (companyLegal.siret || settings.siret || '')).trim(),
     services: sanitizePublicGarageServices(existing?.services),
     repriseEnabled: existing?.repriseEnabled ?? true,
     repriseEmail: (existing?.repriseEmail || '').trim().slice(0, 160),
@@ -926,10 +987,13 @@ export function buildPublicGaragePayload(params: {
   const aboutText = (params.showroom.aboutText || '').trim().slice(0, 4000);
   const bannerImageUrl = sanitizePublicBannerUrl(params.showroom.bannerImageUrl);
   const streetAddress = (params.showroom.streetAddress || '').trim().slice(0, 240);
+  const showroomAddress = (params.showroom.showroomAddress || '').trim().slice(0, 300);
+  const legalName = (params.showroom.legalName || '').trim().slice(0, 140);
+  const legalAddress = (params.showroom.legalAddress || '').trim().slice(0, 300);
   const weeklySchedule = sanitizeWeeklySchedule(params.showroom.weeklySchedule);
-  const openingHours =
-    (params.showroom.openingHours || '').trim().slice(0, 300) ||
-    (weeklySchedule ? formatWeeklyScheduleSummaryFr(weeklySchedule) : '');
+  const openingHours = weeklySchedule
+    ? formatWeeklyScheduleSummaryFr(weeklySchedule)
+    : (params.showroom.openingHours || '').trim().slice(0, 300);
   const siret = (params.showroom.siret || '').trim().slice(0, 40);
   const services = sanitizePublicGarageServices(params.showroom.services);
 
@@ -949,6 +1013,9 @@ export function buildPublicGaragePayload(params: {
     ...(aboutText ? { aboutText } : {}),
     ...(bannerImageUrl ? { bannerImageUrl } : {}),
     ...(streetAddress ? { streetAddress } : {}),
+    ...(showroomAddress ? { showroomAddress, address: showroomAddress } : {}),
+    ...(legalName ? { legalName } : {}),
+    ...(legalAddress ? { legalAddress } : {}),
     city: (params.showroom.city || '').trim().slice(0, 100),
     postalCode: (params.showroom.postalCode || '').trim().slice(0, 20),
     phone: (params.showroom.phone || '').trim().slice(0, 40),
@@ -2277,4 +2344,141 @@ export function buildRepriseClientWhatsappUrl(
   return `${baseHref}?text=${encodeURIComponent(message)}`;
 }
 
+function areWeeklySchedulesEqual(a?: WeeklySchedule, b?: WeeklySchedule): boolean {
+  const normA = sanitizeWeeklySchedule(a);
+  const normB = sanitizeWeeklySchedule(b);
+  if (!normA && !normB) return true;
+  if (!normA || !normB) return false;
+  for (const dayKey of WEEKDAY_KEYS) {
+    const da = normA[dayKey];
+    const db = normB[dayKey];
+    if (
+      da.isOpen !== db.isOpen ||
+      da.openTime !== db.openTime ||
+      da.closeTime !== db.closeTime ||
+      Boolean(da.hasLunchBreak) !== Boolean(db.hasLunchBreak) ||
+      (da.lunchStart || '') !== (db.lunchStart || '') ||
+      (da.lunchEnd || '') !== (db.lunchEnd || '')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
+export function areShowroomSettingsEqual(
+  a?: PublicShowroomSettings | null,
+  b?: PublicShowroomSettings | null
+): boolean {
+  if (!a || !b) return false;
+  if (
+    Boolean(a.enabled) !== Boolean(b.enabled) ||
+    Boolean(a.showInGlobalMarketplace) !== Boolean(b.showInGlobalMarketplace) ||
+    (a.repriseEnabled ?? true) !== (b.repriseEnabled ?? true) ||
+    slugifyGarageSlug(a.slug) !== slugifyGarageSlug(b.slug) ||
+    (a.title || '').trim() !== (b.title || '').trim() ||
+    (a.tagline || '').trim() !== (b.tagline || '').trim() ||
+    (a.description || '').trim() !== (b.description || '').trim() ||
+    (a.aboutText || '').trim() !== (b.aboutText || '').trim() ||
+    sanitizePublicBannerUrl(a.bannerImageUrl) !== sanitizePublicBannerUrl(b.bannerImageUrl) ||
+    (a.streetAddress || '').trim() !== (b.streetAddress || '').trim() ||
+    (a.showroomAddress || '').trim() !== (b.showroomAddress || '').trim() ||
+    (a.legalName || '').trim() !== (b.legalName || '').trim() ||
+    (a.legalAddress || '').trim() !== (b.legalAddress || '').trim() ||
+    (a.city || '').trim() !== (b.city || '').trim() ||
+    (a.postalCode || '').trim() !== (b.postalCode || '').trim() ||
+    (a.phone || '').trim() !== (b.phone || '').trim() ||
+    (a.whatsapp || '').trim() !== (b.whatsapp || '').trim() ||
+    (a.email || '').trim() !== (b.email || '').trim() ||
+    (a.openingHours || '').trim() !== (b.openingHours || '').trim() ||
+    (a.siret || '').trim() !== (b.siret || '').trim() ||
+    (a.accentColor || '').trim() !== (b.accentColor || '').trim() ||
+    (a.repriseEmail || '').trim() !== (b.repriseEmail || '').trim()
+  ) {
+    return false;
+  }
+
+  const servicesA = sanitizePublicGarageServices(a.services);
+  const servicesB = sanitizePublicGarageServices(b.services);
+  if (servicesA.length !== servicesB.length) return false;
+  for (let i = 0; i < servicesA.length; i += 1) {
+    if (servicesA[i] !== servicesB[i]) return false;
+  }
+
+  return areWeeklySchedulesEqual(a.weeklySchedule, b.weeklySchedule);
+}
+
+export function hasPublicListingGarageMetadataChanged(
+  prev?: Partial<PublicGarageProfile> | null,
+  next?: Partial<PublicGarageProfile> | null
+): boolean {
+  if (!prev || !next) return true;
+  return (
+    (prev.slug || '') !== (next.slug || '') ||
+    Boolean(prev.enabled) !== Boolean(next.enabled) ||
+    Boolean(prev.showInGlobalMarketplace) !== Boolean(next.showInGlobalMarketplace) ||
+    (prev.title || '') !== (next.title || '') ||
+    (prev.city || '') !== (next.city || '') ||
+    (prev.postalCode || '') !== (next.postalCode || '') ||
+    (prev.phone || '') !== (next.phone || '') ||
+    (prev.whatsapp || '') !== (next.whatsapp || '') ||
+    (prev.email || '') !== (next.email || '') ||
+    (prev.lat ?? null) !== (next.lat ?? null) ||
+    (prev.lng ?? null) !== (next.lng ?? null)
+  );
+}
+
+export function arePublicListingsEqualForSync(
+  a?: Partial<PublicVehicleListing> | null,
+  b?: Partial<PublicVehicleListing> | null
+): boolean {
+  if (!a || !b) return false;
+  if (
+    (a.id || '') !== (b.id || '') ||
+    (a.source || 'inventory') !== (b.source || 'inventory') ||
+    (a.garageId || '') !== (b.garageId || '') ||
+    (a.garageSlug || '') !== (b.garageSlug || '') ||
+    (a.garageTitle || '') !== (b.garageTitle || '') ||
+    (a.garageCity || '') !== (b.garageCity || '') ||
+    (a.garagePostalCode || '') !== (b.garagePostalCode || '') ||
+    (a.garagePhone || '') !== (b.garagePhone || '') ||
+    (a.garageWhatsapp || '') !== (b.garageWhatsapp || '') ||
+    (a.garageEmail || '') !== (b.garageEmail || '') ||
+    (a.lat ?? null) !== (b.lat ?? null) ||
+    (a.lng ?? null) !== (b.lng ?? null) ||
+    Boolean(a.showInGlobalMarketplace) !== Boolean(b.showInGlobalMarketplace) ||
+    (a.vehicleId ?? null) !== (b.vehicleId ?? null) ||
+    (a.brand || '') !== (b.brand || '') ||
+    (a.model || '') !== (b.model || '') ||
+    (a.commercialDesignation || '') !== (b.commercialDesignation || '') ||
+    (a.versionConstructeur || '') !== (b.versionConstructeur || '') ||
+    (a.finitionConstructeur || '') !== (b.finitionConstructeur || '') ||
+    Number(a.year ?? 0) !== Number(b.year ?? 0) ||
+    (a.firstRegistrationDate || '') !== (b.firstRegistrationDate || '') ||
+    Number(a.mileage ?? 0) !== Number(b.mileage ?? 0) ||
+    (a.fuelType || '') !== (b.fuelType || '') ||
+    (a.transmission || '') !== (b.transmission || '') ||
+    (a.bodyType || '') !== (b.bodyType || '') ||
+    (a.doors ?? null) !== (b.doors ?? null) ||
+    (a.seats ?? null) !== (b.seats ?? null) ||
+    (a.fiscalPowerCv ?? null) !== (b.fiscalPowerCv ?? null) ||
+    (a.powerHp ?? null) !== (b.powerHp ?? null) ||
+    (a.critAir ?? '') !== (b.critAir ?? '') ||
+    (a.color || '') !== (b.color || '') ||
+    (a.warrantyMonths ?? null) !== (b.warrantyMonths ?? null) ||
+    Number(a.sellingPrice ?? 0) !== Number(b.sellingPrice ?? 0) ||
+    (a.description || '') !== (b.description || '') ||
+    (a.status || 'for_sale') !== (b.status || 'for_sale')
+  ) {
+    return false;
+  }
+
+  const photosA = Array.isArray(a.photos) ? a.photos : [];
+  const photosB = Array.isArray(b.photos) ? b.photos : [];
+  if (photosA.length !== photosB.length) return false;
+  for (let i = 0; i < photosA.length; i += 1) {
+    if (photosA[i] !== photosB[i]) return false;
+  }
+
+  return true;
+}
