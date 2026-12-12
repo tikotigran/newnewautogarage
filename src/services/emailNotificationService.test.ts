@@ -11,6 +11,7 @@ const SAMPLE_REQUEST: RepriseEmailRequestData = {
   garageId: 'garage_lyon',
   garageSlug: 'garage-prestige-lyon',
   ownerId: 'owner_1',
+  licensePlate: 'FZ-308-LY',
   brand: 'Peugeot',
   model: '3008',
   year: 2021,
@@ -45,6 +46,7 @@ test('buildRepriseEmailTemplateParams formats all required French fields and fal
   assert.equal(params.client_email, 'marc.leroy@example.fr');
   assert.equal(params.preferred_contact, 'phone');
   assert.equal(params.vehicle_title, 'Peugeot 3008 (2021)');
+  assert.ok(params.vehicle_details.includes('Immatriculation : FZ-308-LY'));
   assert.ok(params.vehicle_details.includes('Carrosserie : SUV / 4x4'));
   assert.ok(params.vehicle_details.includes('Carburant : Hybride'));
   assert.ok(params.vehicle_details.includes('Boîte de vitesses : Boîte de vitesses automatique'));

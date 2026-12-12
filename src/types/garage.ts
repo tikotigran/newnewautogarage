@@ -1318,6 +1318,19 @@ export interface TeamActionNotification {
 
 // --- Public Garage Showroom (/v/:slug) & Global Marketplace (/catalogue) ---
 
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface DaySchedule {
+  isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+  hasLunchBreak?: boolean;
+  lunchStart?: string;
+  lunchEnd?: string;
+}
+
+export type WeeklySchedule = Record<WeekdayKey, DaySchedule>;
+
 export interface PublicShowroomSettings {
   enabled: boolean;
   slug: string;
@@ -1335,6 +1348,7 @@ export interface PublicShowroomSettings {
   bannerImageUrl?: string;
   streetAddress?: string;
   openingHours?: string;
+  weeklySchedule?: WeeklySchedule;
   siret?: string;
   services?: string[];
   repriseEnabled?: boolean;
@@ -1361,6 +1375,7 @@ export interface PublicGarageProfile {
   email?: string;
   whatsapp?: string;
   openingHours?: string;
+  weeklySchedule?: WeeklySchedule;
   siret?: string;
   services?: string[];
   logoUrl?: string;
@@ -1441,14 +1456,27 @@ export type RepriseCondition = 'excellent' | 'bon' | 'moyen' | 'a_reviser';
 
 export type ReprisePreferredContact = 'phone' | 'email' | 'whatsapp';
 
-export type RepriseRequestStatus = 'new' | 'contacted' | 'quoted' | 'accepted' | 'rejected';
+export type RepriseStatus =
+  | 'new'
+  | 'waiting_call'
+  | 'contacted'
+  | 'thinking'
+  | 'bought'
+  | 'not_interested'
+  | 'client_refused'
+  // Legacy backward-compatible statuses preserved for existing records
+  | 'quoted'
+  | 'accepted'
+  | 'rejected';
+
+export type RepriseRequestStatus = RepriseStatus;
 
 export interface RepriseRequest {
   id: string;
   garageId: string;
   garageSlug: string;
   ownerId?: string;
-  licensePlate?: string;
+  licensePlate: string;
   brand: string;
   model: string;
   year: number;
@@ -1461,6 +1489,7 @@ export interface RepriseRequest {
   condition: RepriseCondition;
   sellTimeline?: string;
   notes?: string;
+  internalNote?: string;
   photoUrls?: string[];
   clientName: string;
   clientPhone: string;

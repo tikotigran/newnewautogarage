@@ -14,7 +14,10 @@ import {
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { auth, db, handleFirestoreError, OperationType, storage } from './firebase';
-import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
+import {
+  compressImageFileToDataUrl,
+  compressReprisePhotoDataUrl,
+} from '../utils/documentFileHelpers';
 import {
   GarageSettings,
   PublicGarageProfile,
@@ -599,7 +602,7 @@ export async function syncPublicGarageProfile(params: {
     return profile;
   }
 
-  const targetPath = `public_garages/${profile.slug}`;
+  let activePath = `public_garages/${profile.slug}`;
   try {
     // 1) Ensure public_garages/{slug} exists and matches owner/garageId before writing listings
     const targetRef = doc(db, 'public_garages', profile.slug);
@@ -610,9 +613,14 @@ export async function syncPublicGarageProfile(params: {
         existingData.ownerId === auth.currentUser.uid &&
         existingData.garageId === profile.garageId
       ) {
-        await setDocWithGeoFallback(targetRef, profile);
+        await setDocWithGeoFallback(targetRef, {
+          ...profile,
+          ownerId: existingData.ownerId,
+        });
       } else if (existingData.garageId !== profile.garageId) {
-        throw new Error('Ce lien de vitrine (/v/' + profile.slug + ') appartient déjà à un autre garage.');
+        return await Promise.reject(
+          new Error('Ce lien de vitrine (/v/' + profile.slug + ') appartient déjà à un autre garage.')
+        );
       }
       // If existingData.ownerId !== auth.currentUser.uid but garageId matches (e.g. employee), leave owner profile intact
     } else {
@@ -650,6 +658,7 @@ export async function syncPublicGarageProfile(params: {
           lData.lat !== profile.lat ||
           lData.lng !== profile.lng;
         if (isStandalone || metadataChanged) {
+          activePath = `public_listings/${lDoc.id}`;
           await setDocWithGeoFallback(
             doc(db, 'public_listings', lDoc.id),
             sanitizePublicListingForWrite({ ...lData, id: lDoc.id }, profile)
@@ -672,7 +681,10 @@ export async function syncPublicGarageProfile(params: {
 
     return profile;
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, targetPath);
+    if (err instanceof Error && err.message.startsWith('Ce lien de vitrine')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, activePath);
   }
 }
 
@@ -742,7 +754,7 @@ export async function syncVehicleToPublicListing(params: {
     return true;
   }
 
-  const path = `public_listings/${vehicle.id}`;
+  let activePath = `public_garages/${garageProfile.slug}`;
   try {
     const garageRef = doc(db, 'public_garages', garageProfile.slug);
     const existingGarageSnap = await getDoc(garageRef);
@@ -757,17 +769,24 @@ export async function syncVehicleToPublicListing(params: {
         existingData.ownerId === auth.currentUser.uid &&
         existingData.garageId === garageProfile.garageId
       ) {
-        await setDocWithGeoFallback(garageRef, stripUndefined(garageProfile));
+        await setDocWithGeoFallback(garageRef, {
+          ...stripUndefined(garageProfile),
+          ownerId: existingData.ownerId,
+        });
       } else if (existingData.garageId !== garageProfile.garageId) {
         throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
       }
       // If existingData.ownerId !== auth.currentUser.uid and same garageId (e.g. employee), skip overwriting public_garages
     }
 
+    activePath = `public_listings/${vehicle.id}`;
     await setDocWithGeoFallback(doc(db, 'public_listings', vehicle.id), listing);
     return true;
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    if (err instanceof Error && err.message.startsWith('Ce lien de vitrine')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, activePath);
   }
 }
 
@@ -1284,7 +1303,7 @@ export async function saveStandalonePublicListing(params: {
     return payload;
   }
 
-  const path = `public_listings/${safeListingId}`;
+  let activePath = `public_garages/${garageProfile.slug}`;
   try {
     const garageRef = doc(db, 'public_garages', garageProfile.slug);
     const existingGarageSnap = await getDoc(garageRef);
@@ -1299,15 +1318,22 @@ export async function saveStandalonePublicListing(params: {
         existingData.ownerId === auth.currentUser.uid &&
         existingData.garageId === garageProfile.garageId
       ) {
-        await setDocWithGeoFallback(garageRef, garageProfile);
+        await setDocWithGeoFallback(garageRef, {
+          ...garageProfile,
+          ownerId: existingData.ownerId,
+        });
       } else if (existingData.garageId !== garageProfile.garageId) {
         throw new Error('Ce lien de vitrine (/v/' + garageProfile.slug + ') est utilisé par un autre garage.');
       }
     }
+    activePath = `public_listings/${safeListingId}`;
     await setDocWithGeoFallback(doc(db, 'public_listings', safeListingId), payload);
     return payload;
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    if (err instanceof Error && err.message.startsWith('Ce lien de vitrine')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.WRITE, activePath);
   }
 }
 
@@ -1558,6 +1584,31 @@ async function prepareRepriseImageBlobForUpload(
   }
 }
 
+function withStorageUploadTimeout<T>(promise: Promise<T>, ms = 4500): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('storage_upload_timeout'));
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function compressRepriseFilesAsFallback(files: File[]): Promise<string[]> {
+  const results = await Promise.all(
+    files.map(async (file) => compressReprisePhotoDataUrl(file, 165_000))
+  );
+  return results.filter(Boolean).slice(0, 5);
+}
+
 export async function uploadReprisePhotos(
   garage: Pick<PublicGarageProfile, 'garageId' | 'ownerId'>,
   files: File[]
@@ -1565,7 +1616,9 @@ export async function uploadReprisePhotos(
   const validFiles = files
     .filter((file) => {
       const mime = (file.type || '').toLowerCase();
-      return mime.startsWith('image/') && mime !== 'image/svg+xml' && file.size > 0 && file.size <= 10 * 1024 * 1024;
+      const hasAllowedMime = mime.startsWith('image/') && mime !== 'image/svg+xml';
+      const hasAllowedExt = !mime && /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name || '');
+      return (hasAllowedMime || hasAllowedExt) && file.size > 0 && file.size <= 10 * 1024 * 1024;
     })
     .slice(0, 5);
 
@@ -1573,13 +1626,7 @@ export async function uploadReprisePhotos(
 
   // Local-only demo storefronts never write to Firestore, so keep compressed previews local
   if (isLocalOnlyDemoGarage(garage)) {
-    const localUrls = await Promise.all(
-      validFiles.map(async (file) => {
-        const compressed = await compressImageFileToDataUrl(file);
-        return compressed.dataUrl;
-      })
-    );
-    return localUrls.filter(Boolean).slice(0, 5);
+    return compressRepriseFilesAsFallback(validFiles);
   }
 
   const safeGarageId =
@@ -1589,18 +1636,33 @@ export async function uploadReprisePhotos(
       .slice(0, 128) || 'garage';
   const batchTs = Date.now();
 
-  const uploadedUrls = await Promise.all(
-    validFiles.map(async (file, index) => {
-      const prepared = await prepareRepriseImageBlobForUpload(file);
-      const rand = Math.random().toString(36).slice(2, 8);
-      const storagePath = `reprise_photos/${safeGarageId}/${batchTs}_${index + 1}_${rand}.${prepared.ext}`;
-      const fileRef = ref(storage, storagePath);
-      await uploadBytes(fileRef, prepared.blob, { contentType: prepared.contentType });
-      return getDownloadURL(fileRef);
-    })
-  );
+  try {
+    const uploadedUrls = await withStorageUploadTimeout(
+      Promise.all(
+        validFiles.map(async (file, index) => {
+          const prepared = await prepareRepriseImageBlobForUpload(file);
+          const rand = Math.random().toString(36).slice(2, 8);
+          const storagePath = `reprise_photos/${safeGarageId}/${batchTs}_${index + 1}_${rand}.${prepared.ext}`;
+          const fileRef = ref(storage, storagePath);
+          await uploadBytes(fileRef, prepared.blob, { contentType: prepared.contentType });
+          return getDownloadURL(fileRef);
+        })
+      ),
+      4500
+    );
 
-  return uploadedUrls.filter((url) => typeof url === 'string' && url.trim().length > 0).slice(0, 5);
+    const cleaned = uploadedUrls
+      .filter((url) => typeof url === 'string' && url.trim().length > 0)
+      .slice(0, 5);
+    if (cleaned.length > 0) {
+      return cleaned;
+    }
+  } catch (storageErr) {
+    console.warn('uploadReprisePhotos Storage unavailable, using compressed Firestore fallback:', storageErr);
+  }
+
+  // Fallback when Firebase Storage bucket/rules/CORS are unavailable: compress safely under Firestore 1 MiB limit
+  return compressRepriseFilesAsFallback(validFiles);
 }
 
 export async function submitRepriseRequest(params: {
@@ -1619,7 +1681,7 @@ export async function submitRepriseRequest(params: {
       id: requestId,
       garage: params.garage,
       input: params.input,
-      allowLocalPhotoDataUrls: isLocalOnlyDemo,
+      allowLocalPhotoDataUrls: true,
     })
   );
 
@@ -1740,6 +1802,7 @@ export async function updateRepriseRequest(
   patch: {
     status?: RepriseRequestStatus;
     offeredPrice?: number | null;
+    internalNote?: string | null;
   }
 ): Promise<void> {
   if (!requestId) return;
@@ -1752,6 +1815,12 @@ export async function updateRepriseRequest(
           patch.offeredPrice >= 0
         ? Math.round(patch.offeredPrice)
         : undefined;
+
+  const hasInternalNotePatch = patch.internalNote !== undefined;
+  const cleanInternalNote =
+    typeof patch.internalNote === 'string'
+      ? patch.internalNote.trim().slice(0, 2000)
+      : '';
 
   const local = readLocalRepriseRequestsList();
   let mutated = false;
@@ -1766,6 +1835,13 @@ export async function updateRepriseRequest(
       delete nextItem.offeredPrice;
     } else if (cleanOfferedPrice !== undefined) {
       nextItem.offeredPrice = cleanOfferedPrice;
+    }
+    if (hasInternalNotePatch) {
+      if (cleanInternalNote) {
+        nextItem.internalNote = cleanInternalNote;
+      } else {
+        delete nextItem.internalNote;
+      }
     }
     return nextItem;
   });
@@ -1782,6 +1858,9 @@ export async function updateRepriseRequest(
     firestoreUpdate.offeredPrice = deleteField();
   } else if (cleanOfferedPrice !== undefined) {
     firestoreUpdate.offeredPrice = cleanOfferedPrice;
+  }
+  if (hasInternalNotePatch) {
+    firestoreUpdate.internalNote = cleanInternalNote ? cleanInternalNote : deleteField();
   }
 
   if (Object.keys(firestoreUpdate).length === 0) return;

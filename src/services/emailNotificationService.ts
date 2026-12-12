@@ -54,12 +54,12 @@ export function buildRepriseVehicleDetailsSummary(request: RepriseEmailRequestDa
 
   const lines = [
     `Véhicule : ${request.brand} ${request.model} (${request.year})`,
+    `Immatriculation : ${(request.licensePlate || '').trim() || 'Non renseignée'}`,
     `Carrosserie : ${(request.bodyType || '').trim() || 'Non renseignée'}`,
     `Carburant : ${(request.fuelType || '').trim() || 'Non renseigné'}`,
     `Boîte de vitesses : ${(request.transmission || '').trim() || 'Non renseignée'}`,
     `Portières : ${(request.doors || '').trim() || 'Non renseignées'}`,
     `Version / Motorisation / Finition : ${(request.version || '').trim() || 'Non renseignée'}`,
-    ...(request.licensePlate ? [`Immatriculation : ${request.licensePlate}`] : []),
     `Kilométrage : ${formattedMileage}`,
     `État général : ${getRepriseConditionLabel(request.condition)}`,
     `Délai de vente souhaité : ${(request.sellTimeline || '').trim() || 'Non renseigné'}`,

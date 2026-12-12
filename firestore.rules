@@ -1515,6 +1515,36 @@ service cloud.firestore {
         slug.matches('^[a-z0-9]+(?:-[a-z0-9]+)*$');
     }
 
+    function isValidScheduleTime(val) {
+      return val is string &&
+        val.size() == 5 &&
+        val >= '00:00' &&
+        val <= '23:59';
+    }
+
+    function isValidDaySchedule(day) {
+      return day is map &&
+        day.keys().hasOnly(['isOpen', 'openTime', 'closeTime', 'hasLunchBreak', 'lunchStart', 'lunchEnd']) &&
+        'isOpen' in day && day.isOpen is bool &&
+        'openTime' in day && isValidScheduleTime(day.openTime) &&
+        'closeTime' in day && isValidScheduleTime(day.closeTime) &&
+        (!('hasLunchBreak' in day) || day.hasLunchBreak is bool) &&
+        (!('lunchStart' in day) || isValidScheduleTime(day.lunchStart)) &&
+        (!('lunchEnd' in day) || isValidScheduleTime(day.lunchEnd));
+    }
+
+    function isValidWeeklySchedule(ws) {
+      return ws is map &&
+        ws.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
+        'mon' in ws && isValidDaySchedule(ws.mon) &&
+        'tue' in ws && isValidDaySchedule(ws.tue) &&
+        'wed' in ws && isValidDaySchedule(ws.wed) &&
+        'thu' in ws && isValidDaySchedule(ws.thu) &&
+        'fri' in ws && isValidDaySchedule(ws.fri) &&
+        'sat' in ws && isValidDaySchedule(ws.sat) &&
+        'sun' in ws && isValidDaySchedule(ws.sun);
+    }
+
     function isValidPublicGarage(data, slug) {
       return data.keys().hasAll([
                'garageId',
@@ -1545,6 +1575,7 @@ service cloud.firestore {
                'email',
                'whatsapp',
                'openingHours',
+               'weeklySchedule',
                'siret',
                'services',
                'logoUrl',
@@ -1572,6 +1603,7 @@ service cloud.firestore {
              (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
              (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 40)) &&
              (!('openingHours' in data) || (data.openingHours is string && data.openingHours.size() <= 300)) &&
+             (!('weeklySchedule' in data) || isValidWeeklySchedule(data.weeklySchedule)) &&
              (!('siret' in data) || (data.siret is string && data.siret.size() <= 40)) &&
              (!('services' in data) || (data.services is list && data.services.size() <= 12 && (data.services.size() == 0 || (data.services[0] is string && data.services[0].size() <= 80)))) &&
              (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 450000)) &&
@@ -1843,8 +1875,10 @@ service cloud.firestore {
     function isValidReprisePhotoUrl(url) {
       return url is string &&
              url.size() > 0 &&
-             url.size() <= 2000 &&
-             url.matches('^https?://.+');
+             (
+               (url.size() <= 2000 && url.matches('^https?://.+')) ||
+               (url.size() <= 180000 && url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$'))
+             );
     }
 
     function isValidReprisePhotoUrls(listData) {
@@ -1893,6 +1927,7 @@ service cloud.firestore {
                'condition',
                'sellTimeline',
                'notes',
+               'internalNote',
                'photoUrls',
                'clientName',
                'clientPhone',
@@ -1906,7 +1941,7 @@ service cloud.firestore {
              data.garageId is string && data.garageId.size() > 0 && data.garageId.size() <= 128 &&
              data.garageSlug is string && isValidPublicSlug(data.garageSlug) &&
              (!('ownerId' in data) || (data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128)) &&
-             (!('licensePlate' in data) || (data.licensePlate is string && data.licensePlate.size() <= 24)) &&
+             (!('licensePlate' in data) || (data.licensePlate is string && data.licensePlate.size() >= 2 && data.licensePlate.size() <= 24)) &&
              data.brand is string && data.brand.size() > 0 && data.brand.size() <= 80 &&
              data.model is string && data.model.size() > 0 && data.model.size() <= 80 &&
              data.year is number && data.year >= 1950 && data.year <= 2100 &&
@@ -1919,12 +1954,13 @@ service cloud.firestore {
              data.condition in ['excellent', 'bon', 'moyen', 'a_reviser'] &&
              (!('sellTimeline' in data) || (data.sellTimeline is string && data.sellTimeline.size() <= 80)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             (!('internalNote' in data) || (data.internalNote is string && data.internalNote.size() <= 2000)) &&
              (!('photoUrls' in data) || isValidReprisePhotoUrls(data.photoUrls)) &&
              data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 120 &&
              data.clientPhone is string && data.clientPhone.size() >= 6 && data.clientPhone.size() <= 40 &&
              (!('clientEmail' in data) || (data.clientEmail is string && data.clientEmail.size() <= 160)) &&
              data.preferredContact in ['phone', 'email', 'whatsapp'] &&
-             data.status in ['new', 'contacted', 'quoted', 'accepted', 'rejected'] &&
+             data.status in ['new', 'waiting_call', 'contacted', 'thinking', 'bought', 'not_interested', 'client_refused', 'quoted', 'accepted', 'rejected'] &&
              (!('offeredPrice' in data) || (data.offeredPrice is number && data.offeredPrice >= 0 && data.offeredPrice <= 50000000)) &&
              data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 50;
     }
@@ -1956,8 +1992,13 @@ service cloud.firestore {
       );
       allow create: if isValidId(requestId) &&
         isValidRepriseRequest(incoming(), requestId) &&
+        'licensePlate' in incoming() &&
+        incoming().licensePlate is string &&
+        incoming().licensePlate.size() >= 2 &&
+        incoming().licensePlate.size() <= 24 &&
         incoming().status == 'new' &&
         !('offeredPrice' in incoming()) &&
+        !('internalNote' in incoming()) &&
         exists(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)) &&
         get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.garageId == incoming().garageId &&
         (!('ownerId' in incoming()) || incoming().ownerId == get(/databases/$(database)/documents/public_garages/$(incoming().garageSlug)).data.ownerId);
@@ -1968,7 +2009,7 @@ service cloud.firestore {
          incoming().id == existing().id &&
          incoming().garageId == existing().garageId &&
          incoming().garageSlug == existing().garageSlug &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice']))
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'offeredPrice', 'internalNote']))
       );
       allow delete: if isSignedIn() && isValidId(requestId) && (
         isSuperAdmin() ||

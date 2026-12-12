@@ -75,6 +75,56 @@ export async function compressImageFileToDataUrl(
   return { dataUrl: out, mimeType: 'image/jpeg', size: approxBytes };
 }
 
+const COMPACT_RASTER_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+export async function compressReprisePhotoDataUrl(
+  file: File,
+  maxCharLength = 165_000
+): Promise<string> {
+  const rawDataUrl = await readFileAsDataUrl(file);
+  if (rawDataUrl.length <= maxCharLength && COMPACT_RASTER_DATA_URL_REGEX.test(rawDataUrl)) {
+    return rawDataUrl;
+  }
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('img_decode_failed'));
+    el.src = rawDataUrl;
+  });
+
+  const naturalWidth = img.naturalWidth || 1200;
+  const naturalHeight = img.naturalHeight || 900;
+
+  for (const maxDim of [1200, 900, 680]) {
+    let width = naturalWidth;
+    let height = naturalHeight;
+    if (width > maxDim || height > maxDim) {
+      const ratio = Math.min(maxDim / width, maxDim / height);
+      width = Math.max(1, Math.round(width * ratio));
+      height = Math.max(1, Math.round(height * ratio));
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('canvas_context_unavailable');
+    }
+    ctx.drawImage(img, 0, 0, width, height);
+
+    for (const quality of [0.8, 0.65, 0.5, 0.36]) {
+      const out = canvas.toDataURL('image/jpeg', quality);
+      if (out.length <= maxCharLength) {
+        return out;
+      }
+    }
+  }
+
+  throw new Error('reprise_photo_too_large');
+}
+
 export async function triggerDocumentDownload(
   doc: GarageDocument,
   actorEmail?: string | null

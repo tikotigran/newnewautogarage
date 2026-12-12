@@ -1,4 +1,5 @@
 import {
+  DaySchedule,
   GarageSettings,
   PublicGarageProfile,
   PublicInquiryRecord,
@@ -9,6 +10,8 @@ import {
   RepriseRequest,
   RepriseRequestStatus,
   Vehicle,
+  WeekdayKey,
+  WeeklySchedule,
 } from '../types/garage';
 import {
   calculateDistanceKm,
@@ -138,6 +141,7 @@ export const FORBIDDEN_PUBLIC_LISTING_KEYS = [
 
 export type PublicRouteMatch =
   | { kind: 'showroom'; slug: string }
+  | { kind: 'showroom_vehicles'; slug: string }
   | { kind: 'showroom_reprise'; slug: string }
   | { kind: 'showroom_car'; slug: string; listingId: string }
   | { kind: 'marketplace' }
@@ -170,6 +174,8 @@ export interface PublicListingFilters {
   maxPrice?: number | null;
   minYear?: number | null;
   maxYear?: number | null;
+  minMileage?: number | null;
+  maxMileage?: number | null;
 }
 
 export const POPULAR_FRENCH_BRANDS = [
@@ -423,6 +429,16 @@ export function parsePublicRoute(pathname?: string, search?: string): PublicRout
     }
   }
 
+  const showroomVehiclesMatch = normalizedPath.match(/^\/v\/([^/]+)\/vehicules$/i);
+  if (showroomVehiclesMatch && showroomVehiclesMatch[1]) {
+    const decodedSlug = safeDecodeSegment(showroomVehiclesMatch[1]);
+    const cleanedSlug = slugifyGarageSlug(decodedSlug);
+    return {
+      kind: 'showroom_vehicles',
+      slug: cleanedSlug || decodedSlug.toLowerCase(),
+    };
+  }
+
   const showroomRepriseMatch = normalizedPath.match(/^\/v\/([^/]+)\/reprise$/i);
   if (showroomRepriseMatch && showroomRepriseMatch[1]) {
     const decodedSlug = safeDecodeSegment(showroomRepriseMatch[1]);
@@ -473,6 +489,11 @@ export function buildPublicCarPath(origin: 'showroom' | 'marketplace', slug: str
     return `/v/${encodeURIComponent(slugifyGarageSlug(slug) || slug)}/car/${safeListingId}`;
   }
   return `/catalogue/car/${safeListingId}`;
+}
+
+export function buildPublicVehiclesPath(slug: string): string {
+  const safeSlug = encodeURIComponent(slugifyGarageSlug(slug) || slug.trim());
+  return `/v/${safeSlug}/vehicules`;
 }
 
 export function buildPublicReprisePath(slug: string): string {
@@ -594,6 +615,256 @@ export function buildWazeNavigationUrl(
   return null;
 }
 
+export const WEEKDAY_KEYS: readonly WeekdayKey[] = [
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+  'sun',
+] as const;
+
+export const WEEKDAY_LABELS_FR: Record<WeekdayKey, string> = {
+  mon: 'Lundi',
+  tue: 'Mardi',
+  wed: 'Mercredi',
+  thu: 'Jeudi',
+  fri: 'Vendredi',
+  sat: 'Samedi',
+  sun: 'Dimanche',
+};
+
+const WEEKDAY_SHORT_FR: Record<WeekdayKey, string> = {
+  mon: 'Lun',
+  tue: 'Mar',
+  wed: 'Mer',
+  thu: 'Jeu',
+  fri: 'Ven',
+  sat: 'Sam',
+  sun: 'Dim',
+};
+
+export const SCHEDULE_TIME_OPTIONS: readonly string[] = (() => {
+  const options: string[] = [];
+  for (let hour = 7; hour <= 21; hour++) {
+    const h = String(hour).padStart(2, '0');
+    options.push(`${h}:00`);
+    if (hour < 21) {
+      options.push(`${h}:30`);
+    }
+  }
+  return options;
+})();
+
+const SCHEDULE_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function isValidScheduleTime(value: unknown): value is string {
+  return typeof value === 'string' && SCHEDULE_TIME_REGEX.test(value.trim());
+}
+
+export function createDefaultDaySchedule(
+  overrides?: Partial<DaySchedule>
+): DaySchedule {
+  return {
+    isOpen: overrides?.isOpen ?? true,
+    openTime: overrides?.openTime || '09:00',
+    closeTime: overrides?.closeTime || '18:30',
+    hasLunchBreak: overrides?.hasLunchBreak ?? false,
+    ...(overrides?.hasLunchBreak
+      ? {
+          lunchStart: overrides?.lunchStart || '12:00',
+          lunchEnd: overrides?.lunchEnd || '14:00',
+        }
+      : {}),
+  };
+}
+
+export function createDefaultWeeklySchedule(): WeeklySchedule {
+  return {
+    mon: createDefaultDaySchedule({ isOpen: true, openTime: '09:00', closeTime: '18:30' }),
+    tue: createDefaultDaySchedule({ isOpen: true, openTime: '09:00', closeTime: '18:30' }),
+    wed: createDefaultDaySchedule({ isOpen: true, openTime: '09:00', closeTime: '18:30' }),
+    thu: createDefaultDaySchedule({ isOpen: true, openTime: '09:00', closeTime: '18:30' }),
+    fri: createDefaultDaySchedule({ isOpen: true, openTime: '09:00', closeTime: '18:30' }),
+    sat: createDefaultDaySchedule({ isOpen: true, openTime: '09:30', closeTime: '18:00' }),
+    sun: createDefaultDaySchedule({ isOpen: false, openTime: '09:00', closeTime: '18:30' }),
+  };
+}
+
+export function sanitizeDaySchedule(
+  raw?: Partial<DaySchedule> | null,
+  fallback?: DaySchedule
+): DaySchedule {
+  const base = fallback || createDefaultDaySchedule();
+  const isOpen = typeof raw?.isOpen === 'boolean' ? raw.isOpen : base.isOpen;
+  const openTime = isValidScheduleTime(raw?.openTime) ? raw!.openTime.trim() : base.openTime;
+  const closeTime = isValidScheduleTime(raw?.closeTime) ? raw!.closeTime.trim() : base.closeTime;
+  const hasLunchBreak =
+    typeof raw?.hasLunchBreak === 'boolean' ? raw.hasLunchBreak : Boolean(base.hasLunchBreak);
+
+  if (!hasLunchBreak) {
+    return {
+      isOpen,
+      openTime,
+      closeTime,
+      hasLunchBreak: false,
+    };
+  }
+
+  return {
+    isOpen,
+    openTime,
+    closeTime,
+    hasLunchBreak: true,
+    lunchStart: isValidScheduleTime(raw?.lunchStart)
+      ? raw!.lunchStart.trim()
+      : base.lunchStart || '12:00',
+    lunchEnd: isValidScheduleTime(raw?.lunchEnd)
+      ? raw!.lunchEnd.trim()
+      : base.lunchEnd || '14:00',
+  };
+}
+
+export function sanitizeWeeklySchedule(
+  raw?: Partial<Record<WeekdayKey, Partial<DaySchedule>>> | null
+): WeeklySchedule | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const hasAnyKey = WEEKDAY_KEYS.some((dayKey) => {
+    const entry = raw[dayKey];
+    return entry && typeof entry === 'object';
+  });
+  if (!hasAnyKey) return undefined;
+
+  const defaults = createDefaultWeeklySchedule();
+  return {
+    mon: sanitizeDaySchedule(raw.mon, defaults.mon),
+    tue: sanitizeDaySchedule(raw.tue, defaults.tue),
+    wed: sanitizeDaySchedule(raw.wed, defaults.wed),
+    thu: sanitizeDaySchedule(raw.thu, defaults.thu),
+    fri: sanitizeDaySchedule(raw.fri, defaults.fri),
+    sat: sanitizeDaySchedule(raw.sat, defaults.sat),
+    sun: sanitizeDaySchedule(raw.sun, defaults.sun),
+  };
+}
+
+export function copyMondayToWeekdays(schedule: WeeklySchedule): WeeklySchedule {
+  const clean = sanitizeWeeklySchedule(schedule) || createDefaultWeeklySchedule();
+  const monCopy = sanitizeDaySchedule(clean.mon);
+  return {
+    ...clean,
+    mon: { ...monCopy },
+    tue: { ...monCopy },
+    wed: { ...monCopy },
+    thu: { ...monCopy },
+    fri: { ...monCopy },
+  };
+}
+
+export function formatTimeFr(hhmm: string): string {
+  const trimmed = (hhmm || '').trim();
+  if (!isValidScheduleTime(trimmed)) return '09h00';
+  return trimmed.replace(':', 'h');
+}
+
+export function formatDayScheduleFr(day: DaySchedule): string {
+  if (!day.isOpen) return 'Fermé';
+  const openFr = formatTimeFr(day.openTime);
+  const closeFr = formatTimeFr(day.closeTime);
+  if (day.hasLunchBreak) {
+    const lunchStartFr = formatTimeFr(day.lunchStart || '12:00');
+    const lunchEndFr = formatTimeFr(day.lunchEnd || '14:00');
+    return `${openFr} - ${lunchStartFr} / ${lunchEndFr} - ${closeFr}`;
+  }
+  return `${openFr} - ${closeFr}`;
+}
+
+export function formatWeeklyScheduleSummaryFr(schedule?: WeeklySchedule | null): string {
+  const clean = sanitizeWeeklySchedule(schedule);
+  if (!clean) return '';
+
+  const allClosed = WEEKDAY_KEYS.every((k) => !clean[k].isOpen);
+  if (allClosed) return 'Fermé 7j/7';
+
+  const groups: { start: WeekdayKey; end: WeekdayKey; label: string }[] = [];
+  for (const key of WEEKDAY_KEYS) {
+    const label = formatDayScheduleFr(clean[key]);
+    const prev = groups[groups.length - 1];
+    if (prev && prev.label === label) {
+      prev.end = key;
+    } else {
+      groups.push({ start: key, end: key, label });
+    }
+  }
+
+  const formatted = groups
+    .map((g) => {
+      const dayRange =
+        g.start === g.end
+          ? WEEKDAY_SHORT_FR[g.start]
+          : `${WEEKDAY_SHORT_FR[g.start]} - ${WEEKDAY_SHORT_FR[g.end]}`;
+      return `${dayRange} : ${g.label}`;
+    })
+    .join(' | ');
+
+  return formatted.slice(0, 300);
+}
+
+export function getCurrentFrenchWeekdayKey(now: Date = new Date()): WeekdayKey {
+  const jsDay = now.getDay();
+  switch (jsDay) {
+    case 1:
+      return 'mon';
+    case 2:
+      return 'tue';
+    case 3:
+      return 'wed';
+    case 4:
+      return 'thu';
+    case 5:
+      return 'fri';
+    case 6:
+      return 'sat';
+    case 0:
+    default:
+      return 'sun';
+  }
+}
+
+function timeStringToMinutes(hhmm: string): number {
+  const [hStr, mStr] = hhmm.split(':');
+  return Number(hStr) * 60 + Number(mStr);
+}
+
+export function isGarageOpenAtTime(
+  schedule: WeeklySchedule,
+  now: Date = new Date()
+): { isOpenNow: boolean; todayKey: WeekdayKey; todayFormatted: string } {
+  const todayKey = getCurrentFrenchWeekdayKey(now);
+  const day = sanitizeDaySchedule(schedule[todayKey]);
+  const todayFormatted = formatDayScheduleFr(day);
+  if (!day.isOpen) {
+    return { isOpenNow: false, todayKey, todayFormatted };
+  }
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const openMin = timeStringToMinutes(day.openTime);
+  const closeMin = timeStringToMinutes(day.closeTime);
+  if (nowMinutes < openMin || nowMinutes >= closeMin) {
+    return { isOpenNow: false, todayKey, todayFormatted };
+  }
+
+  if (day.hasLunchBreak) {
+    const lunchStartMin = timeStringToMinutes(day.lunchStart || '12:00');
+    const lunchEndMin = timeStringToMinutes(day.lunchEnd || '14:00');
+    if (nowMinutes >= lunchStartMin && nowMinutes < lunchEndMin) {
+      return { isOpenNow: false, todayKey, todayFormatted };
+    }
+  }
+
+  return { isOpenNow: true, todayKey, todayFormatted };
+}
+
 export function resolveShowroomSettingsFromGarage(
   settings: Partial<GarageSettings>,
   fallbackGarageId = 'garage_default'
@@ -604,6 +875,10 @@ export function resolveShowroomSettingsFromGarage(
     ? slugifyGarageSlug(existing.slug)
     : slugifyGarageSlug(defaultTitle || fallbackGarageId);
   const fallbackStreet = formatSettingsStreetAddress(settings);
+  const weeklySchedule = sanitizeWeeklySchedule(existing?.weeklySchedule);
+  const openingHours =
+    (existing?.openingHours || '').trim() ||
+    (weeklySchedule ? formatWeeklyScheduleSummaryFr(weeklySchedule) : '');
 
   return {
     enabled: Boolean(existing?.enabled),
@@ -621,7 +896,8 @@ export function resolveShowroomSettingsFromGarage(
     aboutText: (existing?.aboutText || '').trim(),
     bannerImageUrl: sanitizePublicBannerUrl(existing?.bannerImageUrl),
     streetAddress: (existing?.streetAddress ?? fallbackStreet).trim(),
-    openingHours: (existing?.openingHours || '').trim(),
+    openingHours,
+    ...(weeklySchedule ? { weeklySchedule } : {}),
     siret: (existing?.siret ?? settings.siret ?? '').trim(),
     services: sanitizePublicGarageServices(existing?.services),
     repriseEnabled: existing?.repriseEnabled ?? true,
@@ -650,7 +926,10 @@ export function buildPublicGaragePayload(params: {
   const aboutText = (params.showroom.aboutText || '').trim().slice(0, 4000);
   const bannerImageUrl = sanitizePublicBannerUrl(params.showroom.bannerImageUrl);
   const streetAddress = (params.showroom.streetAddress || '').trim().slice(0, 240);
-  const openingHours = (params.showroom.openingHours || '').trim().slice(0, 300);
+  const weeklySchedule = sanitizeWeeklySchedule(params.showroom.weeklySchedule);
+  const openingHours =
+    (params.showroom.openingHours || '').trim().slice(0, 300) ||
+    (weeklySchedule ? formatWeeklyScheduleSummaryFr(weeklySchedule) : '');
   const siret = (params.showroom.siret || '').trim().slice(0, 40);
   const services = sanitizePublicGarageServices(params.showroom.services);
 
@@ -676,6 +955,7 @@ export function buildPublicGaragePayload(params: {
     email: (params.showroom.email || '').trim().slice(0, 160),
     whatsapp: (params.showroom.whatsapp || '').trim().slice(0, 40),
     ...(openingHours ? { openingHours } : {}),
+    ...(weeklySchedule ? { weeklySchedule } : {}),
     ...(siret ? { siret } : {}),
     ...(services.length > 0 ? { services } : {}),
     logoUrl,
@@ -1235,12 +1515,21 @@ export function filterPublicListings(
     filters.maxYear != null && Number.isFinite(filters.maxYear) && filters.maxYear > 1900
       ? filters.maxYear
       : null;
+  const minMileage =
+    filters.minMileage != null && Number.isFinite(filters.minMileage) && filters.minMileage > 0
+      ? filters.minMileage
+      : null;
+  const maxMileage =
+    filters.maxMileage != null && Number.isFinite(filters.maxMileage) && filters.maxMileage > 0
+      ? filters.maxMileage
+      : null;
 
   return listings.filter((item) => {
     const brand = (item.brand || '').trim().toLowerCase();
     const model = (item.model || '').trim().toLowerCase();
     const sellingPrice = Number.isFinite(Number(item.sellingPrice)) ? Number(item.sellingPrice) : 0;
     const year = Number.isFinite(Number(item.year)) ? Number(item.year) : 0;
+    const mileage = Number.isFinite(Number(item.mileage)) ? Number(item.mileage) : 0;
 
     if (searchTerm) {
       const hay = `${item.brand || ''} ${item.model || ''} ${item.commercialDesignation || ''} ${item.versionConstructeur || ''} ${item.finitionConstructeur || ''} ${item.bodyType || ''} ${item.garageTitle || ''} ${item.garageCity || ''} ${item.description || ''}`.toLowerCase();
@@ -1320,6 +1609,12 @@ export function filterPublicListings(
       return false;
     }
     if (maxYear !== null && year > maxYear) {
+      return false;
+    }
+    if (minMileage !== null && mileage < minMileage) {
+      return false;
+    }
+    if (maxMileage !== null && mileage > maxMileage) {
       return false;
     }
     return true;
@@ -1606,11 +1901,52 @@ export const REPRISE_PREFERRED_CONTACT_OPTIONS: ReadonlyArray<{
 
 export const REPRISE_STATUS_OPTIONS: readonly RepriseRequestStatus[] = [
   'new',
+  'waiting_call',
   'contacted',
-  'quoted',
-  'accepted',
-  'rejected',
+  'thinking',
+  'bought',
+  'not_interested',
+  'client_refused',
 ];
+
+export const REPRISE_MANUAL_STATUS_OPTIONS: readonly RepriseRequestStatus[] = [
+  'waiting_call',
+  'contacted',
+  'thinking',
+  'bought',
+  'not_interested',
+  'client_refused',
+];
+
+export type RepriseStatusFilterGroup = 'all' | 'waiting' | 'in_progress' | 'closed';
+
+export function getRepriseStatusFilterGroup(
+  status: RepriseRequestStatus
+): Exclude<RepriseStatusFilterGroup, 'all'> {
+  if (status === 'new' || status === 'waiting_call') {
+    return 'waiting';
+  }
+  if (status === 'contacted' || status === 'thinking' || status === 'quoted') {
+    return 'in_progress';
+  }
+  return 'closed';
+}
+
+export function matchesRepriseStatusFilter(
+  status: RepriseRequestStatus,
+  filter: RepriseStatusFilterGroup
+): boolean {
+  if (filter === 'all') return true;
+  return getRepriseStatusFilterGroup(status) === filter;
+}
+
+export function countUnprocessedRepriseRequests(
+  requests: ReadonlyArray<Pick<RepriseRequest, 'status'>>
+): number {
+  return requests.filter(
+    (item) => item.status === 'new' || item.status === 'waiting_call'
+  ).length;
+}
 
 export function isGarageRepriseEnabled(
   garage: Pick<PublicGarageProfile, 'repriseEnabled'> | null | undefined
@@ -1638,11 +1974,16 @@ export const MAX_REPRISE_PHOTOS = 5;
 export const MAX_REPRISE_PHOTO_BYTES = 10 * 1024 * 1024;
 export const MAX_REPRISE_PHOTO_URL_LENGTH = 2000;
 const LOCAL_RASTER_DATA_URL_REGEX = /^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
-const MAX_LOCAL_REPRISE_DATA_URL_LENGTH = 600_000;
+const MAX_LOCAL_REPRISE_DATA_URL_LENGTH = 180_000;
+const ALLOWED_REPRISE_IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
 
-export function isAllowedRepriseImageFile(file: Pick<File, 'type' | 'size'>): boolean {
+export function isAllowedRepriseImageFile(
+  file: Pick<File, 'type' | 'size'> & { name?: string }
+): boolean {
   const mime = (file.type || '').toLowerCase();
-  if (!mime.startsWith('image/') || mime === 'image/svg+xml') return false;
+  const hasAllowedMime = mime.startsWith('image/') && mime !== 'image/svg+xml';
+  const hasAllowedExt = !mime && ALLOWED_REPRISE_IMAGE_EXT_REGEX.test(file.name || '');
+  if (!hasAllowedMime && !hasAllowedExt) return false;
   if (!Number.isFinite(file.size) || file.size <= 0 || file.size > MAX_REPRISE_PHOTO_BYTES) {
     return false;
   }
@@ -1701,6 +2042,7 @@ export interface RepriseRequestInput {
 }
 
 export interface RepriseValidationErrors {
+  licensePlate?: boolean;
   brand?: boolean;
   model?: boolean;
   year?: boolean;
@@ -1719,6 +2061,12 @@ export function validateRepriseRequestInput(
 ): RepriseValidationErrors {
   const errors: RepriseValidationErrors = {};
   const currentYear = new Date().getFullYear() + 1;
+
+  const plateTrimmed = (input.licensePlate || '').trim();
+  const plateAlphaNumCount = plateTrimmed.replace(/[^a-zA-Z0-9]/g, '').length;
+  if (!plateTrimmed || plateTrimmed.length < 2 || plateTrimmed.length > 24 || plateAlphaNumCount < 2) {
+    errors.licensePlate = true;
+  }
 
   if (!(input.brand || '').trim()) errors.brand = true;
   if (!(input.model || '').trim()) errors.model = true;
@@ -1814,7 +2162,7 @@ export function buildRepriseRequestPayload(params: {
     garageId: String(garage.garageId).trim().slice(0, 128),
     garageSlug: slugifyGarageSlug(garage.slug),
     ...(ownerId ? { ownerId } : {}),
-    ...(cleanPlate ? { licensePlate: cleanPlate } : {}),
+    licensePlate: cleanPlate,
     brand: String(input.brand || '').trim().slice(0, 80),
     model: String(input.model || '').trim().slice(0, 80),
     year: Math.min(
@@ -1854,9 +2202,9 @@ export function buildRepriseGarageNotificationMailtoUrl(
     'Une nouvelle demande d’estimation de reprise a été déposée sur votre site :',
     '',
     `Véhicule : ${request.brand} ${request.model} (${request.year})`,
+    `Immatriculation : ${(request.licensePlate || '').trim() || 'Non renseignée'}`,
     ...(request.version ? [`Version / Finition : ${request.version}`] : []),
     ...(request.bodyType ? [`Carrosserie : ${request.bodyType}`] : []),
-    ...(request.licensePlate ? [`Immatriculation : ${request.licensePlate}`] : []),
     `Kilométrage : ${request.mileage.toLocaleString('fr-FR')} km`,
     `Énergie : ${request.fuelType}`,
     `Boîte de vitesses : ${request.transmission}`,

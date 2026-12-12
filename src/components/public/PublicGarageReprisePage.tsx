@@ -33,6 +33,7 @@ import {
 } from '../../services/publicShowroomService';
 import { sendRepriseEmailToGarage } from '../../services/emailNotificationService';
 import {
+  buildPublicVehiclesPath,
   formatPublicGarageFullAddress,
   getRepriseConditionLabel,
   getReprisePreferredContactLabel,
@@ -56,10 +57,13 @@ import {
   validateRepriseRequestInput,
 } from '../../utils/publicShowroomUtils';
 import { normalizeFrenchText } from '../../utils/geoUtils';
+import { PublicGarageFooter, PublicGarageHeader } from './PublicGarageChrome';
 
 interface PublicGarageReprisePageProps {
   slug: string;
   onBackToGarage: () => void;
+  onNavigateVehicles?: () => void;
+  onNavigateContact?: () => void;
   onNavigateMarketplace: () => void;
 }
 
@@ -189,6 +193,8 @@ const FuelIcon: React.FC<{ fuel: string; className?: string }> = ({
 export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = ({
   slug,
   onBackToGarage,
+  onNavigateVehicles,
+  onNavigateContact,
   onNavigateMarketplace,
 }) => {
   const [loading, setLoading] = useState(true);
@@ -215,8 +221,9 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
   const [doors, setDoors] = useState('');
   const [version, setVersion] = useState('');
 
-  // Step 5: Mileage, condition, timeline, free text notes, client coordinates
+  // Step 5: Mileage, license plate, condition, timeline, free text notes, client coordinates
   const [mileage, setMileage] = useState('');
+  const [licensePlate, setLicensePlate] = useState('');
   const [condition, setCondition] = useState<RepriseCondition | ''>('bon');
   const [sellTimeline, setSellTimeline] = useState<string>(REPRISE_SELL_TIMELINE_OPTIONS[0]);
   const [notes, setNotes] = useState('');
@@ -426,6 +433,7 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
     setDoors('');
     setVersion('');
     setMileage('');
+    setLicensePlate('');
     setCondition('bon');
     setSellTimeline(REPRISE_SELL_TIMELINE_OPTIONS[0]);
     setNotes('');
@@ -518,6 +526,7 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
     if (!garage || isSubmitting) return;
 
     const inputPayload = {
+      licensePlate,
       brand: resolvedBrand,
       model: resolvedModel,
       year,
@@ -539,7 +548,15 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
     const validationErrors = validateRepriseRequestInput(inputPayload);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      if (
+      if (validationErrors.licensePlate) {
+        setSubmitError("Veuillez renseigner le numéro d'immatriculation du véhicule.");
+      } else if (validationErrors.mileage) {
+        setSubmitError('Veuillez indiquer le kilométrage actuel de votre véhicule.');
+      } else if (validationErrors.clientName) {
+        setSubmitError('Veuillez indiquer votre nom et prénom.');
+      } else if (validationErrors.clientPhone) {
+        setSubmitError('Veuillez saisir un numéro de téléphone valide (au moins 6 chiffres).');
+      } else if (
         validationErrors.clientEmail &&
         preferredContact === 'email' &&
         !clientEmail.trim()
@@ -547,12 +564,6 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
         setSubmitError(
           'Veuillez renseigner votre adresse e-mail afin de recevoir votre estimation par e-mail.'
         );
-      } else if (validationErrors.clientPhone) {
-        setSubmitError('Veuillez saisir un numéro de téléphone valide (au moins 6 chiffres).');
-      } else if (validationErrors.clientName) {
-        setSubmitError('Veuillez indiquer votre nom et prénom.');
-      } else if (validationErrors.mileage) {
-        setSubmitError('Veuillez indiquer le kilométrage actuel de votre véhicule.');
       } else {
         setSubmitError('Veuillez vérifier les champs obligatoires signalés en rouge.');
       }
@@ -630,6 +641,7 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
       label: 'Kilométrage',
       value: mileageNumeric !== null && mileageNumeric >= 0 ? `${mileageNumeric.toLocaleString('fr-FR')} km` : null,
     },
+    { label: 'Immatriculation', value: licensePlate.trim() || null },
     {
       label: 'État général',
       value:
@@ -658,69 +670,30 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
       data-testid="public-garage-reprise-page"
       className="public-storefront-root min-h-screen bg-stone-50 text-slate-900 flex flex-col"
     >
-      {/* Dealership Sticky Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          {/* Brand Zone */}
-          <a
-            href={backHref}
-            onClick={(e) => {
-              e.preventDefault();
-              onBackToGarage();
-            }}
-            className="flex items-center gap-2.5 min-w-0 shrink"
-          >
-            {garage?.logoUrl ? (
-              <img
-                src={garage.logoUrl}
-                alt={garage.title}
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-lg object-contain border border-stone-200 bg-white shrink-0"
-              />
-            ) : (
-              <div
-                style={{ backgroundColor: accentColor }}
-                className="w-9 h-9 rounded-lg text-white flex items-center justify-center shrink-0"
-              >
-                <CarFront className="w-4 h-4" />
-              </div>
-            )}
-            <span className="font-bold text-sm sm:text-base tracking-tight text-slate-950 truncate whitespace-nowrap">
-              {garage?.title || slug}
-            </span>
-          </a>
-
-          {/* Back link */}
-          <a
-            href={backHref}
-            data-testid="reprise-back-to-garage-btn"
-            onClick={(e) => {
-              e.preventDefault();
-              onBackToGarage();
-            }}
-            className="text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-950 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" />
-            <span>Retour au garage</span>
-          </a>
-
-          {/* Direct Garage Contact */}
-          <div className="flex items-center gap-2 shrink-0">
-            {garage?.phone && (
-              <a
-                href={`tel:${garage.phone.replace(/\s+/g, '')}`}
-                data-testid="reprise-header-call-btn"
-                style={{ backgroundColor: accentColor }}
-                className="h-9 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-bold text-white inline-flex items-center gap-1.5 hover:opacity-90 transition whitespace-nowrap shrink-0 tabular-nums"
-              >
-                <Phone className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden md:inline">{garage.phone}</span>
-                <span className="md:hidden">Appeler</span>
-              </a>
-            )}
-          </div>
-        </div>
-      </header>
+      <PublicGarageHeader
+        slug={slug}
+        garage={garage}
+        activePage="reprise"
+        showNav={!loading && Boolean(garage?.enabled)}
+        onNavigateHome={onBackToGarage}
+        onNavigateVehicles={() => {
+          if (onNavigateVehicles) {
+            onNavigateVehicles();
+            return;
+          }
+          window.history.pushState({}, '', buildPublicVehiclesPath(garage?.slug || slug));
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }}
+        onNavigateReprise={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        onNavigateContact={() => {
+          if (onNavigateContact) {
+            onNavigateContact();
+            return;
+          }
+          window.history.pushState({}, '', `${backHref}#contact-acces`);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }}
+      />
 
       {loading ? (
         <main className="flex-1 flex flex-col items-center justify-center py-24 px-4 gap-3">
@@ -827,6 +800,15 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
                     <dt className="text-slate-600">Véhicule</dt>
                     <dd className="font-semibold text-slate-950 text-right tabular-nums">
                       {submittedRequest.brand} {submittedRequest.model} ({submittedRequest.year})
+                    </dd>
+                  </div>
+                  <div className="py-2.5 flex items-baseline justify-between gap-4">
+                    <dt className="text-slate-500">Immatriculation</dt>
+                    <dd
+                      data-testid="reprise-confirmation-plate"
+                      className="font-mono font-bold tracking-wider text-slate-950 text-right"
+                    >
+                      {submittedRequest.licensePlate || '—'}
                     </dd>
                   </div>
                   {submittedRequest.version && (
@@ -1548,7 +1530,7 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
                           5. État du véhicule &amp; coordonnées
                         </h2>
 
-                        {/* Mileage & Selling Timeline */}
+                        {/* Mileage, License Plate & Selling Timeline */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div className="space-y-1.5">
                             <label
@@ -1583,6 +1565,42 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
                           </div>
 
                           <div className="space-y-1.5">
+                            <label
+                              htmlFor="reprise-plate-input"
+                              className="block text-sm font-semibold text-slate-900"
+                            >
+                              Numéro d&apos;immatriculation <span className="text-red-600">*</span>
+                            </label>
+                            <input
+                              id="reprise-plate-input"
+                              type="text"
+                              required
+                              autoCapitalize="characters"
+                              autoComplete="off"
+                              spellCheck={false}
+                              maxLength={24}
+                              data-testid="reprise-plate-input"
+                              value={licensePlate}
+                              onChange={(e) => {
+                                setLicensePlate(e.target.value.toUpperCase());
+                                clearFieldError('licensePlate');
+                              }}
+                              placeholder="Ex. AA-123-BB"
+                              className={`${inputBaseClass} font-mono uppercase tracking-wider placeholder:normal-case placeholder:font-sans placeholder:tracking-normal ${
+                                errors.licensePlate ? 'border-red-500' : 'border-stone-300'
+                              }`}
+                            />
+                            {errors.licensePlate && (
+                              <p
+                                data-testid="reprise-plate-error"
+                                className="text-xs font-medium text-red-600"
+                              >
+                                Veuillez renseigner le numéro d&apos;immatriculation du véhicule.
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="sm:col-span-2 space-y-1.5">
                             <label
                               htmlFor="reprise-timeline-select"
                               className="block text-sm font-semibold text-slate-900"
@@ -2030,25 +2048,29 @@ export const PublicGarageReprisePage: React.FC<PublicGarageReprisePageProps> = (
         </>
       )}
 
-      {/* Compact Solid Dark Footer */}
-      <footer className="bg-slate-950 text-slate-400 border-t border-slate-900 mt-auto">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <span className="text-slate-300 font-semibold">
-            {garage?.title || slug}
-            {garage?.siret ? ` · SIRET ${garage.siret}` : ''}
-          </span>
-          <a
-            href={backHref}
-            onClick={(e) => {
-              e.preventDefault();
-              onBackToGarage();
-            }}
-            className="text-slate-300 hover:text-white transition whitespace-nowrap"
-          >
-            Retour aux véhicules
-          </a>
-        </div>
-      </footer>
+      <PublicGarageFooter
+        slug={slug}
+        garage={garage}
+        onNavigateHome={onBackToGarage}
+        onNavigateVehicles={() => {
+          if (onNavigateVehicles) {
+            onNavigateVehicles();
+            return;
+          }
+          window.history.pushState({}, '', buildPublicVehiclesPath(garage?.slug || slug));
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }}
+        onNavigateReprise={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        onNavigateContact={() => {
+          if (onNavigateContact) {
+            onNavigateContact();
+            return;
+          }
+          window.history.pushState({}, '', `${backHref}#contact-acces`);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }}
+        onNavigateMarketplace={onNavigateMarketplace}
+      />
     </div>
   );
 };

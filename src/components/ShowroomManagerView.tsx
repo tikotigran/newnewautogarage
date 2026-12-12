@@ -69,7 +69,10 @@ import {
   buildPublicListingPayload,
   buildRepriseClientReplyMailtoUrl,
   buildRepriseClientWhatsappUrl,
+  countUnprocessedRepriseRequests,
+  createDefaultWeeklySchedule,
   formatSettingsStreetAddress,
+  formatWeeklyScheduleSummaryFr,
   getEligibleGarageVehiclesForShowroom,
   getPublicListingId,
   getRepriseConditionLabel,
@@ -90,10 +93,12 @@ import {
   sanitizePublicBannerUrl,
   sanitizePublicGarageServices,
   sanitizePublicPhotos,
+  sanitizeWeeklySchedule,
   slugifyGarageSlug,
   StandaloneListingValidationErrors,
   validateStandaloneListingInput,
 } from '../utils/publicShowroomUtils';
+import { ShowroomScheduleBuilder } from './ShowroomScheduleBuilder';
 
 interface ShowroomManagerViewProps {
   userId?: string;
@@ -151,6 +156,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const [activeTab, setActiveTab] = useState<'listings' | 'reprise'>('listings');
   const [repriseRequests, setRepriseRequests] = useState<RepriseRequest[]>([]);
   const [offerPriceDrafts, setOfferPriceDrafts] = useState<Record<string, string>>({});
+  const [internalNoteDrafts, setInternalNoteDrafts] = useState<Record<string, string>>({});
   const [savingRepriseId, setSavingRepriseId] = useState<string | null>(null);
   const [confirmDeleteRepriseId, setConfirmDeleteRepriseId] = useState<string | null>(null);
 
@@ -340,6 +346,15 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           }
           return next;
         });
+        setInternalNoteDrafts((prev) => {
+          const next = { ...prev };
+          for (const item of items) {
+            if (next[item.id] === undefined) {
+              next[item.id] = item.internalNote || '';
+            }
+          }
+          return next;
+        });
       },
     });
     return () => unsubscribe();
@@ -347,6 +362,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
 
   const buildNormalizedShowroom = (base: PublicShowroomSettings): PublicShowroomSettings => {
     const cleanedSlug = slugifyGarageSlug(base.slug || base.title || settings.name || targetGarageId);
+    const normalizedWeeklySchedule =
+      sanitizeWeeklySchedule(base.weeklySchedule) ??
+      (!(base.openingHours || '').trim() ? createDefaultWeeklySchedule() : undefined);
+    const normalizedOpeningHours = normalizedWeeklySchedule
+      ? formatWeeklyScheduleSummaryFr(normalizedWeeklySchedule)
+      : (base.openingHours || '').trim().slice(0, 300);
     return {
       ...base,
       slug: cleanedSlug,
@@ -361,7 +382,8 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       aboutText: (base.aboutText || '').trim().slice(0, 4000),
       bannerImageUrl: sanitizePublicBannerUrl(base.bannerImageUrl),
       streetAddress: (base.streetAddress || '').trim().slice(0, 240),
-      openingHours: (base.openingHours || '').trim().slice(0, 300),
+      openingHours: normalizedOpeningHours,
+      ...(normalizedWeeklySchedule ? { weeklySchedule: normalizedWeeklySchedule } : {}),
       siret: (base.siret || '').trim().slice(0, 40),
       services: sanitizePublicGarageServices(base.services),
       repriseEnabled: base.repriseEnabled ?? true,
@@ -1174,6 +1196,30 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     }
   };
 
+  const handleSaveRepriseInternalNote = async (req: RepriseRequest) => {
+    const raw = (internalNoteDrafts[req.id] ?? '').trim().slice(0, 2000);
+    setRepriseRequests((prev) =>
+      prev.map((item) => {
+        if (item.id !== req.id) return item;
+        const copy: RepriseRequest = { ...item };
+        if (raw) {
+          copy.internalNote = raw;
+        } else {
+          delete copy.internalNote;
+        }
+        return copy;
+      })
+    );
+    setSavingRepriseId(req.id);
+    try {
+      await updateRepriseRequest(req.id, {
+        internalNote: raw || null,
+      });
+    } finally {
+      setSavingRepriseId(null);
+    }
+  };
+
   const handleDeleteReprise = async (requestId: string) => {
     setSavingRepriseId(requestId);
     try {
@@ -1189,12 +1235,21 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     switch (status) {
       case 'new':
         return L('Nouvelle', 'Новая', 'Նոր', 'ახალი');
+      case 'waiting_call':
+        return L('À appeler', 'Ждёт звонка', 'Սպասում է զանգի', 'ელოდება ზარს');
       case 'contacted':
-        return L('En cours', 'В работе', 'Ընթացքի մեջ', 'მუშავდება');
-      case 'quoted':
-        return L('Offre envoyée', 'Цена отправлена', 'Գինն ուղարկված է', 'ფასი გაგზავნილია');
+        return L('Contacté', 'Связались', 'Կապ հաստատված է', 'დაკავშირებულია');
+      case 'thinking':
+        return L('Réfléchit', 'Думает', 'Մտածում է', 'ფიქრობს');
+      case 'bought':
       case 'accepted':
         return L('Rachetée', 'Выкуплена', 'Գնված է', 'გამოსყიდულია');
+      case 'not_interested':
+        return L('Pas intéressé', 'Не интересно', 'Հետաքրքիր չէ', 'არ არის საინტერեսო');
+      case 'client_refused':
+        return L('Refus client', 'Отказ клиента', 'Հաճախորդի մերժում', 'კლიენტის უარი');
+      case 'quoted':
+        return L('Offre envoyée', 'Цена отправлена', 'Գինն ուղարկված է', 'ფასი გაგზავნილია');
       case 'rejected':
         return L('Refusée', 'Отказ', 'Մերժված է', 'უარი');
       default:
@@ -1205,21 +1260,30 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const getRepriseStatusBadgeClass = (status: RepriseRequestStatus): string => {
     switch (status) {
       case 'new':
-        return 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30';
+        return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/35';
+      case 'waiting_call':
+        return 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/35';
       case 'contacted':
-        return 'bg-sky-500/15 text-sky-600 dark:text-sky-400 border-sky-500/30';
-      case 'quoted':
-        return 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-500/30';
+        return 'bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/35';
+      case 'thinking':
+        return 'bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/35';
+      case 'bought':
       case 'accepted':
-        return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+        return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/35';
+      case 'not_interested':
+        return 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30';
+      case 'client_refused':
       case 'rejected':
+        return 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/35';
+      case 'quoted':
+        return 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/35';
       default:
         return 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]';
     }
   };
 
-  const newRepriseCount = useMemo(
-    () => repriseRequests.filter((item) => item.status === 'new').length,
+  const unprocessedRepriseCount = useMemo(
+    () => countUnprocessedRepriseRequests(repriseRequests),
     [repriseRequests]
   );
 
@@ -1776,54 +1840,44 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="showroom-hours-input" className={labelClass}>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-[var(--muted-foreground)]" />
-                            <span>
-                              {L('Horaires d’ouverture', 'Часы работы', 'Աշխատանքային ժամեր', 'სამუშაო საათები')}
-                            </span>
+                    <div>
+                      <label htmlFor="showroom-siret-input" className={labelClass}>
+                        <span className="inline-flex items-center gap-1">
+                          <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                          <span>
+                            {L(
+                              'SIRET (badge Professionnel vérifié)',
+                              'SIRET (значок проверенного дилера)',
+                              'SIRET (ստուգված դիլեր)',
+                              'SIRET (დამოწმებული დილერი)'
+                            )}
                           </span>
-                        </label>
-                        <input
-                          id="showroom-hours-input"
-                          data-testid="showroom-hours-input"
-                          type="text"
-                          {...getNoAutofillProps('showroom-hours', 'standard')}
-                          value={currentShowroom.openingHours || ''}
-                          onChange={(e) => updateShowroomField({ openingHours: e.target.value })}
-                          placeholder="Lun - Ven : 09h00 - 19h00 | Sam : 09h30 - 18h00"
-                          className={inputClass}
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="showroom-siret-input" className={labelClass}>
-                          <span className="inline-flex items-center gap-1">
-                            <ShieldCheck className="w-3 h-3 text-emerald-500" />
-                            <span>
-                              {L(
-                                'SIRET (badge Professionnel vérifié)',
-                                'SIRET (значок проверенного дилера)',
-                                'SIRET (ստուգված դիլեր)',
-                                'SIRET (დამოწმებული დილერი)'
-                              )}
-                            </span>
-                          </span>
-                        </label>
-                        <input
-                          id="showroom-siret-input"
-                          data-testid="showroom-siret-input"
-                          type="text"
-                          {...getNoAutofillProps('showroom-siret', 'standard')}
-                          value={currentShowroom.siret || ''}
-                          onChange={(e) => updateShowroomField({ siret: e.target.value })}
-                          placeholder="842 910 331 00018"
-                          className={inputClass}
-                        />
-                      </div>
+                        </span>
+                      </label>
+                      <input
+                        id="showroom-siret-input"
+                        data-testid="showroom-siret-input"
+                        type="text"
+                        {...getNoAutofillProps('showroom-siret', 'standard')}
+                        value={currentShowroom.siret || ''}
+                        onChange={(e) => updateShowroomField({ siret: e.target.value })}
+                        placeholder="842 910 331 00018"
+                        className={inputClass}
+                      />
                     </div>
+
+                    <ShowroomScheduleBuilder
+                      schedule={currentShowroom.weeklySchedule}
+                      legacyOpeningHours={currentShowroom.openingHours}
+                      lang={lang}
+                      disabled={isEmployee}
+                      onChange={(nextSchedule, nextOpeningHoursSummary) =>
+                        updateShowroomField({
+                          weeklySchedule: nextSchedule,
+                          openingHours: nextOpeningHoursSummary,
+                        })
+                      }
+                    />
 
                     <div>
                       <label htmlFor="showroom-about-input" className={labelClass}>
@@ -2133,12 +2187,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
               'Reprise მოთხოვნები'
             )}
           </span>
-          {newRepriseCount > 0 ? (
+          {unprocessedRepriseCount > 0 ? (
             <span
               data-testid="showroom-reprise-new-badge"
-              className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-white tabular-nums"
+              className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-slate-950 tabular-nums"
             >
-              {newRepriseCount}
+              {unprocessedRepriseCount}
             </span>
           ) : (
             <span
@@ -2164,10 +2218,15 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           onOfferPriceDraftChange={(requestId, value) =>
             setOfferPriceDrafts((prev) => ({ ...prev, [requestId]: value }))
           }
+          internalNoteDrafts={internalNoteDrafts}
+          onInternalNoteDraftChange={(requestId, value) =>
+            setInternalNoteDrafts((prev) => ({ ...prev, [requestId]: value }))
+          }
           savingRepriseId={savingRepriseId}
           confirmDeleteRepriseId={confirmDeleteRepriseId}
           onSetConfirmDeleteRepriseId={setConfirmDeleteRepriseId}
           onSaveOfferPrice={handleSaveRepriseOfferPrice}
+          onSaveInternalNote={handleSaveRepriseInternalNote}
           onUpdateStatus={handleUpdateRepriseStatus}
           onDelete={handleDeleteReprise}
           getStatusLabel={getRepriseStatusLabel}

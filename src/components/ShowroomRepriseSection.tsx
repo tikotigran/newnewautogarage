@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRightLeft,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Loader2,
   Mail,
   MessageCircle,
   Phone,
+  Save,
   Trash2,
   X,
   ZoomIn,
@@ -18,7 +21,10 @@ import {
   buildRepriseClientWhatsappUrl,
   getRepriseConditionLabel,
   getReprisePreferredContactLabel,
-  REPRISE_STATUS_OPTIONS,
+  getRepriseStatusFilterGroup,
+  matchesRepriseStatusFilter,
+  REPRISE_MANUAL_STATUS_OPTIONS,
+  RepriseStatusFilterGroup,
 } from '../utils/publicShowroomUtils';
 
 export interface ShowroomRepriseSectionProps {
@@ -27,15 +33,57 @@ export interface ShowroomRepriseSectionProps {
   intlLocale: string;
   offerPriceDrafts: Record<string, string>;
   onOfferPriceDraftChange: (requestId: string, value: string) => void;
+  internalNoteDrafts: Record<string, string>;
+  onInternalNoteDraftChange: (requestId: string, value: string) => void;
   savingRepriseId: string | null;
   confirmDeleteRepriseId: string | null;
   onSetConfirmDeleteRepriseId: (requestId: string | null) => void;
   onSaveOfferPrice: (req: RepriseRequest) => Promise<void> | void;
+  onSaveInternalNote: (req: RepriseRequest) => Promise<void> | void;
   onUpdateStatus: (req: RepriseRequest, nextStatus: RepriseRequestStatus) => Promise<void> | void;
   onDelete: (requestId: string) => Promise<void> | void;
   getStatusLabel: (status: RepriseRequestStatus) => string;
   getStatusBadgeClass: (status: RepriseRequestStatus) => string;
   L: (fr: string, ru: string, hy: string, ka: string) => string;
+}
+
+function getManualStatusButtonClass(
+  status: RepriseRequestStatus,
+  isActive: boolean
+): string {
+  if (!isActive) {
+    switch (status) {
+      case 'bought':
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300';
+      case 'client_refused':
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300';
+      case 'not_interested':
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-slate-400 hover:bg-slate-500/10 hover:text-[var(--foreground)]';
+      case 'thinking':
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-violet-500/50 hover:bg-violet-500/10 hover:text-violet-700 dark:hover:text-violet-300';
+      case 'contacted':
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-sky-500/50 hover:bg-sky-500/10 hover:text-sky-700 dark:hover:text-sky-300';
+      case 'waiting_call':
+      default:
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-orange-500/50 hover:bg-orange-500/10 hover:text-orange-700 dark:hover:text-orange-300';
+    }
+  }
+
+  switch (status) {
+    case 'bought':
+      return 'bg-emerald-600 text-white border-emerald-600 shadow-xs';
+    case 'client_refused':
+      return 'bg-rose-600 text-white border-rose-600 shadow-xs';
+    case 'not_interested':
+      return 'bg-slate-600 text-white border-slate-600 shadow-xs';
+    case 'thinking':
+      return 'bg-violet-600 text-white border-violet-600 shadow-xs';
+    case 'contacted':
+      return 'bg-sky-600 text-white border-sky-600 shadow-xs';
+    case 'waiting_call':
+    default:
+      return 'bg-orange-500 text-white border-orange-500 shadow-xs';
+  }
 }
 
 export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
@@ -44,10 +92,13 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
   intlLocale,
   offerPriceDrafts,
   onOfferPriceDraftChange,
+  internalNoteDrafts,
+  onInternalNoteDraftChange,
   savingRepriseId,
   confirmDeleteRepriseId,
   onSetConfirmDeleteRepriseId,
   onSaveOfferPrice,
+  onSaveInternalNote,
   onUpdateStatus,
   onDelete,
   getStatusLabel,
@@ -56,10 +107,31 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
 }) => {
   const [selectedRepriseId, setSelectedRepriseId] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [statusFilter, setStatusFilter] = useState<RepriseStatusFilterGroup>('all');
+  const [copiedPhoneId, setCopiedPhoneId] = useState<string | null>(null);
+  const [savedNoteId, setSavedNoteId] = useState<string | null>(null);
 
   const selectedRequest = useMemo(
     () => (selectedRepriseId ? repriseRequests.find((item) => item.id === selectedRepriseId) ?? null : null),
     [repriseRequests, selectedRepriseId]
+  );
+
+  const filterCounts = useMemo(() => {
+    const counts = {
+      all: repriseRequests.length,
+      waiting: 0,
+      in_progress: 0,
+      closed: 0,
+    };
+    for (const item of repriseRequests) {
+      counts[getRepriseStatusFilterGroup(item.status)] += 1;
+    }
+    return counts;
+  }, [repriseRequests]);
+
+  const filteredRequests = useMemo(
+    () => repriseRequests.filter((item) => matchesRepriseStatusFilter(item.status, statusFilter)),
+    [repriseRequests, statusFilter]
   );
 
   const activePhotos = selectedRequest?.photoUrls ?? [];
@@ -119,21 +191,78 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
   const handleOpenRequest = (req: RepriseRequest) => {
     setSelectedRepriseId(req.id);
     setLightboxIndex(null);
+    setCopiedPhoneId(null);
+    setSavedNoteId(null);
     onSetConfirmDeleteRepriseId(null);
+    // Automatically move unseen requests ('new') to 'waiting_call' on first open
     if (req.status === 'new') {
-      void onUpdateStatus(req, 'contacted');
+      void onUpdateStatus(req, 'waiting_call');
     }
   };
 
   const handleBackToList = () => {
     setSelectedRepriseId(null);
     setLightboxIndex(null);
+    setCopiedPhoneId(null);
+    setSavedNoteId(null);
     onSetConfirmDeleteRepriseId(null);
+  };
+
+  const handleCopyPhone = async (requestId: string, phone: string) => {
+    const cleanPhone = (phone || '').trim();
+    if (!cleanPhone) return;
+
+    const fallbackCopyText = (): boolean => {
+      try {
+        const el = document.createElement('textarea');
+        el.value = cleanPhone;
+        el.setAttribute('readonly', 'true');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        el.style.left = '-9999px';
+        document.body.appendChild(el);
+        el.select();
+        el.setSelectionRange(0, cleanPhone.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(el);
+        return ok;
+      } catch {
+        return false;
+      }
+    };
+
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(cleanPhone);
+        copied = true;
+      } else {
+        copied = fallbackCopyText();
+      }
+    } catch {
+      copied = fallbackCopyText();
+    }
+
+    if (copied) {
+      setCopiedPhoneId(requestId);
+      window.setTimeout(() => {
+        setCopiedPhoneId((prev) => (prev === requestId ? null : prev));
+      }, 2000);
+    }
+  };
+
+  const handleSaveNoteClick = async (req: RepriseRequest) => {
+    await onSaveInternalNote(req);
+    setSavedNoteId(req.id);
+    window.setTimeout(() => {
+      setSavedNoteId((prev) => (prev === req.id ? null : prev));
+    }, 2000);
   };
 
   if (selectedRequest) {
     const req = selectedRequest;
     const draftPriceStr = offerPriceDrafts[req.id] ?? '';
+    const draftNoteStr = internalNoteDrafts[req.id] ?? req.internalNote ?? '';
     const draftPriceNum =
       draftPriceStr.trim() !== '' && Number.isFinite(Number(draftPriceStr))
         ? Math.round(Number(draftPriceStr))
@@ -148,9 +277,17 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
     const replyWhatsappUrl = buildRepriseClientWhatsappUrl(reqForTemplates, showroomTitle);
     const isSavingThis = savingRepriseId === req.id;
     const isConfirmingDelete = confirmDeleteRepriseId === req.id;
+    const isPhoneCopied = copiedPhoneId === req.id;
+    const isNoteSaved = savedNoteId === req.id;
     const createdDateTimeLabel = formatDateTime(req.createdAt);
 
+    const plateLabel = (req.licensePlate || '').trim();
+
     const specItems: Array<{ label: string; value: string }> = [
+      {
+        label: L('Immatriculation', 'Госномер', 'Պետհամարանիշ', 'სახელმწიფო ნომერი'),
+        value: plateLabel || '—',
+      },
       ...(req.version
         ? [
             {
@@ -238,20 +375,21 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
             </button>
           </div>
 
-          {/* Detail header: Title + Plate + Status */}
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[var(--border)]">
+          {/* Detail header: Title + Plate + Active Status */}
+          <div className="space-y-3 pb-4 border-b border-[var(--border)]">
             <div className="flex flex-wrap items-center gap-2.5 min-w-0">
               <h2 className="text-lg sm:text-xl font-bold text-[var(--foreground)]">
                 {req.brand} {req.model} ({req.year})
               </h2>
-              {req.licensePlate && (
-                <span className="px-2 py-0.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-bold text-[var(--foreground)]">
-                  {req.licensePlate}
-                </span>
-              )}
+              <span
+                data-testid={`reprise-plate-badge-${req.id}`}
+                className="px-2.5 py-0.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-xs font-mono font-bold tracking-wider text-[var(--foreground)]"
+              >
+                {plateLabel || '—'}
+              </span>
               <span
                 data-testid={`reprise-status-badge-${req.id}`}
-                className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${getStatusBadgeClass(
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-md border ${getStatusBadgeClass(
                   req.status
                 )}`}
               >
@@ -259,23 +397,31 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <select
-                aria-label={L('Statut de la demande', 'Статус заявки', 'Կարգավիճակ', 'სტატუსი')}
-                data-testid={`reprise-status-select-${req.id}`}
-                disabled={isSavingThis}
-                value={req.status}
-                onChange={(e) =>
-                  void onUpdateStatus(req, e.target.value as RepriseRequestStatus)
-                }
-                className="h-9 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] cursor-pointer"
-              >
-                {REPRISE_STATUS_OPTIONS.map((statusOpt) => (
-                  <option key={statusOpt} value={statusOpt}>
-                    {getStatusLabel(statusOpt)}
-                  </option>
-                ))}
-              </select>
+            {/* 1-Click Manual Status Switcher Bar */}
+            <div
+              data-testid="reprise-status-switcher"
+              className="flex flex-wrap items-center gap-1.5"
+            >
+              {REPRISE_MANUAL_STATUS_OPTIONS.map((statusOpt) => {
+                const isActive = req.status === statusOpt;
+                return (
+                  <button
+                    key={statusOpt}
+                    type="button"
+                    aria-pressed={isActive}
+                    data-testid={`reprise-status-btn-${statusOpt}`}
+                    disabled={isSavingThis}
+                    onClick={() => void onUpdateStatus(req, statusOpt)}
+                    className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 ${getManualStatusButtonClass(
+                      statusOpt,
+                      isActive
+                    )}`}
+                  >
+                    {isActive && <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.5} />}
+                    <span>{getStatusLabel(statusOpt)}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -360,10 +506,10 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
             </div>
           )}
 
-          {/* Client Contacts + Offered Price + Action Buttons */}
+          {/* Client Contacts + Copy Phone + Offered Price + Action Buttons */}
           <div className="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="space-y-2 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm sm:text-base font-bold text-[var(--foreground)]">
                     {req.clientName}
@@ -375,10 +521,47 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                     </strong>
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-[var(--muted-foreground)] tabular-nums">
-                  <span>{req.clientPhone}</span>
-                  {req.clientEmail && <span className="break-all">{req.clientEmail}</span>}
+
+                {/* Large Phone Number + Copy Button (no tel: link) */}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    data-testid={`reprise-client-phone-${req.id}`}
+                    className="inline-flex items-center gap-2 text-base sm:text-lg font-extrabold tracking-wide text-[var(--foreground)] tabular-nums"
+                  >
+                    <Phone className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                    <span>{req.clientPhone}</span>
+                  </span>
+                  <button
+                    type="button"
+                    data-testid={`reprise-copy-phone-btn-${req.id}`}
+                    onClick={() => void handleCopyPhone(req.id, req.clientPhone)}
+                    className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                      isPhoneCopied
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]'
+                    }`}
+                  >
+                    {isPhoneCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>{L('Copié', 'Скопировано', 'Պատճենված է', 'დაკოპირდა')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {L('Copier le numéro', 'Скопировать номер', 'Պատճենել համարը', 'ნომრის კოპირება')}
+                        </span>
+                      </>
+                    )}
+                  </button>
                 </div>
+
+                {req.clientEmail && (
+                  <div className="text-xs sm:text-sm text-[var(--muted-foreground)] break-all">
+                    {req.clientEmail}
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -422,15 +605,6 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--border)]">
               <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={`tel:${req.clientPhone.replace(/\s+/g, '')}`}
-                  data-testid={`reprise-call-btn-${req.id}`}
-                  className="h-9 px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] inline-flex items-center gap-1.5 transition"
-                >
-                  <Phone className="w-3.5 h-3.5 text-[var(--primary)]" />
-                  <span>{L('Appeler', 'Позвонить', 'Զանգել', 'დარეკვა')}</span>
-                </a>
-
                 {replyMailtoUrl ? (
                   <a
                     href={replyMailtoUrl}
@@ -513,6 +687,70 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
               )}
             </div>
           </div>
+
+          {/* Internal Garage Manager Note */}
+          <div
+            data-testid={`reprise-internal-note-section-${req.id}`}
+            className="p-4 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor={`reprise-internal-note-${req.id}`}
+                className="text-xs font-bold text-[var(--foreground)] uppercase tracking-wide"
+              >
+                {L(
+                  'Note interne du garage',
+                  'Внутренняя заметка гаража',
+                  'Ավտոսրահի ներքին նշում',
+                  'ავტოსახლის შიდა შენიშვნა'
+                )}
+              </label>
+              <span className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
+                {draftNoteStr.length}/2000
+              </span>
+            </div>
+            <textarea
+              id={`reprise-internal-note-${req.id}`}
+              data-testid={`reprise-internal-note-input-${req.id}`}
+              rows={3}
+              maxLength={2000}
+              value={draftNoteStr}
+              onChange={(e) => onInternalNoteDraftChange(req.id, e.target.value)}
+              placeholder={L(
+                "Compte-rendu d'appel, état réel constaté, prix convenu avec le client...",
+                'Итоги звонка с клиентом, замечания после осмотра, договорённость по цене...',
+                'Զանգի արդյունքներ, զննման մանրամասներ, համաձայնեցված գին...',
+                'ზარის შედეგები, დათვალიერების დეტალები, შეთანხმებული ფასი...'
+              )}
+              className="w-full px-3 py-2.5 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] resize-y"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                data-testid={`reprise-save-note-btn-${req.id}`}
+                disabled={isSavingThis}
+                onClick={() => void handleSaveNoteClick(req)}
+                className={`h-9 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
+                  isNoteSaved
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]'
+                }`}
+              >
+                {isSavingThis ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : isNoteSaved ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Save className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {isNoteSaved
+                    ? L('Enregistrée', 'Сохранено', 'Պահպանված է', 'შენახულია')
+                    : L('Enregistrer la note', 'Сохранить заметку', 'Պահպանել նշումը', 'შენიშვნის შენახვა')}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Full-size Photo Lightbox */}
@@ -582,6 +820,33 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
     );
   }
 
+  const filterButtons: ReadonlyArray<{
+    id: RepriseStatusFilterGroup;
+    label: string;
+    count: number;
+  }> = [
+    {
+      id: 'all',
+      label: L('Toutes', 'Все', 'Բոլորը', 'ყველა'),
+      count: filterCounts.all,
+    },
+    {
+      id: 'waiting',
+      label: L('À appeler', 'Ждут звонка', 'Սպասում են զանգի', 'ელოდებიან ზარს'),
+      count: filterCounts.waiting,
+    },
+    {
+      id: 'in_progress',
+      label: L('En cours', 'В работе', 'Ընթացքի մեջ', 'მუშავდება'),
+      count: filterCounts.in_progress,
+    },
+    {
+      id: 'closed',
+      label: L('Clôturées', 'Закрытые', 'Փակված', 'დახურული'),
+      count: filterCounts.closed,
+    },
+  ];
+
   return (
     <div
       data-testid="showroom-reprise-management-section"
@@ -611,6 +876,43 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
         </div>
       </div>
 
+      {/* Status Filter Strip */}
+      {repriseRequests.length > 0 && (
+        <div
+          data-testid="reprise-status-filters"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {filterButtons.map((btn) => {
+            const isSelected = statusFilter === btn.id;
+            return (
+              <button
+                key={btn.id}
+                type="button"
+                aria-pressed={isSelected}
+                data-testid={`reprise-filter-${btn.id}`}
+                onClick={() => setStatusFilter(btn.id)}
+                className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  isSelected
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs'
+                    : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
+                }`}
+              >
+                <span>{btn.label}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[11px] tabular-nums ${
+                    isSelected
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
+                  }`}
+                >
+                  {btn.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {repriseRequests.length === 0 ? (
         <div
           data-testid="showroom-reprise-empty"
@@ -634,15 +936,36 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
             )}
           </p>
         </div>
+      ) : filteredRequests.length === 0 ? (
+        <div
+          data-testid="reprise-filter-empty"
+          className="p-5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-center space-y-2.5"
+        >
+          <p className="text-xs sm:text-sm font-semibold text-[var(--foreground)]">
+            {L(
+              'Aucune demande dans ce filtre',
+              'В этой категории заявок нет',
+              'Այս զտիչում հայտեր չկան',
+              'ამ ფილტრში მოთხოვნები არ არის'
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('all')}
+            className="h-8 px-3 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer"
+          >
+            {L('Afficher toutes les demandes', 'Показать все заявки', 'Ցուցադրել բոլորը', 'ყველას ჩვენება')}
+          </button>
+        </div>
       ) : (
         <div
           data-testid="reprise-requests-list"
           className="rounded-xl border border-[var(--border)] bg-[var(--background)] divide-y divide-[var(--border)] overflow-hidden"
         >
-          {repriseRequests.map((req) => {
-            const isNew = req.status === 'new';
+          {filteredRequests.map((req) => {
+            const isPendingAttention = req.status === 'new' || req.status === 'waiting_call';
             const createdLabel = formatShortDate(req.createdAt);
-            const hasOfferedPrice = !isNew && typeof req.offeredPrice === 'number';
+            const hasOfferedPrice = typeof req.offeredPrice === 'number';
 
             return (
               <button
@@ -650,29 +973,34 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                 type="button"
                 data-testid={`reprise-request-row-${req.id}`}
                 onClick={() => handleOpenRequest(req)}
-                className="w-full text-left px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--surface-muted)]/70 transition cursor-pointer"
+                className="w-full text-left px-3.5 sm:px-4 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 hover:bg-[var(--surface-muted)]/70 transition cursor-pointer"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {isNew && (
-                    <span
-                      data-testid={`reprise-new-badge-${req.id}`}
-                      className="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[11px] font-extrabold uppercase tracking-wide shrink-0"
-                    >
-                      New
-                    </span>
-                  )}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <span
                     className={`text-sm truncate ${
-                      isNew
+                      isPendingAttention
                         ? 'font-bold text-[var(--foreground)]'
                         : 'font-medium text-[var(--foreground)]'
                     }`}
                   >
                     {req.brand} {req.model} ({req.year})
                   </span>
+                  {(req.licensePlate || '').trim() && (
+                    <span className="inline-flex px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[11px] font-mono font-semibold text-[var(--foreground)] shrink-0">
+                      {(req.licensePlate || '').trim()}
+                    </span>
+                  )}
+                  <span
+                    data-testid={`reprise-row-status-${req.id}`}
+                    className={`px-2 py-0.5 rounded-md border text-[11px] font-bold shrink-0 ${getStatusBadgeClass(
+                      req.status
+                    )}`}
+                  >
+                    {getStatusLabel(req.status)}
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-xs tabular-nums">
+                <div className="flex items-center gap-3 sm:gap-4 shrink-0 text-xs tabular-nums ml-auto">
                   <span className="text-[var(--muted-foreground)] whitespace-nowrap">
                     {req.mileage.toLocaleString(intlLocale)} km
                   </span>

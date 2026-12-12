@@ -10,6 +10,7 @@ import {
   buildPublicInquiryPayload,
   buildPublicListingPayload,
   buildPublicReprisePath,
+  buildPublicVehiclesPath,
   buildPublicVehicleTechnicalRows,
   buildRepriseClientReplyMailtoUrl,
   buildRepriseClientWhatsappUrl,
@@ -17,18 +18,27 @@ import {
   buildRepriseRequestPayload,
   buildStandalonePublicListingPayload,
   buildWazeNavigationUrl,
+  copyMondayToWeekdays,
+  countUnprocessedRepriseRequests,
+  createDefaultWeeklySchedule,
   filterPublicListings,
   FORBIDDEN_PUBLIC_LISTING_KEYS,
+  formatDayScheduleFr,
   formatFirstRegistrationDate,
   formatPublicGarageFullAddress,
+  formatWeeklyScheduleSummaryFr,
+  getCurrentFrenchWeekdayKey,
   getPublicListingId,
   getRepriseConditionLabel,
   getReprisePreferredContactLabel,
+  getRepriseStatusFilterGroup,
   getRepriseYearOptions,
   getVisibleRepriseStepCount,
+  isGarageOpenAtTime,
   isGarageRepriseEnabled,
   isValidPublicSlug,
   mapVehicleBodyTypeToPublic,
+  matchesRepriseStatusFilter,
   normalizeCritAir,
   normalizeWhatsappHref,
   parsePublicRoute,
@@ -36,9 +46,13 @@ import {
   PUBLIC_GARAGE_SERVICE_OPTIONS,
   PUBLIC_LISTING_ALLOWED_KEYS,
   isAllowedRepriseImageFile,
+  REPRISE_MANUAL_STATUS_OPTIONS,
+  REPRISE_STATUS_OPTIONS,
   resolveShowroomSettingsFromGarage,
   sanitizePublicGarageServices,
   sanitizeReprisePhotoUrls,
+  sanitizeWeeklySchedule,
+  SCHEDULE_TIME_OPTIONS,
   shouldVehicleBePublished,
   slugifyGarageSlug,
   sortPublicListings,
@@ -46,8 +60,10 @@ import {
   validatePublicInquiryInput,
   validateRepriseRequestInput,
   validateStandaloneListingInput,
+  WEEKDAY_KEYS,
+  WEEKDAY_LABELS_FR,
 } from './publicShowroomUtils';
-import { PublicGarageProfile, Vehicle } from '../types/garage';
+import { DaySchedule, PublicGarageProfile, Vehicle, WeeklySchedule } from '../types/garage';
 
 const SAMPLE_GARAGE: PublicGarageProfile = {
   garageId: 'garage_lyon_1',
@@ -1086,6 +1102,7 @@ test('validateRepriseRequestInput validates required vehicle/contact fields and 
     preferredContact: 'email',
   });
 
+  assert.equal(emptyErrors.licensePlate, true);
   assert.equal(emptyErrors.brand, true);
   assert.equal(emptyErrors.model, true);
   assert.equal(emptyErrors.year, true);
@@ -1097,8 +1114,26 @@ test('validateRepriseRequestInput validates required vehicle/contact fields and 
   assert.equal(emptyErrors.clientPhone, true);
   assert.equal(emptyErrors.clientEmail, true);
 
+  // Too short / missing plate fails validation even when all other fields are valid
+  const missingPlateErrors = validateRepriseRequestInput({
+    licensePlate: ' ',
+    brand: 'Peugeot',
+    model: '3008',
+    year: 2020,
+    mileage: 64000,
+    fuelType: 'Diesel',
+    transmission: 'Automatique',
+    condition: 'bon',
+    clientName: 'Jean Dupont',
+    clientPhone: '06 12 34 56 78',
+    clientEmail: 'jean@example.fr',
+    preferredContact: 'phone',
+  });
+  assert.equal(missingPlateErrors.licensePlate, true);
+
   // Email required when preferredContact === 'email'
   const missingPreferredEmailErrors = validateRepriseRequestInput({
+    licensePlate: 'AA-123-BB',
     brand: 'Peugeot',
     model: '3008',
     year: 2020,
@@ -1112,6 +1147,7 @@ test('validateRepriseRequestInput validates required vehicle/contact fields and 
     preferredContact: 'email',
   });
   assert.equal(missingPreferredEmailErrors.clientEmail, true);
+  assert.equal(missingPreferredEmailErrors.licensePlate, undefined);
   assert.equal(missingPreferredEmailErrors.brand, undefined);
 
   const validErrors = validateRepriseRequestInput({
@@ -1282,6 +1318,7 @@ test('buildRepriseRequestPayload and garage mailto include bodyType, doors, vers
     id: 'rep_step_200',
     garage: SAMPLE_GARAGE,
     input: {
+      licensePlate: 'ef-789-gh',
       brand: 'Peugeot',
       model: '3008',
       year: '2021',
@@ -1302,6 +1339,7 @@ test('buildRepriseRequestPayload and garage mailto include bodyType, doors, vers
     createdAt: '2026-12-11T13:15:00.000Z',
   });
 
+  assert.equal(payload.licensePlate, 'EF-789-GH');
   assert.equal(payload.bodyType, 'SUV / 4x4');
   assert.equal(payload.doors, '5 Portes');
   assert.equal(payload.version, '1.6 Hybrid 225 GT Pack');
@@ -1311,6 +1349,7 @@ test('buildRepriseRequestPayload and garage mailto include bodyType, doors, vers
   const mailto = buildRepriseGarageNotificationMailtoUrl('contact@garage-demo.fr', payload);
   assert.ok(mailto);
   const decoded = decodeURIComponent(mailto!);
+  assert.ok(decoded.includes('Immatriculation : EF-789-GH'));
   assert.ok(decoded.includes('Carrosserie : SUV / 4x4'));
   assert.ok(decoded.includes('Portières : 5 Portes'));
   assert.ok(decoded.includes('Version / Finition : 1.6 Hybrid 225 GT Pack'));
@@ -1320,6 +1359,8 @@ test('buildRepriseRequestPayload and garage mailto include bodyType, doors, vers
 
 test('isAllowedRepriseImageFile and sanitizeReprisePhotoUrls enforce safe bounded photo lists', () => {
   assert.equal(isAllowedRepriseImageFile({ type: 'image/jpeg', size: 250_000 }), true);
+  assert.equal(isAllowedRepriseImageFile({ type: '', size: 250_000, name: 'voiture.JPG' }), true);
+  assert.equal(isAllowedRepriseImageFile({ type: '', size: 250_000, name: 'doc.pdf' }), false);
   assert.equal(isAllowedRepriseImageFile({ type: 'image/webp', size: 1_500_000 }), true);
   assert.equal(isAllowedRepriseImageFile({ type: 'image/svg+xml', size: 1_200 }), false);
   assert.equal(isAllowedRepriseImageFile({ type: 'application/pdf', size: 10_000 }), false);
@@ -1327,6 +1368,7 @@ test('isAllowedRepriseImageFile and sanitizeReprisePhotoUrls enforce safe bounde
   assert.equal(isAllowedRepriseImageFile({ type: 'image/png', size: 0 }), false);
 
   const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const oversizedDataUrl = `data:image/jpeg;base64,${'A'.repeat(185_000)}`;
   const raw = [
     'https://firebasestorage.googleapis.com/v0/b/app/o/1.jpg?alt=media',
     'https://firebasestorage.googleapis.com/v0/b/app/o/1.jpg?alt=media',
@@ -1344,13 +1386,14 @@ test('isAllowedRepriseImageFile and sanitizeReprisePhotoUrls enforce safe bounde
   assert.equal(cloudUrls.includes(dataUrl), false);
   assert.equal(cloudUrls.some((u) => u.startsWith('javascript:')), false);
 
-  const localDemoUrls = sanitizeReprisePhotoUrls([dataUrl], { allowLocalDataUrls: true });
+  const localDemoUrls = sanitizeReprisePhotoUrls([dataUrl, oversizedDataUrl], { allowLocalDataUrls: true });
   assert.deepEqual(localDemoUrls, [dataUrl]);
 
   const withPhotos = buildRepriseRequestPayload({
     id: 'reprise_with_photos',
     garage: { garageId: 'g1', slug: 'garage-demo', ownerId: 'owner_1' },
     input: {
+      licensePlate: 'AA-123-BB',
       brand: 'Peugeot',
       model: '308',
       year: 2020,
@@ -1370,6 +1413,7 @@ test('isAllowedRepriseImageFile and sanitizeReprisePhotoUrls enforce safe bounde
     id: 'reprise_no_photos',
     garage: { garageId: 'g1', slug: 'garage-demo', ownerId: 'owner_1' },
     input: {
+      licensePlate: 'AA-123-BB',
       brand: 'Peugeot',
       model: '308',
       year: 2020,
@@ -1385,7 +1429,330 @@ test('isAllowedRepriseImageFile and sanitizeReprisePhotoUrls enforce safe bounde
   assert.equal('photoUrls' in withoutPhotos, false);
 });
 
+test('parsePublicRoute handles /v/:slug/vehicules and buildPublicVehiclesPath formats canonical path', () => {
+  assert.deepEqual(parsePublicRoute('/v/garage-demo/vehicules', ''), {
+    kind: 'showroom_vehicles',
+    slug: 'garage-demo',
+  });
+  assert.deepEqual(parsePublicRoute('/v/Garage-Prestige-Lyon/VEHICULES/', ''), {
+    kind: 'showroom_vehicles',
+    slug: 'garage-prestige-lyon',
+  });
+  assert.equal(buildPublicVehiclesPath('Garage Prestige Lyon'), '/v/garage-prestige-lyon/vehicules');
+});
 
+test('filterPublicListings filters accurately by minMileage and maxMileage', () => {
+  const lowKm = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'km_low', mileage: 15000 }),
+    garage: SAMPLE_GARAGE,
+  });
+  const midKm = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'km_mid', mileage: 58000 }),
+    garage: SAMPLE_GARAGE,
+  });
+  const highKm = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({ id: 'km_high', mileage: 124000 }),
+    garage: SAMPLE_GARAGE,
+  });
+  const fleet = [lowKm, midKm, highKm];
 
+  assert.deepEqual(
+    filterPublicListings(fleet, { minMileage: 20000 }).map((l) => l.id),
+    ['km_mid', 'km_high']
+  );
+  assert.deepEqual(
+    filterPublicListings(fleet, { maxMileage: 60000 }).map((l) => l.id),
+    ['km_low', 'km_mid']
+  );
+  assert.deepEqual(
+    filterPublicListings(fleet, { minMileage: 20000, maxMileage: 90000 }).map((l) => l.id),
+    ['km_mid']
+  );
+  assert.equal(filterPublicListings(fleet, { minMileage: 0, maxMileage: 0 }).length, 3);
+});
+
+test('Reprise 7-status workflow, filter groups, legacy fallback, and unprocessed counter work accurately', () => {
+  assert.deepEqual([...REPRISE_STATUS_OPTIONS], [
+    'new',
+    'waiting_call',
+    'contacted',
+    'thinking',
+    'bought',
+    'not_interested',
+    'client_refused',
+  ]);
+  assert.deepEqual([...REPRISE_MANUAL_STATUS_OPTIONS], [
+    'waiting_call',
+    'contacted',
+    'thinking',
+    'bought',
+    'not_interested',
+    'client_refused',
+  ]);
+
+  assert.equal(getRepriseStatusFilterGroup('new'), 'waiting');
+  assert.equal(getRepriseStatusFilterGroup('waiting_call'), 'waiting');
+  assert.equal(getRepriseStatusFilterGroup('contacted'), 'in_progress');
+  assert.equal(getRepriseStatusFilterGroup('thinking'), 'in_progress');
+  assert.equal(getRepriseStatusFilterGroup('quoted'), 'in_progress');
+  assert.equal(getRepriseStatusFilterGroup('bought'), 'closed');
+  assert.equal(getRepriseStatusFilterGroup('not_interested'), 'closed');
+  assert.equal(getRepriseStatusFilterGroup('client_refused'), 'closed');
+  assert.equal(getRepriseStatusFilterGroup('accepted'), 'closed');
+  assert.equal(getRepriseStatusFilterGroup('rejected'), 'closed');
+
+  assert.equal(matchesRepriseStatusFilter('new', 'all'), true);
+  assert.equal(matchesRepriseStatusFilter('waiting_call', 'waiting'), true);
+  assert.equal(matchesRepriseStatusFilter('thinking', 'in_progress'), true);
+  assert.equal(matchesRepriseStatusFilter('bought', 'closed'), true);
+  assert.equal(matchesRepriseStatusFilter('client_refused', 'waiting'), false);
+
+  assert.equal(
+    countUnprocessedRepriseRequests([
+      { status: 'new' },
+      { status: 'waiting_call' },
+      { status: 'contacted' },
+      { status: 'thinking' },
+      { status: 'bought' },
+      { status: 'not_interested' },
+      { status: 'client_refused' },
+    ]),
+    2
+  );
+});
+
+test('Weekly schedule builder helpers format French hours, copy Mon-Fri, evaluate open status, and preserve fallback', () => {
+  assert.equal(WEEKDAY_KEYS.length, 7);
+  assert.equal(WEEKDAY_LABELS_FR.mon, 'Lundi');
+  assert.equal(WEEKDAY_LABELS_FR.sun, 'Dimanche');
+  assert.equal(SCHEDULE_TIME_OPTIONS[0], '07:00');
+  assert.equal(SCHEDULE_TIME_OPTIONS[SCHEDULE_TIME_OPTIONS.length - 1], '21:00');
+  assert.equal(SCHEDULE_TIME_OPTIONS.length, 29);
+
+  const base = createDefaultWeeklySchedule();
+  assert.equal(formatDayScheduleFr(base.mon), '09h00 - 18h30');
+  assert.equal(formatDayScheduleFr(base.sun), 'Fermé');
+
+  const edited = {
+    ...base,
+    mon: {
+      isOpen: true,
+      openTime: '08:30',
+      closeTime: '19:00',
+      hasLunchBreak: true,
+      lunchStart: '12:00',
+      lunchEnd: '14:00',
+    },
+    sat: {
+      isOpen: true,
+      openTime: '10:00',
+      closeTime: '17:00',
+      hasLunchBreak: false,
+    },
+  };
+  const copied = copyMondayToWeekdays(edited);
+  assert.equal(formatDayScheduleFr(copied.mon), '08h30 - 12h00 / 14h00 - 19h00');
+  assert.equal(formatDayScheduleFr(copied.fri), '08h30 - 12h00 / 14h00 - 19h00');
+  assert.equal(formatDayScheduleFr(copied.sat), '10h00 - 17h00');
+  assert.equal(formatDayScheduleFr(copied.sun), 'Fermé');
+
+  const summary = formatWeeklyScheduleSummaryFr(copied);
+  assert.equal(
+    summary,
+    'Lun - Ven : 08h30 - 12h00 / 14h00 - 19h00 | Sam : 10h00 - 17h00 | Dim : Fermé'
+  );
+
+  // Open status evaluation: Monday 10:30 (open), Monday 13:00 (lunch closed), Sunday 11:00 (closed)
+  const monMorning = new Date(2026, 11, 14, 10, 30); // Monday Dec 14, 2026
+  const monLunch = new Date(2026, 11, 14, 13, 0);
+  const sunMorning = new Date(2026, 11, 13, 11, 0); // Sunday Dec 13, 2026
+  assert.equal(getCurrentFrenchWeekdayKey(monMorning), 'mon');
+  assert.equal(getCurrentFrenchWeekdayKey(sunMorning), 'sun');
+  assert.equal(isGarageOpenAtTime(copied, monMorning).isOpenNow, true);
+  assert.equal(isGarageOpenAtTime(copied, monLunch).isOpenNow, false);
+  assert.equal(isGarageOpenAtTime(copied, sunMorning).isOpenNow, false);
+
+  // Payload sanitization preserves weeklySchedule and auto-generates openingHours when omitted
+  const sanitized = sanitizeWeeklySchedule(copied);
+  assert.ok(sanitized);
+  const payload = buildPublicGaragePayload({
+    garageId: 'g1',
+    ownerId: 'u1',
+    showroom: {
+      enabled: true,
+      slug: 'garage-horaires',
+      showInGlobalMarketplace: true,
+      title: 'Garage Horaires',
+      description: '',
+      city: 'Lyon',
+      postalCode: '69000',
+      phone: '',
+      email: '',
+      whatsapp: '',
+      weeklySchedule: sanitized,
+    },
+  });
+  assert.equal(payload.openingHours, summary);
+  assert.equal(payload.weeklySchedule?.fri.openTime, '08:30');
+  assert.equal(payload.weeklySchedule?.sun.isOpen, false);
+
+  // Legacy fallback: without weeklySchedule, old openingHours remains intact
+  const legacyPayload = buildPublicGaragePayload({
+    garageId: 'g2',
+    ownerId: 'u2',
+    showroom: {
+      enabled: true,
+      slug: 'garage-legacy',
+      showInGlobalMarketplace: true,
+      title: 'Garage Legacy',
+      description: '',
+      city: 'Nice',
+      postalCode: '06000',
+      phone: '',
+      email: '',
+      whatsapp: '',
+      openingHours: 'Lun - Sam : 09h30 - 19h00',
+    },
+  });
+  assert.equal(legacyPayload.weeklySchedule, undefined);
+  assert.equal(legacyPayload.openingHours, 'Lun - Sam : 09h30 - 19h00');
+});
+
+test('AMGarage public_garages payload with weeklySchedule satisfies all firestore.rules schema and schedule bounds', () => {
+  const allowedGarageKeys = new Set([
+    'garageId',
+    'ownerId',
+    'slug',
+    'enabled',
+    'showInGlobalMarketplace',
+    'repriseEnabled',
+    'repriseEmail',
+    'title',
+    'description',
+    'tagline',
+    'aboutText',
+    'bannerImageUrl',
+    'streetAddress',
+    'city',
+    'postalCode',
+    'phone',
+    'email',
+    'whatsapp',
+    'openingHours',
+    'weeklySchedule',
+    'siret',
+    'services',
+    'logoUrl',
+    'accentColor',
+    'lat',
+    'lng',
+    'updatedAt',
+  ]);
+  const requiredGarageKeys = [
+    'garageId',
+    'ownerId',
+    'slug',
+    'enabled',
+    'showInGlobalMarketplace',
+    'title',
+    'updatedAt',
+  ];
+  const allowedDayKeys = new Set([
+    'isOpen',
+    'openTime',
+    'closeTime',
+    'hasLunchBreak',
+    'lunchStart',
+    'lunchEnd',
+  ]);
+
+  const weeklyDefault = createDefaultWeeklySchedule();
+  const weeklyWithLunch = {
+    ...weeklyDefault,
+    mon: {
+      isOpen: true,
+      openTime: '08:30',
+      closeTime: '19:00',
+      hasLunchBreak: true,
+      lunchStart: '12:00',
+      lunchEnd: '14:00',
+    },
+  };
+
+  for (const ws of [weeklyDefault, weeklyWithLunch]) {
+    const payload = buildPublicGaragePayload({
+      garageId: 'garage_1794945103579_gu9gp02',
+      ownerId: 'HdYOwscZu6fxA2hfm9KUAlLnuog1',
+      showroom: {
+        enabled: true,
+        slug: 'amgarage',
+        showInGlobalMarketplace: true,
+        repriseEnabled: true,
+        repriseEmail: 'tikjan1983@gmail.com',
+        title: 'AMGarage',
+        description: 'Véhicules occasion sélectionnés à Rennes.',
+        tagline: 'Votre spécialiste véhicules révisés à Rennes',
+        aboutText: 'AMGarage vous accompagne pour votre prochain véhicule.',
+        streetAddress: '10 Rue de Rennes',
+        city: 'Rennes',
+        postalCode: '35000',
+        phone: '+33 6 00 00 00 00',
+        email: 'tikjan1983@gmail.com',
+        whatsapp: '+33 6 00 00 00 00',
+        weeklySchedule: ws,
+        services: [...PUBLIC_GARAGE_SERVICE_OPTIONS],
+        accentColor: '#294E7A',
+      },
+      lat: 48.110899,
+      lng: -1.68365,
+    });
+
+    for (const reqKey of requiredGarageKeys) {
+      assert.ok(reqKey in payload, `missing required key: ${reqKey}`);
+    }
+    for (const key of Object.keys(payload)) {
+      assert.ok(allowedGarageKeys.has(key), `unexpected key in payload: ${key}`);
+      assert.notEqual(
+        (payload as unknown as Record<string, unknown>)[key],
+        undefined,
+        `undefined value for ${key}`
+      );
+    }
+
+    const wsSchedule: WeeklySchedule | undefined = payload.weeklySchedule;
+    assert.ok(wsSchedule);
+    if (!wsSchedule) {
+      throw new Error('Expected weeklySchedule');
+    }
+    assert.deepEqual(Object.keys(wsSchedule), [...WEEKDAY_KEYS]);
+    const encoder = new TextEncoder();
+    for (const dayKey of WEEKDAY_KEYS) {
+      const day: DaySchedule = wsSchedule[dayKey];
+      for (const k of Object.keys(day)) {
+        assert.ok(allowedDayKeys.has(k), `unexpected DaySchedule key: ${k}`);
+      }
+      assert.equal(typeof day.isOpen, 'boolean');
+      for (const tField of ['openTime', 'closeTime'] as const) {
+        const val = day[tField];
+        assert.equal(typeof val, 'string');
+        assert.equal(encoder.encode(val).length, 5);
+        assert.ok(val >= '00:00' && val <= '23:59');
+      }
+      if (day.lunchStart !== undefined) {
+        assert.equal(encoder.encode(day.lunchStart).length, 5);
+        assert.ok(day.lunchStart >= '00:00' && day.lunchStart <= '23:59');
+      }
+      if (day.lunchEnd !== undefined) {
+        assert.equal(encoder.encode(day.lunchEnd).length, 5);
+        assert.ok(day.lunchEnd >= '00:00' && day.lunchEnd <= '23:59');
+      }
+    }
+
+    assert.ok(
+      encoder.encode(payload.openingHours || '').length <= 300,
+      'openingHours must fit within 300 UTF-8 bytes'
+    );
+  }
+});
 
 

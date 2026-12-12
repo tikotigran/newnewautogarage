@@ -30,12 +30,14 @@ import { BrandLogo } from './components/BrandLogo';
 import { LandingPage } from './components/landing/LandingPage';
 import { isLandingUrl } from './utils/landingUtils';
 import { PublicGarageShowroom } from './components/public/PublicGarageShowroom';
+import { PublicGarageVehiclesPage } from './components/public/PublicGarageVehiclesPage';
 import { PublicGarageReprisePage } from './components/public/PublicGarageReprisePage';
 import { GlobalMarketplacePage } from './components/public/GlobalMarketplacePage';
 import { PublicVehicleDetailPage } from './components/public/PublicVehicleDetailPage';
 import {
   buildPublicCarPath,
   buildPublicReprisePath,
+  buildPublicVehiclesPath,
   getPublicListingId,
   parsePublicRoute,
   PublicRouteMatch,
@@ -624,11 +626,27 @@ export default function App() {
   };
 
   const handleNavigatePublicRoute = useCallback((nextPath: string) => {
+    const hashIndex = nextPath.indexOf('#');
+    const pathAndSearch = hashIndex >= 0 ? nextPath.slice(0, hashIndex) : nextPath;
+    const hashFragment = hashIndex >= 0 ? nextPath.slice(hashIndex + 1) : '';
+    const queryIndex = pathAndSearch.indexOf('?');
+    const pathOnly = queryIndex >= 0 ? pathAndSearch.slice(0, queryIndex) : pathAndSearch;
+    const searchOnly = queryIndex >= 0 ? pathAndSearch.slice(queryIndex) : '';
+
     if (typeof window !== 'undefined') {
       window.history.pushState({}, '', nextPath);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (hashFragment) {
+        window.setTimeout(() => {
+          const target = document.getElementById(hashFragment);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 60);
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     }
-    const parsed = parsePublicRoute(nextPath, '');
+    const parsed = parsePublicRoute(pathOnly, searchOnly);
     setPublicRoute(parsed);
     if (parsed) {
       setIsLandingMode(false);
@@ -2457,6 +2475,9 @@ export default function App() {
             buildPublicCarPath('showroom', publicRoute.slug, getPublicListingId(item))
           )
         }
+        onNavigateVehicles={() =>
+          handleNavigatePublicRoute(buildPublicVehiclesPath(publicRoute.slug))
+        }
         onNavigateReprise={() =>
           handleNavigatePublicRoute(buildPublicReprisePath(publicRoute.slug))
         }
@@ -2467,11 +2488,34 @@ export default function App() {
     );
   }
 
+  if (publicRoute?.kind === 'showroom_vehicles') {
+    return (
+      <PublicGarageVehiclesPage
+        slug={publicRoute.slug}
+        onSelectVehicle={(item) =>
+          handleNavigatePublicRoute(
+            buildPublicCarPath('showroom', publicRoute.slug, getPublicListingId(item))
+          )
+        }
+        onNavigateHome={() => handleNavigatePublicRoute(`/v/${publicRoute.slug}`)}
+        onNavigateReprise={() =>
+          handleNavigatePublicRoute(buildPublicReprisePath(publicRoute.slug))
+        }
+        onNavigateContact={() => handleNavigatePublicRoute(`/v/${publicRoute.slug}#contact-acces`)}
+        onNavigateMarketplace={() => handleNavigatePublicRoute('/catalogue')}
+      />
+    );
+  }
+
   if (publicRoute?.kind === 'showroom_reprise') {
     return (
       <PublicGarageReprisePage
         slug={publicRoute.slug}
         onBackToGarage={() => handleNavigatePublicRoute(`/v/${publicRoute.slug}`)}
+        onNavigateVehicles={() =>
+          handleNavigatePublicRoute(buildPublicVehiclesPath(publicRoute.slug))
+        }
+        onNavigateContact={() => handleNavigatePublicRoute(`/v/${publicRoute.slug}#contact-acces`)}
         onNavigateMarketplace={() => handleNavigatePublicRoute('/catalogue')}
       />
     );
@@ -2483,7 +2527,9 @@ export default function App() {
         origin="showroom"
         slug={publicRoute.slug}
         listingId={publicRoute.listingId}
-        onBackToCatalogue={() => handleNavigatePublicRoute(`/v/${publicRoute.slug}`)}
+        onBackToCatalogue={() =>
+          handleNavigatePublicRoute(buildPublicVehiclesPath(publicRoute.slug))
+        }
         onOpenGarageShowroom={(s) => handleNavigatePublicRoute(`/v/${s}`)}
         onNavigateMarketplace={() => handleNavigatePublicRoute('/catalogue')}
         onNavigateWorkspace={handleReturnFromPublicRoute}
