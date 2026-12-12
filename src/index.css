@@ -2,37 +2,39 @@
 
 :root {
   color-scheme: dark;
-  --background: #020617;
-  --card: #0f172a;
-  --surface-muted: #1e293b;
-  --primary: #f59e0b;
-  --primary-foreground: #020617;
+  --background: #060b19;
+  --card: #0d152a;
+  --surface-muted: #16223f;
+  --primary: #3b82f6;
+  --primary-foreground: #ffffff;
   --foreground: #f8fafc;
   --secondary-foreground: #cbd5e1;
   --muted-foreground: #94a3b8;
-  --border: #1e293b;
+  --border: #1e2c4f;
   --success: #34d399;
   --warning: #fbbf24;
-  --ag-accent: #f59e0b;
+  --ag-accent: #3b82f6;
   --ag-card-radius: 16px;
   --ag-button-radius: 12px;
-  --ag-card-padding: 20px;
-  --ag-section-gap: 24px;
-  --ag-header-bg: #0f172a;
+  --ag-card-padding: 16px;
+  --ag-section-gap: 16px;
+  --ag-header-bg: #0d152a;
   --ag-header-text: #f8fafc;
-  --ag-header-border: #1e293b;
-  --ag-nav-active-bg: #f59e0b;
-  --ag-nav-active-text: #020617;
-  --ag-detail-bg: #0f172a;
-  --ag-metric-bg: #1e293b;
-  --ag-receipt-bg: #020617;
-  --ag-detail-heading: #f59e0b;
+  --ag-header-border: #1e2c4f;
+  --ag-sidebar-bg: #0d152a;
+  --ag-sidebar-text: #f8fafc;
+  --ag-nav-active-bg: #3b82f6;
+  --ag-nav-active-text: #ffffff;
+  --ag-detail-bg: #0d152a;
+  --ag-metric-bg: #16223f;
+  --ag-receipt-bg: #060b19;
+  --ag-detail-heading: #60a5fa;
   --ag-profit-color: #34d399;
   --ag-expense-color: #f87171;
-  --ag-table-header-bg: #020617;
-  --ag-table-row-hover: #1e293b;
-  --ag-chart-accent: #f59e0b;
-  --ag-modal-bg: #0f172a;
+  --ag-table-header-bg: #060b19;
+  --ag-table-row-hover: #16223f;
+  --ag-chart-accent: #3b82f6;
+  --ag-modal-bg: #0d152a;
 }
 
 html.theme-light {
@@ -99,6 +101,76 @@ select option:checked {
 
 .ag-accent-text {
   color: var(--primary);
+}
+
+/* Desktop Sidebar active merging tab (inverted border-radius) using current theme background */
+.ag-sidebar-tab-active {
+  position: relative;
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.ag-sidebar-tab-active > svg {
+  color: var(--primary);
+}
+
+.ag-sidebar-tab-active::before,
+.ag-sidebar-tab-active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ag-sidebar-tab-active::before {
+  top: -16px;
+  background: radial-gradient(circle at 0 0, transparent 15.5px, var(--background) 16px);
+}
+
+.ag-sidebar-tab-active::after {
+  bottom: -16px;
+  background: radial-gradient(circle at 0 100%, transparent 15.5px, var(--background) 16px);
+}
+
+/* AdminPanel sidebar active tab: standard button on mobile, merging tab on desktop (>= lg) */
+.ag-admin-tab-active {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.ag-admin-tab-active > svg {
+  color: var(--primary);
+}
+
+@media (min-width: 1024px) {
+  .ag-admin-tab-active {
+    position: relative;
+    z-index: 10;
+  }
+
+  .ag-admin-tab-active::before,
+  .ag-admin-tab-active::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .ag-admin-tab-active::before {
+    top: -16px;
+    background: radial-gradient(circle at 0 0, transparent 15.5px, var(--background) 16px);
+  }
+
+  .ag-admin-tab-active::after {
+    bottom: -16px;
+    background: radial-gradient(circle at 0 100%, transparent 15.5px, var(--background) 16px);
+  }
 }
 
 /* Semantic CSS variable bindings across surfaces, typography, borders, primary accent & P&L status */

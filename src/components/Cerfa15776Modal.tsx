@@ -1846,8 +1846,8 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   onClick={() => setIsAlignerMode((prev) => !prev)}
                   className={`px-3 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition flex items-center gap-1.5 ${
                     showAlignerView
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
-                      : 'bg-[var(--surface-muted)] hover:opacity-90 text-amber-400 border-[var(--border)]'
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow'
+                      : 'bg-[var(--surface-muted)] hover:opacity-90 text-[var(--primary)] border-[var(--border)]'
                   }`}
                 >
                   <span>
@@ -1892,7 +1892,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 onClick={handleSaveDocumentChanges}
                 className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] disabled:opacity-50 transition flex items-center gap-1.5"
               >
-                {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 text-emerald-400" />}
+                {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5 text-[var(--success)]" />}
                 <span>
                   {pickLocalized(lang, {
                     fr: 'Enregistrer',
@@ -2220,8 +2220,8 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 onClick={() => setIsAlignerMode((prev) => !prev)}
                 className={`px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
                   showAlignerView
-                    ? 'bg-amber-500 text-slate-950 border-amber-400 shadow'
-                    : 'bg-[var(--surface-muted)] hover:opacity-90 text-amber-400 border-[var(--border)]'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow'
+                    : 'bg-[var(--surface-muted)] hover:opacity-90 text-[var(--primary)] border-[var(--border)]'
                 }`}
               >
                 <span>

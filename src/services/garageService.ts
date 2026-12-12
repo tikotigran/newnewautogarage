@@ -354,6 +354,24 @@ export function getGarageSettings(garageIdOverride?: string): GarageSettings {
   }
 }
 
+function parseSettingsTimestamp(value: unknown): number {
+  if (!value) return 0;
+  if (typeof value === 'string') {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const maybe = value as { toMillis?: () => number; seconds?: number };
+    if (typeof maybe.toMillis === 'function') {
+      return maybe.toMillis();
+    }
+    if (typeof maybe.seconds === 'number') {
+      return maybe.seconds * 1000;
+    }
+  }
+  return 0;
+}
+
 export async function fetchGarageSettingsFromCloud(
   userId?: string,
   garageIdOverride?: string
@@ -365,6 +383,9 @@ export async function fetchGarageSettingsFromCloud(
       const snap = await getDoc(doc(db, 'settings', `${userId}_${targetId}`));
       if (snap.exists()) {
         const cloudData = snap.data() as Partial<GarageSettings>;
+        const localTs = parseSettingsTimestamp(local.updatedAt);
+        const cloudTs = parseSettingsTimestamp(cloudData.updatedAt);
+        const preferLocalThemeAndPalette = localTs > cloudTs;
         const hasCloudProfileStruct = Boolean(
           cloudData.particulierProfile ||
             cloudData.proProfile ||
@@ -375,14 +396,26 @@ export async function fetchGarageSettingsFromCloud(
           ? { ...local, ...cloudData }
           : {
               theme: local.theme,
+              selectedBrandPaletteId: local.selectedBrandPaletteId,
               defaultMarginPercent: local.defaultMarginPercent,
               currency: local.currency,
               defaultCerfaTemplate: local.defaultCerfaTemplate,
               ...cloudData,
             };
+        if (preferLocalThemeAndPalette) {
+          rawForHydration.theme = local.theme;
+          rawForHydration.selectedBrandPaletteId = local.selectedBrandPaletteId;
+          rawForHydration.updatedAt = local.updatedAt;
+        } else if (cloudData.selectedBrandPaletteId === undefined) {
+          rawForHydration.selectedBrandPaletteId = local.selectedBrandPaletteId;
+        }
         const merged = hydrateGarageSettings(rawForHydration, targetId);
-        localStorage.setItem(`${LOCAL_SETTINGS_KEY}_${targetId}`, JSON.stringify(merged));
-        window.dispatchEvent(new Event('autogarage_settings_updated'));
+        const localSerialized = JSON.stringify(local);
+        const mergedSerialized = JSON.stringify(merged);
+        if (localSerialized !== mergedSerialized) {
+          localStorage.setItem(`${LOCAL_SETTINGS_KEY}_${targetId}`, mergedSerialized);
+          window.dispatchEvent(new Event('autogarage_settings_updated'));
+        }
         return merged;
       }
     } catch (err) {
@@ -514,16 +547,18 @@ export async function saveGarageSettings(
     personalProfiles
   );
 
-  const scopedSettings: GarageSettings = stripUndefined(baseSynced);
+  const now = new Date().toISOString();
+  const scopedSettings: GarageSettings = stripUndefined({
+    ...baseSynced,
+    updatedAt: now,
+  });
   try {
     localStorage.setItem(`${LOCAL_SETTINGS_KEY}_${targetId}`, JSON.stringify(scopedSettings));
     if (targetId === DEFAULT_GARAGE_ID) {
       localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(scopedSettings));
     }
-    window.dispatchEvent(new Event('autogarage_settings_updated'));
     // Keep workspace metadata in sync with primary business entity
     const garages = getLocalStore<GarageWorkspace>(LOCAL_GARAGES_KEY);
-    const now = new Date().toISOString();
     const existingGarage = garages.find((g) => g.id === targetId);
     const syncedGarageName = (scopedSettings.name || '').trim();
     const persistedGarageName = (syncedGarageName || existingGarage?.name || '').trim();

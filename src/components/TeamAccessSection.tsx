@@ -377,9 +377,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
       onClick={onToggle}
       className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors ${
         checked
-          ? accentAmber
-            ? 'bg-[var(--primary)] border-[var(--primary)]'
-            : 'bg-emerald-500 border-emerald-400'
+          ? 'bg-[var(--primary)] border-[var(--primary)]'
           : 'bg-[var(--surface-muted)] border-[var(--border)]'
       }`}
     >

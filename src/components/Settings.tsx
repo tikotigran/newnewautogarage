@@ -43,6 +43,9 @@ import {
   ListFilter,
   Users,
   Loader2,
+  Check,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -60,6 +63,7 @@ import {
   SellerProfileEntry,
   StatusProfileData,
   SubscriptionPlan,
+  SystemThemeConfig,
   TaxRegime,
   TaxSettingsAuditEntry,
   UserProfile,
@@ -88,7 +92,12 @@ import {
   subscribeExpenseTemplates,
   updateExpenseTemplateInDb,
 } from '../services/expenseTemplatesService';
-import { DEFAULT_DYNAMIC_EXPENSE_CATEGORIES } from '../utils/adminUtils';
+import {
+  DEFAULT_DYNAMIC_EXPENSE_CATEGORIES,
+  normalizeGarageBrandPaletteId,
+  resolveBrandPalettes,
+  resolveSystemThemeConfig,
+} from '../utils/adminUtils';
 import { subscribeDynamicExpenseCategories } from '../services/adminService';
 import { SubscriptionPlanTab } from './SubscriptionPlanTab';
 import { TeamAccessSection } from './TeamAccessSection';
@@ -116,6 +125,7 @@ import { computeEntityFieldDiffs } from '../utils/exportBackup';
 import {
   getCerfaTemplatesCalibration,
   getSuperAdminTaxDefaults,
+  getSystemThemeConfig,
   subscribeCerfaTemplatesCalibration,
 } from '../services/adminService';
 import {
@@ -197,6 +207,7 @@ interface SettingsProps {
   purchases?: Purchase[];
   theme: 'dark' | 'light';
   onThemeChange: (theme: 'dark' | 'light') => void;
+  systemConfig?: SystemThemeConfig;
   onSettingsSaved?: (newSettings: GarageSettings) => void;
   onPlanUpdated?: (updatedProfile: UserProfile) => void;
   onSubscriptionToast?: (text: string) => void;
@@ -273,6 +284,7 @@ export const Settings: React.FC<SettingsProps> = ({
   purchases = [],
   theme,
   onThemeChange,
+  systemConfig,
   onSettingsSaved,
   onPlanUpdated,
   onSubscriptionToast,
@@ -337,6 +349,8 @@ export const Settings: React.FC<SettingsProps> = ({
   const isPage = variant === 'page';
   const targetGarageId = activeGarageId || DEFAULT_GARAGE_ID;
   const hasProfileEditsRef = useRef(false);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
 
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
   const [editingPersonalDraft, setEditingPersonalDraft] = useState<SellerProfileEntry | null>(null);
@@ -474,7 +488,7 @@ export const Settings: React.FC<SettingsProps> = ({
           ...current,
           defaultCerfaTemplate: 'cerfa_15776_02',
           garageId: targetGarageId,
-          theme,
+          theme: themeRef.current,
           profileType: 'micro_entrepreneur',
           entityType: resolvedEntityType,
           legalStatus: normalizedTaxConfig.legalStatus,
@@ -550,7 +564,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 ...prev,
                 ...cloudSettings,
                 defaultCerfaTemplate: 'cerfa_15776_02',
-                theme,
+                theme: themeRef.current,
                 profileType: 'micro_entrepreneur',
                 entityType: cloudEntityType,
                 legalStatus: cloudTaxConfig.legalStatus,
@@ -588,7 +602,7 @@ export const Settings: React.FC<SettingsProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [isOpen, isPage, theme, userId, targetGarageId]);
+  }, [isOpen, isPage, userId, targetGarageId]);
 
   const resolvedEmail = userEmail || auth.currentUser?.email || settings.email || 'user@localhost';
   const resolvedUserId = userId || auth.currentUser?.uid || 'garage_pro_dealer';
@@ -3339,6 +3353,214 @@ export const Settings: React.FC<SettingsProps> = ({
               )}
             </p>
           </div>
+
+          {/* 0. Interface Color Palette Selection (Configured in SuperAdmin) */}
+          {(() => {
+            const effectiveSystem = resolveSystemThemeConfig(systemConfig || getSystemThemeConfig());
+            const availablePalettes = resolveBrandPalettes(effectiveSystem.brandPalettes);
+            const selectedPaletteId = normalizeGarageBrandPaletteId(
+              settings.selectedBrandPaletteId,
+              availablePalettes
+            );
+            const activeGlobalPalette =
+              availablePalettes.find((p) => p.id === effectiveSystem.activePresetId) ||
+              availablePalettes[0];
+
+            const handleSelectPalette = (paletteId: string, label: string) => {
+              void persistImmediatePatch(
+                { selectedBrandPaletteId: paletteId },
+                L(
+                  `Palette « ${label} » appliquée à votre espace.`,
+                  `Палитра «${label}» применена к вашему рабочему пространству.`,
+                  `«${label}» գունապնակը կիրառվեց Ձեր աշխատանքային տարածքում։`,
+                  `პალიტრა „${label}“ გამოყენებულია.`
+                )
+              );
+            };
+
+            return (
+              <div
+                data-testid="settings-interface-palettes-block"
+                className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-[var(--primary)]" />
+                    <div>
+                      <h4 className="text-sm font-bold text-[var(--foreground)]">
+                        {L(
+                          'Thème & Palette de l’interface',
+                          'Тема и палитра интерфейса (Light + Dark)',
+                          'Ինտերֆեյսի թեման և գունապնակը',
+                          'ინტერფეისის თემა და პალიტრა'
+                        )}
+                      </h4>
+                      <p className="text-[11px] text-[var(--muted-foreground)]">
+                        {L(
+                          'Choisissez une palette pour votre garage (applique automatiquement les modes Clair et Sombre).',
+                          'Выберите готовый шаблон дизайна — применяются сразу светлая и тёмная темы.',
+                          'Ընտրեք պատրաստի գունապնակ՝ միանգամից լուսավոր և մուգ ռեժիմների համար։',
+                          'აირჩიეთ დიზაინის პალიტრა — მოქმედებს როგორც ნათელ, ისე მუქ რეჟიმში.'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)]">
+                    <button
+                      type="button"
+                      data-testid="settings-theme-light-btn"
+                      onClick={() => {
+                        onThemeChange('light');
+                        void persistImmediatePatch({ theme: 'light' });
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        theme === 'light'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      <Sun className="w-3.5 h-3.5" />
+                      <span>{L('Clair', 'Светлая', 'Լուսավոր', 'ნათელი')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="settings-theme-dark-btn"
+                      onClick={() => {
+                        onThemeChange('dark');
+                        void persistImmediatePatch({ theme: 'dark' });
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        theme === 'dark'
+                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                          : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      <Moon className="w-3.5 h-3.5" />
+                      <span>{L('Sombre', 'Тёмная', 'Մուգ', 'მუქი')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="settings-palette-default"
+                    onClick={() =>
+                      handleSelectPalette(
+                        '',
+                        L('Par défaut', 'По умолчанию', 'Լռելյայն', 'ნაგულისხმევი')
+                      )
+                    }
+                    className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-left transition ${
+                      !selectedPaletteId || selectedPaletteId === 'default'
+                        ? 'border-[var(--primary)] bg-[var(--surface-muted)]'
+                        : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--muted-foreground)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[var(--foreground)] truncate">
+                        {L(
+                          'Par défaut (plateforme)',
+                          'По умолчанию (глобальная)',
+                          'Լռելյայն (հարթակի)',
+                          'ნაგულისხმევი (გლობალური)'
+                        )}
+                      </div>
+                      <div className="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">
+                        {activeGlobalPalette
+                          ? L(
+                              activeGlobalPalette.nameFr,
+                              activeGlobalPalette.nameRu,
+                              activeGlobalPalette.nameHy,
+                              activeGlobalPalette.nameKa
+                            )
+                          : 'Standard'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className="w-4 h-4 rounded-full border border-[var(--border)]"
+                        style={{
+                          backgroundColor:
+                            effectiveSystem.lightPalette?.sidebarBg ||
+                            effectiveSystem.lightPalette?.background,
+                        }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-[var(--border)]"
+                        style={{ backgroundColor: effectiveSystem.primaryAccentColor }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-[var(--border)]"
+                        style={{
+                          backgroundColor:
+                            effectiveSystem.darkPalette?.sidebarBg ||
+                            effectiveSystem.darkPalette?.card,
+                        }}
+                      />
+                      {(!selectedPaletteId || selectedPaletteId === 'default') && (
+                        <Check className="w-3.5 h-3.5 text-[var(--primary)] ml-0.5" />
+                      )}
+                    </div>
+                  </button>
+
+                  {availablePalettes.map((palette) => {
+                    const isSelected = selectedPaletteId === palette.id;
+                    const label = L(
+                      palette.nameFr,
+                      palette.nameRu,
+                      palette.nameHy,
+                      palette.nameKa
+                    );
+                    return (
+                      <button
+                        key={palette.id}
+                        type="button"
+                        data-testid={`settings-palette-${palette.id}`}
+                        onClick={() => handleSelectPalette(palette.id, label)}
+                        className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-left transition ${
+                          isSelected
+                            ? 'border-[var(--primary)] bg-[var(--surface-muted)]'
+                            : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--muted-foreground)]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[var(--foreground)] truncate">
+                            {label}
+                          </div>
+                          <div className="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">
+                            {L('Clair & Sombre', 'Light & Dark', 'Light & Dark', 'Light & Dark')}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                            style={{ backgroundColor: palette.lightPalette.sidebarBg }}
+                          />
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                            style={{ backgroundColor: palette.lightPalette.primary }}
+                          />
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                            style={{ backgroundColor: palette.darkPalette.sidebarBg }}
+                          />
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                            style={{ backgroundColor: palette.darkPalette.card }}
+                          />
+                          {isSelected && (
+                            <Check className="w-3.5 h-3.5 text-[var(--primary)] ml-0.5" />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 1. Logo Upload Card */}
           <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">

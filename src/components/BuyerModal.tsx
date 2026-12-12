@@ -886,7 +886,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     isActive
                       ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                       : isCompleted
-                      ? 'bg-emerald-500 text-white'
+                      ? 'bg-[var(--primary)]/20 text-[var(--primary)] border border-[var(--primary)]/40'
                       : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
                   }`}
                 >
@@ -1433,13 +1433,13 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
                           sellerProfileType === 'particulier'
-                            ? 'bg-emerald-500/15 border-emerald-500/50 text-[var(--foreground)] shadow-sm'
+                            ? 'bg-[var(--primary)]/15 border-[var(--primary)]/50 text-[var(--foreground)] shadow-sm'
                             : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         <User
                           className={`w-4 h-4 shrink-0 ${
-                            sellerProfileType === 'particulier' ? 'text-[var(--success)]' : 'text-[var(--muted-foreground)]'
+                            sellerProfileType === 'particulier' ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'
                           }`}
                         />
                         <div className="min-w-0">

@@ -54,7 +54,7 @@ function getManualStatusButtonClass(
   if (!isActive) {
     switch (status) {
       case 'bought':
-        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-emerald-500/50 hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300';
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/50 hover:bg-[var(--primary)]/10 hover:text-[var(--primary)]';
       case 'client_refused':
         return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300';
       case 'not_interested':
@@ -71,7 +71,7 @@ function getManualStatusButtonClass(
 
   switch (status) {
     case 'bought':
-      return 'bg-emerald-600 text-white border-emerald-600 shadow-xs';
+      return 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs';
     case 'client_refused':
       return 'bg-rose-600 text-white border-rose-600 shadow-xs';
     case 'not_interested':
@@ -644,7 +644,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     data-testid={`reprise-whatsapp-btn-${req.id}`}
-                    className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                    className="h-9 px-3.5 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
@@ -732,7 +732,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                 onClick={() => void handleSaveNoteClick(req)}
                 className={`h-9 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 ${
                   isNoteSaved
-                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
                     : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]'
                 }`}
               >

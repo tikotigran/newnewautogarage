@@ -69,32 +69,40 @@ import {
   UserRole,
 } from '../types/garage';
 import {
-  applySystemThemeVariables,
-  BRAND_THEME_PRESETS,
+  areThemePalettesEqual,
   CARD_PADDING_VALUES,
   cleanGlobalTextOverrides,
+  commitSelectedPaletteOnSave,
   computeAdminDashboardMetrics,
+  createBrandPaletteTemplate,
   DEFAULT_DARK_PALETTE,
   DEFAULT_DYNAMIC_EXPENSE_CATEGORIES,
   DEFAULT_FEATURE_FLAGS,
   DEFAULT_LIGHT_PALETTE,
   DEFAULT_SUBSCRIPTION_PLANS,
   DEFAULT_SYSTEM_THEME_CONFIG,
+  deleteCustomBrandPaletteTemplate,
   EXPENSE_CATEGORY_ICON_OPTIONS,
   getContrastForeground,
   getDefaultPlanModules,
   getPlanDisplayName,
   getPlanCapabilities,
+  getSystemThemeSignature,
   getTranslationKeyCategory,
   normalizeExpenseCategorySlug,
   normalizeSubscriptionPlans,
+  renameBrandPaletteTemplate,
+  resetSelectedPaletteToFactory,
+  resolveBrandPalettes,
   resolveLocalizedColor,
   resolveLocalizedLabel,
   resolveNewExpenseCategoryId,
   resolveSystemThemeConfig,
+  selectBrandPaletteInDraft,
   sortExpenseCategories,
   TRANSLATION_CATEGORIES,
   TranslationCategoryId,
+  updateDraftPaletteToken,
 } from '../utils/adminUtils';
 import {
   getCerfaTemplatesCalibration,
@@ -146,6 +154,8 @@ interface AdminPanelProps {
   initialTab?: AdminTab;
   onTabChange?: (tab: AdminTab) => void;
   systemConfig: SystemThemeConfig;
+  onSystemConfigChange?: (config: SystemThemeConfig) => void;
+  onPreviewConfigChange?: (config: SystemThemeConfig | null) => void;
   theme?: 'dark' | 'light';
   onThemeChange?: (theme: 'dark' | 'light') => void;
   onBackToApp: () => void;
@@ -159,6 +169,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   initialTab = 'dashboard',
   onTabChange,
   systemConfig,
+  onSystemConfigChange,
+  onPreviewConfigChange,
   theme = 'dark',
   onThemeChange,
   onBackToApp,
@@ -181,6 +193,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [draftConfig, setDraftConfig] = useState<SystemThemeConfig>(() =>
     resolveSystemThemeConfig(systemConfig)
   );
+  const isDraftDirtyRef = useRef(false);
+  const lastSyncedSystemSigRef = useRef<string>(getSystemThemeSignature(systemConfig));
+  const lastPreviewSigRef = useRef<string>('');
   const [toastNotice, setToastNotice] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -236,19 +251,37 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     'vehicle_detail'
   );
   const [selectedPreviewKey, setSelectedPreviewKey] = useState<string | null>(null);
+  const [isAddingPalette, setIsAddingPalette] = useState(false);
+  const [newPaletteName, setNewPaletteName] = useState('');
+  const [renamingPaletteId, setRenamingPaletteId] = useState<string | null>(null);
+  const [renamingPaletteName, setRenamingPaletteName] = useState('');
 
   useEffect(() => {
-    setDraftConfig(resolveSystemThemeConfig(systemConfig));
+    const nextResolved = resolveSystemThemeConfig(systemConfig);
+    const nextSig = getSystemThemeSignature(nextResolved);
+    if (nextSig === lastSyncedSystemSigRef.current) {
+      return;
+    }
+    lastSyncedSystemSigRef.current = nextSig;
+    if (!isDraftDirtyRef.current) {
+      setDraftConfig(nextResolved);
+    }
   }, [systemConfig]);
 
-  // Real-time live CSS custom property injection while editing in Design & UI Customization Studios
+  // Keep active Admin draft palette synchronized via ThemeProvider (sole CSS applicator)
   useEffect(() => {
-    if (activeTab === 'design' || activeTab === 'texts') {
-      applySystemThemeVariables(draftConfig, theme);
-    } else {
-      applySystemThemeVariables(systemConfig, theme);
+    const nextSig = getSystemThemeSignature(draftConfig);
+    if (lastPreviewSigRef.current !== nextSig) {
+      lastPreviewSigRef.current = nextSig;
+      onPreviewConfigChange?.(draftConfig);
     }
-  }, [activeTab, draftConfig, systemConfig, theme]);
+  }, [draftConfig, onPreviewConfigChange]);
+
+  useEffect(() => {
+    return () => {
+      onPreviewConfigChange?.(null);
+    };
+  }, [onPreviewConfigChange]);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -484,21 +517,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleSaveGlobalConfig = async (
     nextConfig: SystemThemeConfig = draftConfig,
-    alsoSaveTextOverrides = false
+    alsoSaveTextOverrides = false,
+    customFeedback?: string
   ) => {
-    const resolved = resolveSystemThemeConfig(nextConfig);
+    const committed = commitSelectedPaletteOnSave(nextConfig);
+    const resolved = resolveSystemThemeConfig(committed);
+    const nextSig = getSystemThemeSignature(resolved);
+    isDraftDirtyRef.current = false;
+    lastSyncedSystemSigRef.current = nextSig;
+    lastPreviewSigRef.current = nextSig;
     setDraftConfig(resolved);
+    onSystemConfigChange?.(resolved);
+    onPreviewConfigChange?.(resolved);
     if (alsoSaveTextOverrides) {
       const cleaned = cleanTextOverridesMap(textOverrides);
       setTextOverrides(cleaned);
-      await Promise.all([
+      const [savedTheme] = await Promise.all([
         saveSystemThemeConfig(resolved, currentUserUid),
         saveGlobalTextOverrides(cleaned, currentUserUid),
       ]);
+      onSystemConfigChange?.(savedTheme);
     } else {
-      await saveSystemThemeConfig(resolved, currentUserUid);
+      const savedTheme = await saveSystemThemeConfig(resolved, currentUserUid);
+      onSystemConfigChange?.(savedTheme);
     }
-    applySystemThemeVariables(resolved, theme);
     // Sync default inventory view mode if user hasn't set one or wants global default
     try {
       localStorage.setItem('autogarage_inventory_view', resolved.defaultInventoryViewMode);
@@ -506,25 +548,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       // ignore
     }
     showSavedFeedback(
-      L(
-        'Branding et palettes appliqués globalement',
-        'Брендинг и палитра сохранены глобально',
-        'Բրենդինգն ու գունապնակը պահպանվեցին գլոբալ',
-        'ბრენდინგი და პალიტრა გლობალურად შენახულია'
-      )
+      customFeedback ||
+        L(
+          'Palette et branding enregistrés globalement',
+          'Палитра и брендинг сохранены глобально',
+          'Գունապնակն ու բրենդինգը պահպանվեցին գլոբալ',
+          'პალიტრა და ბრენდინგი გლობალურად შენახულია'
+        )
     );
   };
 
   const handleResetConfig = async () => {
-    const reset = resolveSystemThemeConfig(DEFAULT_SYSTEM_THEME_CONFIG);
-    setDraftConfig(reset);
-    await handleSaveGlobalConfig(reset);
-    showSavedFeedback(
+    const reset = resetSelectedPaletteToFactory(draftConfig);
+    await handleSaveGlobalConfig(
+      reset,
+      false,
       L(
-        'Couleurs réinitialisées par défaut',
-        'Сброшено к стандартным цветам',
-        'Վերականգնված է լռելյայն գույներով',
-        'ნაგულისხმევი ფერები აღდგენილია'
+        'Palette sélectionnée réinitialisée par défaut',
+        'Выбранная палитра сброшена к стандартным цветам',
+        'Ընտրված գունապնակը վերականգնվել է լռելյայն գույներով',
+        'არჩეული პალიტრა ნაგულისხმევ ფერებზე დაბრუნდა'
       )
     );
   };
@@ -534,36 +577,78 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     token: keyof ThemePaletteTokens,
     rawHex: string
   ) => {
-    setDraftConfig((prev) => {
-      const resolved = resolveSystemThemeConfig(prev);
-      const targetKey = mode === 'light' ? 'lightPalette' : 'darkPalette';
-      const currentPalette =
-        resolved[targetKey] || (mode === 'light' ? DEFAULT_LIGHT_PALETTE : DEFAULT_DARK_PALETTE);
-      const updatedPalette: ThemePaletteTokens = {
-        ...currentPalette,
-        [token]: rawHex,
-      };
-      if (token === 'primary') {
-        updatedPalette.primaryForeground = getContrastForeground(rawHex);
-      }
-      return {
-        ...resolved,
-        primaryAccentColor:
-          token === 'primary' && mode === theme ? rawHex : resolved.primaryAccentColor,
-        [targetKey]: updatedPalette,
-      };
-    });
+    isDraftDirtyRef.current = true;
+    setDraftConfig((prev) => updateDraftPaletteToken(prev, mode, token, rawHex, theme));
   };
 
-  const handleApplyBrandPreset = (presetId: string) => {
-    const preset = BRAND_THEME_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    setDraftConfig((prev) => ({
-      ...resolveSystemThemeConfig(prev),
-      primaryAccentColor: preset.primaryHex,
-      lightPalette: { ...preset.lightPalette },
-      darkPalette: { ...preset.darkPalette },
-    }));
+  const handleApplyBrandPreset = async (presetId: string) => {
+    setRenamingPaletteId(null);
+    const next = selectBrandPaletteInDraft(draftConfig, presetId);
+    const nextSig = getSystemThemeSignature(next);
+    isDraftDirtyRef.current = false;
+    lastSyncedSystemSigRef.current = nextSig;
+    lastPreviewSigRef.current = nextSig;
+    setDraftConfig(next);
+    onSystemConfigChange?.(next);
+    onPreviewConfigChange?.(next);
+    try {
+      const saved = await saveSystemThemeConfig(next, currentUserUid);
+      onSystemConfigChange?.(saved);
+    } catch (err) {
+      console.warn('Brand palette auto-persist fallback:', err);
+    }
+  };
+
+  const handleCreateBrandPalette = async () => {
+    const trimmed = newPaletteName.trim();
+    if (!trimmed) return;
+    const next = createBrandPaletteTemplate(draftConfig, trimmed);
+    setNewPaletteName('');
+    setIsAddingPalette(false);
+    await handleSaveGlobalConfig(
+      next,
+      false,
+      L(
+        `Palette « ${trimmed} » créée et enregistrée`,
+        `Палитра «${trimmed}» создана и сохранена`,
+        `«${trimmed}» գունապնակը ստեղծվեց և պահպանվեց`,
+        `პალიტრა „${trimmed}“ შეიქმნა და შეინახა`
+      )
+    );
+  };
+
+  const handleRenameBrandPalette = async () => {
+    if (!renamingPaletteId) return;
+    const trimmed = renamingPaletteName.trim();
+    if (!trimmed) return;
+    const next = renameBrandPaletteTemplate(draftConfig, renamingPaletteId, trimmed);
+    setRenamingPaletteId(null);
+    setRenamingPaletteName('');
+    await handleSaveGlobalConfig(
+      next,
+      false,
+      L(
+        'Nom de la palette mis à jour',
+        'Название палитры обновлено',
+        'Գունապնակի անվանումը թարմացվել է',
+        'პალიტრის სახელი განახლდა'
+      )
+    );
+  };
+
+  const handleDeleteCustomBrandPalette = async (paletteId: string) => {
+    const next = deleteCustomBrandPaletteTemplate(draftConfig, paletteId);
+    setRenamingPaletteId(null);
+    await handleSaveGlobalConfig(
+      next,
+      false,
+      L(
+        'Palette personnalisée supprimée',
+        'Пользовательская палитра удалена',
+        'Օգտատիրոջ գունապնակը հեռացվել է',
+        'მომხმარებლის პალიტრა წაიშალა'
+      )
+    );
   };
 
   const handlePlanChange = async (uid: string, planId: SubscriptionPlanId) => {
@@ -1079,6 +1164,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           ...calibration.cerfa_15776_02.offsets,
         },
       };
+      lastSyncedSystemSigRef.current = getSystemThemeSignature(syncedConfig);
       setDraftConfig(syncedConfig);
       await saveSystemThemeConfig(syncedConfig, currentUserUid);
       showSavedFeedback(
@@ -1138,12 +1224,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     const cleaned = cleanTextOverridesMap(textOverrides);
     setTextOverrides(cleaned);
     const resolvedLayout = resolveSystemThemeConfig(draftConfig);
+    const nextSig = getSystemThemeSignature(resolvedLayout);
+    isDraftDirtyRef.current = false;
+    lastSyncedSystemSigRef.current = nextSig;
+    lastPreviewSigRef.current = nextSig;
     setDraftConfig(resolvedLayout);
-    await Promise.all([
+    onSystemConfigChange?.(resolvedLayout);
+    onPreviewConfigChange?.(resolvedLayout);
+    const [, savedTheme] = await Promise.all([
       saveGlobalTextOverrides(cleaned, currentUserUid),
       saveSystemThemeConfig(resolvedLayout, currentUserUid),
     ]);
-    applySystemThemeVariables(resolvedLayout, theme);
+    onSystemConfigChange?.(savedTheme);
     showSavedFeedback(
       L(
         'UI & textes appliqués globalement',
@@ -1256,54 +1348,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       {/* Dedicated Standalone SuperAdmin Console Sidebar */}
       <aside
         data-testid="admin-console-sidebar"
-        className="w-full lg:w-64 shrink-0 bg-[var(--card)] border-b lg:border-b-0 lg:border-r border-[var(--border)] p-4 flex flex-col justify-between lg:h-screen lg:sticky lg:top-0 overflow-y-auto"
+        className="w-full lg:w-64 shrink-0 bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] border-b lg:border-b-0 lg:border-r border-[var(--ag-header-border)] p-4 lg:px-0 lg:py-4 flex flex-col lg:h-screen lg:sticky lg:top-0 overflow-y-auto lg:overflow-hidden"
       >
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid="admin-back-to-garage-btn"
-              onClick={onBackToApp}
-              className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] transition cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                {L(
-                  'Retour au garage',
-                  'Вернуться в гараж',
-                  'Վերադառնալ ավտոսրահ',
-                  'გარაჟში დაბრუნება'
-                )}
-              </span>
-            </button>
+        <div className="flex flex-col space-y-4 lg:flex-1 lg:min-h-0">
+          <div className="lg:px-4 space-y-4 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                data-testid="admin-back-to-garage-btn"
+                onClick={onBackToApp}
+                className="flex-1 flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] bg-[var(--ag-sidebar-text)]/10 hover:opacity-90 border border-[var(--ag-sidebar-text)]/15 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {L(
+                    'Retour au garage',
+                    'Вернуться в гараж',
+                    'Վերադառնալ ավտոսրահ',
+                    'გარაჟში დაბრუნება'
+                  )}
+                </span>
+              </button>
 
-            <button
-              type="button"
-              data-testid="admin-mobile-nav-toggle"
-              aria-label="Menu Admin"
-              aria-expanded={isMobileNavOpen}
-              onClick={() => setIsMobileNavOpen((prev) => !prev)}
-              className="lg:hidden p-2 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--foreground)]"
-            >
-              {isMobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-          </div>
+              <button
+                type="button"
+                data-testid="admin-mobile-nav-toggle"
+                aria-label="Menu Admin"
+                aria-expanded={isMobileNavOpen}
+                onClick={() => setIsMobileNavOpen((prev) => !prev)}
+                className="lg:hidden p-2 rounded-xl bg-[var(--ag-sidebar-text)]/10 border border-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)]"
+              >
+                {isMobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              </button>
+            </div>
 
-          <div className="px-2 pb-3 border-b border-[var(--border)] flex items-center gap-2.5">
-            <BrandLogo alt="AutoGarage Console" size="sm" testId="admin-sidebar-brand-logo" />
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold tracking-wider text-[var(--primary)]">SUPERADMIN</p>
-              <h2 className="text-sm font-bold text-[var(--foreground)] mt-0.5 truncate">AutoGarage Console</h2>
+            <div className="px-2 pb-3 border-b border-[var(--ag-sidebar-text)]/15 flex items-center gap-2.5">
+              <BrandLogo alt="AutoGarage Console" size="sm" testId="admin-sidebar-brand-logo" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold tracking-wider text-[var(--primary)]">SUPERADMIN</p>
+                <h2 className="text-sm font-bold text-[var(--ag-sidebar-text)] mt-0.5 truncate">AutoGarage Console</h2>
+              </div>
             </div>
           </div>
 
           <nav
-            className={`${isMobileNavOpen ? 'block' : 'hidden'} lg:block space-y-4`}
+            className={`${
+              isMobileNavOpen ? 'block' : 'hidden'
+            } lg:block lg:flex-1 lg:overflow-y-auto lg:overflow-x-hidden no-scrollbar space-y-4 lg:pl-4 lg:pr-0 lg:-mr-px lg:pt-2 lg:pb-4`}
             aria-label="SuperAdmin navigation"
           >
             {navGroups.map((group) => (
               <div key={group.id} data-testid={`admin-nav-group-${group.id}`} className="space-y-1">
-                <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                <p className="px-3 lg:px-2 lg:pr-4 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
                   {group.title}
                 </p>
                 {group.items.map((item) => {
@@ -1314,11 +1410,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       type="button"
                       data-testid={`admin-tab-${item.id}`}
                       onClick={() => selectAdminTab(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition-colors whitespace-nowrap ${
+                      className={
                         active
-                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-bold shadow-sm'
-                          : 'font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-                      }`}
+                          ? 'ag-admin-tab-active w-full flex items-center gap-2.5 px-3 lg:pl-3 lg:pr-4 py-2.5 rounded-xl lg:rounded-l-2xl lg:rounded-r-none text-xs transition-colors whitespace-nowrap font-bold shadow-sm lg:shadow-none cursor-pointer'
+                          : 'w-full lg:w-[calc(100%-1rem)] flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs transition-colors whitespace-nowrap font-semibold text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10 cursor-pointer'
+                      }
                     >
                       {item.icon}
                       <span className="truncate">{item.label}</span>
@@ -1608,6 +1704,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 { key: 'headerBg', cssVar: '--ag-header-bg', labelFr: 'Fond barre supérieure', labelRu: 'Фон верхней шапки', labelHy: 'Վերին գոտու ֆոն', labelKa: 'ზედა ზოლის ფონი' },
                 { key: 'headerText', cssVar: '--ag-header-text', labelFr: 'Texte & icônes en-tête', labelRu: 'Текст шапки и иконки', labelHy: 'Վերնագրի տեքստ և պատկերակներ', labelKa: 'სათაურის ტექსტი და ხატულები' },
                 { key: 'headerBorder', cssVar: '--ag-header-border', labelFr: 'Bordure inférieure', labelRu: 'Нижняя граница шапки', labelHy: 'Ստորին եզրագիծ', labelKa: 'ქვედა ჩარჩო' },
+                { key: 'sidebarBg', cssVar: '--ag-sidebar-bg', labelFr: 'Fond du menu latéral', labelRu: 'Фон бокового меню', labelHy: 'Կողային մենյուի ֆոն', labelKa: 'გვერდითი მენიუს ფონი' },
+                { key: 'sidebarText', cssVar: '--ag-sidebar-text', labelFr: 'Texte & icônes menu latéral', labelRu: 'Текст бокового меню и иконки', labelHy: 'Կողային մենյուի տեքստ և պատկերակներ', labelKa: 'გვერდითი მენიუს ტექსტი და ხატულები' },
                 { key: 'navActiveBg', cssVar: '--ag-nav-active-bg', labelFr: 'Fond onglet actif', labelRu: 'Фон активной вкладки', labelHy: 'Ակտիվ ներդիրի ֆոն', labelKa: 'აქტიური ჩანართის ფონი' },
                 { key: 'navActiveText', cssVar: '--ag-nav-active-text', labelFr: 'Texte onglet actif', labelRu: 'Текст активной вкладки', labelHy: 'Ակտիվ ներդիրի տեքստ', labelKa: 'აქტიური ჩანართის ტექსტი' },
               ],
@@ -1693,7 +1791,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   `დააჭირეთ «${translationKey}»-ის რედაქტირებისთვის`
                 )}
                 className={`text-left transition rounded px-1 -mx-1 hover:underline ${
-                  isSelected ? 'ring-1 ring-amber-400' : ''
+                  isSelected ? 'ring-1 ring-[var(--primary)]' : ''
                 } ${className}`}
                 style={{ color: customColor || baseColor }}
               >
@@ -1709,6 +1807,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             const headerBg = palette.headerBg || palette.card;
             const headerText = palette.headerText || palette.foreground;
             const headerBorder = palette.headerBorder || palette.border;
+            const sidebarBg = palette.sidebarBg || headerBg;
+            const sidebarText = palette.sidebarText || headerText;
             const navActiveBg = palette.navActiveBg || palette.primary;
             const navActiveText = palette.navActiveText || getContrastForeground(navActiveBg);
             const detailBg = palette.detailContainerBg || palette.card;
@@ -1960,38 +2060,64 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             // previewPage === 'header_table'
             return (
               <div className="space-y-3">
-                {/* Mini Navbar Preview */}
+                {/* Mini Sidebar + Navbar Preview */}
                 <div
-                  className="px-3 py-2 border flex items-center justify-between gap-2"
+                  className="border overflow-hidden flex"
                   style={{
-                    backgroundColor: headerBg,
                     borderColor: headerBorder,
-                    color: headerText,
                     borderRadius: resolvedDraft.cardBorderRadius,
+                    backgroundColor: palette.background,
                   }}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0"
+                  <div
+                    className="w-28 shrink-0 py-2 pl-2 pr-0 border-r space-y-1"
+                    style={{
+                      backgroundColor: sidebarBg,
+                      borderColor: headerBorder,
+                      color: sidebarText,
+                    }}
+                  >
+                    <div
+                      className="px-2 py-1 rounded-l-lg text-[10px] font-bold truncate"
                       style={{
-                        backgroundColor: navActiveBg,
-                        color: navActiveText,
+                        backgroundColor: palette.background,
+                        color: palette.foreground,
                       }}
                     >
-                      AG
-                    </span>
-                    {renderPreviewLabelBtn('appName', headerText, 'text-xs font-bold truncate')}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span
-                      className="px-2 py-0.5 rounded-md text-[10px] font-bold"
-                      style={{ backgroundColor: navActiveBg, color: navActiveText }}
-                    >
                       {L('Parc (8)', 'Склад (8)', 'Ավտոպարկ (8)', 'პარკი (8)')}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-md text-[10px]" style={{ color: headerText }}>
+                    </div>
+                    <div className="px-2 py-0.5 text-[10px] opacity-80 truncate" style={{ color: sidebarText }}>
                       {L('Analytique', 'Аналитика', 'Վերլուծություն', 'ანალიტიკა')}
-                    </span>
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div
+                      className="px-3 py-2 border-b flex items-center justify-between gap-2"
+                      style={{
+                        backgroundColor: headerBg,
+                        borderColor: headerBorder,
+                        color: headerText,
+                      }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-6 h-6 rounded-md flex items-center justify-center text-[10px] font-bold shrink-0"
+                          style={{
+                            backgroundColor: navActiveBg,
+                            color: navActiveText,
+                          }}
+                        >
+                          AG
+                        </span>
+                        {renderPreviewLabelBtn('appName', headerText, 'text-xs font-bold truncate')}
+                      </div>
+                      <span
+                        className="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0"
+                        style={{ backgroundColor: navActiveBg, color: navActiveText }}
+                      >
+                        {L('Actif', 'Актив', 'Ակտիվ', 'აქტიური')}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -2087,7 +2213,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
                         isLightCol
                           ? 'bg-slate-100 text-slate-900 border-slate-300'
-                          : 'bg-slate-950 text-amber-400 border-slate-800'
+                          : 'bg-[var(--background)] text-[var(--primary)] border-[var(--border)]'
                       }`}
                     >
                       {isLightCol ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -2279,52 +2405,212 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </div>
 
-              {/* Quick Dual-Theme Brand Presets */}
-              <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[var(--primary)]" />
-                    <span className="text-xs font-bold text-[var(--foreground)]">
-                      {L('Préréglages de marque (Clair + Sombre)', 'Готовые палитры бренда (Light + Dark)', 'Բրենդի պատրաստի գունապնակներ (Light + Dark)', 'ბრენდის მზა პალიტრები (Light + Dark)')}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-[var(--muted-foreground)]">
-                    {L('Aperçu instantané sans rechargement', 'Изменения применяются к предпросмотру мгновенно', 'Փոփոխությունները կիրառվում են անմիջապես նախադիտումում', 'ცვლილებები მყისიერად აისახება გადახედვაში')}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {BRAND_THEME_PRESETS.map((preset) => {
-                    const isSelected =
-                      lightPalette.primary.toLowerCase() === preset.lightPalette.primary.toLowerCase() &&
-                      darkPalette.primary.toLowerCase() === preset.darkPalette.primary.toLowerCase() &&
-                      darkPalette.background.toLowerCase() === preset.darkPalette.background.toLowerCase();
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleApplyBrandPreset(preset.id)}
-                        className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
-                          isSelected
-                            ? 'border-[var(--primary)] bg-[var(--surface-muted)] text-[var(--foreground)]'
-                            : 'border-[var(--border)] bg-[var(--background)] text-[var(--secondary-foreground)] hover:border-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                        }`}
-                      >
-                        <span className="inline-flex items-center -space-x-1">
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
-                            style={{ backgroundColor: preset.lightPalette.primary }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
-                            style={{ backgroundColor: preset.darkPalette.card }}
-                          />
+              {/* Quick Dual-Theme Brand Presets (Individually Editable & Saved) */}
+              {(() => {
+                const brandPalettes = resolveBrandPalettes(resolvedDraft.brandPalettes);
+                const activePalette =
+                  brandPalettes.find((p) => p.id === resolvedDraft.activePresetId) ||
+                  brandPalettes[0];
+
+                return (
+                  <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[var(--primary)]" />
+                        <span className="text-xs font-bold text-[var(--foreground)]">
+                          {L(
+                            'Palettes de marque modifiables (Clair + Sombre)',
+                            'Палитры бренда с сохранением (Light + Dark)',
+                            'Բրենդի խմբագրվող գունապնակներ (Light + Dark)',
+                            'ბრენდის რედაქტირებადი პალიტრები (Light + Dark)'
+                          )}
                         </span>
-                        <span>{L(preset.nameFr, preset.nameRu, preset.nameHy, preset.nameKa)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {activePalette && (
+                          <button
+                            type="button"
+                            data-testid="brand-preset-rename-btn"
+                            onClick={() => {
+                              setIsAddingPalette(false);
+                              setRenamingPaletteId(activePalette.id);
+                              setRenamingPaletteName(
+                                L(
+                                  activePalette.nameFr,
+                                  activePalette.nameRu,
+                                  activePalette.nameHy,
+                                  activePalette.nameKa
+                                )
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:border-[var(--muted-foreground)] transition whitespace-nowrap"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>{L('Renommer', 'Переименовать', 'Վերանվանել', 'სახელის შეცვლა')}</span>
+                          </button>
+                        )}
+                        {activePalette?.isCustom && (
+                          <button
+                            type="button"
+                            data-testid="brand-preset-delete-btn"
+                            onClick={() => handleDeleteCustomBrandPalette(activePalette.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] border border-red-500/40 text-red-400 hover:bg-red-500/10 transition whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid="brand-preset-add-btn"
+                          onClick={() => {
+                            setRenamingPaletteId(null);
+                            setIsAddingPalette((prev) => !prev);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition whitespace-nowrap"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{L('Nouvelle palette', 'Новая палитра', 'Նոր գունապնակ', 'ახალი პალიტრა')}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-[var(--muted-foreground)]">
+                      {L(
+                        'Sélectionnez une palette, modifiez ses couleurs puis cliquez sur « Enregistrer & Appliquer » pour sauvegarder ce modèle.',
+                        'Выберите палитру, измените цвета и нажмите «Применить глобально» — изменения сохранятся именно в этом шаблоне и станут доступны гаражам.',
+                        'Ընտրեք գունապնակը, փոխեք գույները և սեղմեք «Պահպանել և կիրառել»՝ փոփոխությունները հենց այդ ձևանմուշում պահպանելու համար։',
+                        'აირჩიეთ პალიტრა, შეცვალეთ ფერები და დააჭირეთ „შენახვა და გამოყენება“ — ცვლილებები შეინახება სწორედ ამ შაბლონში.'
+                      )}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {brandPalettes.map((palette) => {
+                        const isSelected = resolvedDraft.activePresetId === palette.id;
+                        const hasUnsavedChanges =
+                          isSelected &&
+                          (!areThemePalettesEqual(lightPalette, palette.lightPalette) ||
+                            !areThemePalettesEqual(darkPalette, palette.darkPalette));
+
+                        return (
+                          <button
+                            key={palette.id}
+                            type="button"
+                            data-testid={`brand-preset-${palette.id}`}
+                            onClick={() => handleApplyBrandPreset(palette.id)}
+                            className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border transition whitespace-nowrap ${
+                              isSelected
+                                ? 'border-[var(--primary)] bg-[var(--surface-muted)] text-[var(--foreground)]'
+                                : 'border-[var(--border)] bg-[var(--background)] text-[var(--secondary-foreground)] hover:border-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                            }`}
+                          >
+                            <span className="inline-flex items-center -space-x-1">
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                                style={{ backgroundColor: palette.lightPalette.sidebarBg || palette.lightPalette.background }}
+                              />
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                                style={{ backgroundColor: palette.lightPalette.primary }}
+                              />
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
+                                style={{ backgroundColor: palette.darkPalette.sidebarBg || palette.darkPalette.card }}
+                              />
+                            </span>
+                            <span>{L(palette.nameFr, palette.nameRu, palette.nameHy, palette.nameKa)}</span>
+                            {hasUnsavedChanges && (
+                              <span
+                                title={L('Modifications non enregistrées', 'Есть несохранённые изменения', 'Կան չպահպանված փոփոխություններ', 'შეუნახავი ცვლილებები')}
+                                className="w-2 h-2 rounded-full bg-[var(--primary)] shrink-0"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isAddingPalette && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
+                        <input
+                          type="text"
+                          value={newPaletteName}
+                          onChange={(e) => setNewPaletteName(e.target.value)}
+                          placeholder={L(
+                            'Nom de la nouvelle palette...',
+                            'Название новой палитры...',
+                            'Նոր գունապնակի անվանումը...',
+                            'ახალი პალიტრის სახელი...'
+                          )}
+                          data-testid="brand-preset-new-name-input"
+                          className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        />
+                        <button
+                          type="button"
+                          data-testid="brand-preset-create-confirm"
+                          onClick={handleCreateBrandPalette}
+                          disabled={!newPaletteName.trim()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-50 transition"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{L('Créer', 'Создать и сохранить', 'Ստեղծել', 'შექმნა')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAddingPalette(false);
+                            setNewPaletteName('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>{L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {renamingPaletteId && (
+                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)]">
+                        <input
+                          type="text"
+                          value={renamingPaletteName}
+                          onChange={(e) => setRenamingPaletteName(e.target.value)}
+                          placeholder={L(
+                            'Nouveau nom...',
+                            'Новое название палитры...',
+                            'Նոր անվանում...',
+                            'ახალი სახელი...'
+                          )}
+                          data-testid="brand-preset-rename-input"
+                          className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        />
+                        <button
+                          type="button"
+                          data-testid="brand-preset-rename-confirm"
+                          onClick={handleRenameBrandPalette}
+                          disabled={!renamingPaletteName.trim()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 disabled:opacity-50 transition"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{L('Enregistrer le nom', 'Сохранить название', 'Պահպանել անվանումը', 'სახელის შენახვა')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenamingPaletteId(null);
+                            setRenamingPaletteName('');
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          <span>{L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Section Filter & Multi-Page Preview Switcher Bar */}
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -2600,13 +2886,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </p>
                   <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-2.5 text-[11px] font-mono text-[var(--muted-foreground)] space-y-1 tabular-nums">
                     <div>
-                      --ag-header-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).headerBg}</span> · --ag-detail-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).detailContainerBg}</span>
+                      --ag-header-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).headerBg}</span> · --ag-sidebar-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).sidebarBg}</span>
                     </div>
                     <div>
-                      --ag-receipt-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).saleReceiptBg}</span> · --ag-profit-color: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).profitColor}</span>
+                      --ag-detail-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).detailContainerBg}</span> · --ag-receipt-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).saleReceiptBg}</span>
                     </div>
                     <div>
-                      --ag-modal-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).modalBg}</span> · --ag-chart-accent: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).chartAccent}</span>
+                      --ag-profit-color: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).profitColor}</span> · --ag-modal-bg: <span className="text-[var(--foreground)]">{(theme === 'light' ? lightPalette : darkPalette).modalBg}</span>
                     </div>
                   </div>
                 </div>
@@ -4087,15 +4373,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      isDraftDirtyRef.current = true;
                       setDraftConfig((prev) => ({
                         ...prev,
                         cardBorderRadius: DEFAULT_SYSTEM_THEME_CONFIG.cardBorderRadius,
                         buttonBorderRadius: DEFAULT_SYSTEM_THEME_CONFIG.buttonBorderRadius,
                         cardPadding: DEFAULT_SYSTEM_THEME_CONFIG.cardPadding,
                         sectionGap: DEFAULT_SYSTEM_THEME_CONFIG.sectionGap,
-                      }))
-                    }
+                      }));
+                    }}
                     className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--primary)] transition"
                   >
                     {L('Réinitialiser layout', 'Сбросить макет', 'Վերականգնել դասավորությունը', 'განლაგების განულება')}
@@ -4114,9 +4401,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           key={r}
                           type="button"
-                          onClick={() =>
-                            setDraftConfig((prev) => ({ ...prev, cardBorderRadius: r }))
-                          }
+                          onClick={() => {
+                            isDraftDirtyRef.current = true;
+                            setDraftConfig((prev) => ({ ...prev, cardBorderRadius: r }));
+                          }}
                           className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
                             active
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
@@ -4142,9 +4430,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           key={r}
                           type="button"
-                          onClick={() =>
-                            setDraftConfig((prev) => ({ ...prev, buttonBorderRadius: r }))
-                          }
+                          onClick={() => {
+                            isDraftDirtyRef.current = true;
+                            setDraftConfig((prev) => ({ ...prev, buttonBorderRadius: r }));
+                          }}
                           className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
                             active
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
@@ -4176,9 +4465,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           key={opt.id}
                           type="button"
-                          onClick={() =>
-                            setDraftConfig((prev) => ({ ...prev, cardPadding: opt.id }))
-                          }
+                          onClick={() => {
+                            isDraftDirtyRef.current = true;
+                            setDraftConfig((prev) => ({ ...prev, cardPadding: opt.id }));
+                          }}
                           className={`py-2 px-2.5 rounded-lg text-xs font-bold border transition ${
                             active
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
@@ -4204,9 +4494,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <button
                           key={gap}
                           type="button"
-                          onClick={() =>
-                            setDraftConfig((prev) => ({ ...prev, sectionGap: gap }))
-                          }
+                          onClick={() => {
+                            isDraftDirtyRef.current = true;
+                            setDraftConfig((prev) => ({ ...prev, sectionGap: gap }));
+                          }}
                           className={`py-2 px-2 rounded-lg text-xs font-bold border transition ${
                             active
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'

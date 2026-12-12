@@ -514,7 +514,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
                 <a
                   href={`tel:${selectedInquiry.phone.replace(/\s+/g, '')}`}
                   data-testid="public-inquiry-modal-phone"
-                  className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition"
+                  className="inline-flex items-center gap-2 h-9 px-3.5 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold transition"
                 >
                   <Phone className="w-3.5 h-3.5" />
                   <span>{selectedInquiry.phone}</span>

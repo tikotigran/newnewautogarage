@@ -5,27 +5,39 @@ import {
   BRAND_THEME_PRESETS,
   CARD_PADDING_VALUES,
   cleanGlobalTextOverrides,
+  commitSelectedPaletteOnSave,
   computeAdminDashboardMetrics,
+  createBrandPaletteTemplate,
   DEFAULT_DARK_PALETTE,
   DEFAULT_DYNAMIC_EXPENSE_CATEGORIES,
   DEFAULT_LIGHT_PALETTE,
   DEFAULT_SUBSCRIPTION_PLANS,
   DEFAULT_SYSTEM_THEME_CONFIG,
+  deleteCustomBrandPaletteTemplate,
   EXPENSE_CATEGORY_ICON_OPTIONS,
   EXPENSE_CATEGORY_ID_REGEX,
+  getAppliedThemeCssSignature,
   getContrastForeground,
+  getSystemThemeSignature,
   getTranslationKeyCategory,
   isSuperAdminUser,
   isViewAllowedByFeatureFlags,
   normalizeExpenseCategorySlug,
   normalizeFeatureFlags,
+  normalizeGarageBrandPaletteId,
+  renameBrandPaletteTemplate,
+  resetSelectedPaletteToFactory,
+  resolveBrandPalettes,
+  resolveEffectiveSystemThemeForGarage,
   resolveLocalizedColor,
   resolveLocalizedLabel,
   resolveNewExpenseCategoryId,
   resolveSystemThemeConfig,
+  selectBrandPaletteInDraft,
   sortExpenseCategories,
   SUPERADMIN_BOOTSTRAP_EMAIL,
   DEFAULT_FEATURE_FLAGS,
+  updateDraftPaletteToken,
 } from './adminUtils';
 import { UserProfile } from '../types/garage';
 
@@ -184,6 +196,8 @@ test('applySystemThemeVariables injects mode-specific CSS custom properties onto
     assert.equal(store.get('--primary'), preset.lightPalette.primary);
     assert.equal(store.get('--ag-card-radius'), '24px');
     assert.equal(store.get('--ag-header-bg'), preset.lightPalette.headerBg);
+    assert.equal(store.get('--ag-sidebar-bg'), preset.lightPalette.sidebarBg);
+    assert.equal(store.get('--ag-sidebar-text'), preset.lightPalette.sidebarText);
     assert.equal(store.get('--ag-nav-active-bg'), preset.lightPalette.navActiveBg);
     assert.equal(store.get('--ag-detail-bg'), preset.lightPalette.detailContainerBg);
     assert.equal(store.get('--ag-metric-bg'), preset.lightPalette.metricBoxBg);
@@ -198,12 +212,19 @@ test('applySystemThemeVariables injects mode-specific CSS custom properties onto
     assert.equal(store.get('--card'), preset.darkPalette.card);
     assert.equal(store.get('--primary'), preset.darkPalette.primary);
     assert.equal(store.get('--ag-header-bg'), preset.darkPalette.headerBg);
+    assert.equal(store.get('--ag-sidebar-bg'), preset.darkPalette.sidebarBg);
+    assert.equal(store.get('--ag-sidebar-text'), preset.darkPalette.sidebarText);
     assert.equal(store.get('--ag-nav-active-bg'), preset.darkPalette.navActiveBg);
     assert.equal(store.get('--ag-detail-bg'), preset.darkPalette.detailContainerBg);
     assert.equal(store.get('--ag-metric-bg'), preset.darkPalette.metricBoxBg);
     assert.equal(store.get('--ag-receipt-bg'), preset.darkPalette.saleReceiptBg);
     assert.equal(store.get('--ag-detail-heading'), preset.darkPalette.detailHeadingColor);
     assert.equal(store.get('--ag-chart-accent'), preset.darkPalette.chartAccent);
+
+    assert.equal(DEFAULT_LIGHT_PALETTE.sidebarBg, '#f8fafc');
+    assert.equal(DEFAULT_LIGHT_PALETTE.sidebarText, '#0f172a');
+    assert.equal(DEFAULT_DARK_PALETTE.sidebarBg, '#0a1814');
+    assert.equal(DEFAULT_DARK_PALETTE.sidebarText, '#f8fafc');
 
     const layoutConfig = {
       ...customConfig,
@@ -218,6 +239,178 @@ test('applySystemThemeVariables injects mode-specific CSS custom properties onto
   } finally {
     (globalThis as { document?: unknown }).document = prevDoc;
   }
+});
+
+test('each brand palette edits and saves independently without overwriting other palettes', () => {
+  // 1. Select palette #1 (cobalt_executive), edit --ag-sidebar-bg & save
+  let config = resolveSystemThemeConfig(DEFAULT_SYSTEM_THEME_CONFIG);
+  config = selectBrandPaletteInDraft(config, 'cobalt_executive');
+  config = updateDraftPaletteToken(config, 'light', 'sidebarBg', '#1e293b', 'light');
+  config = updateDraftPaletteToken(config, 'dark', 'sidebarBg', '#0f1c2e', 'dark');
+  config = commitSelectedPaletteOnSave(config, '2026-12-12T10:50:00Z');
+  assert.equal(config.activePresetId, 'cobalt_executive');
+
+  // 2. Select palette #2 (bordeaux_prestige), edit --ag-sidebar-bg & --ag-sidebar-text & save
+  config = selectBrandPaletteInDraft(config, 'bordeaux_prestige');
+  assert.equal(config.activePresetId, 'bordeaux_prestige');
+  config = updateDraftPaletteToken(config, 'light', 'sidebarBg', '#2b1318', 'light');
+  config = updateDraftPaletteToken(config, 'light', 'sidebarText', '#fff1f2', 'light');
+  config = commitSelectedPaletteOnSave(config, '2026-12-12T10:52:00Z');
+
+  // 3. Reload from JSON (simulates Firestore/localStorage round-trip) and verify both kept their own edits
+  const reloaded = resolveSystemThemeConfig(JSON.parse(JSON.stringify(config)));
+  const palettes = resolveBrandPalettes(reloaded.brandPalettes);
+  const cobalt = palettes.find((p) => p.id === 'cobalt_executive')!;
+  const bordeaux = palettes.find((p) => p.id === 'bordeaux_prestige')!;
+
+  assert.equal(cobalt.lightPalette.sidebarBg, '#1e293b');
+  assert.equal(cobalt.darkPalette.sidebarBg, '#0f1c2e');
+  assert.equal(bordeaux.lightPalette.sidebarBg, '#2b1318');
+  assert.equal(bordeaux.lightPalette.sidebarText, '#fff1f2');
+
+  // 4. Switch back to palette #1 -> loads palette #1 saved colors cleanly
+  const backToCobalt = selectBrandPaletteInDraft(reloaded, 'cobalt_executive');
+  assert.equal(backToCobalt.lightPalette?.sidebarBg, '#1e293b');
+  assert.equal(backToCobalt.darkPalette?.sidebarBg, '#0f1c2e');
+  assert.equal(backToCobalt.lightPalette?.primary, '#2563eb');
+
+  // 5. Resetting only the active palette restores cobalt_executive to factory without touching bordeaux_prestige
+  const afterResetCobalt = resetSelectedPaletteToFactory(backToCobalt);
+  assert.equal(afterResetCobalt.lightPalette?.sidebarBg, '#f8fafc');
+  const bordeauxAfterReset = afterResetCobalt.brandPalettes?.find(
+    (p) => p.id === 'bordeaux_prestige'
+  )!;
+  assert.equal(bordeauxAfterReset.lightPalette.sidebarBg, '#2b1318');
+  assert.equal(bordeauxAfterReset.lightPalette.sidebarText, '#fff1f2');
+});
+
+test('BRAND_THEME_PRESETS defines the 5 requested palettes and cleanly migrates retired preset IDs to cobalt_executive', () => {
+  assert.deepEqual(
+    BRAND_THEME_PRESETS.map((p) => p.id),
+    [
+      'cobalt_executive',
+      'emerald_atelier',
+      'bordeaux_prestige',
+      'graphite_titanium',
+      'dark_amber',
+    ]
+  );
+
+  const bordeaux = BRAND_THEME_PRESETS.find((p) => p.id === 'bordeaux_prestige')!;
+  assert.equal(bordeaux.nameRu, 'Бордо Престиж');
+  assert.equal(bordeaux.lightPalette.primary, '#881337');
+  assert.equal(bordeaux.darkPalette.primary, '#be123c');
+  assert.equal(bordeaux.lightPalette.sidebarBg, '#1c0d12');
+  assert.equal(bordeaux.darkPalette.sidebarBg, '#1c0d12');
+  assert.equal(bordeaux.lightPalette.sidebarText, '#f8fafc');
+  assert.equal(bordeaux.lightPalette.background, '#faf7f8');
+  assert.equal(bordeaux.darkPalette.background, '#0f080a');
+
+  const graphite = BRAND_THEME_PRESETS.find((p) => p.id === 'graphite_titanium')!;
+  assert.equal(graphite.nameRu, 'Графит Титан');
+  assert.equal(graphite.lightPalette.primary, '#334155');
+  assert.equal(graphite.darkPalette.primary, '#475569');
+  assert.equal(graphite.lightPalette.sidebarBg, '#181b20');
+  assert.equal(graphite.darkPalette.sidebarBg, '#181b20');
+  assert.equal(graphite.lightPalette.sidebarText, '#f8fafc');
+  assert.equal(graphite.lightPalette.background, '#f4f6f8');
+  assert.equal(graphite.darkPalette.background, '#0d0f12');
+
+  const darkAmber = BRAND_THEME_PRESETS.find((p) => p.id === 'dark_amber')!;
+  assert.equal(darkAmber.nameRu, 'Тёмный Янтарь');
+  assert.equal(darkAmber.lightPalette.primary, '#c2410c');
+  assert.equal(darkAmber.darkPalette.primary, '#ea580c');
+  assert.equal(darkAmber.lightPalette.sidebarBg, '#1a120e');
+  assert.equal(darkAmber.darkPalette.sidebarBg, '#1a120e');
+  assert.equal(darkAmber.lightPalette.sidebarText, '#f8fafc');
+  assert.equal(darkAmber.lightPalette.background, '#fbf8f6');
+  assert.equal(darkAmber.darkPalette.background, '#100b08');
+
+  // Legacy Firestore payload containing retired built-in IDs + 1 custom user palette
+  const legacyResolved = resolveSystemThemeConfig({
+    activePresetId: 'stock_amber',
+    primaryAccentColor: '#f59e0b',
+    lightPalette: DEFAULT_LIGHT_PALETTE,
+    darkPalette: DEFAULT_DARK_PALETTE,
+    brandPalettes: [
+      { id: 'stock_amber', nameFr: 'Old', nameRu: 'Стандарт (Amber)', nameHy: 'Old', nameKa: 'Old', primaryHex: '#f59e0b', lightPalette: DEFAULT_LIGHT_PALETTE, darkPalette: DEFAULT_DARK_PALETTE },
+      { id: 'crimson_motorsport', nameFr: 'Old', nameRu: 'Спорт Карбон', nameHy: 'Old', nameKa: 'Old', primaryHex: '#e11d48', lightPalette: DEFAULT_LIGHT_PALETTE, darkPalette: DEFAULT_DARK_PALETTE },
+      { id: 'violet_studio', nameFr: 'Old', nameRu: 'Фиолетовая Студия', nameHy: 'Old', nameKa: 'Old', primaryHex: '#7c3aed', lightPalette: DEFAULT_LIGHT_PALETTE, darkPalette: DEFAULT_DARK_PALETTE },
+      { id: 'custom_garage_vip', nameFr: 'VIP', nameRu: 'VIP Гараж', nameHy: 'VIP', nameKa: 'VIP', primaryHex: '#0ea5e9', lightPalette: DEFAULT_LIGHT_PALETTE, darkPalette: DEFAULT_DARK_PALETTE, isCustom: true },
+    ],
+  });
+
+  assert.equal(legacyResolved.activePresetId, 'cobalt_executive');
+  assert.equal(legacyResolved.lightPalette?.primary, '#2563eb');
+  assert.equal(legacyResolved.brandPalettes?.some((p) => p.id === 'stock_amber'), false);
+  assert.equal(legacyResolved.brandPalettes?.some((p) => p.id === 'crimson_motorsport'), false);
+  assert.equal(legacyResolved.brandPalettes?.some((p) => p.id === 'violet_studio'), false);
+  assert.equal(legacyResolved.brandPalettes?.some((p) => p.id === 'custom_garage_vip'), true);
+  assert.equal(legacyResolved.brandPalettes?.length, 6);
+
+  // Garage saved with any removed old preset ID switches cleanly to cobalt_executive
+  for (const retiredId of ['stock_amber', 'crimson_motorsport', 'violet_studio']) {
+    assert.equal(
+      normalizeGarageBrandPaletteId(retiredId, legacyResolved.brandPalettes),
+      'cobalt_executive'
+    );
+    const effective = resolveEffectiveSystemThemeForGarage(
+      selectBrandPaletteInDraft(legacyResolved, 'emerald_atelier'),
+      retiredId
+    );
+    assert.equal(effective.activePresetId, 'cobalt_executive');
+    assert.equal(effective.lightPalette?.primary, '#2563eb');
+  }
+});
+
+test('custom brand palettes can be created, renamed, deleted, and resolved for client garages', () => {
+  let config = resolveSystemThemeConfig(DEFAULT_SYSTEM_THEME_CONFIG);
+  config = updateDraftPaletteToken(config, 'light', 'sidebarBg', '#112233', 'light');
+  config = createBrandPaletteTemplate(config, 'Atelier Bleu', '2026-12-12T11:00:00Z');
+  const createdId = config.activePresetId!;
+  assert.ok(createdId.startsWith('custom_'));
+  assert.equal(config.brandPalettes?.some((p) => p.id === createdId && p.isCustom), true);
+
+  config = renameBrandPaletteTemplate(config, createdId, 'Atelier Bleu Pro', '2026-12-12T11:01:00Z');
+  const renamed = config.brandPalettes?.find((p) => p.id === createdId)!;
+  assert.equal(renamed.nameRu, 'Atelier Bleu Pro');
+  assert.equal(renamed.nameFr, 'Atelier Bleu Pro');
+  assert.equal(renamed.lightPalette.sidebarBg, '#112233');
+
+  // Client garage picks custom palette while global default is emerald_atelier
+  const globalSaved = commitSelectedPaletteOnSave(
+    selectBrandPaletteInDraft(config, 'emerald_atelier'),
+    '2026-12-12T11:02:00Z'
+  );
+  const effectiveForClient = resolveEffectiveSystemThemeForGarage(globalSaved, createdId);
+  assert.equal(effectiveForClient.activePresetId, createdId);
+  assert.equal(effectiveForClient.lightPalette?.sidebarBg, '#112233');
+
+  const store = new Map<string, string>();
+  const prevDoc = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    documentElement: {
+      classList: { contains: () => false },
+      style: { setProperty: (k: string, v: string) => store.set(k, v) },
+    },
+  };
+  try {
+    applySystemThemeVariables(effectiveForClient, 'light');
+    assert.equal(store.get('--ag-sidebar-bg'), '#112233');
+  } finally {
+    (globalThis as { document?: unknown }).document = prevDoc;
+  }
+
+  // Empty client selection falls back to platform global theme
+  const fallbackClient = resolveEffectiveSystemThemeForGarage(globalSaved, '');
+  assert.equal(fallbackClient.activePresetId, 'emerald_atelier');
+  assert.equal(fallbackClient.lightPalette?.primary, '#059669');
+
+  // Deleting custom palette removes it; built-in presets cannot be deleted
+  const afterDeleteCustom = deleteCustomBrandPaletteTemplate(globalSaved, createdId);
+  assert.equal(afterDeleteCustom.brandPalettes?.some((p) => p.id === createdId), false);
+  const afterTryDeleteBuiltin = deleteCustomBrandPaletteTemplate(afterDeleteCustom, 'emerald_atelier');
+  assert.equal(afterTryDeleteBuiltin.brandPalettes?.some((p) => p.id === 'emerald_atelier'), true);
 });
 
 test('getTranslationKeyCategory classifies keys into expected UI customization categories', () => {
@@ -642,5 +835,146 @@ test('BRAND_THEME_PRESETS and normalizeSubscriptionPlans support all 4 languages
   assert.equal(normalized[0].taglineKa, 'დამწყებთათვის');
   assert.deepEqual(normalized[0].featuresHy, ['Մինչև 5 մեքենա']);
   assert.deepEqual(normalized[0].featuresKa, ['5 ავტომობილამდე']);
+});
+
+test('resolveSystemThemeConfig(null) initializes with cobalt_executive instead of green #0a1814 fallback', () => {
+  const fresh = resolveSystemThemeConfig(null);
+  const cobalt = BRAND_THEME_PRESETS.find((p) => p.id === 'cobalt_executive')!;
+  assert.equal(fresh.activePresetId, 'cobalt_executive');
+  assert.equal(fresh.lightPalette?.primary, cobalt.lightPalette.primary);
+  assert.equal(fresh.darkPalette?.sidebarBg, cobalt.darkPalette.sidebarBg);
+  assert.notEqual(fresh.darkPalette?.sidebarBg, '#0a1814');
+
+  const presetOnly = resolveSystemThemeConfig({ activePresetId: 'dark_amber' });
+  const darkAmber = BRAND_THEME_PRESETS.find((p) => p.id === 'dark_amber')!;
+  assert.equal(presetOnly.activePresetId, 'dark_amber');
+  assert.equal(presetOnly.darkPalette?.sidebarBg, darkAmber.darkPalette.sidebarBg);
+  assert.equal(presetOnly.lightPalette?.primary, darkAmber.lightPalette.primary);
+});
+
+test('selecting Dark Amber or Bordeaux Prestige preserves all CSS tokens across reload and light/dark switching', () => {
+  const store = new Map<string, string>();
+  const prevDoc = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = {
+    documentElement: {
+      classList: { contains: () => false },
+      style: {
+        setProperty: (k: string, v: string) => store.set(k, v),
+      },
+    },
+  };
+
+  try {
+    let config = resolveSystemThemeConfig(null);
+    config = selectBrandPaletteInDraft(config, 'dark_amber');
+    config = commitSelectedPaletteOnSave(config, '2026-12-12T12:00:00Z');
+    const persistedDarkAmber = resolveSystemThemeConfig(JSON.parse(JSON.stringify(config)));
+    assert.equal(persistedDarkAmber.activePresetId, 'dark_amber');
+
+    applySystemThemeVariables(persistedDarkAmber, 'dark');
+    assert.equal(store.get('--ag-sidebar-bg'), '#1a120e');
+    assert.equal(store.get('--primary'), '#ea580c');
+    assert.equal(store.get('--background'), '#100b08');
+
+    let nextConfig = selectBrandPaletteInDraft(persistedDarkAmber, 'bordeaux_prestige');
+    nextConfig = commitSelectedPaletteOnSave(nextConfig, '2026-12-12T12:05:00Z');
+    const persistedBordeaux = resolveSystemThemeConfig(JSON.parse(JSON.stringify(nextConfig)));
+    assert.equal(persistedBordeaux.activePresetId, 'bordeaux_prestige');
+
+    applySystemThemeVariables(persistedBordeaux, 'light');
+    assert.equal(store.get('--ag-sidebar-bg'), '#1c0d12');
+    assert.equal(store.get('--primary'), '#881337');
+    assert.equal(store.get('--card'), '#ffffff');
+  } finally {
+    (globalThis as { document?: unknown }).document = prevDoc;
+  }
+});
+
+test('getSystemThemeSignature and getAppliedThemeCssSignature ignore volatile metadata while catching palette/mode/layout changes', () => {
+  const base = resolveSystemThemeConfig(DEFAULT_SYSTEM_THEME_CONFIG);
+  const withDifferentMeta = {
+    ...base,
+    updatedAt: '2026-12-12T14:00:00Z',
+    updatedBy: 'superadmin_uid_1',
+  };
+  assert.equal(getSystemThemeSignature(base), getSystemThemeSignature(withDifferentMeta));
+  assert.equal(
+    getAppliedThemeCssSignature(base, 'dark'),
+    getAppliedThemeCssSignature(withDifferentMeta, 'dark')
+  );
+
+  // Mode toggle changes CSS signature
+  assert.notEqual(
+    getAppliedThemeCssSignature(base, 'dark'),
+    getAppliedThemeCssSignature(base, 'light')
+  );
+
+  // Switching palette changes both signatures
+  const darkAmber = commitSelectedPaletteOnSave(
+    selectBrandPaletteInDraft(base, 'dark_amber'),
+    '2026-12-12T14:01:00Z'
+  );
+  assert.notEqual(getSystemThemeSignature(base), getSystemThemeSignature(darkAmber));
+  assert.notEqual(
+    getAppliedThemeCssSignature(base, 'dark'),
+    getAppliedThemeCssSignature(darkAmber, 'dark')
+  );
+
+  // Changing layout radius changes both signatures
+  const rounded = { ...darkAmber, cardBorderRadius: '24px' as const };
+  assert.notEqual(getSystemThemeSignature(darkAmber), getSystemThemeSignature(rounded));
+  assert.notEqual(
+    getAppliedThemeCssSignature(darkAmber, 'light'),
+    getAppliedThemeCssSignature(rounded, 'light')
+  );
+
+  // Changing non-visual cerfaAdjustments does not mutate CSS signature
+  const withCerfa = {
+    ...darkAmber,
+    cerfaAdjustments: {
+      offsetX: 2,
+      offsetY: -1,
+      fontSizeDelta: 0.5,
+      defaultTemplate: 'cerfa_15776_02',
+    },
+  };
+  assert.equal(
+    getAppliedThemeCssSignature(darkAmber, 'dark'),
+    getAppliedThemeCssSignature(withCerfa, 'dark')
+  );
+});
+
+test('palette selection and garage resolution stay idempotent across admin/garage round-trips', () => {
+  const base = resolveSystemThemeConfig(DEFAULT_SYSTEM_THEME_CONFIG);
+  const selected = selectBrandPaletteInDraft(base, 'bordeaux_prestige');
+  const saved = commitSelectedPaletteOnSave(selected, '2026-12-12T14:10:00Z');
+  const reselected = selectBrandPaletteInDraft(saved, 'bordeaux_prestige');
+
+  assert.equal(getSystemThemeSignature(saved), getSystemThemeSignature(reselected));
+  assert.equal(
+    getAppliedThemeCssSignature(saved, 'dark'),
+    getAppliedThemeCssSignature(reselected, 'dark')
+  );
+
+  // Garage without explicit palette inherits global activePresetId seamlessly
+  const garageDefault = resolveEffectiveSystemThemeForGarage(saved, undefined);
+  assert.equal(garageDefault.activePresetId, 'bordeaux_prestige');
+  assert.equal(
+    getAppliedThemeCssSignature(saved, 'light'),
+    getAppliedThemeCssSignature(garageDefault, 'light')
+  );
+
+  // Garage with explicit palette overrides cleanly and idempotently
+  const garageEmeraldA = resolveEffectiveSystemThemeForGarage(saved, 'emerald_atelier');
+  const garageEmeraldB = resolveEffectiveSystemThemeForGarage(saved, 'emerald_atelier');
+  assert.equal(garageEmeraldA.activePresetId, 'emerald_atelier');
+  assert.equal(
+    getAppliedThemeCssSignature(garageEmeraldA, 'dark'),
+    getAppliedThemeCssSignature(garageEmeraldB, 'dark')
+  );
+  assert.notEqual(
+    getAppliedThemeCssSignature(saved, 'dark'),
+    getAppliedThemeCssSignature(garageEmeraldA, 'dark')
+  );
 });
 

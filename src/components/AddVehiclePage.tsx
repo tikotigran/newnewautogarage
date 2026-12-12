@@ -967,7 +967,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                         !fieldErrors.registrationNumber &&
                         duplicatePlateVehicle &&
                         !isDuplicateAcknowledged
-                          ? 'border-amber-500 ring-2 ring-amber-500/20 focus:border-amber-400'
+                          ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/20 focus:border-[var(--primary)]'
                           : ''
                       }`
                     )}
@@ -1408,7 +1408,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                           }}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             hasRegistrationCertificate === true
-                              ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                              ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)]'
                               : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                           }`}
                         >

@@ -120,21 +120,19 @@ import {
   ensureCerfaCalibrationHydrated,
   subscribeFeatureFlags,
   subscribeSubscriptionPlans,
-  subscribeSystemThemeConfig,
   subscribeUserProfile,
   updateUserProfileType,
 } from './services/adminService';
 import {
-  applySystemThemeVariables,
   DEFAULT_FEATURE_FLAGS,
   DEFAULT_SUBSCRIPTION_PLANS,
-  DEFAULT_SYSTEM_THEME_CONFIG,
   getPlanCapabilities,
   isSuperAdminUser,
   isViewAllowedByFeatureFlags,
   resolveEffectiveFeatureFlagsForPlan,
   SIDEBAR_COLLAPSED_STORAGE_KEY,
 } from './utils/adminUtils';
+import { useTheme } from './contexts/ThemeContext';
 import {
   AdminTab,
   buildAdminUrlForTab,
@@ -347,7 +345,14 @@ export default function App() {
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
   const guestDemoAutoSeededRef = useRef(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [systemConfig, setSystemConfig] = useState<SystemThemeConfig>(DEFAULT_SYSTEM_THEME_CONFIG);
+  const {
+    theme,
+    setTheme,
+    systemConfig,
+    setSystemConfig,
+    setPreviewConfig,
+    setWorkspaceScope,
+  } = useTheme();
   const [featureFlags, setFeatureFlags] = useState<FeatureFlagsConfig>(DEFAULT_FEATURE_FLAGS);
   const [subscriptionPlans, setSubscriptionPlans] = useState<SubscriptionPlan[]>(DEFAULT_SUBSCRIPTION_PLANS);
   const [globalToast, setGlobalToast] = useState<string | null>(null);
@@ -473,33 +478,17 @@ export default function App() {
     tab: 'overview' | 'repairs' | 'expenses' | 'documents';
     nonce: number;
   } | null>(null);
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    try {
-      const saved = localStorage.getItem('autogarage_theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-    } catch {
-      // ignore
-    }
-    return 'dark';
-  });
+  const selectedGarageBrandPaletteId = useMemo(
+    () => getGarageSettings(activeGarageId || undefined).selectedBrandPaletteId,
+    [activeGarageId, settingsVersion]
+  );
 
   useEffect(() => {
-    document.documentElement.classList.toggle('theme-light', theme === 'light');
-    applySystemThemeVariables(systemConfig, theme);
-    try {
-      localStorage.setItem('autogarage_theme', theme);
-    } catch {
-      // ignore
-    }
-  }, [theme, systemConfig]);
-
-  useEffect(() => {
-    const onSettingsUpdated = () => {
-      setSettingsVersion((n) => n + 1);
-    };
-    window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
-    return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
-  }, []);
+    setWorkspaceScope({
+      isAdminMode,
+      garagePaletteId: selectedGarageBrandPaletteId,
+    });
+  }, [isAdminMode, selectedGarageBrandPaletteId, setWorkspaceScope]);
 
   const isSuperAdmin =
     !isEmployee &&
@@ -605,6 +594,9 @@ export default function App() {
     if (safeView !== 'documents') {
       setDocumentsAlignerMode(false);
     }
+    if (safeView !== 'admin') {
+      setPreviewConfig(null);
+    }
     setIsAdminMode(safeView === 'admin');
     setActiveView(safeView);
     if (typeof window !== 'undefined' && !parsePublicRoute()) {
@@ -672,6 +664,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       window.history.pushState({}, '', '/');
     }
+    setPreviewConfig(null);
     setIsAdminMode(false);
     setActiveView('desktop');
     if (!user && !isEmployee && isSuperAdmin && !isDemoMode) {
@@ -721,11 +714,8 @@ export default function App() {
     };
   }, []);
 
-  // Subscribe to global system theme config, feature flags, subscription plans, and hydrate Cerfa field calibration once
+  // Subscribe to feature flags, subscription plans, and hydrate Cerfa field calibration once
   useEffect(() => {
-    const unsubTheme = subscribeSystemThemeConfig((cfg) => {
-      setSystemConfig(cfg);
-    });
     const unsubFlags = subscribeFeatureFlags((flags) => {
       setFeatureFlags(flags);
     });
@@ -734,7 +724,6 @@ export default function App() {
     });
     void ensureCerfaCalibrationHydrated();
     return () => {
-      unsubTheme();
       unsubFlags();
       unsubPlans();
     };
@@ -2628,6 +2617,8 @@ export default function App() {
             initialTab={adminTab}
             onTabChange={handleAdminTabChange}
             systemConfig={systemConfig}
+            onSystemConfigChange={setSystemConfig}
+            onPreviewConfigChange={setPreviewConfig}
             theme={theme}
             onThemeChange={setTheme}
             onBackToApp={handleBackToGarageFromAdmin}
@@ -3422,6 +3413,7 @@ export default function App() {
               purchases={garagePurchases}
               theme={theme}
               onThemeChange={setTheme}
+              systemConfig={systemConfig}
               onPlanUpdated={(updated) => setUserProfile(updated)}
               onSubscriptionToast={showGlobalToast}
               onOpenAlignerMode={() => {

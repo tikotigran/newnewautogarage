@@ -47,13 +47,13 @@ import {
 } from '../utils/platformAdminSettings';
 import { Language } from '../utils/i18nUtils';
 import {
-  applySystemThemeVariables,
   computePlanPricing,
   DEFAULT_DYNAMIC_EXPENSE_CATEGORIES,
   DEFAULT_FEATURE_FLAGS,
   DEFAULT_SUBSCRIPTION_PLANS,
   DEFAULT_SYSTEM_THEME_CONFIG,
   getPlanCapabilities,
+  getSystemThemeSignature,
   isSuperAdminUser,
   normalizeFeatureFlags,
   normalizeSubscriptionPlans,
@@ -461,12 +461,26 @@ export function getSystemThemeConfig(): SystemThemeConfig {
 const systemThemeSubscribers = new Set<(config: SystemThemeConfig) => void>();
 let sharedThemeSnapshotUnsub: (() => void) | null = null;
 let sharedThemeWindowListener: (() => void) | null = null;
+let lastEmittedSystemThemeKey: string | null = null;
+
+function buildSystemThemeEmitKey(cfg: SystemThemeConfig): string {
+  return `${getSystemThemeSignature(cfg)}|${JSON.stringify(cfg.cerfaAdjustments || {})}`;
+}
+
+function emitSystemThemeConfigIfChanged(cfg: SystemThemeConfig): void {
+  const nextKey = buildSystemThemeEmitKey(cfg);
+  if (lastEmittedSystemThemeKey === nextKey) {
+    return;
+  }
+  lastEmittedSystemThemeKey = nextKey;
+  systemThemeSubscribers.forEach((cb) => cb(cfg));
+}
 
 export function subscribeSystemThemeConfig(
   onData: (config: SystemThemeConfig) => void
 ): () => void {
   const initial = getSystemThemeConfig();
-  applySystemThemeVariables(initial);
+  lastEmittedSystemThemeKey = buildSystemThemeEmitKey(initial);
   onData(initial);
   systemThemeSubscribers.add(onData);
 
@@ -475,10 +489,29 @@ export function subscribeSystemThemeConfig(
       sharedThemeSnapshotUnsub = onSnapshot(
         doc(db, 'settings', 'branding'),
         (snap) => {
-          if (snap.exists()) {
-            const cfg = resolveSystemThemeConfig(snap.data() as Partial<SystemThemeConfig>);
+          if (snap.exists() && !snap.metadata.hasPendingWrites) {
+            const remoteRaw = snap.data() as Partial<SystemThemeConfig>;
+            const localRaw = readLocal<SystemThemeConfig | null>(LOCAL_SYSTEM_CONFIG_KEY, null);
+            const remoteTs = remoteRaw?.updatedAt ? Date.parse(remoteRaw.updatedAt) : 0;
+            const localTs = localRaw?.updatedAt ? Date.parse(localRaw.updatedAt) : 0;
+            // Do not overwrite newer or equal local SuperAdmin edits with an older/echo Firestore snapshot
+            // or overwrite local edits while signed out (e.g. Dev SuperAdmin mode).
+            if (
+              localRaw &&
+              (!auth.currentUser ||
+                (Number.isFinite(localTs) &&
+                  localTs > 0 &&
+                  (!Number.isFinite(remoteTs) || remoteTs === 0 || localTs >= remoteTs)))
+            ) {
+              return;
+            }
+            const cfg = resolveSystemThemeConfig(remoteRaw);
+            const nextKey = buildSystemThemeEmitKey(cfg);
+            if (lastEmittedSystemThemeKey === nextKey) {
+              return;
+            }
             writeLocal(LOCAL_SYSTEM_CONFIG_KEY, cfg);
-            applySystemThemeVariables(cfg);
+            lastEmittedSystemThemeKey = nextKey;
             systemThemeSubscribers.forEach((cb) => cb(cfg));
           }
         },
@@ -490,8 +523,7 @@ export function subscribeSystemThemeConfig(
 
     sharedThemeWindowListener = () => {
       const cfg = getSystemThemeConfig();
-      applySystemThemeVariables(cfg);
-      systemThemeSubscribers.forEach((cb) => cb(cfg));
+      emitSystemThemeConfigIfChanged(cfg);
     };
     window.addEventListener('autogarage_system_config_updated', sharedThemeWindowListener);
   }
@@ -507,6 +539,7 @@ export function subscribeSystemThemeConfig(
         window.removeEventListener('autogarage_system_config_updated', sharedThemeWindowListener);
         sharedThemeWindowListener = null;
       }
+      lastEmittedSystemThemeKey = null;
     }
   };
 }
@@ -514,7 +547,7 @@ export function subscribeSystemThemeConfig(
 export async function saveSystemThemeConfig(
   config: SystemThemeConfig,
   adminUid?: string
-): Promise<void> {
+): Promise<SystemThemeConfig> {
   const actorCtx = assertPlatformAdminAccess(adminUid);
   const resolved = resolveSystemThemeConfig(config);
   const now = new Date().toISOString();
@@ -526,13 +559,12 @@ export async function saveSystemThemeConfig(
   };
 
   writeLocal(LOCAL_SYSTEM_CONFIG_KEY, payload, 'autogarage_system_config_updated');
-  applySystemThemeVariables(payload);
 
   if (auth.currentUser) {
     try {
       await Promise.all([
-        setDoc(doc(db, 'system_config', 'global'), payload, { merge: true }),
-        setDoc(doc(db, 'settings', 'branding'), payload, { merge: true }),
+        setDoc(doc(db, 'system_config', 'global'), payload),
+        setDoc(doc(db, 'settings', 'branding'), payload),
         setDoc(
           doc(db, 'settings', 'ui_customization'),
           {
@@ -552,6 +584,8 @@ export async function saveSystemThemeConfig(
       handleFirestoreError(err, OperationType.WRITE, 'settings/branding');
     }
   }
+
+  return payload;
 }
 
 export function getSubscriptionPlans(): SubscriptionPlan[] {

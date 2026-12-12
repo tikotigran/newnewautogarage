@@ -914,7 +914,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <button
                   type="button"
                   onClick={() => generateSalesInvoicePDF(vehicle, garageSettings)}
-                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   <span style={getTextStyle('invoicePdfBtn')}>{t('invoicePdfBtn')}</span>
@@ -3619,7 +3619,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   </div>
                   <button
                     onClick={() => generateVehicleFinancialReportPDF(vehicle, repairs, expenses, garageSettings)}
-                    className="w-full py-2.5 px-4 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center justify-center gap-2 shadow-sm"
+                    className="w-full py-2.5 px-4 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                   >
                     <Download className="w-4 h-4" />
                     <span>{t('downloadPnlBtn')}</span>

@@ -592,7 +592,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 type="button"
                 data-testid="billing-new-facture-btn"
                 onClick={() => handleOpenCreate('facture')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold transition cursor-pointer shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{L('Facture', 'Счёт', 'Facture', 'Facture')}</span>

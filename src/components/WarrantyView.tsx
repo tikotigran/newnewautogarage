@@ -635,7 +635,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 data-testid="warranty-save-btn"
                 disabled={isSaving}
                 onClick={() => handleSave()}
-                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

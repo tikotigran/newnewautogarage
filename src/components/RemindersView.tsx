@@ -487,7 +487,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
             }
             className={`mt-0.5 shrink-0 w-5 h-5 rounded-md border flex items-center justify-center transition cursor-pointer ${
               reminder.completed
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-400'
+                ? 'bg-[var(--primary)]/20 border-[var(--primary)]/50 text-[var(--primary)]'
                 : overdue
                 ? 'border-rose-400/70 text-rose-400 hover:bg-rose-500/20'
                 : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]'

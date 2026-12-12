@@ -1630,13 +1630,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                 }}
                 className={`h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold border inline-flex items-center gap-2 transition cursor-pointer disabled:opacity-60 ${
                   currentShowroom.enabled
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-500'
+                    ? 'bg-[var(--primary)]/15 border-[var(--primary)]/40 text-[var(--primary)]'
                     : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                 }`}
               >
                 <span
                   className={`w-7 h-4 rounded-full relative transition-colors ${
-                    currentShowroom.enabled ? 'bg-emerald-500' : 'bg-[var(--border)]'
+                    currentShowroom.enabled ? 'bg-[var(--primary)]' : 'bg-[var(--border)]'
                   }`}
                 >
                   <span
@@ -1682,7 +1682,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                 type="button"
                 data-testid="showroom-open-site-btn"
                 onClick={() => onOpenPublicShowroom(normalizedDisplaySlug)}
-                className="h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition inline-flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>{L('Ouvrir le site', 'Открыть сайт', 'Բացել կայքը', 'საიტის გახსნა')}</span>
@@ -2347,7 +2347,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                               data-testid={`showroom-service-option-${idx}`}
                               className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs cursor-pointer transition ${
                                 checked
-                                  ? 'border-emerald-500/50 bg-emerald-500/10 text-[var(--foreground)] font-semibold'
+                                  ? 'border-[var(--primary)]/50 bg-[var(--primary)]/10 text-[var(--foreground)] font-semibold'
                                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:border-[var(--primary)]/40'
                               }`}
                             >
@@ -2360,7 +2360,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                                     : [...currentServices, serviceLabel];
                                   updateShowroomField({ services: nextServices });
                                 }}
-                                className="w-3.5 h-3.5 rounded accent-emerald-600 shrink-0 cursor-pointer"
+                                className="w-3.5 h-3.5 rounded accent-[var(--primary)] shrink-0 cursor-pointer"
                               />
                               <span className="truncate">{serviceLabel}</span>
                             </label>
@@ -2444,7 +2444,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                       data-testid="showroom-save-settings-btn"
                       disabled={isSyncingShowroom}
                       onClick={() => void persistAndSyncShowroomSettings()}
-                      className="h-9 px-5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+                      className="h-9 px-5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
                     >
                       {isSyncingShowroom ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -3395,7 +3395,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                     type="submit"
                     data-testid="showroom-garage-pub-submit"
                     disabled={isPublishingFromGarage}
-                    className="h-9 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                    className="h-9 px-5 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
                   >
                     {isPublishingFromGarage && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     <span>
@@ -4031,7 +4031,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                 data-testid="listing-editor-save-btn"
                 disabled={isSavingListing || isUploadingListingPhotos}
                 onClick={() => void handleSaveListingEditor()}
-                className="h-9 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                className="h-9 px-5 rounded-xl bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
               >
                 {isSavingListing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>

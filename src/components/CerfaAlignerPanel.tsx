@@ -87,7 +87,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
       <div className="lg:col-span-4 bg-slate-950/90 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between overflow-y-auto space-y-4">
         <div className="space-y-4">
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <div className="flex items-center gap-2 text-amber-400">
+            <div className="flex items-center gap-2 text-[var(--primary)]">
               <Sliders className="w-4 h-4" />
               <span className="text-xs font-bold uppercase tracking-wider">
                 {L('Calibration des champs (pt)', 'Калибровка полей (pt)', 'Դաշտերի չափագրում (pt)', 'ველების კალიბრაცია (pt)')}
@@ -113,7 +113,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
               {...SELECT_NO_AUTOFILL_PROPS}
               value={selectedPath}
               onChange={(e) => setSelectedPath(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500"
+              className="w-full bg-[var(--card)] border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
             >
               {sections.map((sec) => (
                 <optgroup key={sec} label={sec}>
@@ -140,7 +140,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
                 {...getNoAutofillProps('aligner-x-input', 'standard')}
                 value={activeField.x}
                 onChange={(e) => updateActiveField({ x: Number(e.target.value) || 0 })}
-                className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-right font-mono text-amber-400"
+                className="w-20 bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1 text-xs text-right font-mono text-[var(--primary)]"
               />
             </div>
             <input
@@ -152,7 +152,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
               value={activeField.x}
               onChange={(e) => updateActiveField({ x: Number(e.target.value) })}
               aria-label={L('Curseur X', 'Слайдер X', 'X սլայդեր', 'X სლაიდერი')}
-              className="w-full accent-amber-500"
+              className="w-full accent-[var(--primary)]"
             />
             <div className="grid grid-cols-4 gap-1.5">
               {[-5, -1, 1, 5].map((delta) => (
@@ -262,7 +262,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
               data-testid="aligner-save-cloud-btn"
               disabled={isSavingCalibration}
               onClick={() => void onSaveCalibration(config)}
-              className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-slate-950 transition flex items-center justify-center gap-2 shadow-lg"
+              className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] transition flex items-center justify-center gap-2 shadow-lg cursor-pointer"
             >
               {isSavingCalibration ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -275,7 +275,7 @@ export const CerfaAlignerPanel: React.FC<CerfaAlignerPanelProps> = ({
           <button
             type="button"
             onClick={handleCopyConfig}
-            className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center justify-center gap-2 shadow-lg"
+            className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition flex items-center justify-center gap-2 cursor-pointer"
           >
             {copied ? (
               <>

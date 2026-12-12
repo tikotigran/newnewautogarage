@@ -233,6 +233,7 @@ export interface GarageSettings {
   logoDataUrl?: string;
   brandPrimaryColor?: string;
   brandSecondaryColor?: string;
+  selectedBrandPaletteId?: string;
   voDeskStatuses?: VoDeskStatusItem[];
   signatureDataUrl?: string;
   accountantEmail?: string;
@@ -253,6 +254,7 @@ export interface GarageSettings {
   billingRates?: BillingLaborRates;
   expenseTemplates?: ExpenseTemplateItem[];
   publicShowroom?: PublicShowroomSettings;
+  updatedAt?: string;
 }
 
 export type SaleChannelId = 'leboncoin' | 'direct' | 'referral' | 'other';
@@ -633,6 +635,8 @@ export interface ThemePaletteTokens {
   headerBg?: string;
   headerText?: string;
   headerBorder?: string;
+  sidebarBg?: string;
+  sidebarText?: string;
   navActiveBg?: string;
   navActiveText?: string;
   detailContainerBg?: string;
@@ -651,6 +655,19 @@ export type CardPaddingDensity = 'compact' | 'comfortable' | 'spacious';
 export type ButtonBorderRadius = '6px' | '10px' | '12px' | '16px';
 export type SectionGapSize = '16px' | '24px' | '32px';
 
+export interface BrandPaletteTemplate {
+  id: string;
+  nameFr: string;
+  nameRu: string;
+  nameHy: string;
+  nameKa: string;
+  primaryHex: string;
+  lightPalette: ThemePaletteTokens;
+  darkPalette: ThemePaletteTokens;
+  isCustom?: boolean;
+  updatedAt?: string;
+}
+
 export interface SystemThemeConfig {
   primaryAccentColor: string;
   cardBorderRadius: '6px' | '12px' | '16px' | '24px';
@@ -661,6 +678,8 @@ export interface SystemThemeConfig {
   cerfaAdjustments: CerfaGlobalAdjustments;
   lightPalette?: ThemePaletteTokens;
   darkPalette?: ThemePaletteTokens;
+  activePresetId?: string;
+  brandPalettes?: BrandPaletteTemplate[];
   updatedAt?: string;
   updatedBy?: string;
 }

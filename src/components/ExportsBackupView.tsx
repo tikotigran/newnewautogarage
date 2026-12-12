@@ -1230,7 +1230,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                   type="button"
                   data-testid="export-finance-excel-btn"
                   onClick={handleExportFinancialExcel}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>{t('exportsDownloadFinExcel')}</span>
@@ -2707,7 +2707,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                     data-testid="backup-confirm-restore-btn"
                     disabled={isRestoring}
                     onClick={handleConfirmRestore}
-                    className="w-full py-2.5 px-4 rounded-[var(--ag-button-radius)] text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-60 transition"
+                    className="w-full py-2.5 px-4 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] disabled:opacity-60 transition cursor-pointer"
                   >
                     {isRestoring ? t('loading') : t('backupConfirmRestore')}
                   </button>

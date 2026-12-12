@@ -74,7 +74,7 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
   const summaryPreview = formatWeeklyScheduleSummaryFr(effectiveSchedule);
 
   const selectClass =
-    'px-2 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--border)] text-xs font-medium text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-amber-500/40 tabular-nums disabled:opacity-50';
+    'px-2 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--border)] text-xs font-medium text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 tabular-nums disabled:opacity-50';
 
   return (
     <div
@@ -83,7 +83,7 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          <Clock className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
           <span className="text-xs font-semibold text-[var(--foreground)]">
             {L(
               'Horaires d’ouverture (7 jours)',

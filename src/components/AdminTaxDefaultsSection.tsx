@@ -412,7 +412,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
                 onClick={() => setVlEnabled((prev) => !prev)}
                 className={`px-3 py-2 rounded-xl text-xs font-bold border transition shrink-0 ${
                   vlEnabled
-                    ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/40'
+                    ? 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/40'
                     : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
                 }`}
               >

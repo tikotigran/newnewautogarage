@@ -1,4 +1,5 @@
 import {
+  BrandPaletteTemplate,
   CardPaddingDensity,
   PlanModulesConfig,
   SubscriptionPlan,
@@ -412,6 +413,8 @@ export const DEFAULT_LIGHT_PALETTE: ThemePaletteTokens = {
   headerBg: '#ffffff',
   headerText: '#0f172a',
   headerBorder: '#cbd5e1',
+  sidebarBg: '#f8fafc',
+  sidebarText: '#0f172a',
   navActiveBg: '#f59e0b',
   navActiveText: '#0f172a',
   detailContainerBg: '#ffffff',
@@ -441,6 +444,8 @@ export const DEFAULT_DARK_PALETTE: ThemePaletteTokens = {
   headerBg: '#0f172a',
   headerText: '#f8fafc',
   headerBorder: '#1e293b',
+  sidebarBg: '#0a1814',
+  sidebarText: '#f8fafc',
   navActiveBg: '#f59e0b',
   navActiveText: '#020617',
   detailContainerBg: '#0f172a',
@@ -499,17 +504,15 @@ export interface BrandThemePreset {
   darkPalette: ThemePaletteTokens;
 }
 
+export const DEFAULT_BRAND_PRESET_ID = 'cobalt_executive';
+
+export const RETIRED_BUILTIN_PRESET_IDS = new Set<string>([
+  'stock_amber',
+  'crimson_motorsport',
+  'violet_studio',
+]);
+
 export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
-  {
-    id: 'stock_amber',
-    nameFr: 'Stock SaaS Amber',
-    nameRu: 'Стандарт (Amber)',
-    nameHy: 'Ստանդարտ (Amber)',
-    nameKa: 'სტანდარტული (Amber)',
-    primaryHex: '#f59e0b',
-    lightPalette: DEFAULT_LIGHT_PALETTE,
-    darkPalette: DEFAULT_DARK_PALETTE,
-  },
   {
     id: 'cobalt_executive',
     nameFr: 'Cobalt Executive',
@@ -527,6 +530,8 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
       border: '#d0d9e8',
       headerBg: '#ffffff',
       headerBorder: '#d0d9e8',
+      sidebarBg: '#f8fafc',
+      sidebarText: '#0f172a',
       navActiveBg: '#2563eb',
       navActiveText: '#ffffff',
       detailContainerBg: '#ffffff',
@@ -548,6 +553,8 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
       border: '#1e2c4f',
       headerBg: '#0d152a',
       headerBorder: '#1e2c4f',
+      sidebarBg: '#0d152a',
+      sidebarText: '#f8fafc',
       navActiveBg: '#3b82f6',
       navActiveText: '#ffffff',
       detailContainerBg: '#0d152a',
@@ -578,6 +585,8 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
       success: '#047857',
       headerBg: '#ffffff',
       headerBorder: '#c7d9d0',
+      sidebarBg: '#f8fafc',
+      sidebarText: '#0f172a',
       navActiveBg: '#059669',
       navActiveText: '#ffffff',
       detailContainerBg: '#ffffff',
@@ -601,6 +610,8 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
       success: '#34d399',
       headerBg: '#0a1814',
       headerBorder: '#19352c',
+      sidebarBg: '#0a1814',
+      sidebarText: '#f8fafc',
       navActiveBg: '#10b981',
       navActiveText: '#022c22',
       detailContainerBg: '#0a1814',
@@ -615,103 +626,213 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
     },
   },
   {
-    id: 'crimson_motorsport',
-    nameFr: 'Crimson Motorsport',
-    nameRu: 'Спорт Карбон',
-    nameHy: 'Սպորտ Կարբոն',
-    nameKa: 'სპორტ კარბონი',
-    primaryHex: '#e11d48',
+    id: 'bordeaux_prestige',
+    nameFr: 'Bordeaux Prestige',
+    nameRu: 'Бордо Престиж',
+    nameHy: 'Բորդո Պրեստիժ',
+    nameKa: 'ბორდო პრესტიჟი',
+    primaryHex: '#881337',
     lightPalette: {
       ...DEFAULT_LIGHT_PALETTE,
-      background: '#f8f7f8',
+      background: '#faf7f8',
       card: '#ffffff',
-      surfaceMuted: '#ede9ec',
-      primary: '#e11d48',
+      surfaceMuted: '#f2e8ec',
+      primary: '#881337',
       primaryForeground: '#ffffff',
-      border: '#dcd5da',
+      foreground: '#1f1216',
+      secondaryForeground: '#4a353c',
+      mutedForeground: '#7c626a',
+      border: '#e5d4da',
+      success: '#059669',
+      warning: '#d97706',
       headerBg: '#ffffff',
-      headerBorder: '#dcd5da',
-      navActiveBg: '#e11d48',
+      headerText: '#1f1216',
+      headerBorder: '#e5d4da',
+      sidebarBg: '#1c0d12',
+      sidebarText: '#f8fafc',
+      navActiveBg: '#881337',
       navActiveText: '#ffffff',
       detailContainerBg: '#ffffff',
-      metricBoxBg: '#ede9ec',
-      saleReceiptBg: '#f8f7f8',
-      detailHeadingColor: '#be123c',
-      tableHeaderBg: '#ede9ec',
-      tableRowHover: '#f4f1f3',
-      chartAccent: '#e11d48',
+      metricBoxBg: '#f2e8ec',
+      saleReceiptBg: '#faf7f8',
+      detailHeadingColor: '#881337',
+      profitColor: '#059669',
+      expenseColor: '#dc2626',
+      tableHeaderBg: '#f2e8ec',
+      tableRowHover: '#f7eff2',
+      chartAccent: '#881337',
       modalBg: '#ffffff',
     },
     darkPalette: {
       ...DEFAULT_DARK_PALETTE,
-      background: '#09090b',
-      card: '#141418',
-      surfaceMuted: '#222228',
-      primary: '#f43f5e',
+      background: '#0f080a',
+      card: '#190d11',
+      surfaceMuted: '#27151b',
+      primary: '#be123c',
       primaryForeground: '#ffffff',
-      border: '#27272f',
-      headerBg: '#141418',
-      headerBorder: '#27272f',
-      navActiveBg: '#f43f5e',
+      foreground: '#fdf2f4',
+      secondaryForeground: '#e2ccd2',
+      mutedForeground: '#a88892',
+      border: '#331c23',
+      success: '#34d399',
+      warning: '#fbbf24',
+      headerBg: '#190d11',
+      headerText: '#fdf2f4',
+      headerBorder: '#331c23',
+      sidebarBg: '#1c0d12',
+      sidebarText: '#f8fafc',
+      navActiveBg: '#be123c',
       navActiveText: '#ffffff',
-      detailContainerBg: '#141418',
-      metricBoxBg: '#222228',
-      saleReceiptBg: '#09090b',
+      detailContainerBg: '#190d11',
+      metricBoxBg: '#27151b',
+      saleReceiptBg: '#0f080a',
       detailHeadingColor: '#fb7185',
-      tableHeaderBg: '#09090b',
-      tableRowHover: '#222228',
-      chartAccent: '#f43f5e',
-      modalBg: '#141418',
+      profitColor: '#34d399',
+      expenseColor: '#f87171',
+      tableHeaderBg: '#0f080a',
+      tableRowHover: '#27151b',
+      chartAccent: '#be123c',
+      modalBg: '#190d11',
     },
   },
   {
-    id: 'violet_studio',
-    nameFr: 'Violet Studio',
-    nameRu: 'Фиолетовая Студия',
-    nameHy: 'Մանուշակագույն Ստուդիա',
-    nameKa: 'იისფერი სტუდია',
-    primaryHex: '#7c3aed',
+    id: 'graphite_titanium',
+    nameFr: 'Graphite Titane',
+    nameRu: 'Графит Титан',
+    nameHy: 'Գրաֆիտ Տիտան',
+    nameKa: 'გრაფიტი ტიტანი',
+    primaryHex: '#334155',
     lightPalette: {
       ...DEFAULT_LIGHT_PALETTE,
-      background: '#f5f4fb',
+      background: '#f4f6f8',
       card: '#ffffff',
-      surfaceMuted: '#e7e4f5',
-      primary: '#7c3aed',
+      surfaceMuted: '#e6eaef',
+      primary: '#334155',
       primaryForeground: '#ffffff',
-      border: '#d6d0ec',
+      foreground: '#0f172a',
+      secondaryForeground: '#334155',
+      mutedForeground: '#64748b',
+      border: '#d5dce4',
+      success: '#059669',
+      warning: '#d97706',
       headerBg: '#ffffff',
-      headerBorder: '#d6d0ec',
-      navActiveBg: '#7c3aed',
+      headerText: '#0f172a',
+      headerBorder: '#d5dce4',
+      sidebarBg: '#181b20',
+      sidebarText: '#f8fafc',
+      navActiveBg: '#334155',
       navActiveText: '#ffffff',
       detailContainerBg: '#ffffff',
-      metricBoxBg: '#e7e4f5',
-      saleReceiptBg: '#f5f4fb',
-      detailHeadingColor: '#6d28d9',
-      tableHeaderBg: '#e7e4f5',
-      tableRowHover: '#efedf8',
-      chartAccent: '#7c3aed',
+      metricBoxBg: '#e6eaef',
+      saleReceiptBg: '#f4f6f8',
+      detailHeadingColor: '#334155',
+      profitColor: '#059669',
+      expenseColor: '#dc2626',
+      tableHeaderBg: '#e6eaef',
+      tableRowHover: '#eef1f5',
+      chartAccent: '#334155',
       modalBg: '#ffffff',
     },
     darkPalette: {
       ...DEFAULT_DARK_PALETTE,
-      background: '#090614',
-      card: '#120d24',
-      surfaceMuted: '#1d1638',
-      primary: '#8b5cf6',
+      background: '#0d0f12',
+      card: '#16191e',
+      surfaceMuted: '#22272f',
+      primary: '#475569',
       primaryForeground: '#ffffff',
-      border: '#261e47',
-      headerBg: '#120d24',
-      headerBorder: '#261e47',
-      navActiveBg: '#8b5cf6',
+      foreground: '#f1f5f9',
+      secondaryForeground: '#cbd5e1',
+      mutedForeground: '#94a3b8',
+      border: '#2b313b',
+      success: '#34d399',
+      warning: '#fbbf24',
+      headerBg: '#16191e',
+      headerText: '#f1f5f9',
+      headerBorder: '#2b313b',
+      sidebarBg: '#181b20',
+      sidebarText: '#f8fafc',
+      navActiveBg: '#475569',
       navActiveText: '#ffffff',
-      detailContainerBg: '#120d24',
-      metricBoxBg: '#1d1638',
-      saleReceiptBg: '#090614',
-      detailHeadingColor: '#a78bfa',
-      tableHeaderBg: '#090614',
-      tableRowHover: '#1d1638',
-      chartAccent: '#8b5cf6',
-      modalBg: '#120d24',
+      detailContainerBg: '#16191e',
+      metricBoxBg: '#22272f',
+      saleReceiptBg: '#0d0f12',
+      detailHeadingColor: '#94a3b8',
+      profitColor: '#34d399',
+      expenseColor: '#f87171',
+      tableHeaderBg: '#0d0f12',
+      tableRowHover: '#22272f',
+      chartAccent: '#64748b',
+      modalBg: '#16191e',
+    },
+  },
+  {
+    id: 'dark_amber',
+    nameFr: 'Ambre Foncé',
+    nameRu: 'Тёмный Янтарь',
+    nameHy: 'Մուգ Սաթ',
+    nameKa: 'მუქი ქარვა',
+    primaryHex: '#c2410c',
+    lightPalette: {
+      ...DEFAULT_LIGHT_PALETTE,
+      background: '#fbf8f6',
+      card: '#ffffff',
+      surfaceMuted: '#f3eae4',
+      primary: '#c2410c',
+      primaryForeground: '#ffffff',
+      foreground: '#1c1410',
+      secondaryForeground: '#4b382f',
+      mutedForeground: '#7c655a',
+      border: '#e7d8ce',
+      success: '#059669',
+      warning: '#d97706',
+      headerBg: '#ffffff',
+      headerText: '#1c1410',
+      headerBorder: '#e7d8ce',
+      sidebarBg: '#1a120e',
+      sidebarText: '#f8fafc',
+      navActiveBg: '#c2410c',
+      navActiveText: '#ffffff',
+      detailContainerBg: '#ffffff',
+      metricBoxBg: '#f3eae4',
+      saleReceiptBg: '#fbf8f6',
+      detailHeadingColor: '#9a3412',
+      profitColor: '#059669',
+      expenseColor: '#dc2626',
+      tableHeaderBg: '#f3eae4',
+      tableRowHover: '#f7f1ed',
+      chartAccent: '#c2410c',
+      modalBg: '#ffffff',
+    },
+    darkPalette: {
+      ...DEFAULT_DARK_PALETTE,
+      background: '#100b08',
+      card: '#1a120e',
+      surfaceMuted: '#291d17',
+      primary: '#ea580c',
+      primaryForeground: '#ffffff',
+      foreground: '#faf5f2',
+      secondaryForeground: '#e2d2c8',
+      mutedForeground: '#a89082',
+      border: '#36261e',
+      success: '#34d399',
+      warning: '#fbbf24',
+      headerBg: '#1a120e',
+      headerText: '#faf5f2',
+      headerBorder: '#36261e',
+      sidebarBg: '#1a120e',
+      sidebarText: '#f8fafc',
+      navActiveBg: '#ea580c',
+      navActiveText: '#ffffff',
+      detailContainerBg: '#1a120e',
+      metricBoxBg: '#291d17',
+      saleReceiptBg: '#100b08',
+      detailHeadingColor: '#fb923c',
+      profitColor: '#34d399',
+      expenseColor: '#f87171',
+      tableHeaderBg: '#100b08',
+      tableRowHover: '#291d17',
+      chartAccent: '#ea580c',
+      modalBg: '#1a120e',
     },
   },
 ];
@@ -759,6 +880,8 @@ function hydrateSectionTokens(
     headerBg: rawPalette?.headerBg || card,
     headerText: rawPalette?.headerText || foreground,
     headerBorder: rawPalette?.headerBorder || border,
+    sidebarBg: rawPalette?.sidebarBg || baseDefaults.sidebarBg || card,
+    sidebarText: rawPalette?.sidebarText || baseDefaults.sidebarText || foreground,
     navActiveBg: rawPalette?.navActiveBg || primary,
     navActiveText:
       rawPalette?.navActiveText ||
@@ -784,33 +907,435 @@ function hydrateSectionTokens(
   };
 }
 
+export function areThemePalettesEqual(
+  a?: Partial<ThemePaletteTokens> | null,
+  b?: Partial<ThemePaletteTokens> | null
+): boolean {
+  if (!a || !b) return false;
+  const keys = new Set([
+    ...(Object.keys(a) as (keyof ThemePaletteTokens)[]),
+    ...(Object.keys(b) as (keyof ThemePaletteTokens)[]),
+  ]);
+  for (const key of keys) {
+    const valA = (a[key] || '').trim().toLowerCase();
+    const valB = (b[key] || '').trim().toLowerCase();
+    if (valA !== valB) return false;
+  }
+  return true;
+}
+
+export function findMatchingBrandPresetId(
+  lightPalette?: Partial<ThemePaletteTokens> | null,
+  darkPalette?: Partial<ThemePaletteTokens> | null,
+  palettes: BrandPaletteTemplate[] = BRAND_THEME_PRESETS
+): string | null {
+  if (!lightPalette || !darkPalette) return null;
+  for (const preset of palettes) {
+    if (
+      areThemePalettesEqual(lightPalette, preset.lightPalette) &&
+      areThemePalettesEqual(darkPalette, preset.darkPalette)
+    ) {
+      return preset.id;
+    }
+  }
+  return null;
+}
+
+function hydrateBrandPaletteTemplate(
+  raw: Partial<BrandPaletteTemplate>,
+  fallbackPreset?: BrandPaletteTemplate
+): BrandPaletteTemplate {
+  const baseAccent =
+    raw.primaryHex ||
+    raw.lightPalette?.primary ||
+    fallbackPreset?.primaryHex ||
+    DEFAULT_SYSTEM_THEME_CONFIG.primaryAccentColor;
+
+  const lightPalette = hydrateSectionTokens(
+    fallbackPreset?.lightPalette || DEFAULT_LIGHT_PALETTE,
+    raw.lightPalette,
+    'light',
+    baseAccent
+  );
+  const darkPalette = hydrateSectionTokens(
+    fallbackPreset?.darkPalette || DEFAULT_DARK_PALETTE,
+    raw.darkPalette,
+    'dark',
+    raw.darkPalette?.primary || fallbackPreset?.darkPalette.primary || baseAccent
+  );
+
+  const tpl: BrandPaletteTemplate = {
+    id: (raw.id || fallbackPreset?.id || 'custom').trim(),
+    nameFr: raw.nameFr || fallbackPreset?.nameFr || raw.nameRu || 'Palette',
+    nameRu: raw.nameRu || fallbackPreset?.nameRu || raw.nameFr || 'Палитра',
+    nameHy: raw.nameHy || fallbackPreset?.nameHy || raw.nameFr || raw.nameRu || 'Գունապնակ',
+    nameKa: raw.nameKa || fallbackPreset?.nameKa || raw.nameFr || raw.nameRu || 'პალიტრა',
+    primaryHex: lightPalette.primary || baseAccent,
+    lightPalette,
+    darkPalette,
+  };
+  if (raw.isCustom === true || (!fallbackPreset && raw.isCustom !== false)) {
+    tpl.isCustom = true;
+  }
+  if (typeof raw.updatedAt === 'string' && raw.updatedAt) {
+    tpl.updatedAt = raw.updatedAt;
+  }
+  return tpl;
+}
+
+export function resolveBrandPalettes(
+  rawPalettes?: Partial<BrandPaletteTemplate>[] | null
+): BrandPaletteTemplate[] {
+  const factoryMap = new Map<string, BrandPaletteTemplate>(
+    BRAND_THEME_PRESETS.map((p) => [p.id, p])
+  );
+
+  if (!Array.isArray(rawPalettes) || rawPalettes.length === 0) {
+    return BRAND_THEME_PRESETS.map((p) => hydrateBrandPaletteTemplate(p, p));
+  }
+
+  const seenIds = new Set<string>();
+  const resolved: BrandPaletteTemplate[] = [];
+
+  for (const rawItem of rawPalettes) {
+    if (!rawItem || typeof rawItem.id !== 'string' || !rawItem.id.trim()) continue;
+    const cleanId = rawItem.id.trim();
+    if (!rawItem.isCustom && RETIRED_BUILTIN_PRESET_IDS.has(cleanId)) continue;
+    if (seenIds.has(cleanId)) continue;
+    seenIds.add(cleanId);
+    resolved.push(hydrateBrandPaletteTemplate(rawItem, factoryMap.get(cleanId)));
+  }
+
+  for (const factoryPreset of BRAND_THEME_PRESETS) {
+    if (!seenIds.has(factoryPreset.id)) {
+      resolved.push(hydrateBrandPaletteTemplate(factoryPreset, factoryPreset));
+    }
+  }
+
+  return resolved;
+}
+
 export function resolveSystemThemeConfig(
   raw?: Partial<SystemThemeConfig> | null
 ): SystemThemeConfig {
   const baseAccent = raw?.primaryAccentColor || DEFAULT_SYSTEM_THEME_CONFIG.primaryAccentColor;
-  const lightPalette = hydrateSectionTokens(
+  const brandPalettes = resolveBrandPalettes(raw?.brandPalettes);
+  const defaultPreset =
+    brandPalettes.find((p) => p.id === DEFAULT_BRAND_PRESET_ID) || brandPalettes[0];
+
+  const rawActiveId = typeof raw?.activePresetId === 'string' ? raw.activePresetId.trim() : '';
+  const hasActiveInPalettes = Boolean(
+    rawActiveId && brandPalettes.some((p) => p.id === rawActiveId)
+  );
+  const isRetiredActivePreset = Boolean(
+    rawActiveId && !hasActiveInPalettes && RETIRED_BUILTIN_PRESET_IDS.has(rawActiveId)
+  );
+  const hasExplicitPaletteData = Boolean(
+    raw?.lightPalette || raw?.darkPalette || raw?.primaryAccentColor
+  );
+  const matchedActivePreset = hasActiveInPalettes
+    ? brandPalettes.find((p) => p.id === rawActiveId)
+    : undefined;
+
+  let lightPalette = hydrateSectionTokens(
     DEFAULT_LIGHT_PALETTE,
     raw?.lightPalette,
     'light',
     baseAccent
   );
-  const darkPalette = hydrateSectionTokens(
+  let darkPalette = hydrateSectionTokens(
     DEFAULT_DARK_PALETTE,
     raw?.darkPalette,
     'dark',
     baseAccent
   );
+  let effectivePrimaryAccent = baseAccent;
+
+  if (isRetiredActivePreset && defaultPreset) {
+    lightPalette = { ...defaultPreset.lightPalette };
+    darkPalette = { ...defaultPreset.darkPalette };
+    effectivePrimaryAccent = defaultPreset.lightPalette.primary || defaultPreset.primaryHex;
+  } else if (!hasExplicitPaletteData) {
+    const seedPreset = matchedActivePreset || defaultPreset;
+    if (seedPreset) {
+      lightPalette = { ...seedPreset.lightPalette };
+      darkPalette = { ...seedPreset.darkPalette };
+      effectivePrimaryAccent = seedPreset.lightPalette.primary || seedPreset.primaryHex;
+    }
+  }
+
+  const matchedPresetId = findMatchingBrandPresetId(lightPalette, darkPalette, brandPalettes);
+  const activePresetId = hasActiveInPalettes
+    ? rawActiveId
+    : isRetiredActivePreset
+    ? defaultPreset?.id || DEFAULT_BRAND_PRESET_ID
+    : matchedPresetId || defaultPreset?.id || DEFAULT_BRAND_PRESET_ID;
 
   return {
-    ...DEFAULT_SYSTEM_THEME_CONFIG,
-    ...(raw || {}),
-    primaryAccentColor: baseAccent,
+    primaryAccentColor: effectivePrimaryAccent,
+    cardBorderRadius: raw?.cardBorderRadius || DEFAULT_SYSTEM_THEME_CONFIG.cardBorderRadius,
+    buttonBorderRadius: raw?.buttonBorderRadius || DEFAULT_SYSTEM_THEME_CONFIG.buttonBorderRadius,
+    cardPadding: raw?.cardPadding || DEFAULT_SYSTEM_THEME_CONFIG.cardPadding,
+    sectionGap: raw?.sectionGap || DEFAULT_SYSTEM_THEME_CONFIG.sectionGap,
+    defaultInventoryViewMode:
+      raw?.defaultInventoryViewMode || DEFAULT_SYSTEM_THEME_CONFIG.defaultInventoryViewMode,
     cerfaAdjustments: {
       ...DEFAULT_SYSTEM_THEME_CONFIG.cerfaAdjustments,
       ...(raw?.cerfaAdjustments || {}),
     },
     lightPalette,
     darkPalette,
+    activePresetId,
+    brandPalettes,
+    ...(typeof raw?.updatedAt === 'string' && raw.updatedAt ? { updatedAt: raw.updatedAt } : {}),
+    ...(typeof raw?.updatedBy === 'string' && raw.updatedBy ? { updatedBy: raw.updatedBy } : {}),
+  };
+}
+
+export function updateDraftPaletteToken(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  mode: 'light' | 'dark',
+  token: keyof ThemePaletteTokens,
+  rawHex: string,
+  activeThemeMode: 'light' | 'dark'
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const targetKey = mode === 'light' ? 'lightPalette' : 'darkPalette';
+  const currentPalette =
+    resolved[targetKey] || (mode === 'light' ? DEFAULT_LIGHT_PALETTE : DEFAULT_DARK_PALETTE);
+  const updatedPalette: ThemePaletteTokens = {
+    ...currentPalette,
+    [token]: rawHex,
+  };
+  if (token === 'primary') {
+    updatedPalette.primaryForeground = getContrastForeground(rawHex);
+  }
+
+  return {
+    ...resolved,
+    primaryAccentColor:
+      token === 'primary' && mode === activeThemeMode ? rawHex : resolved.primaryAccentColor,
+    [targetKey]: updatedPalette,
+  };
+}
+
+export function selectBrandPaletteInDraft(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  paletteId: string
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const brandPalettes = resolved.brandPalettes || resolveBrandPalettes();
+  const target = brandPalettes.find((p) => p.id === paletteId);
+  if (!target) return resolved;
+
+  return {
+    ...resolved,
+    primaryAccentColor: target.lightPalette.primary || target.primaryHex,
+    lightPalette: { ...target.lightPalette },
+    darkPalette: { ...target.darkPalette },
+    activePresetId: target.id,
+    brandPalettes,
+  };
+}
+
+export function commitSelectedPaletteOnSave(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  nowIso: string = new Date().toISOString()
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const brandPalettes = resolved.brandPalettes || resolveBrandPalettes();
+  const targetId =
+    resolved.activePresetId && brandPalettes.some((p) => p.id === resolved.activePresetId)
+      ? resolved.activePresetId
+      : brandPalettes[0]?.id || DEFAULT_BRAND_PRESET_ID;
+
+  const lightPalette = resolved.lightPalette || DEFAULT_LIGHT_PALETTE;
+  const darkPalette = resolved.darkPalette || DEFAULT_DARK_PALETTE;
+
+  const updatedPalettes = brandPalettes.map((palette) =>
+    palette.id === targetId
+      ? {
+          ...palette,
+          primaryHex: lightPalette.primary || resolved.primaryAccentColor,
+          lightPalette: { ...lightPalette },
+          darkPalette: { ...darkPalette },
+          updatedAt: nowIso,
+        }
+      : palette
+  );
+
+  return {
+    ...resolved,
+    activePresetId: targetId,
+    brandPalettes: updatedPalettes,
+  };
+}
+
+export function resetSelectedPaletteToFactory(
+  config: Partial<SystemThemeConfig> | null | undefined
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const brandPalettes = resolved.brandPalettes || resolveBrandPalettes();
+  const targetId =
+    resolved.activePresetId && brandPalettes.some((p) => p.id === resolved.activePresetId)
+      ? resolved.activePresetId
+      : brandPalettes[0]?.id || DEFAULT_BRAND_PRESET_ID;
+
+  const factoryPreset = BRAND_THEME_PRESETS.find((p) => p.id === targetId);
+  const resetLight = { ...(factoryPreset?.lightPalette || DEFAULT_LIGHT_PALETTE) };
+  const resetDark = { ...(factoryPreset?.darkPalette || DEFAULT_DARK_PALETTE) };
+  const resetPrimaryHex = factoryPreset?.primaryHex || DEFAULT_SYSTEM_THEME_CONFIG.primaryAccentColor;
+
+  const updatedPalettes = brandPalettes.map((palette) => {
+    if (palette.id !== targetId) return palette;
+    const next: BrandPaletteTemplate = {
+      ...palette,
+      primaryHex: resetPrimaryHex,
+      lightPalette: resetLight,
+      darkPalette: resetDark,
+    };
+    delete next.updatedAt;
+    return next;
+  });
+
+  return {
+    ...resolved,
+    primaryAccentColor: resetPrimaryHex,
+    lightPalette: resetLight,
+    darkPalette: resetDark,
+    activePresetId: targetId,
+    brandPalettes: updatedPalettes,
+  };
+}
+
+export function createBrandPaletteTemplate(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  name: string,
+  nowIso: string = new Date().toISOString()
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const trimmed = name.trim();
+  if (!trimmed) return resolved;
+
+  const brandPalettes = resolved.brandPalettes || resolveBrandPalettes();
+  const slugBase = trimmed
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 24);
+  const newId = `custom_${slugBase || 'palette'}_${Date.now().toString(36)}`;
+  const lightPalette = { ...(resolved.lightPalette || DEFAULT_LIGHT_PALETTE) };
+  const darkPalette = { ...(resolved.darkPalette || DEFAULT_DARK_PALETTE) };
+
+  const newTemplate: BrandPaletteTemplate = {
+    id: newId,
+    nameFr: trimmed,
+    nameRu: trimmed,
+    nameHy: trimmed,
+    nameKa: trimmed,
+    primaryHex: lightPalette.primary || resolved.primaryAccentColor,
+    lightPalette,
+    darkPalette,
+    isCustom: true,
+    updatedAt: nowIso,
+  };
+
+  return {
+    ...resolved,
+    activePresetId: newId,
+    brandPalettes: [...brandPalettes, newTemplate],
+  };
+}
+
+export function renameBrandPaletteTemplate(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  paletteId: string,
+  newName: string,
+  nowIso: string = new Date().toISOString()
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const trimmed = newName.trim();
+  if (!trimmed) return resolved;
+
+  const brandPalettes = (resolved.brandPalettes || resolveBrandPalettes()).map((p) =>
+    p.id === paletteId
+      ? {
+          ...p,
+          nameFr: trimmed,
+          nameRu: trimmed,
+          nameHy: trimmed,
+          nameKa: trimmed,
+          updatedAt: nowIso,
+        }
+      : p
+  );
+
+  return {
+    ...resolved,
+    brandPalettes,
+  };
+}
+
+export function deleteCustomBrandPaletteTemplate(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  paletteId: string
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(config);
+  const brandPalettes = resolved.brandPalettes || resolveBrandPalettes();
+  const target = brandPalettes.find((p) => p.id === paletteId);
+  if (!target || !target.isCustom) return resolved;
+
+  const remaining = brandPalettes.filter((p) => p.id !== paletteId);
+  const nextActive =
+    resolved.activePresetId === paletteId
+      ? remaining[0] || BRAND_THEME_PRESETS[0]
+      : remaining.find((p) => p.id === resolved.activePresetId) || remaining[0];
+
+  return {
+    ...resolved,
+    primaryAccentColor: nextActive.lightPalette.primary || nextActive.primaryHex,
+    lightPalette: { ...nextActive.lightPalette },
+    darkPalette: { ...nextActive.darkPalette },
+    activePresetId: nextActive.id,
+    brandPalettes: remaining,
+  };
+}
+
+export function normalizeGarageBrandPaletteId(
+  selectedBrandPaletteId?: string | null,
+  brandPalettes: BrandPaletteTemplate[] = resolveBrandPalettes()
+): string {
+  const cleanId = (selectedBrandPaletteId || '').trim();
+  if (!cleanId || cleanId === 'default') {
+    return '';
+  }
+  if (brandPalettes.some((p) => p.id === cleanId)) {
+    return cleanId;
+  }
+  const cobaltFallback = brandPalettes.find((p) => p.id === DEFAULT_BRAND_PRESET_ID);
+  return cobaltFallback?.id || brandPalettes[0]?.id || DEFAULT_BRAND_PRESET_ID;
+}
+
+export function resolveEffectiveSystemThemeForGarage(
+  systemConfig: Partial<SystemThemeConfig> | null | undefined,
+  selectedBrandPaletteId?: string | null
+): SystemThemeConfig {
+  const resolved = resolveSystemThemeConfig(systemConfig);
+  const brandPalettes = resolved.brandPalettes || resolveBrandPalettes();
+  const normalizedId = normalizeGarageBrandPaletteId(selectedBrandPaletteId, brandPalettes);
+  if (!normalizedId) {
+    return resolved;
+  }
+  const chosen = brandPalettes.find((p) => p.id === normalizedId);
+  if (!chosen) {
+    return resolved;
+  }
+  return {
+    ...resolved,
+    primaryAccentColor: chosen.lightPalette.primary || chosen.primaryHex,
+    lightPalette: { ...chosen.lightPalette },
+    darkPalette: { ...chosen.darkPalette },
+    activePresetId: chosen.id,
   };
 }
 
@@ -892,6 +1417,53 @@ export function computeAdminDashboardMetrics(
   };
 }
 
+export function getSystemThemeSignature(
+  config: Partial<SystemThemeConfig> | null | undefined
+): string {
+  const resolved = resolveSystemThemeConfig(config);
+  return JSON.stringify({
+    primaryAccentColor: resolved.primaryAccentColor,
+    cardBorderRadius: resolved.cardBorderRadius,
+    buttonBorderRadius: resolved.buttonBorderRadius,
+    cardPadding: resolved.cardPadding,
+    sectionGap: resolved.sectionGap,
+    defaultInventoryViewMode: resolved.defaultInventoryViewMode,
+    activePresetId: resolved.activePresetId,
+    lightPalette: resolved.lightPalette,
+    darkPalette: resolved.darkPalette,
+    brandPalettes: (resolved.brandPalettes || []).map((p) => ({
+      id: p.id,
+      nameFr: p.nameFr,
+      nameRu: p.nameRu,
+      nameHy: p.nameHy,
+      nameKa: p.nameKa,
+      primaryHex: p.primaryHex,
+      isCustom: Boolean(p.isCustom),
+      lightPalette: p.lightPalette,
+      darkPalette: p.darkPalette,
+    })),
+  });
+}
+
+export function getAppliedThemeCssSignature(
+  config: Partial<SystemThemeConfig> | null | undefined,
+  themeMode: 'dark' | 'light'
+): string {
+  const resolved = resolveSystemThemeConfig(config);
+  const palette =
+    themeMode === 'light'
+      ? resolved.lightPalette || DEFAULT_LIGHT_PALETTE
+      : resolved.darkPalette || DEFAULT_DARK_PALETTE;
+  return JSON.stringify({
+    themeMode,
+    cardBorderRadius: resolved.cardBorderRadius,
+    buttonBorderRadius: resolved.buttonBorderRadius,
+    cardPadding: resolved.cardPadding,
+    sectionGap: resolved.sectionGap,
+    palette,
+  });
+}
+
 export function applySystemThemeVariables(
   config: SystemThemeConfig,
   themeMode?: 'dark' | 'light'
@@ -933,6 +1505,8 @@ export function applySystemThemeVariables(
   root.style.setProperty('--ag-header-bg', palette.headerBg || palette.card);
   root.style.setProperty('--ag-header-text', palette.headerText || palette.foreground);
   root.style.setProperty('--ag-header-border', palette.headerBorder || palette.border);
+  root.style.setProperty('--ag-sidebar-bg', palette.sidebarBg || palette.headerBg || palette.card);
+  root.style.setProperty('--ag-sidebar-text', palette.sidebarText || palette.headerText || palette.foreground);
   root.style.setProperty('--ag-nav-active-bg', palette.navActiveBg || palette.primary);
   root.style.setProperty(
     '--ag-nav-active-text',
