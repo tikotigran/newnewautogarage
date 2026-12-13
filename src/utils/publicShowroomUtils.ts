@@ -20,6 +20,7 @@ import {
   matchesFrenchDepartmentPostalCode,
   normalizeFrenchText,
 } from './geoUtils';
+import { sanitizeStringList } from './vehicleEquipmentCatalog';
 
 export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'id',
@@ -53,6 +54,13 @@ export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'powerHp',
   'critAir',
   'color',
+  'exteriorColor',
+  'paintType',
+  'interiorColor',
+  'seatMaterial',
+  'vehicleCondition',
+  'completedRepairs',
+  'equipments',
   'warrantyMonths',
   'sellingPrice',
   'description',
@@ -1162,6 +1170,13 @@ export function extractPublicListingSpecs(input: {
   fiscalPowerCv?: unknown;
   powerHp?: unknown;
   critAir?: unknown;
+  exteriorColor?: unknown;
+  paintType?: unknown;
+  interiorColor?: unknown;
+  seatMaterial?: unknown;
+  vehicleCondition?: unknown;
+  completedRepairs?: unknown;
+  equipments?: unknown;
   warrantyMonths?: unknown;
 }): Pick<
   PublicVehicleListing,
@@ -1174,6 +1189,13 @@ export function extractPublicListingSpecs(input: {
   | 'fiscalPowerCv'
   | 'powerHp'
   | 'critAir'
+  | 'exteriorColor'
+  | 'paintType'
+  | 'interiorColor'
+  | 'seatMaterial'
+  | 'vehicleCondition'
+  | 'completedRepairs'
+  | 'equipments'
   | 'warrantyMonths'
 > {
   const versionConstructeur =
@@ -1194,6 +1216,28 @@ export function extractPublicListingSpecs(input: {
   const fiscalPowerCv = sanitizeBoundedInt(input.fiscalPowerCv, 1, 200);
   const powerHp = sanitizeBoundedInt(input.powerHp, 1, 5000);
   const critAir = normalizeCritAir(input.critAir);
+  const exteriorColor =
+    typeof input.exteriorColor === 'string'
+      ? input.exteriorColor.trim().slice(0, 60)
+      : '';
+  const paintType =
+    typeof input.paintType === 'string'
+      ? input.paintType.trim().slice(0, 60)
+      : '';
+  const interiorColor =
+    typeof input.interiorColor === 'string'
+      ? input.interiorColor.trim().slice(0, 60)
+      : '';
+  const seatMaterial =
+    typeof input.seatMaterial === 'string'
+      ? input.seatMaterial.trim().slice(0, 60)
+      : '';
+  const vehicleCondition =
+    typeof input.vehicleCondition === 'string'
+      ? input.vehicleCondition.trim().slice(0, 60)
+      : '';
+  const completedRepairs = sanitizeStringList(input.completedRepairs, 30, 60);
+  const equipments = sanitizeStringList(input.equipments, 150, 80);
   const warrantyMonths = sanitizeBoundedInt(input.warrantyMonths, 1, 120);
 
   return {
@@ -1206,6 +1250,13 @@ export function extractPublicListingSpecs(input: {
     ...(fiscalPowerCv !== undefined ? { fiscalPowerCv } : {}),
     ...(powerHp !== undefined ? { powerHp } : {}),
     ...(critAir !== undefined ? { critAir } : {}),
+    ...(exteriorColor ? { exteriorColor } : {}),
+    ...(paintType ? { paintType } : {}),
+    ...(interiorColor ? { interiorColor } : {}),
+    ...(seatMaterial ? { seatMaterial } : {}),
+    ...(vehicleCondition ? { vehicleCondition } : {}),
+    ...(completedRepairs.length > 0 ? { completedRepairs } : {}),
+    ...(equipments.length > 0 ? { equipments } : {}),
     ...(warrantyMonths !== undefined ? { warrantyMonths } : {}),
   };
 }
@@ -1251,6 +1302,8 @@ export function buildPublicListingPayload(params: {
     'Modèle';
   const safeGarageTitle = String(garage.title || 'Garage').trim().slice(0, 120) || 'Garage';
 
+  const resolvedExteriorColor = String(vehicle.exteriorColor || vehicle.color || '').trim().slice(0, 60);
+
   const specs = extractPublicListingSpecs({
     versionConstructeur: vehicle.versionConstructeur || vehicle.commercialDesignation || '',
     finitionConstructeur: vehicle.finitionConstructeur || vehicle.trim || '',
@@ -1261,6 +1314,13 @@ export function buildPublicListingPayload(params: {
     fiscalPowerCv: vehicle.fiscalPowerCv,
     powerHp: vehicle.powerHp,
     critAir: vehicle.critAir,
+    exteriorColor: resolvedExteriorColor,
+    paintType: vehicle.paintType,
+    interiorColor: vehicle.interiorColor,
+    seatMaterial: vehicle.seatMaterial,
+    vehicleCondition: vehicle.vehicleCondition,
+    completedRepairs: vehicle.completedRepairs,
+    equipments: vehicle.equipments,
     warrantyMonths: vehicle.warrantyMonths,
   });
 
@@ -1293,7 +1353,7 @@ export function buildPublicListingPayload(params: {
     fuelType: String(vehicle.fuelType || '').trim().slice(0, 60),
     transmission: String(vehicle.gearbox || '').trim().slice(0, 60),
     ...specs,
-    color: String(vehicle.color || '').trim().slice(0, 60),
+    color: resolvedExteriorColor,
     sellingPrice,
     description: String(vehicle.publicDescription || '').trim().slice(0, 3000),
     photos: sanitizePublicPhotos(vehicle.photos),
@@ -1322,6 +1382,13 @@ export interface StandaloneListingInput {
   powerHp?: number | string;
   critAir?: string;
   color?: string;
+  exteriorColor?: string;
+  paintType?: string;
+  interiorColor?: string;
+  seatMaterial?: string;
+  vehicleCondition?: string;
+  completedRepairs?: string[];
+  equipments?: string[];
   warrantyMonths?: number | string;
   sellingPrice: number | string;
   description?: string;
@@ -1368,6 +1435,8 @@ export function buildStandalonePublicListingPayload(params: {
   const safeId = SAFE_ID_REGEX.test(listingId.trim())
     ? listingId.trim()
     : `standalone_${Date.now()}`;
+  const resolvedExteriorColor = String(input.exteriorColor || input.color || '').trim().slice(0, 60);
+
   const specs = extractPublicListingSpecs({
     versionConstructeur: input.versionConstructeur || input.commercialDesignation || '',
     finitionConstructeur: input.finitionConstructeur || '',
@@ -1378,6 +1447,13 @@ export function buildStandalonePublicListingPayload(params: {
     fiscalPowerCv: input.fiscalPowerCv,
     powerHp: input.powerHp,
     critAir: input.critAir,
+    exteriorColor: resolvedExteriorColor,
+    paintType: input.paintType,
+    interiorColor: input.interiorColor,
+    seatMaterial: input.seatMaterial,
+    vehicleCondition: input.vehicleCondition,
+    completedRepairs: input.completedRepairs,
+    equipments: input.equipments,
     warrantyMonths: input.warrantyMonths,
   });
 
@@ -1418,7 +1494,7 @@ export function buildStandalonePublicListingPayload(params: {
     fuelType: String(input.fuelType || '').trim().slice(0, 60),
     transmission: String(input.transmission || '').trim().slice(0, 60),
     ...specs,
-    color: String(input.color || '').trim().slice(0, 60),
+    color: resolvedExteriorColor,
     sellingPrice: Math.max(0, Math.round((Number(input.sellingPrice) || 0) * 100) / 100),
     description: String(input.description || '').trim().slice(0, 3000),
     photos: sanitizePublicPhotos(input.photos),
@@ -1740,7 +1816,11 @@ export interface PublicTechnicalSpecRow {
     | 'bodyType'
     | 'doors'
     | 'seats'
+    | 'vehicleCondition'
     | 'color'
+    | 'paintType'
+    | 'interiorColor'
+    | 'seatMaterial'
     | 'warranty';
   label: string;
   value: string;
@@ -1765,7 +1845,12 @@ export function buildPublicVehicleTechnicalRows(
     | 'bodyType'
     | 'doors'
     | 'seats'
+    | 'vehicleCondition'
     | 'color'
+    | 'exteriorColor'
+    | 'paintType'
+    | 'interiorColor'
+    | 'seatMaterial'
     | 'warrantyMonths'
   > | null | undefined
 ): PublicTechnicalSpecRow[] {
@@ -1774,6 +1859,7 @@ export function buildPublicVehicleTechnicalRows(
   const formattedFirstReg = formatFirstRegistrationDate(listing.firstRegistrationDate);
   const versionText = (listing.versionConstructeur || listing.commercialDesignation || '').trim();
   const finitionText = (listing.finitionConstructeur || '').trim();
+  const resolvedExteriorColor = (listing.exteriorColor || listing.color || '').trim();
   const rows: PublicTechnicalSpecRow[] = [];
 
   if (listing.brand?.trim()) {
@@ -1801,8 +1887,32 @@ export function buildPublicVehicleTechnicalRows(
   if (listing.seats && listing.seats > 0) {
     rows.push({ key: 'seats', label: 'Nombre de places', value: String(listing.seats) });
   }
-  if (listing.color?.trim()) {
-    rows.push({ key: 'color', label: 'Couleur', value: listing.color.trim() });
+  if (listing.vehicleCondition?.trim()) {
+    rows.push({
+      key: 'vehicleCondition',
+      label: 'État du véhicule',
+      value: listing.vehicleCondition.trim(),
+    });
+  }
+  if (resolvedExteriorColor) {
+    rows.push({ key: 'color', label: 'Couleur extérieure', value: resolvedExteriorColor });
+  }
+  if (listing.paintType?.trim()) {
+    rows.push({ key: 'paintType', label: 'Type de peinture', value: listing.paintType.trim() });
+  }
+  if (listing.interiorColor?.trim()) {
+    rows.push({
+      key: 'interiorColor',
+      label: 'Couleur intérieure',
+      value: listing.interiorColor.trim(),
+    });
+  }
+  if (listing.seatMaterial?.trim()) {
+    rows.push({
+      key: 'seatMaterial',
+      label: 'Matière des sièges',
+      value: listing.seatMaterial.trim(),
+    });
   }
   if (listing.warrantyMonths && listing.warrantyMonths > 0) {
     rows.push({
@@ -2465,6 +2575,11 @@ export function arePublicListingsEqualForSync(
     (a.powerHp ?? null) !== (b.powerHp ?? null) ||
     (a.critAir ?? '') !== (b.critAir ?? '') ||
     (a.color || '') !== (b.color || '') ||
+    (a.exteriorColor || '') !== (b.exteriorColor || '') ||
+    (a.paintType || '') !== (b.paintType || '') ||
+    (a.interiorColor || '') !== (b.interiorColor || '') ||
+    (a.seatMaterial || '') !== (b.seatMaterial || '') ||
+    (a.vehicleCondition || '') !== (b.vehicleCondition || '') ||
     (a.warrantyMonths ?? null) !== (b.warrantyMonths ?? null) ||
     Number(a.sellingPrice ?? 0) !== Number(b.sellingPrice ?? 0) ||
     (a.description || '') !== (b.description || '') ||
@@ -2473,12 +2588,50 @@ export function arePublicListingsEqualForSync(
     return false;
   }
 
-  const photosA = Array.isArray(a.photos) ? a.photos : [];
-  const photosB = Array.isArray(b.photos) ? b.photos : [];
-  if (photosA.length !== photosB.length) return false;
-  for (let i = 0; i < photosA.length; i += 1) {
-    if (photosA[i] !== photosB[i]) return false;
-  }
+  const arraysEqual = (arrA?: readonly string[], arrB?: readonly string[]) => {
+    const listA = Array.isArray(arrA) ? arrA : [];
+    const listB = Array.isArray(arrB) ? arrB : [];
+    if (listA.length !== listB.length) return false;
+    for (let i = 0; i < listA.length; i += 1) {
+      if (listA[i] !== listB[i]) return false;
+    }
+    return true;
+  };
+
+  if (!arraysEqual(a.photos, b.photos)) return false;
+  if (!arraysEqual(a.completedRepairs, b.completedRepairs)) return false;
+  if (!arraysEqual(a.equipments, b.equipments)) return false;
 
   return true;
 }
+
+export function resolvePublicCardSubtitle(
+  brand?: string,
+  model?: string,
+  commercialDesignation?: string
+): string {
+  const cleanSubtitle = (commercialDesignation || '').trim().replace(/\s+/g, ' ');
+  if (!cleanSubtitle) return '';
+
+  const normalize = (val: string) =>
+    val
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+
+  const normSub = normalize(cleanSubtitle);
+  const normBrand = normalize(brand || '');
+  const normModel = normalize(model || '');
+  const normTitle = normalize(`${brand || ''} ${model || ''}`);
+
+  if (
+    normSub === normModel ||
+    normSub === normBrand ||
+    (normTitle && normTitle.includes(normSub))
+  ) {
+    return '';
+  }
+
+  return cleanSubtitle;
+}
+

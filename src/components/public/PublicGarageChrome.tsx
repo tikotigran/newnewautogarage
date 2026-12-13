@@ -1,5 +1,5 @@
 import React from 'react';
-import { CarFront, MessageCircle, Phone } from 'lucide-react';
+import { CarFront, MessageCircle, Phone, Store } from 'lucide-react';
 import { PublicGarageProfile, PublicVehicleListing } from '../../types/garage';
 import {
   buildPublicReprisePath,
@@ -10,6 +10,7 @@ import {
   getPublicListingId,
   isGarageRepriseEnabled,
   normalizeWhatsappHref,
+  resolvePublicCardSubtitle,
   sanitizeWeeklySchedule,
 } from '../../utils/publicShowroomUtils';
 
@@ -464,13 +465,19 @@ export const PublicGarageVehicleCard: React.FC<PublicGarageVehicleCardProps> = (
     .filter(Boolean)
     .join(' · ');
 
+  const subtitle = resolvePublicCardSubtitle(
+    listing.brand,
+    listing.model,
+    listing.commercialDesignation
+  );
+
   return (
     <article
       data-testid={`showroom-vehicle-card-${listingId}`}
       onClick={() => onSelect(listing)}
       className="group bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-stone-300 transition flex flex-col cursor-pointer"
     >
-      <div className="relative aspect-[4/3] w-full bg-stone-100 overflow-hidden">
+      <div className="relative aspect-[16/10] w-full bg-stone-100 overflow-hidden">
         {!isBroken ? (
           <img
             src={thumb}
@@ -481,7 +488,7 @@ export const PublicGarageVehicleCard: React.FC<PublicGarageVehicleCardProps> = (
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
-            <CarFront className="w-10 h-10 stroke-[1.5]" />
+            <CarFront className="w-9 h-9 stroke-[1.5]" />
             <span className="text-xs font-medium text-slate-500">
               {listing.brand} {listing.model}
             </span>
@@ -489,31 +496,31 @@ export const PublicGarageVehicleCard: React.FC<PublicGarageVehicleCardProps> = (
         )}
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-        <div className="space-y-1">
+      <div className="px-3.5 py-3 flex-1 flex flex-col justify-between gap-2">
+        <div className="space-y-0.5">
           <div className="flex items-start justify-between gap-2.5">
-            <h3 className="text-base font-bold text-slate-900 leading-snug">
+            <h3 className="text-[15px] font-bold text-slate-900 leading-tight">
               {listing.brand} {listing.model}
             </h3>
-            <span className="text-base font-extrabold text-slate-950 tabular-nums shrink-0">
+            <span className="text-[15px] font-extrabold text-slate-950 tabular-nums shrink-0 leading-tight">
               {(listing.sellingPrice ?? 0) > 0
                 ? `${listing.sellingPrice.toLocaleString('fr-FR')} €`
                 : '—'}
             </span>
           </div>
 
-          {listing.commercialDesignation && (
+          {subtitle && (
             <p className="text-xs font-medium text-slate-600 truncate">
-              {listing.commercialDesignation}
+              {subtitle}
             </p>
           )}
 
-          <p className="text-xs text-slate-500 tabular-nums pt-0.5">
+          <p className="text-xs text-slate-500 tabular-nums truncate pt-0.5">
             {specsSummary}
           </p>
         </div>
 
-        <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs font-bold">
+        <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2 text-xs font-bold">
           <span style={{ color: accentColor }}>
             Voir la fiche →
           </span>
@@ -522,6 +529,126 @@ export const PublicGarageVehicleCard: React.FC<PublicGarageVehicleCardProps> = (
               {listing.powerHp} ch
             </span>
           )}
+        </div>
+      </div>
+    </article>
+  );
+};
+
+interface PublicGarageVehicleListCardProps {
+  listing: PublicVehicleListing;
+  accentColor: string;
+  garageName?: string;
+  garageCity?: string;
+  imageFailed: boolean;
+  onImageError: (listingId: string) => void;
+  onSelect: (listing: PublicVehicleListing) => void;
+}
+
+export const PublicGarageVehicleListCard: React.FC<PublicGarageVehicleListCardProps> = ({
+  listing,
+  accentColor,
+  garageName,
+  garageCity,
+  imageFailed,
+  onImageError,
+  onSelect,
+}) => {
+  const listingId = getPublicListingId(listing);
+  const thumb = listing.photos?.[0];
+  const isBroken = !thumb || imageFailed;
+  const specColumns: Array<{ label: string; value: string }> = [
+    { label: 'Année', value: listing.year ? String(listing.year) : '—' },
+    {
+      label: 'Kilométrage',
+      value: `${(listing.mileage ?? 0).toLocaleString('fr-FR')} km`,
+    },
+    ...(listing.fuelType ? [{ label: 'Énergie', value: listing.fuelType }] : []),
+    ...(listing.transmission
+      ? [{ label: 'Boîte de vitesses', value: listing.transmission }]
+      : []),
+    ...(listing.powerHp && listing.powerHp > 0
+      ? [{ label: 'Puissance', value: `${listing.powerHp} ch` }]
+      : []),
+  ];
+
+  const garageDisplay = [garageName || listing.garageTitle, garageCity]
+    .filter(Boolean)
+    .join(' · ');
+  const subtitle = resolvePublicCardSubtitle(
+    listing.brand,
+    listing.model,
+    listing.commercialDesignation
+  );
+
+  return (
+    <article
+      data-testid={`showroom-vehicle-list-card-${listingId}`}
+      onClick={() => onSelect(listing)}
+      className="group bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-stone-300 transition flex flex-col sm:flex-row cursor-pointer p-2.5 sm:p-3 gap-3 sm:gap-5"
+    >
+      <div className="relative w-full sm:w-64 md:w-72 shrink-0 aspect-[16/10] rounded-xl bg-stone-100 overflow-hidden">
+        {!isBroken ? (
+          <img
+            src={thumb}
+            alt={`${listing.brand} ${listing.model}`}
+            referrerPolicy="no-referrer"
+            onError={() => onImageError(listingId)}
+            className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+            <CarFront className="w-9 h-9 stroke-[1.5]" />
+            <span className="text-xs font-medium text-slate-500">
+              {listing.brand} {listing.model}
+            </span>
+          </div>
+        )}
+      </div>
+
+      <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5 px-1 sm:px-0 gap-3">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="text-base sm:text-[17px] font-bold text-slate-900 leading-tight truncate">
+              {listing.brand} {listing.model}
+            </h3>
+            {subtitle && (
+              <p className="text-xs sm:text-[13px] font-medium text-slate-600 truncate mt-0.5">
+                {subtitle}
+              </p>
+            )}
+          </div>
+          <span className="text-lg sm:text-xl font-extrabold text-slate-950 tabular-nums shrink-0 leading-tight">
+            {(listing.sellingPrice ?? 0) > 0
+              ? `${listing.sellingPrice.toLocaleString('fr-FR')} €`
+              : '—'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-start gap-x-6 gap-y-2">
+          {specColumns.map((col) => (
+            <div key={col.label} className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400 leading-none">
+                {col.label}
+              </div>
+              <div className="text-xs sm:text-[13px] font-semibold text-slate-800 tabular-nums mt-1 truncate">
+                {col.value}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 min-w-0 truncate">
+            <Store className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span className="truncate">{garageDisplay || 'Concession partenaire'}</span>
+          </span>
+          <span
+            style={{ color: accentColor }}
+            className="text-xs sm:text-[13px] font-bold shrink-0 group-hover:underline"
+          >
+            Voir la fiche →
+          </span>
         </div>
       </div>
     </article>

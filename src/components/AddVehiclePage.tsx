@@ -29,6 +29,7 @@ import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
 import { LocaleDateInput } from './LocaleDateInput';
 import { SellerProfileSelector } from './SellerProfileSelector';
+import { VehicleSpecsAndRepairsFields } from './VehicleSpecsAndRepairsFields';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { fetchGarageSettingsFromCloud, getGarageSettings } from '../services/garageService';
 import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
@@ -228,6 +229,23 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   );
   const [absenceReason, setAbsenceReason] = useState(() => initialVehicle?.absenceReason || '');
 
+  // Condition, Repairs, Exterior/Interior & Equipment Options
+  const [vehicleCondition, setVehicleCondition] = useState(
+    () => initialVehicle?.vehicleCondition || ''
+  );
+  const [completedRepairs, setCompletedRepairs] = useState<string[]>(
+    () => initialVehicle?.completedRepairs || []
+  );
+  const [exteriorColor, setExteriorColor] = useState(
+    () => initialVehicle?.exteriorColor || initialVehicle?.color || ''
+  );
+  const [paintType, setPaintType] = useState(() => initialVehicle?.paintType || '');
+  const [interiorColor, setInteriorColor] = useState(() => initialVehicle?.interiorColor || '');
+  const [seatMaterial, setSeatMaterial] = useState(() => initialVehicle?.seatMaterial || '');
+  const [equipments, setEquipments] = useState<string[]>(
+    () => initialVehicle?.equipments || []
+  );
+
   // Compact Photos (auto-compressed & strictly guarded for document size limit)
   const [photos, setPhotos] = useState<string[]>(() => initialVehicle?.photos || []);
   const [isCompressingPhotos, setIsCompressingPhotos] = useState(false);
@@ -327,6 +345,13 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       setFormulaNumber(initialVehicle.formulaNumber || '');
       setCertificateDate(initialVehicle.certificateDate || '');
       setAbsenceReason(initialVehicle.absenceReason || '');
+      setVehicleCondition(initialVehicle.vehicleCondition || '');
+      setCompletedRepairs(initialVehicle.completedRepairs || []);
+      setExteriorColor(initialVehicle.exteriorColor || initialVehicle.color || '');
+      setPaintType(initialVehicle.paintType || '');
+      setInteriorColor(initialVehicle.interiorColor || '');
+      setSeatMaterial(initialVehicle.seatMaterial || '');
+      setEquipments(initialVehicle.equipments || []);
       setPhotos(initialVehicle.photos || []);
     } else {
       setMake('');
@@ -352,6 +377,13 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       setFormulaNumber('');
       setCertificateDate('');
       setAbsenceReason('');
+      setVehicleCondition('');
+      setCompletedRepairs([]);
+      setExteriorColor('');
+      setPaintType('');
+      setInteriorColor('');
+      setSeatMaterial('');
+      setEquipments([]);
       setPhotos([]);
     }
     setError(null);
@@ -537,6 +569,13 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       purchaseStatus,
       purchasePaymentMethod,
       sellerProfileId,
+      vehicleCondition,
+      completedRepairs,
+      exteriorColor,
+      paintType,
+      interiorColor,
+      seatMaterial,
+      equipments,
       photos,
     };
 
@@ -1514,6 +1553,41 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                   </div>
                 </div>
               )}
+            </section>
+
+            {/* Card 2b: Condition, Exterior/Interior Characteristics, Repairs & Equipments */}
+            <section
+              data-testid="add-vehicle-card-characteristics"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 sm:p-6 shadow-sm space-y-5"
+            >
+              <div className="pb-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+                <h2 className="text-sm font-bold text-[var(--foreground)]">
+                  {L(
+                    'État, finitions, réparations & équipements',
+                    'Состояние, отделка, ремонты и оснащение',
+                    'Վիճակ, հարդարում, վերանորոգումներ և ընտրանքներ',
+                    'მდგომარეობა, გაფორმება, რემონტები და ოფციები'
+                  )}
+                </h2>
+              </div>
+
+              <VehicleSpecsAndRepairsFields
+                vehicleCondition={vehicleCondition}
+                onVehicleConditionChange={setVehicleCondition}
+                exteriorColor={exteriorColor}
+                onExteriorColorChange={setExteriorColor}
+                paintType={paintType}
+                onPaintTypeChange={setPaintType}
+                interiorColor={interiorColor}
+                onInteriorColorChange={setInteriorColor}
+                seatMaterial={seatMaterial}
+                onSeatMaterialChange={setSeatMaterial}
+                completedRepairs={completedRepairs}
+                onCompletedRepairsChange={setCompletedRepairs}
+                equipments={equipments}
+                onEquipmentsChange={setEquipments}
+                testIdPrefix="add-vehicle"
+              />
             </section>
 
             {/* Card 3: Purchase & Supplier */}

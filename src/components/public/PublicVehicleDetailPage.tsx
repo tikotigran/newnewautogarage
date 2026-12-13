@@ -19,6 +19,7 @@ import {
   Send,
   ShieldCheck,
   Store,
+  Wrench,
   Zap,
 } from 'lucide-react';
 import { PublicGarageProfile, PublicVehicleListing } from '../../types/garage';
@@ -37,6 +38,10 @@ import {
   PublicInquiryValidationErrors,
   validatePublicInquiryInput,
 } from '../../utils/publicShowroomUtils';
+import {
+  groupEquipmentsByCategory,
+  sanitizeStringList,
+} from '../../utils/vehicleEquipmentCatalog';
 
 interface PublicVehicleDetailPageProps {
   listingId: string;
@@ -264,6 +269,9 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
 
   // Left-side Caractéristiques block: unique non-empty fields only (zero duplication with right summary card)
   const technicalSpecRows = buildPublicVehicleTechnicalRows(listing);
+  const completedRepairs = listing ? sanitizeStringList(listing.completedRepairs, 30, 60) : [];
+  const equipmentGroups = listing ? groupEquipmentsByCategory(listing.equipments) : [];
+  const totalEquipmentsCount = equipmentGroups.reduce((acc, g) => acc + g.items.length, 0);
 
   return (
     <div
@@ -451,7 +459,7 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
             </div>
 
             {/* Right: Contiguous Purchase/Specs & Seller Contact Module (2nd on mobile, sticky right on desktop) */}
-            <div className="lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-3 lg:sticky lg:top-20 space-y-4">
+            <div className="lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-6 lg:sticky lg:top-20 space-y-4">
               <section className="bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4">
                 <div className="space-y-1">
                   <h1
@@ -612,6 +620,80 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                 <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-line">
                   {listing.description}
                 </p>
+              </section>
+            )}
+
+            {/* Réparations effectuées */}
+            {completedRepairs.length > 0 && (
+              <section
+                data-testid="public-detail-completed-repairs"
+                className="lg:col-span-7 lg:col-start-1 bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5">
+                    <Wrench className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Réparations effectuées</span>
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-md bg-stone-100 text-slate-700 text-[11px] font-bold tabular-nums">
+                    {completedRepairs.length}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {completedRepairs.map((item) => (
+                    <span
+                      key={item}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-slate-800"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>{item}</span>
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Équipements et options (grouped by category) */}
+            {equipmentGroups.length > 0 && (
+              <section
+                data-testid="public-detail-equipments"
+                className="lg:col-span-7 lg:col-start-1 bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Équipements et options
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-md bg-stone-100 text-slate-700 text-[11px] font-bold tabular-nums">
+                    {totalEquipmentsCount}
+                  </span>
+                </div>
+
+                <div className="space-y-4">
+                  {equipmentGroups.map((group) => (
+                    <div
+                      key={group.category}
+                      data-testid={`public-detail-equipment-group-${group.category}`}
+                      className="space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-100">
+                        <h3 className="text-xs font-bold text-slate-900">{group.category}</h3>
+                        <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                          {group.items.length}
+                        </span>
+                      </div>
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+                        {group.items.map((option) => (
+                          <li
+                            key={option}
+                            className="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                            <span>{option}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
               </section>
             )}
           </div>

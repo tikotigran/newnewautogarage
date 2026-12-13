@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { auth } from '../services/firebase';
 import { ShowroomRepriseSection } from './ShowroomRepriseSection';
+import { VehicleSpecsAndRepairsFields } from './VehicleSpecsAndRepairsFields';
 import {
   DEFAULT_GARAGE_SETTINGS,
   fetchGarageSettingsFromCloud,
@@ -183,6 +184,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     powerHp: string;
     critAir: string;
     color: string;
+    paintType: string;
+    interiorColor: string;
+    seatMaterial: string;
+    vehicleCondition: string;
+    completedRepairs: string[];
+    equipments: string[];
     warrantyMonths: string;
     description: string;
   }>({
@@ -197,6 +204,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     powerHp: '',
     critAir: '',
     color: '',
+    paintType: '',
+    interiorColor: '',
+    seatMaterial: '',
+    vehicleCondition: '',
+    completedRepairs: [],
+    equipments: [],
     warrantyMonths: '',
     description: '',
   });
@@ -226,6 +239,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     powerHp: string;
     critAir: string;
     color: string;
+    paintType: string;
+    interiorColor: string;
+    seatMaterial: string;
+    vehicleCondition: string;
+    completedRepairs: string[];
+    equipments: string[];
     warrantyMonths: string;
     sellingPrice: string;
     description: string;
@@ -251,6 +270,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
     powerHp: '',
     critAir: '',
     color: '',
+    paintType: '',
+    interiorColor: '',
+    seatMaterial: '',
+    vehicleCondition: '',
+    completedRepairs: [],
+    equipments: [],
     warrantyMonths: '',
     sellingPrice: '',
     description: '',
@@ -888,7 +913,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       fiscalPowerCv: v.fiscalPowerCv ? String(v.fiscalPowerCv) : '',
       powerHp: v.powerHp ? String(v.powerHp) : '',
       critAir: v.critAir !== undefined && v.critAir !== null ? String(v.critAir) : '',
-      color: v.color || '',
+      color: v.exteriorColor || v.color || '',
+      paintType: v.paintType || '',
+      interiorColor: v.interiorColor || '',
+      seatMaterial: v.seatMaterial || '',
+      vehicleCondition: v.vehicleCondition || '',
+      completedRepairs: Array.isArray(v.completedRepairs) ? [...v.completedRepairs] : [],
+      equipments: Array.isArray(v.equipments) ? [...v.equipments] : [],
       warrantyMonths: v.warrantyMonths ? String(v.warrantyMonths) : '',
       description: v.publicDescription || '',
     });
@@ -945,6 +976,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
         ...(parsedPower !== undefined ? { powerHp: parsedPower } : {}),
         critAir: trimmedCritAir,
         color: garagePublishForm.color.trim(),
+        exteriorColor: garagePublishForm.color.trim(),
+        paintType: garagePublishForm.paintType.trim(),
+        interiorColor: garagePublishForm.interiorColor.trim(),
+        seatMaterial: garagePublishForm.seatMaterial.trim(),
+        vehicleCondition: garagePublishForm.vehicleCondition.trim(),
+        completedRepairs: garagePublishForm.completedRepairs,
+        equipments: garagePublishForm.equipments,
         ...(parsedWarranty !== undefined ? { warrantyMonths: parsedWarranty } : {}),
         publicDescription: garagePublishForm.description.trim(),
       };
@@ -1060,6 +1098,12 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       powerHp: '',
       critAir: '',
       color: '',
+      paintType: '',
+      interiorColor: '',
+      seatMaterial: '',
+      vehicleCondition: '',
+      completedRepairs: [],
+      equipments: [],
       warrantyMonths: '',
       sellingPrice: '',
       description: '',
@@ -1094,7 +1138,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       fiscalPowerCv: item.fiscalPowerCv ? String(item.fiscalPowerCv) : '',
       powerHp: item.powerHp ? String(item.powerHp) : '',
       critAir: item.critAir !== undefined && item.critAir !== null ? String(item.critAir) : '',
-      color: item.color || '',
+      color: item.exteriorColor || item.color || '',
+      paintType: item.paintType || '',
+      interiorColor: item.interiorColor || '',
+      seatMaterial: item.seatMaterial || '',
+      vehicleCondition: item.vehicleCondition || '',
+      completedRepairs: Array.isArray(item.completedRepairs) ? [...item.completedRepairs] : [],
+      equipments: Array.isArray(item.equipments) ? [...item.equipments] : [],
       warrantyMonths: item.warrantyMonths ? String(item.warrantyMonths) : '',
       sellingPrice: String(item.sellingPrice ?? ''),
       description: item.description || '',
@@ -1169,6 +1219,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       powerHp: listingEditor.powerHp,
       critAir: listingEditor.critAir,
       color: listingEditor.color,
+      exteriorColor: listingEditor.color,
+      paintType: listingEditor.paintType,
+      interiorColor: listingEditor.interiorColor,
+      seatMaterial: listingEditor.seatMaterial,
+      vehicleCondition: listingEditor.vehicleCondition,
+      completedRepairs: listingEditor.completedRepairs,
+      equipments: listingEditor.equipments,
       warrantyMonths: listingEditor.warrantyMonths,
       sellingPrice: listingEditor.sellingPrice,
       description: listingEditor.description,
@@ -1240,6 +1297,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           ...(parsedPower !== undefined ? { powerHp: parsedPower } : {}),
           critAir: listingEditor.critAir.trim(),
           color: listingEditor.color.trim(),
+          exteriorColor: listingEditor.color.trim(),
+          paintType: listingEditor.paintType.trim(),
+          interiorColor: listingEditor.interiorColor.trim(),
+          seatMaterial: listingEditor.seatMaterial.trim(),
+          vehicleCondition: listingEditor.vehicleCondition.trim(),
+          completedRepairs: listingEditor.completedRepairs,
+          equipments: listingEditor.equipments,
           ...(parsedWarranty !== undefined ? { warrantyMonths: parsedWarranty } : {}),
           targetSalePrice: Number(listingEditor.sellingPrice),
           publicDescription: listingEditor.description.trim(),
@@ -3132,22 +3196,6 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                           className={inputClass}
                         />
                       </div>
-                      <div>
-                        <label htmlFor="garage-pub-color" className={labelClass}>
-                          {L('Couleur', 'Цвет', 'Գույն', 'ფერი')}
-                        </label>
-                        <input
-                          id="garage-pub-color"
-                          data-testid="showroom-garage-pub-color"
-                          type="text"
-                          value={garagePublishForm.color}
-                          onChange={(e) =>
-                            setGaragePublishForm((prev) => ({ ...prev, color: e.target.value }))
-                          }
-                          placeholder="Gris"
-                          className={inputClass}
-                        />
-                      </div>
                     </div>
                   </div>
 
@@ -3377,6 +3425,50 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         className={inputClass}
                       />
                     </div>
+                  </div>
+
+                  {/* Section 3: État, finitions, réparations & équipements */}
+                  <div className="space-y-3 pt-1">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] border-b border-[var(--border)] pb-1.5">
+                      {L(
+                        'État, finitions, réparations & équipements',
+                        'Состояние, отделка, ремонты и оснащение',
+                        'Վիճակ, հարդարում, վերանորոգումներ և ընտրանքներ',
+                        'მდგომარეობა, გაფორმება, რემონტები და ოფციები'
+                      )}
+                    </p>
+                    <VehicleSpecsAndRepairsFields
+                      compact
+                      vehicleCondition={garagePublishForm.vehicleCondition}
+                      onVehicleConditionChange={(val) =>
+                        setGaragePublishForm((prev) => ({ ...prev, vehicleCondition: val }))
+                      }
+                      exteriorColor={garagePublishForm.color}
+                      onExteriorColorChange={(val) =>
+                        setGaragePublishForm((prev) => ({ ...prev, color: val }))
+                      }
+                      paintType={garagePublishForm.paintType}
+                      onPaintTypeChange={(val) =>
+                        setGaragePublishForm((prev) => ({ ...prev, paintType: val }))
+                      }
+                      interiorColor={garagePublishForm.interiorColor}
+                      onInteriorColorChange={(val) =>
+                        setGaragePublishForm((prev) => ({ ...prev, interiorColor: val }))
+                      }
+                      seatMaterial={garagePublishForm.seatMaterial}
+                      onSeatMaterialChange={(val) =>
+                        setGaragePublishForm((prev) => ({ ...prev, seatMaterial: val }))
+                      }
+                      completedRepairs={garagePublishForm.completedRepairs}
+                      onCompletedRepairsChange={(next) =>
+                        setGaragePublishForm((prev) => ({ ...prev, completedRepairs: next }))
+                      }
+                      equipments={garagePublishForm.equipments}
+                      onEquipmentsChange={(next) =>
+                        setGaragePublishForm((prev) => ({ ...prev, equipments: next }))
+                      }
+                      testIdPrefix="showroom-garage-pub"
+                    />
                   </div>
 
                   {garagePublishError && (
@@ -3794,23 +3886,6 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                   </div>
 
                   <div>
-                    <label htmlFor="listing-editor-color" className={labelClass}>
-                      {L('Couleur', 'Цвет', 'Գույն', 'ფერი')}
-                    </label>
-                    <input
-                      id="listing-editor-color"
-                      data-testid="listing-editor-color-input"
-                      type="text"
-                      value={listingEditor.color}
-                      onChange={(e) =>
-                        setListingEditor((prev) => ({ ...prev, color: e.target.value }))
-                      }
-                      placeholder="Noir"
-                      className={inputClass}
-                    />
-                  </div>
-
-                  <div>
                     <label htmlFor="listing-editor-power" className={labelClass}>
                       {L('Puissance DIN (Ch)', 'Мощность DIN (Ch)', 'Հզորություն (Ch)', 'სიმძლავრე (Ch)')}
                     </label>
@@ -3923,6 +3998,50 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                     className={inputClass}
                   />
                 </div>
+              </div>
+
+              {/* Section 3: État, finitions, réparations & équipements */}
+              <div className="space-y-3 pt-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] border-b border-[var(--border)] pb-1.5">
+                  {L(
+                    'État, finitions, réparations & équipements',
+                    'Состояние, отделка, ремонты и оснащение',
+                    'Վիճակ, հարդարում, վերանորոգումներ և ընտրանքներ',
+                    'მდგომარეობა, გაფორმება, რემონტები და ოფციები'
+                  )}
+                </p>
+                <VehicleSpecsAndRepairsFields
+                  compact
+                  vehicleCondition={listingEditor.vehicleCondition}
+                  onVehicleConditionChange={(val) =>
+                    setListingEditor((prev) => ({ ...prev, vehicleCondition: val }))
+                  }
+                  exteriorColor={listingEditor.color}
+                  onExteriorColorChange={(val) =>
+                    setListingEditor((prev) => ({ ...prev, color: val }))
+                  }
+                  paintType={listingEditor.paintType}
+                  onPaintTypeChange={(val) =>
+                    setListingEditor((prev) => ({ ...prev, paintType: val }))
+                  }
+                  interiorColor={listingEditor.interiorColor}
+                  onInteriorColorChange={(val) =>
+                    setListingEditor((prev) => ({ ...prev, interiorColor: val }))
+                  }
+                  seatMaterial={listingEditor.seatMaterial}
+                  onSeatMaterialChange={(val) =>
+                    setListingEditor((prev) => ({ ...prev, seatMaterial: val }))
+                  }
+                  completedRepairs={listingEditor.completedRepairs}
+                  onCompletedRepairsChange={(next) =>
+                    setListingEditor((prev) => ({ ...prev, completedRepairs: next }))
+                  }
+                  equipments={listingEditor.equipments}
+                  onEquipmentsChange={(next) =>
+                    setListingEditor((prev) => ({ ...prev, equipments: next }))
+                  }
+                  testIdPrefix="listing-editor"
+                />
               </div>
 
               {/* Multi-photo Upload */}

@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CarFront,
   ChevronDown,
+  LayoutGrid,
+  List,
   Loader2,
   MapPin,
   Search,
@@ -27,6 +29,7 @@ import {
   PublicGarageFooter,
   PublicGarageHeader,
   PublicGarageVehicleCard,
+  PublicGarageVehicleListCard,
 } from './PublicGarageChrome';
 
 interface PublicGarageVehiclesPageProps {
@@ -84,6 +87,19 @@ function parsePositiveBound(raw: string, minimumExclusive = 0): number | null {
   return Number.isFinite(parsed) && parsed > minimumExclusive ? parsed : null;
 }
 
+type CatalogViewMode = 'list' | 'grid';
+const CATALOG_VIEW_MODE_STORAGE_KEY = 'autogarage_public_catalog_view_mode';
+
+function readInitialCatalogViewMode(): CatalogViewMode {
+  if (typeof window === 'undefined') return 'list';
+  try {
+    const stored = window.localStorage.getItem(CATALOG_VIEW_MODE_STORAGE_KEY);
+    return stored === 'grid' || stored === 'list' ? stored : 'list';
+  } catch {
+    return 'list';
+  }
+}
+
 export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> = ({
   slug,
   onSelectVehicle,
@@ -96,6 +112,18 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
   const [garage, setGarage] = useState<PublicGarageProfile | null>(null);
   const [listings, setListings] = useState<PublicVehicleListing[]>([]);
   const [failedCards, setFailedCards] = useState<Record<string, boolean>>({});
+  const [viewMode, setViewMode] = useState<CatalogViewMode>(readInitialCatalogViewMode);
+
+  const handleChangeViewMode = (mode: CatalogViewMode) => {
+    setViewMode(mode);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(CATALOG_VIEW_MODE_STORAGE_KEY, mode);
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+  };
 
   // Single active popover across the filter bar
   const [activePopover, setActivePopover] = useState<ActiveVehiclePopoverKey | null>(null);
@@ -1315,47 +1343,85 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                     )}
                   </div>
                 </div>
-
-                {/* Sort Selector */}
-                <div className="flex items-center gap-2 ml-auto">
-                  <label
-                    htmlFor="showroom-sort-select"
-                    className="text-xs text-slate-500 whitespace-nowrap"
-                  >
-                    Trier :
-                  </label>
-                  <select
-                    id="showroom-sort-select"
-                    data-testid="showroom-sort-select"
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as PublicListingSortOrder)}
-                    className="h-9 px-3 rounded-xl border border-stone-200 bg-white text-xs sm:text-sm font-medium text-slate-800 hover:border-slate-400 focus:outline-none cursor-pointer"
-                  >
-                    <option value="newest">Plus récents</option>
-                    <option value="price_asc">Prix croissant</option>
-                    <option value="price_desc">Prix décroissant</option>
-                    <option value="mileage_asc">Kilométrage croissant</option>
-                    <option value="year_desc">Année récente</option>
-                  </select>
-                </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 tabular-nums">
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                  {visibleListings.length}{' '}
-                  {visibleListings.length > 1 ? 'résultats' : 'résultat'}
-                </span>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    data-testid="showroom-reset-filters-btn"
-                    onClick={resetAllFilters}
-                    className="font-semibold text-slate-700 hover:text-slate-950 underline cursor-pointer"
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100 text-xs text-slate-500">
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700 tabular-nums">
+                    <SlidersHorizontal className="w-3.5 h-3.5" />
+                    {visibleListings.length}{' '}
+                    {visibleListings.length > 1 ? 'résultats' : 'résultat'}
+                  </span>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      data-testid="showroom-reset-filters-btn"
+                      onClick={resetAllFilters}
+                      className="font-semibold text-slate-700 hover:text-slate-950 underline cursor-pointer"
+                    >
+                      Réinitialiser les filtres
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+                  <div
+                    role="group"
+                    aria-label="Mode d’affichage"
+                    className="inline-flex items-center p-0.5 rounded-xl border border-stone-200 bg-stone-100/80"
                   >
-                    Réinitialiser les filtres
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      data-testid="showroom-view-list-btn"
+                      aria-pressed={viewMode === 'list'}
+                      onClick={() => handleChangeViewMode('list')}
+                      className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs transition cursor-pointer ${
+                        viewMode === 'list'
+                          ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800 font-medium'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5 shrink-0" />
+                      <span>Liste</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="showroom-view-grid-btn"
+                      aria-pressed={viewMode === 'grid'}
+                      onClick={() => handleChangeViewMode('grid')}
+                      className={`inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg text-xs transition cursor-pointer ${
+                        viewMode === 'grid'
+                          ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800 font-medium'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                      <span>Grille</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label
+                      htmlFor="showroom-sort-select"
+                      className="text-xs text-slate-500 whitespace-nowrap"
+                    >
+                      Trier :
+                    </label>
+                    <select
+                      id="showroom-sort-select"
+                      data-testid="showroom-sort-select"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as PublicListingSortOrder)}
+                      className="h-9 px-3 rounded-xl border border-stone-200 bg-white text-xs sm:text-sm font-medium text-slate-800 hover:border-slate-400 focus:outline-none cursor-pointer"
+                    >
+                      <option value="newest">Plus récents</option>
+                      <option value="price_asc">Prix croissant</option>
+                      <option value="price_desc">Prix décroissant</option>
+                      <option value="mileage_asc">Kilométrage croissant</option>
+                      <option value="year_desc">Année récente</option>
+                    </select>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1401,6 +1467,29 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                     </button>
                   </div>
                 )}
+              </div>
+            ) : viewMode === 'list' ? (
+              <div
+                data-testid="showroom-vehicles-list"
+                className="flex flex-col gap-3.5"
+              >
+                {visibleListings.map((item) => {
+                  const listingId = getPublicListingId(item);
+                  return (
+                    <PublicGarageVehicleListCard
+                      key={listingId}
+                      listing={item}
+                      accentColor={accentColor}
+                      garageName={garage?.title}
+                      garageCity={garage?.city || garage?.postalCode}
+                      imageFailed={Boolean(failedCards[listingId])}
+                      onImageError={(id) =>
+                        setFailedCards((prev) => ({ ...prev, [id]: true }))
+                      }
+                      onSelect={onSelectVehicle}
+                    />
+                  );
+                })}
               </div>
             ) : (
               <div

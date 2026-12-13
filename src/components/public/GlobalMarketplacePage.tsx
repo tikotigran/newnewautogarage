@@ -1486,7 +1486,7 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                   onClick={() => onSelectVehicle(item)}
                   className="group bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-stone-300 transition flex flex-col cursor-pointer"
                 >
-                  <div className="relative aspect-[4/3] w-full bg-stone-100 overflow-hidden">
+                  <div className="relative aspect-[16/10] w-full bg-stone-100 overflow-hidden">
                     {!isBroken ? (
                       <img
                         src={thumb}
@@ -1499,7 +1499,7 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                       />
                     ) : (
                       <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
-                        <CarFront className="w-10 h-10 stroke-[1.5]" />
+                        <CarFront className="w-9 h-9 stroke-[1.5]" />
                         <span className="text-xs font-medium text-slate-500">
                           {item.brand} {item.model}
                         </span>
@@ -1507,13 +1507,13 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                     )}
                   </div>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                    <div className="space-y-1">
+                  <div className="px-3.5 py-3 flex-1 flex flex-col justify-between gap-2">
+                    <div className="space-y-0.5">
                       <div className="flex items-start justify-between gap-2.5">
-                        <h2 className="text-base font-bold text-slate-900 leading-snug">
+                        <h2 className="text-[15px] font-bold text-slate-900 leading-tight">
                           {item.brand} {item.model}
                         </h2>
-                        <span className="text-base font-extrabold text-slate-950 tabular-nums shrink-0">
+                        <span className="text-[15px] font-extrabold text-slate-950 tabular-nums shrink-0 leading-tight">
                           {item.sellingPrice > 0
                             ? `${item.sellingPrice.toLocaleString('fr-FR')} €`
                             : '—'}
@@ -1526,12 +1526,12 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                         </p>
                       )}
 
-                      <p className="text-xs text-slate-500 tabular-nums pt-0.5">
+                      <p className="text-xs text-slate-500 tabular-nums truncate pt-0.5">
                         {specsSummary}
                       </p>
                     </div>
 
-                    <div className="pt-2.5 border-t border-stone-100 flex items-center justify-between gap-2 text-xs">
+                    <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-2 text-xs">
                       <button
                         type="button"
                         data-testid={`marketplace-garage-link-${item.garageSlug}`}

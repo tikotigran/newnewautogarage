@@ -187,6 +187,7 @@ function sanitizePublicListingForWrite(
     typeof raw.status === 'string' && raw.status !== 'sold' && /^[a-zA-Z0-9_-]+$/.test(raw.status)
       ? raw.status.slice(0, 64)
       : 'for_sale';
+  const resolvedExteriorColor = String(raw.exteriorColor || raw.color || '').trim().slice(0, 60);
   const specs = extractPublicListingSpecs({
     versionConstructeur: raw.versionConstructeur || raw.commercialDesignation || '',
     finitionConstructeur: raw.finitionConstructeur || '',
@@ -197,6 +198,13 @@ function sanitizePublicListingForWrite(
     fiscalPowerCv: raw.fiscalPowerCv,
     powerHp: raw.powerHp,
     critAir: raw.critAir,
+    exteriorColor: resolvedExteriorColor,
+    paintType: raw.paintType,
+    interiorColor: raw.interiorColor,
+    seatMaterial: raw.seatMaterial,
+    vehicleCondition: raw.vehicleCondition,
+    completedRepairs: raw.completedRepairs,
+    equipments: raw.equipments,
     warrantyMonths: raw.warrantyMonths,
   });
 
@@ -242,7 +250,7 @@ function sanitizePublicListingForWrite(
     fuelType: String(raw.fuelType || '').trim().slice(0, 60),
     transmission: String(raw.transmission || '').trim().slice(0, 60),
     ...specs,
-    color: String(raw.color || '').trim().slice(0, 60),
+    color: resolvedExteriorColor,
     sellingPrice:
       Number.isFinite(rawPrice) && rawPrice >= 0 ? Math.round(rawPrice * 100) / 100 : 0,
     description: String(raw.description || '').trim().slice(0, 3000),
@@ -1200,6 +1208,7 @@ function normalizeFetchedListing(docId: string, raw: PublicVehicleListing): Publ
   const rawPrice = Number(raw.sellingPrice);
   const rawMileage = Number(raw.mileage);
   const rawYear = Number(raw.year);
+  const resolvedExteriorColor = String(raw.exteriorColor || raw.color || '').trim().slice(0, 60);
   const specs = extractPublicListingSpecs({
     versionConstructeur: raw.versionConstructeur || '',
     finitionConstructeur: raw.finitionConstructeur || '',
@@ -1210,6 +1219,13 @@ function normalizeFetchedListing(docId: string, raw: PublicVehicleListing): Publ
     fiscalPowerCv: raw.fiscalPowerCv,
     powerHp: raw.powerHp,
     critAir: raw.critAir,
+    exteriorColor: resolvedExteriorColor,
+    paintType: raw.paintType,
+    interiorColor: raw.interiorColor,
+    seatMaterial: raw.seatMaterial,
+    vehicleCondition: raw.vehicleCondition,
+    completedRepairs: raw.completedRepairs,
+    equipments: raw.equipments,
     warrantyMonths: raw.warrantyMonths,
   });
 
@@ -1223,7 +1239,7 @@ function normalizeFetchedListing(docId: string, raw: PublicVehicleListing): Publ
     commercialDesignation: String(raw.commercialDesignation || '').trim(),
     fuelType: String(raw.fuelType || '').trim(),
     transmission: String(raw.transmission || '').trim(),
-    color: String(raw.color || '').trim(),
+    color: resolvedExteriorColor,
     description: String(raw.description || '').trim(),
     sellingPrice: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0,
     mileage: Number.isFinite(rawMileage) && rawMileage >= 0 ? rawMileage : 0,

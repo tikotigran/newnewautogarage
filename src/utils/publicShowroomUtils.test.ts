@@ -2049,3 +2049,69 @@ test('legal company address (SIRET) and physical showroom address stay cleanly s
   assert.equal(areShowroomSettingsEqual(resolvedShowroom, { ...resolvedShowroom }), true);
 });
 
+import { resolvePublicCardSubtitle } from './publicShowroomUtils';
+
+test('resolvePublicCardSubtitle hides duplicated brand/model/title and keeps real trims', () => {
+  assert.equal(resolvePublicCardSubtitle('Citroen', 'C4', 'C4'), '');
+  assert.equal(resolvePublicCardSubtitle('Citroen', 'C4', '  c4  '), '');
+  assert.equal(resolvePublicCardSubtitle('bugatti', 'veyronn', 'veyronn'), '');
+  assert.equal(resolvePublicCardSubtitle('Renault', 'Clio V', 'Renault   Clio V'), '');
+  assert.equal(resolvePublicCardSubtitle('Audi', 'A5', ''), '');
+  assert.equal(resolvePublicCardSubtitle('Audi', 'A5', '   '), '');
+  assert.equal(resolvePublicCardSubtitle('Peugeot', '308', '1.5 BlueHdi'), '1.5 BlueHdi');
+  assert.equal(resolvePublicCardSubtitle('Peugeot', '308', '  GT Line EAT8  '), 'GT Line EAT8');
+});
+
+test('public listing payloads, equality sync check, and technical rows include condition, colors, seatMaterial, repairs, and equipments safely', () => {
+  const richListing = buildPublicListingPayload({
+    vehicle: makeSensitiveVehicle({
+      vehicleCondition: 'Très bon état',
+      completedRepairs: ['Freins', 'Distribution', 'Pneus'],
+      exteriorColor: 'Bleu Magnetic',
+      paintType: 'Métallisée',
+      interiorColor: 'Anthracite',
+      seatMaterial: 'Cuir/alcantara',
+      equipments: ['Phares LED', 'Caméra de recul', 'ABS'],
+    }),
+    garage: SAMPLE_GARAGE,
+    updatedAt: '2026-12-10T10:00:00.000Z',
+  });
+
+  assert.equal(richListing.vehicleCondition, 'Très bon état');
+  assert.deepEqual(richListing.completedRepairs, ['Freins', 'Distribution', 'Pneus']);
+  assert.equal(richListing.exteriorColor, 'Bleu Magnetic');
+  assert.equal(richListing.color, 'Bleu Magnetic');
+  assert.equal(richListing.paintType, 'Métallisée');
+  assert.equal(richListing.interiorColor, 'Anthracite');
+  assert.equal(richListing.seatMaterial, 'Cuir/alcantara');
+  assert.deepEqual(richListing.equipments, ['Phares LED', 'Caméra de recul', 'ABS']);
+
+  const allowedSet = new Set<string>(PUBLIC_LISTING_ALLOWED_KEYS);
+  for (const key of Object.keys(richListing)) {
+    assert.equal(allowedSet.has(key), true, `Unexpected key "${key}" in public listing`);
+  }
+
+  const rows = buildPublicVehicleTechnicalRows(richListing);
+  assert.equal(rows.find((r) => r.key === 'vehicleCondition')?.value, 'Très bon état');
+  assert.equal(rows.find((r) => r.key === 'color')?.value, 'Bleu Magnetic');
+  assert.equal(rows.find((r) => r.key === 'paintType')?.value, 'Métallisée');
+  assert.equal(rows.find((r) => r.key === 'interiorColor')?.value, 'Anthracite');
+  assert.equal(rows.find((r) => r.key === 'seatMaterial')?.value, 'Cuir/alcantara');
+
+  assert.equal(arePublicListingsEqualForSync(richListing, { ...richListing }), true);
+  assert.equal(
+    arePublicListingsEqualForSync(richListing, {
+      ...richListing,
+      equipments: ['Phares LED', 'Caméra de recul'],
+    }),
+    false
+  );
+  assert.equal(
+    arePublicListingsEqualForSync(richListing, {
+      ...richListing,
+      completedRepairs: ['Freins'],
+    }),
+    false
+  );
+});
+

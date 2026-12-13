@@ -313,27 +313,26 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Period selector */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {timeRangeOptions.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setTimeRange(opt.id)}
-                className={`px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-semibold border transition-colors ${
-                  timeRange === opt.id
-                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
-                    : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--primary)]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          {/* Period selector dropdown */}
+          <div className="min-w-[170px]">
+            <ThemedSelect
+              testId="analytics-period-select"
+              ariaLabel={L('Période d’analyse', 'Период анализа', 'Վերլուծության ժամանակահատված', 'ანალიზის პერიოდი')}
+              value={timeRange}
+              onChange={(val) => setTimeRange(val as AnalyticsTimeRange)}
+              options={timeRangeOptions.map((opt) => ({
+                value: opt.id,
+                label: opt.label,
+              }))}
+              triggerClassName="w-full h-9 px-3 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)]/60"
+            />
           </div>
 
           {/* Transaction scope filter */}
-          <div className="min-w-[155px]">
+          <div className="min-w-[165px]">
             <ThemedSelect
+              testId="analytics-transaction-select"
+              ariaLabel={L('Périmètre des opérations', 'Фильтр операций', 'Գործարքների զտիչ', 'ოპერაციების ფილტრი')}
               value={transactionFilter}
               onChange={(val) => setTransactionFilter(val as InventoryTransactionFilter)}
               options={[
@@ -350,6 +349,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   label: L('Particulier', 'Частные', 'Անձնական', 'პირადი'),
                 },
               ]}
+              triggerClassName="w-full h-9 px-3 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:border-[var(--primary)]/60"
             />
           </div>
         </div>

@@ -24,7 +24,6 @@ import {
   Receipt,
   Award,
   BellRing,
-  Globe,
   ListFilter,
   Store,
 } from 'lucide-react';
@@ -61,8 +60,7 @@ export type SidebarNavTarget =
   | 'exports'
   | 'showroom'
   | 'settings'
-  | 'admin'
-  | 'landing';
+  | 'admin';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -368,15 +366,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       accentAdmin: true,
     },
     {
-      id: 'landing',
-      label: 'Site Vitrine (Admin)',
-      icon: <Globe className="w-4 h-4 shrink-0" />,
-      active: false,
-      visible: isSuperAdmin && !isEmployee,
-      accentAdmin: true,
-      badgeText: 'Draft',
-    },
-    {
       id: 'sold_vehicles',
       label: t('navSoldVehicles'),
       icon: <Archive className="w-4 h-4 shrink-0" />,
@@ -389,9 +378,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const handleItemClick = (target: SidebarNavTarget, isMobileDrawer: boolean) => {
     if (
-      (isEmployee && (target === 'settings' || target === 'admin' || target === 'landing')) ||
-      (isEmployee && target === 'showroom' && !perms.canEditAndSellVehicles) ||
-      (!isSuperAdmin && target === 'landing')
+      (isEmployee && (target === 'settings' || target === 'admin')) ||
+      (isEmployee && target === 'showroom' && !perms.canEditAndSellVehicles)
     ) {
       onNavigate('inventory');
       if (isMobileDrawer) {
@@ -1037,7 +1025,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     typeof window !== 'undefined'
                       ? `${window.location.origin}/?view=admin`
                       : '/?view=admin';
-                  const adminLinkClass = collapsed
+                  const linkClass = collapsed
                     ? item.active
                       ? 'ag-sidebar-tab-active z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors'
                       : `mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors text-[var(--ag-sidebar-accent)] ${iconHoverClass}`
@@ -1069,7 +1057,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onFocus={(e) => showCollapsedTooltip(e, item.label, collapsed)}
                       onBlur={hideCollapsedTooltip}
                       aria-label={collapsed ? item.label : undefined}
-                      className={adminLinkClass}
+                      className={linkClass}
                     >
                       {item.icon}
                       {!collapsed && (

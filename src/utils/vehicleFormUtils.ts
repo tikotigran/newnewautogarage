@@ -9,6 +9,7 @@ import {
 } from '../types/garage';
 import { calculateVehicleFinancials, roundToTwo } from './finance';
 import { Language, pickLocalized } from './i18nUtils';
+import { sanitizeStringList } from './vehicleEquipmentCatalog';
 
 export interface VehicleFormInput {
   make: string;
@@ -39,6 +40,13 @@ export interface VehicleFormInput {
   purchasePaymentMethod?: PurchasePaymentMethod | '';
   sellerProfileId?: string;
   photos: string[];
+  vehicleCondition?: string;
+  completedRepairs?: string[];
+  exteriorColor?: string;
+  paintType?: string;
+  interiorColor?: string;
+  seatMaterial?: string;
+  equipments?: string[];
 }
 
 export function resolveInitialCommercialDesignation(
@@ -408,6 +416,39 @@ export function buildVehicleSubmitPayload(
     input.commercialDesignation.trim() || resolvedModel;
   const resolvedTrim = input.trim.trim() || resolvedCommercialDesignation;
 
+  const resolvedExteriorColor =
+    input.exteriorColor !== undefined
+      ? input.exteriorColor.trim()
+      : (initialVehicle?.exteriorColor ?? initialVehicle?.color);
+  const resolvedVehicleCondition =
+    input.vehicleCondition !== undefined
+      ? input.vehicleCondition.trim()
+      : initialVehicle?.vehicleCondition;
+  const resolvedPaintType =
+    input.paintType !== undefined
+      ? input.paintType.trim()
+      : initialVehicle?.paintType;
+  const resolvedInteriorColor =
+    input.interiorColor !== undefined
+      ? input.interiorColor.trim()
+      : initialVehicle?.interiorColor;
+  const resolvedSeatMaterial =
+    input.seatMaterial !== undefined
+      ? input.seatMaterial.trim()
+      : initialVehicle?.seatMaterial;
+  const resolvedCompletedRepairs =
+    input.completedRepairs !== undefined
+      ? sanitizeStringList(input.completedRepairs, 30, 60)
+      : initialVehicle?.completedRepairs !== undefined
+      ? sanitizeStringList(initialVehicle.completedRepairs, 30, 60)
+      : undefined;
+  const resolvedEquipments =
+    input.equipments !== undefined
+      ? sanitizeStringList(input.equipments, 150, 80)
+      : initialVehicle?.equipments !== undefined
+      ? sanitizeStringList(initialVehicle.equipments, 150, 80)
+      : undefined;
+
   return {
     userId,
     ...(targetGarageId ? { garageId: targetGarageId } : {}),
@@ -447,6 +488,19 @@ export function buildVehicleSubmitPayload(
       ? { purchasePaymentMethod: initialVehicle.purchasePaymentMethod }
       : {}),
     ...(resolvedSellerProfileId ? { sellerProfileId: resolvedSellerProfileId } : {}),
+    ...(resolvedExteriorColor !== undefined
+      ? { exteriorColor: resolvedExteriorColor, color: resolvedExteriorColor }
+      : {}),
+    ...(resolvedPaintType !== undefined ? { paintType: resolvedPaintType } : {}),
+    ...(resolvedInteriorColor !== undefined ? { interiorColor: resolvedInteriorColor } : {}),
+    ...(resolvedSeatMaterial !== undefined ? { seatMaterial: resolvedSeatMaterial } : {}),
+    ...(resolvedVehicleCondition !== undefined
+      ? { vehicleCondition: resolvedVehicleCondition }
+      : {}),
+    ...(resolvedCompletedRepairs !== undefined
+      ? { completedRepairs: resolvedCompletedRepairs }
+      : {}),
+    ...(resolvedEquipments !== undefined ? { equipments: resolvedEquipments } : {}),
     photos: input.photos,
     documents: initialVehicle?.documents || [],
     buyerInfo: nextStatus === 'sold' ? initialVehicle?.buyerInfo : undefined,

@@ -351,6 +351,13 @@ export interface Vehicle {
   critAir?: string;
   powerHp?: number;
   color?: string;
+  exteriorColor?: string;
+  paintType?: string;
+  interiorColor?: string;
+  seatMaterial?: string;
+  vehicleCondition?: string;
+  completedRepairs?: string[];
+  equipments?: string[];
   warrantyMonths?: number;
   isDemo?: boolean;
   createdAt: string;
@@ -1445,6 +1452,13 @@ export interface PublicVehicleListing {
   powerHp?: number;
   critAir?: string;
   color?: string;
+  exteriorColor?: string;
+  paintType?: string;
+  interiorColor?: string;
+  seatMaterial?: string;
+  vehicleCondition?: string;
+  completedRepairs?: string[];
+  equipments?: string[];
   warrantyMonths?: number;
   sellingPrice: number;
   description?: string;

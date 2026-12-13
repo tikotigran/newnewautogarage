@@ -973,5 +973,59 @@ test('formatDuplicatePlateWarning includes vehicle make/model and localized stat
   assert.ok(frWarn.message.includes('En vente'));
 });
 
+test('buildVehicleSubmitPayload sanitizes condition, repairs, colors, seatMaterial, and equipments and allows clearing on edit', () => {
+  const created = buildVehicleSubmitPayload(
+    createBaseInput({
+      vehicleCondition: ' Très bon état ',
+      completedRepairs: ['Freins', 'Pneus', 'freins'],
+      exteriorColor: ' Gris Artense ',
+      paintType: ' Métallisée ',
+      interiorColor: ' Noir ',
+      seatMaterial: ' Cuir/alcantara ',
+      equipments: ['Phares LED', 'ABS', 'abs', '  '],
+    }),
+    'user_1'
+  );
 
+  assert.equal(created.vehicleCondition, 'Très bon état');
+  assert.deepEqual(created.completedRepairs, ['Freins', 'Pneus']);
+  assert.equal(created.exteriorColor, 'Gris Artense');
+  assert.equal(created.color, 'Gris Artense');
+  assert.equal(created.paintType, 'Métallisée');
+  assert.equal(created.interiorColor, 'Noir');
+  assert.equal(created.seatMaterial, 'Cuir/alcantara');
+  assert.deepEqual(created.equipments, ['Phares LED', 'ABS']);
+
+  const existing = createMockVehicle({
+    ...created,
+    id: 'veh_eq_1',
+    userId: 'user_1',
+  });
+
+  // Omitting optional new fields preserves existing values
+  const preserved = buildVehicleSubmitPayload(createBaseInput(), 'user_1', existing);
+  assert.equal(preserved.vehicleCondition, 'Très bon état');
+  assert.deepEqual(preserved.completedRepairs, ['Freins', 'Pneus']);
+  assert.deepEqual(preserved.equipments, ['Phares LED', 'ABS']);
+
+  // Passing empty arrays/strings explicitly clears them
+  const cleared = buildVehicleSubmitPayload(
+    createBaseInput({
+      vehicleCondition: '',
+      completedRepairs: [],
+      exteriorColor: '',
+      paintType: '',
+      interiorColor: '',
+      seatMaterial: '',
+      equipments: [],
+    }),
+    'user_1',
+    existing
+  );
+  assert.equal(cleared.vehicleCondition, '');
+  assert.deepEqual(cleared.completedRepairs, []);
+  assert.equal(cleared.exteriorColor, '');
+  assert.equal(cleared.color, '');
+  assert.deepEqual(cleared.equipments, []);
+});
 

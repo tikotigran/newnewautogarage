@@ -2721,16 +2721,10 @@ export default function App() {
       handleSetActiveView('settings');
     } else if (target === 'admin' && isSuperAdmin && !isEmployee) {
       handleSetActiveView('admin');
-    } else if (target === 'landing' && isSuperAdmin && !isEmployee) {
-      setIsLandingMode(true);
-      if (typeof window !== 'undefined' && !isLandingUrl()) {
-        window.history.pushState({}, '', '/landing');
-      }
     } else if (
       isEmployee &&
       (target === 'settings' ||
         target === 'admin' ||
-        target === 'landing' ||
         (target === 'showroom' && !teamPermissions.canEditAndSellVehicles))
     ) {
       setPendingSelectedVehicleId(null);
