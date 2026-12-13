@@ -726,7 +726,12 @@ export function formatAuthErrorMessage(
     };
   }
 
-  if (lower.includes('popup-blocked') || lower.includes('popup-closed')) {
+  if (
+    code.includes('popup-blocked') ||
+    code.includes('popup-closed') ||
+    lower.includes('popup-blocked') ||
+    lower.includes('popup-closed')
+  ) {
     return {
       isUnauthorizedDomain: false,
       message:
