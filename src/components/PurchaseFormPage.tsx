@@ -587,7 +587,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
         <div
           role="alert"
           data-testid="purchase-form-error"
-          className="flex items-start gap-2.5 p-3.5 rounded-[var(--ag-card-radius)] bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500"
+          className="flex items-start gap-2.5 p-3.5 rounded-[var(--ag-card-radius)] bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs font-semibold text-[var(--ag-expense-color)]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{purError}</span>
@@ -729,7 +729,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
               {shouldCreateVehicleForPurchase(purCategory, purVehicleId) && (
                 <div
                   data-testid="purchase-auto-vehicle-hint"
-                  className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-400 flex items-start gap-2"
+                  className="p-3 rounded-xl bg-[var(--ag-profit-color)]/10 border border-[var(--ag-profit-color)]/25 text-xs text-[var(--ag-profit-color)] flex items-start gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
@@ -746,7 +746,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
               {shouldSyncExpenseForPurchase(purCategory, purVehicleId) && (
                 <div
                   data-testid="purchase-auto-repair-hint"
-                  className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs text-sky-400 flex items-start gap-2"
+                  className="p-3 rounded-xl bg-[var(--ag-info-color)]/10 border border-[var(--ag-info-color)]/25 text-xs text-[var(--ag-info-color)] flex items-start gap-2"
                 >
                   <CreditCard className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
@@ -934,7 +934,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                       setPurInvoiceProofName('');
                       setPurInvoiceProofUrl('');
                     }}
-                    className="p-2 rounded-xl text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 border border-[var(--border)] transition cursor-pointer"
+                    className="p-2 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 border border-[var(--border)] transition cursor-pointer"
                     aria-label={t('deleteTooltip')}
                   >
                     <X className="w-3.5 h-3.5" />
@@ -1047,7 +1047,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                                 )
                               }
                               aria-label={`${t('deleteTooltip')} ${docItem.name}`}
-                              className="p-1 text-[var(--muted-foreground)] hover:text-rose-500 cursor-pointer"
+                              className="p-1 text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

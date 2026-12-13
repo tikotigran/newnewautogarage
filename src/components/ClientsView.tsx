@@ -196,7 +196,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
             {L('Particuliers', 'Частные лица', 'Անհատներ', 'ფიზიკური პირები')}
           </div>
-          <div className="mt-1 text-xl font-black text-sky-500 tabular-nums">
+          <div className="mt-1 text-xl font-black text-[var(--foreground)] tabular-nums">
             {stats.individuals}
           </div>
         </div>
@@ -205,7 +205,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
             {L('Entreprises (Pro)', 'Компании (Pro)', 'Կազմակերպություններ', 'კომპანიები (Pro)')}
           </div>
-          <div className="mt-1 text-xl font-black text-amber-500 tabular-nums">
+          <div className="mt-1 text-xl font-black text-[var(--foreground)] tabular-nums">
             {stats.companies}
           </div>
         </div>
@@ -214,7 +214,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
             {L('Véhicules cédés', 'Куплено авто', 'Վաճառված մեքենաներ', 'გაყიდული ავტოები')}
           </div>
-          <div className="mt-1 text-xl font-black text-emerald-500 tabular-nums">
+          <div className="mt-1 text-xl font-black text-[var(--foreground)] tabular-nums">
             {stats.totalBoughtVehicles}
           </div>
         </div>
@@ -391,8 +391,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                             <div
                               className={`w-8 h-8 rounded-lg flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
                                 client.type === 'company'
-                                  ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
-                                  : 'bg-sky-500/15 text-sky-500 border border-sky-500/30'
+                                  ? 'bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30'
+                                  : 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30'
                               }`}
                             >
                               {getClientInitials(client)}
@@ -429,8 +429,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold border ${
                               client.type === 'company'
-                                ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
-                                : 'bg-sky-500/10 text-sky-500 border-sky-500/25'
+                                ? 'bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/30'
+                                : 'bg-[var(--ag-info-color)]/10 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/25'
                             }`}
                           >
                             {client.type === 'company' ? (
@@ -481,7 +481,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                             <span className="text-[var(--muted-foreground)]">0</span>
                           ) : (
                             <div className="space-y-1">
-                              <div className="flex items-center gap-1.5 font-bold text-emerald-500 tabular-nums">
+                              <div className="flex items-center gap-1.5 font-bold text-[var(--ag-profit-color)] tabular-nums">
                                 <Car className="w-3.5 h-3.5 shrink-0" />
                                 <span>{purchases.count}</span>
                                 {purchases.totalSpent > 0 && (
@@ -516,7 +516,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                                 type="button"
                                 data-testid={`client-confirm-delete-${client.id}`}
                                 onClick={() => void handleDelete(client.id)}
-                                className="px-2 py-1 rounded-md text-[11px] font-bold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                                className="px-2 py-1 rounded-md text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                               >
                                 {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
                               </button>
@@ -544,7 +544,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                                 data-testid={`client-delete-btn-${client.id}`}
                                 onClick={() => setConfirmDeleteId(client.id)}
                                 title={t('deleteTooltip')}
-                                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -580,10 +580,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       </button>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
                         <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold ${
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-bold border ${
                             client.type === 'company'
-                              ? 'bg-amber-500/10 text-amber-500'
-                              : 'bg-sky-500/10 text-sky-500'
+                              ? 'bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/30'
+                              : 'bg-[var(--ag-info-color)]/10 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/25'
                           }`}
                         >
                           {getClientTypeBadgeShort(client.type, lang)}
@@ -595,7 +595,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         )}
                       </div>
                     </div>
-                    <span className="text-xs font-bold text-emerald-500 tabular-nums shrink-0">
+                    <span className="text-xs font-bold text-[var(--ag-profit-color)] tabular-nums shrink-0">
                       {purchases.count} {L('auto', 'авто', 'մեքենա', 'ავტო')}
                     </span>
                   </div>
@@ -610,14 +610,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => void handleDelete(client.id)}
-                          className="px-2 py-1 rounded text-[11px] font-bold bg-rose-600 text-white"
+                          className="px-2 py-1 rounded text-[11px] font-bold bg-red-600 text-white hover:bg-red-500"
                         >
                           {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="px-2 py-1 rounded text-[11px] bg-[var(--surface-muted)] border border-[var(--border)]"
+                          className="px-2 py-1 rounded text-[11px] bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]"
                         >
                           {t('cancelBtn')}
                         </button>
@@ -634,7 +634,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(client.id)}
-                          className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-rose-500"
+                          className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-[var(--ag-expense-color)]"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -666,8 +666,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       <div
                         className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-extrabold shrink-0 ${
                           client.type === 'company'
-                            ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
-                            : 'bg-sky-500/15 text-sky-500 border border-sky-500/30'
+                            ? 'bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30'
+                            : 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30'
                         }`}
                       >
                         {getClientInitials(client)}
@@ -680,8 +680,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                               client.type === 'company'
-                                ? 'bg-amber-500/10 text-amber-500 border-amber-500/25'
-                                : 'bg-sky-500/10 text-sky-500 border-sky-500/25'
+                                ? 'bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/30'
+                                : 'bg-[var(--ag-info-color)]/10 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/25'
                             }`}
                           >
                             {getClientTypeBadgeShort(client.type, lang)}
@@ -729,7 +729,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                   {purchases.count > 0 && (
                     <div className="pt-2 border-t border-[var(--border)]/70 space-y-1.5">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-emerald-500 inline-flex items-center gap-1">
+                        <span className="font-bold text-[var(--ag-profit-color)] inline-flex items-center gap-1">
                           <Car className="w-3.5 h-3.5" />
                           <span>
                             {purchases.count}{' '}
@@ -767,14 +767,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleDelete(client.id)}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                       >
                         {L('Confirmer', 'Удалить', 'Հաստատել', 'წაშლა')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--surface-muted)] border border-[var(--border)] cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
                       >
                         {t('cancelBtn')}
                       </button>
@@ -792,7 +792,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(client.id)}
-                        className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                        className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                         title={t('deleteTooltip')}
                       >
                         <Trash2 className="w-4 h-4" />

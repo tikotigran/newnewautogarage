@@ -118,7 +118,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
   return (
     <div className="space-y-3" data-testid="signature-pad-container">
       {/* Canvas drawing box */}
-      <div className="relative rounded-xl border border-slate-700 bg-slate-50 overflow-hidden shadow-inner">
+      <div className="relative rounded-xl border border-[var(--border)] bg-white overflow-hidden shadow-inner">
         <canvas
           ref={canvasRef}
           width={640}
@@ -153,7 +153,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
             data-testid="signature-pad-clear-btn"
             onClick={handleClearCanvas}
             disabled={!hasStroke || isSaving}
-            className="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 transition flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
           >
             <Eraser className="w-3.5 h-3.5" />
             <span>{L('Effacer', 'Очистить', 'Մաքրել', 'გასუფთავება')}</span>
@@ -164,7 +164,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
             data-testid="signature-pad-save-btn"
             onClick={handleSaveCanvas}
             disabled={!hasStroke || isSaving}
-            className="h-8 px-3.5 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
+            className="h-8 px-3.5 rounded-lg text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 disabled:opacity-45 cursor-pointer"
           >
             <Check className="w-3.5 h-3.5" />
             <span>
@@ -184,7 +184,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
             data-testid="signature-pad-remove-saved-btn"
             onClick={() => onClearSaved()}
             disabled={isSaving}
-            className="h-8 px-3 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 transition flex items-center gap-1.5 cursor-pointer"
+            className="h-8 px-3 rounded-lg text-xs font-semibold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 transition flex items-center gap-1.5 cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
             <span>{L('Supprimer la signature', 'Удалить подпись', 'Հեռացնել ստորագրությունը', 'ხელმოწერის წაშლა')}</span>
@@ -193,12 +193,12 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
       </div>
 
       {value && (
-        <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+        <div className="p-3 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] flex items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--success)] block">
               {L('Signature active (pré-remplie sur PDF)', 'Активная подпись (добавляется в PDF)', 'Ակտիվ ստորագրություն', 'აქტიური ხელმოწერა')}
             </span>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-[var(--muted-foreground)]">
               {L(
                 'Appliquée automatiquement sur vos factures et certificats Cerfa.',
                 'Автоматически подставляется в счета-фактуры и бланки Cerfa.',
@@ -207,7 +207,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({
               )}
             </p>
           </div>
-          <div className="bg-white rounded-lg px-3 py-1.5 border border-slate-300 shrink-0">
+          <div className="bg-white rounded-lg px-3 py-1.5 border border-[var(--border)] shrink-0">
             <img
               src={value}
               alt="Signature"

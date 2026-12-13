@@ -32,7 +32,7 @@ function getStatusBadge(
           hy: 'Վաճառվում է',
           ka: 'იყიდება',
         }),
-        className: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
+        className: 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/30',
       };
     case 'repair':
       return {
@@ -42,7 +42,7 @@ function getStatusBadge(
           hy: 'Վերանորոգման մեջ',
           ka: 'შეკეთებაში',
         }),
-        className: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+        className: 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30',
       };
     case 'sold':
       return {
@@ -52,7 +52,7 @@ function getStatusBadge(
           hy: 'Վաճառված',
           ka: 'გაყიდული',
         }),
-        className: 'bg-slate-500/15 text-slate-400 border-slate-500/30',
+        className: 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]',
       };
     case 'preparation':
     default:
@@ -63,7 +63,7 @@ function getStatusBadge(
           hy: 'Նախապատրաստում',
           ka: 'მომზადება',
         }),
-        className: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
+        className: 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30',
       };
   }
 }
@@ -158,8 +158,8 @@ export const QuickVehiclePickerModal: React.FC<QuickVehiclePickerModalProps> = (
             <div
               className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
                 isSales
-                  ? 'bg-purple-500/15 border-purple-500/30 text-purple-400'
-                  : 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                  ? 'bg-[var(--primary)]/15 border-[var(--primary)]/30 text-[var(--primary)]'
+                  : 'bg-[var(--ag-expense-color)]/15 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
               }`}
             >
               {isSales ? (

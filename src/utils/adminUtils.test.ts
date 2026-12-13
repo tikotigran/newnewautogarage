@@ -18,6 +18,7 @@ import {
   EXPENSE_CATEGORY_ID_REGEX,
   getAppliedThemeCssSignature,
   getContrastForeground,
+  getContrastRatio,
   getSystemThemeSignature,
   getTranslationKeyCategory,
   isSuperAdminUser,
@@ -885,6 +886,16 @@ test('selecting Dark Amber or Bordeaux Prestige preserves all CSS tokens across 
     assert.equal(store.get('--ag-sidebar-bg'), '#1c0d12');
     assert.equal(store.get('--primary'), '#881337');
     assert.equal(store.get('--card'), '#ffffff');
+    // Dark sidebar in Light mode receives contrast-safe accent (>= 4.5) and dark-toned sidebar border
+    assert.ok(getContrastRatio(store.get('--ag-sidebar-accent') || '', '#1c0d12') >= 4.5);
+    assert.notEqual(store.get('--ag-sidebar-border'), '#e5d4da');
+
+    let nextGraphite = selectBrandPaletteInDraft(persistedBordeaux, 'graphite_titanium');
+    nextGraphite = commitSelectedPaletteOnSave(nextGraphite, '2026-12-12T12:10:00Z');
+    applySystemThemeVariables(nextGraphite, 'light');
+    assert.equal(store.get('--ag-sidebar-bg'), '#181b20');
+    assert.ok(getContrastRatio(store.get('--ag-sidebar-accent') || '', '#181b20') >= 4.5);
+    assert.notEqual(store.get('--ag-sidebar-border'), '#d5dce4');
   } finally {
     (globalThis as { document?: unknown }).document = prevDoc;
   }

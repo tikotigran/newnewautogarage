@@ -1019,8 +1019,8 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
           data-testid="exports-status-banner"
           className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-xs font-semibold ${
             statusBanner.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
-              : 'bg-rose-500/10 border-rose-500/30 text-rose-500'
+              ? 'bg-[var(--success)]/10 border-[var(--success)]/30 text-[var(--success)]'
+              : 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -1144,7 +1144,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                         })} (${analyticsReport.salesPerformance.taxLabel})`}
                   </span>
                 </div>
-                <div className="text-lg font-extrabold text-amber-500 tabular-nums mt-1">
+                <div className="text-lg font-extrabold text-[var(--warning)] tabular-nums mt-1">
                   {formatEuro(analyticsReport.salesPerformance.taxAmount)}
                 </div>
                 <div className="text-[11px] text-[var(--muted-foreground)]">
@@ -1162,7 +1162,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                     ka: 'წმინდა მოგება (Net Profit)',
                   })}
                 </div>
-                <div className="text-lg font-extrabold text-emerald-500 tabular-nums mt-1">
+                <div className="text-lg font-extrabold text-[var(--ag-profit-color)] tabular-nums mt-1">
                   {formatEuro(analyticsReport.salesPerformance.netProfit)}
                 </div>
                 <div className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
@@ -1197,7 +1197,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
             {/* Card 1: Financial CSV / Excel */}
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4">
               <div className="space-y-2">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-500">
+                <div className="w-10 h-10 rounded-xl bg-[var(--success)]/15 border border-[var(--success)]/30 flex items-center justify-center text-[var(--success)]">
                   <FileSpreadsheet className="w-5 h-5" />
                 </div>
                 <h3 className="text-base font-bold text-[var(--foreground)]">
@@ -1241,7 +1241,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
             {/* Card 2: Vehicles Fleet Excel / CSV */}
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4">
               <div className="space-y-2">
-                <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-500">
+                <div className="w-10 h-10 rounded-xl bg-[var(--ag-info-color)]/15 border border-[var(--ag-info-color)]/30 flex items-center justify-center text-[var(--ag-info-color)]">
                   <FileSpreadsheet className="w-5 h-5" />
                 </div>
                 <h3 className="text-base font-bold text-[var(--foreground)]">
@@ -1280,7 +1280,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                   type="button"
                   data-testid="export-vehicles-excel-btn"
                   onClick={handleExportVehiclesExcel}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5" />
                   <span>{t('exportsDownloadVehExcel')}</span>
@@ -1385,8 +1385,8 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                     data-testid="facturx-readiness-badge"
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold border shrink-0 tabular-nums ${
                       facturxReadiness.ready
-                        ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
-                        : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                        ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/30'
+                        : 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30'
                     }`}
                   >
                     {facturxReadiness.ready ? (
@@ -1656,9 +1656,9 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                           >
                             <div className="flex items-start gap-2 min-w-0">
                               {item.passed ? (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                                <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0 mt-0.5" />
                               ) : (
-                                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                                <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                               )}
                               <div className="min-w-0">
                                 <div className="font-semibold text-[var(--foreground)]">
@@ -1679,7 +1679,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                       </div>
 
                       {facturxReadiness.warnings.length > 0 && (
-                        <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-500 space-y-1">
+                        <div className="p-3 rounded-xl bg-[var(--warning)]/10 border border-[var(--warning)]/30 text-xs text-[var(--warning)] space-y-1">
                           {facturxReadiness.warnings.map((w, i) => (
                             <div key={i} className="flex items-start gap-2">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -1699,7 +1699,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                       onClick={handleDownloadFacturXXml}
                       className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition"
                     >
-                      <Code2 className="w-4 h-4 text-blue-500" />
+                      <Code2 className="w-4 h-4 text-[var(--ag-info-color)]" />
                       <span>{t('facturXDownloadXml')}</span>
                     </button>
 
@@ -1791,7 +1791,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
               >
                 <Activity className="w-3.5 h-3.5" />
                 <span>{t('auditActivityTitle')}</span>
-                <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded bg-[var(--background)]/35 text-[10px] tabular-nums">
                   {activityLogs.length}
                 </span>
               </button>
@@ -1808,7 +1808,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
               >
                 <GitCompare className="w-3.5 h-3.5" />
                 <span>{t('auditChangeLogTitle')}</span>
-                <span className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded bg-[var(--background)]/35 text-[10px] tabular-nums">
                   {changeLogs.length}
                 </span>
               </button>
@@ -2203,12 +2203,12 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase border ${
                           entry.operation === 'create'
-                            ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                            ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/30'
                             : entry.operation === 'delete'
-                            ? 'bg-rose-500/15 text-rose-500 border-rose-500/30'
+                            ? 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/30'
                             : entry.operation === 'restore'
-                            ? 'bg-blue-500/15 text-blue-500 border-blue-500/30'
-                            : 'bg-amber-500/15 text-amber-500 border-amber-500/30'
+                            ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30'
+                            : 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30'
                         }`}
                       >
                         {(() => {
@@ -2252,9 +2252,9 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                         >
                           <div className="font-bold text-[var(--foreground)]">{diff.field}</div>
                           <div className="flex items-center gap-1.5 text-[var(--muted-foreground)] truncate">
-                            <span className="line-through text-rose-400 truncate">{diff.oldValue}</span>
+                            <span className="line-through text-[var(--ag-expense-color)] truncate">{diff.oldValue}</span>
                             <span>→</span>
-                            <span className="font-semibold text-emerald-500 truncate">{diff.newValue}</span>
+                            <span className="font-semibold text-[var(--success)] truncate">{diff.newValue}</span>
                           </div>
                         </div>
                       ))}
@@ -2274,7 +2274,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
           <div className="lg:col-span-6 space-y-4">
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 space-y-4">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-emerald-500" />
+                <ShieldCheck className="w-5 h-5 text-[var(--success)]" />
                 <div>
                   <h3 className="text-base font-bold text-[var(--foreground)]">
                     {t('backupCreateTitle')}
@@ -2413,9 +2413,9 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                   type="button"
                   data-testid="backup-download-v2-btn"
                   onClick={handleDownloadFullBackupV2}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] transition cursor-pointer"
                 >
-                  <Download className="w-4 h-4" />
+                  <Download className="w-4 h-4 text-[var(--ag-info-color)]" />
                   <span>
                     {pickLocalized(lang, {
                       fr: 'Télécharger la sauvegarde complète (JSON v2)',
@@ -2494,7 +2494,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                                   await deleteRestorePoint(snap.id);
                                   setConfirmDeleteSnapshotId(null);
                                 }}
-                                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-rose-600 text-white"
+                                className="px-2 py-1 rounded-lg text-[11px] font-bold bg-red-600 hover:bg-red-500 text-white"
                               >
                                 OK
                               </button>
@@ -2516,7 +2516,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                                 ka: 'წაშლა',
                               })}
                               onClick={() => setConfirmDeleteSnapshotId(snap.id)}
-                              className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 transition"
+                              className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] transition"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -2534,7 +2534,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
           <div className="lg:col-span-6">
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 space-y-4">
               <div className="flex items-center gap-2">
-                <ArchiveRestore className="w-5 h-5 text-amber-500" />
+                <ArchiveRestore className="w-5 h-5 text-[var(--warning)]" />
                 <div>
                   <h3 className="text-base font-bold text-[var(--foreground)]">
                     {t('backupRestoreTitle')}
@@ -2693,7 +2693,7 @@ export const ExportsBackupView: React.FC<ExportsBackupViewProps> = ({
                         onClick={() => setRestoreMode('replace')}
                         className={`text-left px-3 py-2 rounded-xl text-xs font-semibold border transition ${
                           restoreMode === 'replace'
-                            ? 'bg-rose-500/15 border-rose-500 text-rose-500'
+                            ? 'bg-[var(--ag-expense-color)]/15 border-[var(--ag-expense-color)] text-[var(--ag-expense-color)]'
                             : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)]'
                         }`}
                       >

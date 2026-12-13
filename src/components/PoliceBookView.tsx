@@ -133,10 +133,10 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
         data-testid={`police-book-entry-${entry.vehicle.id}`}
         className={`bg-[var(--card)] border rounded-[var(--ag-card-radius)] overflow-hidden shadow-sm transition ${
           isExcludedPrivate
-            ? 'border-amber-500/40'
+            ? 'border-[var(--warning)]/40'
             : entry.isComplete
             ? 'border-[var(--border)]'
-            : 'border-amber-500/45'
+            : 'border-[var(--warning)]/45'
         }`}
       >
         {/* Top Row: N° d'ordre, Vehicle Identity, Legal Status */}
@@ -145,7 +145,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
             <span
               className={`px-2.5 py-1 rounded-lg text-xs font-extrabold font-mono tabular-nums border shrink-0 ${
                 isExcludedPrivate
-                  ? 'bg-amber-500/10 border-amber-500/35 text-amber-500'
+                  ? 'bg-[var(--warning)]/10 border-[var(--warning)]/35 text-[var(--warning)]'
                   : 'bg-[var(--primary)]/12 border-[var(--primary)]/35 text-[var(--primary)]'
               }`}
             >
@@ -158,7 +158,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                   {entry.vehicleDesignation || '—'}
                 </h3>
                 {entry.registrationNumber && (
-                  <span className="font-mono text-xs font-bold text-blue-500 uppercase">
+                  <span className="font-mono text-xs font-bold text-[var(--ag-info-color)] uppercase">
                     {entry.registrationNumber}
                   </span>
                 )}
@@ -181,7 +181,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {isExcludedPrivate ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/12 border border-amber-500/35 text-xs font-bold text-amber-500">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--warning)]/12 border border-[var(--warning)]/35 text-xs font-bold text-[var(--warning)]">
                 <Info className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {L(
@@ -195,7 +195,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
             ) : entry.isComplete ? (
               <span
                 data-testid={`police-status-complete-${entry.vehicle.id}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/12 border border-emerald-500/35 text-xs font-bold text-emerald-500"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--success)]/12 border border-[var(--success)]/35 text-xs font-bold text-[var(--success)]"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -210,7 +210,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
             ) : (
               <span
                 data-testid={`police-status-incomplete-${entry.vehicle.id}`}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-xs font-bold text-amber-500"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--warning)]/15 border border-[var(--warning)]/40 text-xs font-bold text-[var(--warning)]"
               >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 <span>
@@ -227,7 +227,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold tabular-nums ${
                 entry.isSold
-                  ? 'bg-purple-500/10 border-purple-500/35 text-purple-400'
+                  ? 'bg-[var(--primary)]/12 border-[var(--primary)]/35 text-[var(--primary)]'
                   : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--secondary-foreground)]'
               }`}
             >
@@ -285,7 +285,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                 </dt>
                 <dd className="text-right font-semibold text-[var(--foreground)]">
                   {entry.sellerDisplayName || (
-                    <span className="text-amber-500">
+                    <span className="text-[var(--warning)]">
                       {L('Non renseigné', 'Не указан', 'Նշված չէ', 'არ არის მითითებული')}
                     </span>
                   )}
@@ -308,7 +308,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                 </dt>
                 <dd className="text-right text-[var(--secondary-foreground)] max-w-xs">
                   {entry.sellerAddressFull || (
-                    <span className="text-amber-500">
+                    <span className="text-[var(--warning)]">
                       {L('Manquante', 'Не указан', 'Բացակայում է', 'აკლია')}
                     </span>
                   )}
@@ -327,7 +327,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                   </dt>
                   <dd className="text-right text-[var(--secondary-foreground)] max-w-xs">
                     {entry.sellerIdentityDocSummary || (
-                      <span className="text-amber-500">
+                      <span className="text-[var(--warning)]">
                         {L(
                           'Pièce ID manquante (Art. R321-3)',
                           'Не заполнена (ст. R321-3)',
@@ -367,7 +367,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                   <span className="text-[11px] font-normal text-[var(--muted-foreground)] ml-1.5">
                     ·{' '}
                     {entry.purchasePaymentLabel || (
-                      <span className="text-amber-500">
+                      <span className="text-[var(--warning)]">
                         {L('Règlement non précisé', 'Оплата не указана', 'Նշված չէ', 'არ არის მითითებული')}
                       </span>
                     )}
@@ -380,7 +380,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
           {/* PART 2: SORTIE / VENTE */}
           <div className="p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]/60">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-purple-400">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--ag-info-color)]">
                 {L(
                   '2. Sortie / Cession',
                   '2. Выбытие (Sortie / Vente)',
@@ -442,7 +442,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                       'გაყიდვის ფასი და გადახდა'
                     )}
                   </dt>
-                  <dd className="text-right font-bold text-emerald-500 tabular-nums">
+                  <dd className="text-right font-bold text-[var(--ag-profit-color)] tabular-nums">
                     {entry.salePrice !== null ? formatEuro(entry.salePrice) : '—'}
                     <span className="text-[11px] font-normal text-[var(--muted-foreground)] ml-1.5">
                       ·{' '}
@@ -489,9 +489,9 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
               </p>
             ) : (
               <div className="flex items-start gap-2 min-w-0">
-                <FileWarning className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                <FileWarning className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                 <div className="text-xs text-[var(--secondary-foreground)]">
-                  <span className="font-bold text-amber-500 mr-1.5">
+                  <span className="font-bold text-[var(--warning)] mr-1.5">
                     {L('Champs requis manquants :', 'Не хватает обязательных данных:', 'Պակասող տվյալներ՝', 'აკლია სავალდებულო ველები:')}
                   </span>
                   <span>{entry.missingFields.map((f) => f.label).join(' · ')}</span>
@@ -533,7 +533,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenSaleModal(entry.vehicle)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-semibold transition cursor-pointer"
                   >
                     <span>
                       {L('Compléter vente', 'Дополнить продажу', 'Լրացնել վաճառքը', 'გაყიდვის შევსება')}
@@ -661,9 +661,9 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer shrink-0 self-start sm:self-auto"
           >
             {showPrivateExcluded ? (
-              <EyeOff className="w-3.5 h-3.5 text-amber-500" />
+              <EyeOff className="w-3.5 h-3.5 text-[var(--warning)]" />
             ) : (
-              <Eye className="w-3.5 h-3.5 text-amber-500" />
+              <Eye className="w-3.5 h-3.5 text-[var(--warning)]" />
             )}
             <span>
               {showPrivateExcluded
@@ -699,7 +699,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
           <span className="block text-[11px] font-semibold text-[var(--muted-foreground)]">
             {L('Dossiers conformes', 'Заполнено (Conforme)', 'Ամբողջական (Conforme)', 'სრული (Conforme)')}
           </span>
-          <span className="mt-1 block text-2xl font-extrabold text-emerald-500 tabular-nums">
+          <span className="mt-1 block text-2xl font-extrabold text-[var(--ag-profit-color)] tabular-nums">
             {policeBook.completeCount}
           </span>
         </div>
@@ -710,7 +710,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
           </span>
           <span
             className={`mt-1 block text-2xl font-extrabold tabular-nums ${
-              policeBook.incompleteCount > 0 ? 'text-amber-500' : 'text-[var(--foreground)]'
+              policeBook.incompleteCount > 0 ? 'text-[var(--warning)]' : 'text-[var(--foreground)]'
             }`}
           >
             {policeBook.incompleteCount}
@@ -820,7 +820,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
       {showPrivateExcluded && policeBook.excludedPrivateEntries.length > 0 && (
         <section
           data-testid="police-private-excluded-section"
-          className="space-y-3 p-4 rounded-[var(--ag-card-radius)] bg-amber-500/5 border border-amber-500/30"
+          className="space-y-3 p-4 rounded-[var(--ag-card-radius)] bg-[var(--warning)]/8 border border-[var(--warning)]/30"
         >
           <div className="flex items-center justify-between gap-2">
             <div>

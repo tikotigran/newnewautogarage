@@ -251,7 +251,7 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                 {supplier.isConsignor && (
                   <span
                     data-testid="supplier-detail-consignor-badge"
-                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-500 font-bold text-[11px]"
+                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--warning)]/15 border border-[var(--warning)]/30 text-[var(--warning)] font-bold text-[11px]"
                   >
                     {L('Déposant · Dépôt-vente', 'Комитент · Dépôt-vente', 'Կոմիտենտ · Dépôt-vente', 'კომიტენტი · Dépôt-vente')}
                   </span>
@@ -309,7 +309,7 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                   type="button"
                   data-testid="supplier-detail-confirm-delete-btn"
                   onClick={() => void onDeleteSupplier(supplier.id)}
-                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer whitespace-nowrap"
+                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-600 text-white hover:bg-red-500 transition cursor-pointer whitespace-nowrap"
                 >
                   {L('Confirmer', 'Удалить', 'Հաստատել', 'წაშლა')}
                 </button>
@@ -326,7 +326,7 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                 type="button"
                 data-testid="supplier-detail-delete-btn"
                 onClick={() => setConfirmDeleteSupplier(true)}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-rose-500/10 text-rose-500 border border-rose-500/30 hover:bg-rose-500/20 transition cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 hover:bg-[var(--ag-expense-color)]/20 transition cursor-pointer whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>{L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}</span>
@@ -942,14 +942,14 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                                 await onDeletePurchase(deal.id);
                                 setConfirmDeletePurchaseId(null);
                               }}
-                              className="px-2 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white cursor-pointer"
+                              className="px-2 py-1 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                             >
                               {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeletePurchaseId(null)}
-                              className="px-2 py-1 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border)] cursor-pointer"
+                              className="px-2 py-1 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
                             >
                               {t('cancelBtn')}
                             </button>
@@ -959,7 +959,7 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                             type="button"
                             onClick={() => setConfirmDeletePurchaseId(deal.id)}
                             aria-label={`${t('deleteTooltip')} ${deal.description}`}
-                            className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                            className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

@@ -583,7 +583,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 data-testid={
                   isMobileDrawer ? 'sidebar-mobile-employee-badge' : 'sidebar-employee-badge'
                 }
-                className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-sky-400 bg-sky-500/15 border border-sky-500/25 px-2 py-0.5 rounded-md whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-info-color)] bg-[var(--ag-info-color)]/15 border border-[var(--ag-info-color)]/30 px-2 py-0.5 rounded-md whitespace-nowrap"
               >
                 <Users className="w-3 h-3 shrink-0" />
                 <span>{profileBadgeLabel}</span>
@@ -628,7 +628,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Status line */}
         <div className="px-2 py-1 flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+          <span className="w-2 h-2 rounded-full bg-[var(--success)] shrink-0" />
           <span className="truncate">{t('liveSync')}</span>
         </div>
 
@@ -661,7 +661,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             setProfileOpen(false);
             onSignOut();
           }}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-semibold text-red-500 hover:bg-red-500/10 transition cursor-pointer"
+          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-semibold text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{logoutLabel}</span>
@@ -675,7 +675,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {isSettingsMode ? (
           <div
             data-testid={isMobileDrawer ? 'sidebar-mobile-top-header' : 'sidebar-top-header'}
-            className={`h-16 flex items-center border-b border-[var(--ag-header-border)] shrink-0 ${
+            className={`h-16 flex items-center border-b border-[var(--ag-sidebar-border)] shrink-0 ${
               collapsed ? 'justify-center px-2' : 'justify-between px-2 gap-1'
             }`}
           >
@@ -692,7 +692,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }}
                   className={`flex-1 min-w-0 flex items-center gap-2 px-2.5 py-2 text-xs font-bold text-[var(--ag-sidebar-text)] bg-[var(--ag-sidebar-text)]/10 ${backHoverClass} border border-[var(--ag-sidebar-text)]/15 rounded-xl cursor-pointer transition text-left`}
                 >
-                  <ArrowLeft className="w-4 h-4 shrink-0 text-[var(--primary)]" />
+                  <ArrowLeft className="w-4 h-4 shrink-0 text-[var(--ag-sidebar-accent)]" />
                   <span className="truncate">{backToAppLabel}</span>
                 </button>
 
@@ -738,7 +738,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           <div
             data-testid={isMobileDrawer ? 'sidebar-mobile-top-header' : 'sidebar-top-header'}
-            className={`h-16 flex items-center border-b border-[var(--ag-header-border)] shrink-0 ${
+            className={`h-16 flex items-center border-b border-[var(--ag-sidebar-border)] shrink-0 ${
               collapsed ? 'justify-center px-2' : 'justify-between px-3 gap-2'
             }`}
           >
@@ -764,7 +764,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                     <span
                       data-testid="sidebar-brand-profile-badge"
-                      className="block text-[9px] font-bold uppercase tracking-wider text-[var(--primary)] leading-tight truncate"
+                      className="block text-[9px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-accent)] leading-tight truncate"
                     >
                       {profileBadgeLabel}
                     </span>
@@ -862,7 +862,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       })
                     : t('allGarages')
                 }
-                className={`w-9 h-9 rounded-full flex items-center justify-center text-[var(--primary)] ${iconHoverClass} transition`}
+                className={`w-9 h-9 rounded-full flex items-center justify-center text-[var(--ag-sidebar-accent)] ${iconHoverClass} transition`}
               >
                 <Building2 className="w-4 h-4" />
               </button>
@@ -870,7 +870,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div className="rounded-xl bg-[var(--ag-sidebar-text)]/10 border border-[var(--ag-sidebar-text)]/15 p-2 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/70">
-                    <Building2 className="w-3 h-3 text-[var(--primary)]" />
+                    <Building2 className="w-3 h-3 text-[var(--ag-sidebar-accent)]" />
                     <span>{t('activeGarageLabel')}</span>
                   </span>
                   {activeGarage && (
@@ -884,7 +884,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         if (isMobileDrawer) onCloseMobile();
                       }}
                       title={t('allGarages')}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--primary)] hover:underline transition cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--ag-sidebar-accent)] hover:underline transition cursor-pointer shrink-0"
                     >
                       <ArrowLeft className="w-3 h-3" />
                       <span>{t('allGarages')}</span>
@@ -951,7 +951,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
-                <div className="mx-auto w-6 h-px bg-[var(--ag-header-border)] my-1 shrink-0" />
+                <div className="mx-auto w-6 h-px bg-[var(--ag-sidebar-border)] my-1 shrink-0" />
               </>
             )}
 
@@ -966,7 +966,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 ) : (
                   groupIndex > 0 && (
-                    <div className="mx-auto w-6 h-px bg-[var(--ag-header-border)] my-1 shrink-0" />
+                    <div className="mx-auto w-6 h-px bg-[var(--ag-sidebar-border)] my-1 shrink-0" />
                   )
                 )}
 
@@ -1040,16 +1040,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   const adminLinkClass = collapsed
                     ? item.active
                       ? 'ag-sidebar-tab-active z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors'
-                      : `mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors text-[var(--primary)] ${iconHoverClass}`
+                      : `mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors text-[var(--ag-sidebar-accent)] ${iconHoverClass}`
                     : isMobileDrawer
                     ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors ${
                         item.active
                           ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
-                          : 'text-[var(--primary)] hover:bg-[var(--ag-sidebar-text)]/10'
+                          : 'text-[var(--ag-sidebar-accent)] hover:bg-[var(--ag-sidebar-text)]/10'
                       }`
                     : item.active
                     ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors'
-                    : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors text-[var(--primary)] hover:bg-[var(--ag-sidebar-text)]/10';
+                    : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors text-[var(--ag-sidebar-accent)] hover:bg-[var(--ag-sidebar-text)]/10';
 
                   return (
                     <a
@@ -1138,7 +1138,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                               ? `sidebar-mobile-nav-tag-${item.id}`
                               : `sidebar-nav-tag-${item.id}`
                           }
-                          className="px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shrink-0 leading-none bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30"
+                          className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shrink-0 leading-none border ${
+                            item.active
+                              ? 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30'
+                              : 'bg-[var(--ag-sidebar-accent)]/15 text-[var(--ag-sidebar-accent)] border-[var(--ag-sidebar-accent)]/30'
+                          }`}
                         >
                           {item.badgeText}
                         </span>
@@ -1240,7 +1244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-label={displayName}
                     className={`w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${iconHoverClass} transition`}
                   >
-                    <span className="relative w-8 h-8 rounded-full bg-[var(--primary)]/20 text-[var(--primary)] flex items-center justify-center text-xs font-extrabold">
+                    <span className="relative w-8 h-8 rounded-full bg-[var(--ag-sidebar-accent)]/20 text-[var(--ag-sidebar-accent)] flex items-center justify-center text-xs font-extrabold">
                       <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
                         {user?.photoURL ? (
                           <img
@@ -1254,7 +1258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </span>
                       <span
                         aria-hidden="true"
-                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--ag-sidebar-bg)]"
+                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[var(--success)] ring-2 ring-[var(--ag-sidebar-bg)]"
                       />
                     </span>
                   </button>
@@ -1281,7 +1285,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <UserIcon className="w-4 h-4" />
                     <span
                       aria-hidden="true"
-                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--ag-sidebar-bg)]"
+                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[var(--success)] ring-2 ring-[var(--ag-sidebar-bg)]"
                     />
                   </span>
                 </button>
@@ -1303,7 +1307,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     aria-expanded={profileOpen}
                     className={`w-full flex items-center gap-2.5 px-2 py-1.5 ${rowHoverClass} rounded-xl cursor-pointer text-left transition`}
                   >
-                    <span className="relative w-8 h-8 rounded-full bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center text-xs font-extrabold shrink-0">
+                    <span className="relative w-8 h-8 rounded-full bg-[var(--ag-sidebar-accent)]/20 text-[var(--ag-sidebar-accent)] flex items-center justify-center text-xs font-extrabold shrink-0">
                       <span className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
                         {user?.photoURL ? (
                           <img
@@ -1317,7 +1321,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       </span>
                       <span
                         aria-hidden="true"
-                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--ag-sidebar-bg)]"
+                        className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[var(--success)] ring-2 ring-[var(--ag-sidebar-bg)]"
                       />
                     </span>
                     <span className="text-sm font-medium text-[var(--ag-sidebar-text)] truncate min-w-0 flex-1">
@@ -1342,7 +1346,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <UserIcon className="w-4 h-4" />
                     <span
                       aria-hidden="true"
-                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-[var(--ag-sidebar-bg)]"
+                      className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[var(--success)] ring-2 ring-[var(--ag-sidebar-bg)]"
                     />
                   </span>
                   <span className="text-sm font-medium text-[var(--ag-sidebar-text)] truncate min-w-0 flex-1">
@@ -1382,7 +1386,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <aside
         data-testid="desktop-sidebar"
         data-collapsed={isCollapsed ? 'true' : 'false'}
-        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen z-30 bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] border-r border-[var(--ag-header-border)] transition-all duration-200 ${
+        className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-screen z-30 bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] border-r border-[var(--ag-sidebar-border)] transition-all duration-200 ${
           isCollapsed ? 'w-[68px]' : 'w-64'
         }`}
       >
@@ -1398,11 +1402,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             top: hoveredTooltip.y,
             left: hoveredTooltip.x,
           }}
-          className={`fixed -translate-y-1/2 z-50 pointer-events-none whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium shadow-md ${
-            theme === 'dark'
-              ? 'bg-zinc-800 text-zinc-100'
-              : 'bg-zinc-200 text-zinc-900'
-          }`}
+          className="fixed -translate-y-1/2 z-50 pointer-events-none whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold shadow-lg bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]"
         >
           {hoveredTooltip.label}
         </div>
@@ -1421,7 +1421,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
           <aside
             data-testid="mobile-sidebar-drawer"
-            className="relative z-10 w-72 max-w-[85vw] h-full bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] border-r border-[var(--ag-header-border)] shadow-2xl"
+            className="relative z-10 w-72 max-w-[85vw] h-full bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] border-r border-[var(--ag-sidebar-border)] shadow-2xl"
           >
             {renderSidebarBody(false, true)}
           </aside>

@@ -20,15 +20,15 @@ interface DocumentPreviewModalProps {
 function getActionBadgeStyle(action: DocumentHistoryAction): string {
   switch (action) {
     case 'uploaded':
-      return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+      return 'bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/30';
     case 'downloaded':
-      return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+      return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30';
     case 'linked':
-      return 'bg-violet-500/15 text-violet-400 border-violet-500/30';
+      return 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30';
     case 'updated':
-      return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+      return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30';
     case 'deleted':
-      return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+      return 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/30';
     default:
       return 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]';
   }

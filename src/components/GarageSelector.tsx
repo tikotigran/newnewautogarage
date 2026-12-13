@@ -227,7 +227,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] flex items-center justify-center shrink-0">
                       {isParticulier ? (
-                        <UserIcon className="w-5 h-5 text-sky-500" />
+                        <UserIcon className="w-5 h-5 text-[var(--ag-info-color)]" />
                       ) : (
                         <Briefcase className="w-5 h-5 text-[var(--primary)]" />
                       )}
@@ -302,7 +302,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
                           }
                           className={`p-1.5 rounded-lg border transition ${
                             deleteCheck.allowed
-                              ? 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-red-400 hover:border-red-500/50 hover:bg-red-500/10'
+                              ? 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:border-[var(--ag-expense-color)]/50 hover:bg-[var(--ag-expense-color)]/10'
                               : 'bg-[var(--surface-muted)]/50 border-[var(--border)]/60 text-[var(--muted-foreground)]/40 cursor-not-allowed'
                           }`}
                         >
@@ -441,7 +441,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
 
             <form onSubmit={handleFormSubmit} {...FORM_NO_AUTOFILL_PROPS} className="p-5 space-y-3.5">
               {actionError && (
-                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                <div className="p-2.5 rounded-xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] text-xs">
                   {actionError}
                 </div>
               )}
@@ -462,7 +462,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
                     }`}
                   >
                     <div className="flex items-center gap-1.5 text-xs font-bold">
-                      <UserIcon className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                      <UserIcon className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
                       <span className="truncate">{t('profileParticulierTitle')}</span>
                     </div>
                     <p className="text-[10px] text-[var(--muted-foreground)] mt-1 line-clamp-2">
@@ -617,7 +617,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
           <div className="w-full max-w-md bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-[var(--ag-expense-color)]/15 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] flex items-center justify-center">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
                 <h2 id="delete-garage-title" className="text-base font-bold text-[var(--foreground)]">
@@ -642,7 +642,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
 
             <div className="p-5 space-y-3.5 text-xs">
               {actionError && (
-                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400">
+                <div className="p-2.5 rounded-xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]">
                   {actionError}
                 </div>
               )}
@@ -660,7 +660,7 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
               </div>
 
               {deletingGarageVehiclesCount > 0 ? (
-                <p className="text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 leading-relaxed">
+                <p className="text-[var(--warning)] bg-[var(--warning)]/12 border border-[var(--warning)]/30 rounded-xl p-3 leading-relaxed">
                   {L(
                     `Attention : cet espace contient ${deletingGarageVehiclesCount} véhicule(s). La suppression effacera définitivement cet espace et ses véhicules associés.`,
                     `Внимание: в этом гараже есть ${deletingGarageVehiclesCount} авто. При удалении будут удалены сам гараж, его настройки и связанные автомобили.`,

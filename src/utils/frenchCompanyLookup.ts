@@ -1,3 +1,5 @@
+import { computeFrenchVatNumberFromSiret } from '../services/frenchCompanyLookup';
+
 export interface FrenchCompanySearchResult {
   siren: string;
   siret: string;
@@ -5,9 +7,20 @@ export interface FrenchCompanySearchResult {
   address: string;
   postalCode: string;
   city: string;
+  vatNumber?: string;
   repLastName?: string;
   repFirstName?: string;
   repRole?: string;
+}
+
+export function resolveCompanyVatNumber(
+  item: Pick<FrenchCompanySearchResult, 'siret' | 'siren' | 'vatNumber'>,
+  existingVatNumber?: string | null
+): string {
+  const computed =
+    (item.vatNumber || '').trim() ||
+    computeFrenchVatNumberFromSiret(item.siret || item.siren);
+  return computed || String(existingVatNumber || '').trim();
 }
 
 export function formatSiretDisplay(rawSiret?: string | null): string {
@@ -79,6 +92,7 @@ export function mapFrenchApiCompanyResult(
 ): FrenchCompanySearchResult | null {
   if (!raw) return null;
   const name = (raw.nom_complet || raw.nom_raison_sociale || '').trim();
+  const siren = (raw.siren || '').trim();
   const siret = formatSiretDisplay(raw.siege?.siret || '');
   if (!name && !siret) return null;
 
@@ -86,13 +100,16 @@ export function mapFrenchApiCompanyResult(
     ? raw.dirigeants.find((d) => d?.type_dirigeant === 'personne physique' || d?.nom)
     : undefined;
 
+  const vatNumber = computeFrenchVatNumberFromSiret(siret || siren) || undefined;
+
   return {
-    siren: (raw.siren || '').trim(),
+    siren,
     siret,
     name: name || `Entreprise ${siret}`,
     address: buildStreetAddress(raw.siege),
     postalCode: (raw.siege?.code_postal || '').trim(),
     city: (raw.siege?.libelle_commune || '').trim(),
+    vatNumber,
     repLastName: (firstPersonDir?.nom || '').trim() || undefined,
     repFirstName: (firstPersonDir?.prenoms || '').trim() || undefined,
     repRole: (firstPersonDir?.qualite || '').trim() || undefined,

@@ -837,7 +837,7 @@ export const BRAND_THEME_PRESETS: BrandThemePreset[] = [
   },
 ];
 
-export function getContrastForeground(hex: string): string {
+function parseHexRgb(hex: string): { r: number; g: number; b: number } | null {
   const clean = (hex || '').replace('#', '').trim();
   const full =
     clean.length === 3
@@ -847,11 +847,99 @@ export function getContrastForeground(hex: string): string {
           .join('')
       : clean;
   if (!/^[0-9a-fA-F]{6}$/.test(full)) {
+    return null;
+  }
+  return {
+    r: parseInt(full.slice(0, 2), 16),
+    g: parseInt(full.slice(2, 4), 16),
+    b: parseInt(full.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return `#${[clamp(r), clamp(g), clamp(b)]
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+export function mixHexColors(hexA: string, hexB: string, weightB: number): string {
+  const a = parseHexRgb(hexA);
+  const b = parseHexRgb(hexB);
+  if (!a || !b) return hexA || hexB || '#3b82f6';
+  const t = Math.max(0, Math.min(1, weightB));
+  return rgbToHex(
+    a.r + (b.r - a.r) * t,
+    a.g + (b.g - a.g) * t,
+    a.b + (b.b - a.b) * t
+  );
+}
+
+export function getRelativeLuminance(hex: string): number {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return 0;
+  const linearize = (channel: number) => {
+    const c = channel / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linearize(rgb.r) + 0.7152 * linearize(rgb.g) + 0.0722 * linearize(rgb.b);
+}
+
+export function getContrastRatio(hexA: string, hexB: string): number {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function resolveContrastSafeAccent(
+  accentHex: string,
+  surfaceHex: string,
+  minRatio: number = 4.5
+): string {
+  if (!parseHexRgb(accentHex) || !parseHexRgb(surfaceHex)) {
+    return accentHex;
+  }
+  if (getContrastRatio(accentHex, surfaceHex) >= minRatio) {
+    return accentHex;
+  }
+  const surfaceIsDark = getRelativeLuminance(surfaceHex) < 0.18;
+  const targetHex = surfaceIsDark ? '#ffffff' : '#0f172a';
+  for (let step = 1; step <= 20; step += 1) {
+    const candidate = mixHexColors(accentHex, targetHex, step / 20);
+    if (getContrastRatio(candidate, surfaceHex) >= minRatio) {
+      return candidate;
+    }
+  }
+  return surfaceIsDark ? '#f8fafc' : '#0f172a';
+}
+
+export function resolveSidebarBorderColor(
+  sidebarBg: string,
+  sidebarText: string,
+  headerBg: string,
+  headerBorder: string
+): string {
+  if (!parseHexRgb(sidebarBg) || !parseHexRgb(headerBg)) {
+    return headerBorder;
+  }
+  const sidebarIsDark = getRelativeLuminance(sidebarBg) < 0.18;
+  const headerIsDark = getRelativeLuminance(headerBg) < 0.18;
+  if (sidebarIsDark !== headerIsDark) {
+    return mixHexColors(sidebarBg, sidebarText, 0.14);
+  }
+  return headerBorder;
+}
+
+export function getContrastForeground(hex: string): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) {
     return '#0f172a';
   }
-  const r = parseInt(full.slice(0, 2), 16) / 255;
-  const g = parseInt(full.slice(2, 4), 16) / 255;
-  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return luminance > 0.52 ? '#0f172a' : '#ffffff';
 }
@@ -1502,11 +1590,21 @@ export function applySystemThemeVariables(
   root.style.setProperty('--ag-section-gap', resolved.sectionGap || '16px');
 
   // Section-by-section CSS custom properties
-  root.style.setProperty('--ag-header-bg', palette.headerBg || palette.card);
+  const headerBg = palette.headerBg || palette.card;
+  const headerBorder = palette.headerBorder || palette.border;
+  const sidebarBg = palette.sidebarBg || headerBg;
+  const sidebarText = palette.sidebarText || palette.headerText || palette.foreground;
+  const sidebarBorder = resolveSidebarBorderColor(sidebarBg, sidebarText, headerBg, headerBorder);
+  const sidebarAccent = resolveContrastSafeAccent(palette.primary, sidebarBg, 4.5);
+
+  root.style.setProperty('--ag-header-bg', headerBg);
   root.style.setProperty('--ag-header-text', palette.headerText || palette.foreground);
-  root.style.setProperty('--ag-header-border', palette.headerBorder || palette.border);
-  root.style.setProperty('--ag-sidebar-bg', palette.sidebarBg || palette.headerBg || palette.card);
-  root.style.setProperty('--ag-sidebar-text', palette.sidebarText || palette.headerText || palette.foreground);
+  root.style.setProperty('--ag-header-border', headerBorder);
+  root.style.setProperty('--ag-sidebar-bg', sidebarBg);
+  root.style.setProperty('--ag-sidebar-text', sidebarText);
+  root.style.setProperty('--ag-sidebar-border', sidebarBorder);
+  root.style.setProperty('--ag-sidebar-accent', sidebarAccent);
+  root.style.setProperty('--ag-info-color', mode === 'light' ? '#0284c7' : '#38bdf8');
   root.style.setProperty('--ag-nav-active-bg', palette.navActiveBg || palette.primary);
   root.style.setProperty(
     '--ag-nav-active-text',

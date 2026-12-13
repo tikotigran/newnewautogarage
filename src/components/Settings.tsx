@@ -2410,14 +2410,14 @@ export const Settings: React.FC<SettingsProps> = ({
           data-testid="settings-status-banner"
           className={`rounded-xl p-3.5 text-xs flex items-center gap-2.5 border ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--success)]'
-              : 'bg-red-500/10 border-red-500/30 text-red-500'
+              ? 'bg-[var(--ag-profit-color)]/10 border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)]'
+              : 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
           }`}
         >
           {statusMessage.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--ag-profit-color)] shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
           )}
           <span>{statusMessage.text}</span>
         </div>
@@ -2503,7 +2503,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   type="button"
                   data-testid="settings-add-business-profile-btn"
                   onClick={handleAddBusinessProfile}
-                  className="h-8 px-2.5 rounded-xl text-xs font-bold bg-amber-500/15 text-[var(--primary)] border border-amber-500/40 hover:bg-amber-500/25 transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  className="h-8 px-2.5 rounded-xl text-xs font-bold bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/40 hover:bg-[var(--primary)]/25 transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება')}</span>
@@ -2522,7 +2522,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDeleteBusinessProfile(activeBusinessProfile.id)}
-                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-red-500/10 text-red-500 border border-red-500/30 hover:bg-red-500/20 transition inline-flex items-center gap-1 cursor-pointer"
+                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 hover:bg-[var(--ag-expense-color)]/20 transition inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -2552,7 +2552,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     className={`${inputClass} pl-9`}
                   />
                 </div>
-                {errors.name && <p className="text-[11px] text-red-500 mt-1">{errors.name}</p>}
+                {errors.name && <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.name}</p>}
               </div>
 
               <div>
@@ -2599,7 +2599,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       'Որոնել և լրացնել SIRET-ով',
                       'ძებნა და ავტოშევსება SIRET-ით'
                     )}
-                    className="h-9 px-3 rounded-xl text-xs font-bold bg-amber-500/15 text-[var(--primary)] border border-amber-500/40 hover:bg-amber-500/25 disabled:opacity-60 transition inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+                    className="h-9 px-3 rounded-xl text-xs font-bold bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/40 hover:bg-[var(--primary)]/25 disabled:opacity-60 transition inline-flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
                   >
                     {isLookingUpSiret ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -2613,7 +2613,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     </span>
                   </button>
                 </div>
-                {errors.siret && <p className="text-[11px] text-red-500 mt-1">{errors.siret}</p>}
+                {errors.siret && <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.siret}</p>}
                 {isLookingUpSiret && (
                   <p
                     data-testid="settings-siret-lookup-loading"
@@ -2635,10 +2635,10 @@ export const Settings: React.FC<SettingsProps> = ({
                     data-testid="settings-siret-lookup-status"
                     className={`text-[11px] mt-1 flex items-start gap-1.5 ${
                       siretLookupStatus.type === 'success'
-                        ? 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-[var(--ag-profit-color)]'
                         : siretLookupStatus.type === 'warning'
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-red-500'
+                          ? 'text-[var(--warning)]'
+                          : 'text-[var(--ag-expense-color)]'
                     }`}
                   >
                     {siretLookupStatus.type === 'success' ? (
@@ -2668,10 +2668,10 @@ export const Settings: React.FC<SettingsProps> = ({
                   value={activeBusinessFields.streetNumber || ''}
                   onChange={(e) => updateBusinessField({ streetNumber: e.target.value })}
                   placeholder="ex. 24"
-                  className={`${inputClass}${errors.streetNumber ? ' border-red-500 ring-2 ring-red-500/20' : ''}`}
+                  className={`${inputClass}${errors.streetNumber ? ' border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20' : ''}`}
                 />
                 {errors.streetNumber && (
-                  <p className="text-[11px] text-red-400 mt-1">{errors.streetNumber}</p>
+                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.streetNumber}</p>
                 )}
               </div>
 
@@ -2722,11 +2722,11 @@ export const Settings: React.FC<SettingsProps> = ({
                     value={activeBusinessFields.streetName || ''}
                     onChange={(e) => updateBusinessField({ streetName: e.target.value })}
                     placeholder="ex. de la République"
-                    className={`${inputClass} pl-9${errors.streetName ? ' border-red-500 ring-2 ring-red-500/20' : ''}`}
+                    className={`${inputClass} pl-9${errors.streetName ? ' border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20' : ''}`}
                   />
                 </div>
                 {errors.streetName && (
-                  <p className="text-[11px] text-red-500 mt-1">{errors.streetName}</p>
+                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.streetName}</p>
                 )}
               </div>
             </div>
@@ -2746,7 +2746,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   placeholder="ex. 69007"
                   className={`${inputClass} font-mono`}
                 />
-                {errors.postalCode && <p className="text-[11px] text-red-500 mt-1">{errors.postalCode}</p>}
+                {errors.postalCode && <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.postalCode}</p>}
               </div>
 
               <div>
@@ -2762,7 +2762,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   placeholder="ex. Lyon"
                   className={inputClass}
                 />
-                {errors.city && <p className="text-[11px] text-red-500 mt-1">{errors.city}</p>}
+                {errors.city && <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.city}</p>}
               </div>
 
               <div>
@@ -2820,7 +2820,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     className={`${inputClass} pl-9`}
                   />
                 </div>
-                {errors.email && <p className="text-[11px] text-red-500 mt-1">{errors.email}</p>}
+                {errors.email && <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.email}</p>}
               </div>
             </div>
 
@@ -2875,7 +2875,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     placeholder="ex. FR76 3000 6000 0112 3456 7890 189"
                     className={`${inputClass} font-mono`}
                   />
-                  {errors.iban && <p className="text-[11px] text-red-500 mt-1">{errors.iban}</p>}
+                  {errors.iban && <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.iban}</p>}
                 </div>
               </div>
             </div>
@@ -2899,7 +2899,7 @@ export const Settings: React.FC<SettingsProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-sky-500" />
+                <User className="w-4 h-4 text-[var(--ag-info-color)]" />
                 <div>
                   <h4 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
@@ -2924,7 +2924,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-add-personal-profile-btn"
                 onClick={handleOpenNewPersonalDraft}
-                className="h-8 px-3 rounded-xl text-xs font-bold bg-sky-500/15 text-sky-500 border border-sky-500/40 hover:bg-sky-500/25 transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="h-8 px-3 rounded-xl text-xs font-bold bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/40 hover:bg-[var(--ag-info-color)]/25 transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>
@@ -2981,7 +2981,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             </span>
                           )}
                           {entry.isDefault && (
-                            <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-500 border border-sky-500/30 text-[10px] font-bold">
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30 text-[10px] font-bold">
                               {L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}
                             </span>
                           )}
@@ -3001,7 +3001,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => handleSetDefaultPersonalProfile(entry.id)}
                             className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--card)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Star className="w-3 h-3 text-sky-500" />
+                            <Star className="w-3 h-3 text-[var(--ag-info-color)]" />
                             <span>{L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
                           </button>
                         )}
@@ -3021,7 +3021,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           type="button"
                           data-testid={`settings-delete-personal-${entry.id}`}
                           onClick={() => handleDeletePersonalProfile(entry.id)}
-                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-red-500/10 text-red-500 border border-red-500/30 hover:bg-red-500/20 transition inline-flex items-center gap-1 cursor-pointer"
+                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 hover:bg-[var(--ag-expense-color)]/20 transition inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -3035,10 +3035,10 @@ export const Settings: React.FC<SettingsProps> = ({
             {editingPersonalDraft && (
               <div
                 data-testid="settings-personal-profile-editor"
-                className="p-3.5 rounded-xl bg-[var(--background)] border border-sky-500/40 space-y-3"
+                className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--ag-info-color)]/40 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-sky-500">
+                  <span className="text-xs font-bold text-[var(--ag-info-color)]">
                     {editingPersonalDraft.id
                       ? L('Modifier le profil particulier', 'Редактировать личный профиль', 'Խմբագրել անհատական պրոֆիլը', 'პირადი პროფილის რედაქტირება')
                       : L('Nouveau profil particulier', 'Новый личный профиль', 'Նոր անհատական պրոֆիլ', 'ახალი პირადი პროფილი')}
@@ -3046,7 +3046,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </div>
 
                 {Object.values(personalErrors).length > 0 && (
-                  <p className="text-[11px] text-red-500">
+                  <p className="text-[11px] text-[var(--ag-expense-color)]">
                     {Object.values(personalErrors)[0]}
                   </p>
                 )}
@@ -3106,7 +3106,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           }
                           className={`h-9 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             editingPersonalDraft.sex === sx
-                              ? 'bg-sky-600 text-white border-sky-500 shadow-sm'
+                              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
                               : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
@@ -3289,7 +3289,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           prev ? { ...prev, isDefault: e.target.checked } : prev
                         )
                       }
-                      className="rounded border-[var(--border)] bg-[var(--card)] text-sky-500"
+                      className="rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
                     />
                     <span>
                       {L(
@@ -3317,7 +3317,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       data-testid="personal-draft-save-btn"
                       disabled={isSavingPersonal}
                       onClick={handleSavePersonalDraft}
-                      className="h-8 px-4 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      className="h-8 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>{L('Enregistrer le profil', 'Сохранить профиль', 'Պահպանել պրոֆիլը', 'პროფილის შენახვა')}</span>
@@ -3643,7 +3643,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     type="button"
                     data-testid="settings-logo-remove-btn"
                     onClick={handleRemoveLogo}
-                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 transition flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
@@ -3754,7 +3754,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.brandPrimaryColor && (
-                  <p className="text-[11px] text-red-500 mt-1">{errors.brandPrimaryColor}</p>
+                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.brandPrimaryColor}</p>
                 )}
               </div>
 
@@ -3815,7 +3815,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.brandSecondaryColor && (
-                  <p className="text-[11px] text-red-500 mt-1">{errors.brandSecondaryColor}</p>
+                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.brandSecondaryColor}</p>
                 )}
               </div>
             </div>
@@ -3947,9 +3947,9 @@ export const Settings: React.FC<SettingsProps> = ({
               <div
                 role="alert"
                 data-testid="vo-statuses-error"
-                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-red-500/15 border border-red-500/45 text-red-500 flex items-center gap-2 shadow-sm"
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-[var(--ag-expense-color)]/15 border border-[var(--ag-expense-color)]/45 text-[var(--ag-expense-color)] flex items-center gap-2 shadow-sm"
               >
-                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
                 <span>{voStatusError}</span>
               </div>
             )}
@@ -3958,9 +3958,9 @@ export const Settings: React.FC<SettingsProps> = ({
               <div
                 role="status"
                 data-testid="vo-statuses-notice"
-                className="rounded-xl px-3 py-2 text-xs bg-emerald-500/10 border border-emerald-500/30 text-[var(--success)] flex items-center gap-2"
+                className="rounded-xl px-3 py-2 text-xs bg-[var(--ag-profit-color)]/10 border border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)] flex items-center gap-2"
               >
-                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--success)] shrink-0" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[var(--ag-profit-color)] shrink-0" />
                 <span>{voStatusNotice}</span>
               </div>
             )}
@@ -4019,7 +4019,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => void handleToggleVoStatusVisibility(item.id)}
                             className={`inline-flex items-center justify-center w-8 h-8 rounded-lg border transition cursor-pointer ${
                               item.visible
-                                ? 'bg-emerald-500/15 border-emerald-500/35 text-[var(--success)] hover:bg-emerald-500/25'
+                                ? 'bg-[var(--ag-profit-color)]/15 border-[var(--ag-profit-color)]/35 text-[var(--ag-profit-color)] hover:bg-[var(--ag-profit-color)]/25'
                                 : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                             }`}
                           >
@@ -4035,7 +4035,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border ${
                               isFixed
                                 ? 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border-[var(--border)]'
-                                : 'bg-sky-500/15 text-sky-500 border-sky-500/35 lowercase'
+                                : 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/35 lowercase'
                             }`}
                           >
                             {isFixed
@@ -4074,7 +4074,7 @@ export const Settings: React.FC<SettingsProps> = ({
                                 aria-label={`${L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')} ${displayLabel}`}
                                 title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
                                 onClick={() => void handleRemoveVoStatus(item)}
-                                className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 inline-flex items-center justify-center transition cursor-pointer"
+                                className="w-7 h-7 rounded-lg bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] inline-flex items-center justify-center transition cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -4322,14 +4322,14 @@ export const Settings: React.FC<SettingsProps> = ({
               data-testid="settings-templates-feedback"
               className={`rounded-xl px-3.5 py-2.5 text-xs border flex items-center gap-2 ${
                 tplFeedback.type === 'error'
-                  ? 'bg-red-500/10 border-red-500/35 text-red-500'
-                  : 'bg-emerald-500/10 border-emerald-500/35 text-[var(--success)]'
+                  ? 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/35 text-[var(--ag-expense-color)]'
+                  : 'bg-[var(--ag-profit-color)]/10 border-[var(--ag-profit-color)]/35 text-[var(--ag-profit-color)]'
               }`}
             >
               {tplFeedback.type === 'error' ? (
-                <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
               ) : (
-                <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-[var(--ag-profit-color)] shrink-0" />
               )}
               <span>{tplFeedback.text}</span>
             </div>
@@ -4418,8 +4418,8 @@ export const Settings: React.FC<SettingsProps> = ({
                   onClick={handlePreviewNewTemplate}
                   className={`flex-1 h-9 px-3 rounded-xl text-xs font-bold transition inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
                     newTplDraft
-                      ? 'bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-sky-500 border border-sky-500/40'
-                      : 'bg-sky-600 hover:bg-sky-500 text-white'
+                      ? 'bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/40'
+                      : 'bg-[var(--ag-info-color)]/15 hover:bg-[var(--ag-info-color)]/25 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/35'
                   }`}
                 >
                   <Globe className="w-3.5 h-3.5 shrink-0" />
@@ -4461,11 +4461,11 @@ export const Settings: React.FC<SettingsProps> = ({
             {newTplDraft && (
               <div
                 data-testid="settings-template-preview-panel"
-                className="p-3.5 rounded-xl bg-[var(--background)] border border-sky-500/35 space-y-3"
+                className="p-3.5 rounded-xl bg-[var(--background)] border border-[var(--ag-info-color)]/35 space-y-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Globe className="w-4 h-4 text-sky-500 shrink-0" />
+                    <Globe className="w-4 h-4 text-[var(--ag-info-color)] shrink-0" />
                     <span className="text-xs font-bold text-[var(--foreground)]">
                       {L(
                         'Libellés par langue et catégorie',
@@ -4479,7 +4479,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <div className="w-full sm:w-52">
                     <ThemedSelect
                       testId="settings-template-draft-category-select"
-                      ariaLabel={L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეგორია')}
+                      ariaLabel={L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეգორია')}
                       value={newTplDraft.category}
                       onChange={(val) => {
                         setNewTplCategory(val);
@@ -4500,7 +4500,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       >
                         <span>{langKey.toUpperCase()}</span>
                         {newTplDraft.labels[langKey]?.trim() && newTplDraft.sourceLang === langKey && (
-                          <span className="text-[9px] font-semibold text-sky-500">
+                          <span className="text-[9px] font-semibold text-[var(--ag-info-color)]">
                             {L('Saisi', 'Заполнено', 'Լրացված', 'შევსებული')}
                           </span>
                         )}
@@ -4583,7 +4583,7 @@ export const Settings: React.FC<SettingsProps> = ({
           <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-500">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--ag-info-color)]">
                   {L(
                     'Import en masse (.txt / .csv ou copier-coller)',
                     'Массовая загрузка списка шаблонов',
@@ -4617,7 +4617,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   onClick={() => bulkTplFileInputRef.current?.click()}
                   className="h-8 px-3 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  <Upload className="w-3.5 h-3.5 text-sky-500" />
+                  <Upload className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
                   <span>{L('Importer fichier .txt / .csv', 'Загрузить файл (.txt / .csv)', 'Վերբեռնել ֆայլ', 'ფაილის ატვიրთვა')}</span>
                 </button>
               </div>
@@ -4657,7 +4657,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 data-testid="templates-bulk-import-btn"
                 disabled={isSavingTpl || !bulkTplText.trim() || expenseTemplatesList.length >= MAX_EXPENSE_TEMPLATES}
                 onClick={() => void handleBulkImportTemplates()}
-                className="h-9 px-4 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{L('Importer la liste', 'Загрузить список в базу', 'Ներմուծել ցանկը', 'სიის იმპորტი')}</span>
@@ -4757,7 +4757,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             )}
                             className={`w-7 h-7 rounded-lg border inline-flex items-center justify-center transition cursor-pointer ${
                               isEditing
-                                ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                                ? 'bg-[var(--primary)]/20 border-[var(--primary)]/50 text-[var(--primary)]'
                                 : 'bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
                             }`}
                           >
@@ -4769,7 +4769,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             aria-label={`${L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')} ${displayTitle}`}
                             onClick={() => void handleDeleteExpenseTemplate(tpl)}
                             title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
-                            className="w-7 h-7 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-500 inline-flex items-center justify-center transition cursor-pointer"
+                            className="w-7 h-7 rounded-lg bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] inline-flex items-center justify-center transition cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -4925,7 +4925,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   />
                 </div>
                 {errors.accountantEmail && (
-                  <p className="text-[11px] text-red-500 mt-1">{errors.accountantEmail}</p>
+                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.accountantEmail}</p>
                 )}
               </div>
 
@@ -5019,7 +5019,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     </span>
                     <span
                       data-testid="settings-sales-journal-count"
-                      className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-[var(--success)] border border-emerald-500/30 text-[10px] font-bold tabular-nums"
+                      className="px-2 py-0.5 rounded-md bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border border-[var(--ag-profit-color)]/30 text-[10px] font-bold tabular-nums"
                     >
                       {salesJournalResult.count}
                     </span>
@@ -5057,7 +5057,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     </span>
                     <span
                       data-testid="settings-expenses-journal-count"
-                      className="px-2 py-0.5 rounded-md bg-amber-500/15 text-[var(--primary)] border border-amber-500/30 text-[10px] font-bold tabular-nums"
+                      className="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30 text-[10px] font-bold tabular-nums"
                     >
                       {expensesJournalResult.count}
                     </span>
@@ -5099,7 +5099,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-send-accountant-btn"
                 onClick={handleSendToAccountant}
-                className="h-9 px-4 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-2 shadow-sm cursor-pointer shrink-0"
+                className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-2 shadow-sm cursor-pointer shrink-0"
               >
                 <Send className="w-3.5 h-3.5" />
                 <span>
@@ -5117,7 +5117,7 @@ export const Settings: React.FC<SettingsProps> = ({
           {/* 3. Mandatory Informational Disclaimer */}
           <div
             data-testid="settings-accounting-disclaimer"
-            className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-xs text-[var(--foreground)]"
+            className="p-3.5 rounded-2xl bg-[var(--warning)]/10 border border-[var(--warning)]/30 flex items-start gap-2.5 text-xs text-[var(--foreground)]"
           >
             <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
             <p className="leading-relaxed text-[11px] text-[var(--secondary-foreground)]">
@@ -5348,7 +5348,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           onClick={() => updateTaxConfig({ versementLiberatoireEnabled: true })}
                           className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             taxConfig.versementLiberatoireEnabled
-                              ? 'bg-emerald-500/20 text-[var(--success)] border-emerald-500/50'
+                              ? 'bg-[var(--ag-profit-color)]/20 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/50'
                               : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
@@ -5360,7 +5360,7 @@ export const Settings: React.FC<SettingsProps> = ({
                           onClick={() => updateTaxConfig({ versementLiberatoireEnabled: false })}
                           className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             !taxConfig.versementLiberatoireEnabled
-                              ? 'bg-amber-500/20 text-[var(--primary)] border-amber-500/50'
+                              ? 'bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]/50'
                               : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                           }`}
                         >
@@ -5524,7 +5524,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => updateTaxConfig({ reducedIsEligible: true })}
                             className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                               taxConfig.reducedIsEligible
-                                ? 'bg-emerald-500/20 text-[var(--success)] border-emerald-500/50'
+                                ? 'bg-[var(--ag-profit-color)]/20 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/50'
                                 : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                             }`}
                           >
@@ -5535,7 +5535,7 @@ export const Settings: React.FC<SettingsProps> = ({
                             onClick={() => updateTaxConfig({ reducedIsEligible: false })}
                             className={`h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
                               !taxConfig.reducedIsEligible
-                                ? 'bg-amber-500/20 text-[var(--primary)] border-amber-500/50'
+                                ? 'bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]/50'
                                 : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                             }`}
                           >
@@ -5627,7 +5627,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <span
                     data-testid="sim-net-after-tax"
                     className={`font-bold ${
-                      simNetAfterTaxes >= 0 ? 'text-[var(--success)]' : 'text-red-500'
+                      simNetAfterTaxes >= 0 ? 'text-[var(--ag-profit-color)]' : 'text-[var(--ag-expense-color)]'
                     }`}
                   >
                     Net: {simNetAfterTaxes >= 0 ? '+' : ''}
@@ -5679,7 +5679,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-export-json-btn"
                 onClick={handleExportJson}
-                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-1.5 cursor-pointer"
+                className="h-9 px-3.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>{L('Exporter Base (JSON)', 'Экспорт БД (JSON)', 'Արտահանել (JSON)', 'ექსპორტი (JSON)')}</span>
@@ -5759,7 +5759,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     type="button"
                     data-testid="settings-clear-cache-btn"
                     onClick={() => setConfirmClearCache(true)}
-                    className="h-8 px-3 rounded-lg text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 transition inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-8 px-3 rounded-lg text-xs font-semibold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 transition inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{L('Vider cache local', 'Сбросить кэш', 'Մաքրել քեշը', 'ქეშის წაშლა')}</span>

@@ -439,8 +439,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-4">
         <div className="max-w-md w-full bg-[var(--card)] border border-[var(--border)] rounded-2xl p-8 text-center space-y-5">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center">
-            <ShieldAlert className="w-7 h-7 text-red-500" />
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 flex items-center justify-center">
+            <ShieldAlert className="w-7 h-7 text-[var(--ag-expense-color)]" />
           </div>
           <div className="space-y-2">
             <h1 className="text-xl font-bold text-[var(--foreground)]">
@@ -1435,12 +1435,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           data-toast-type={toastNotice.type}
           className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl bg-[var(--card)] border text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md ${
             toastNotice.type === 'error'
-              ? 'border-red-500/50 text-red-500'
+              ? 'border-[var(--ag-expense-color)]/50 text-[var(--ag-expense-color)]'
               : 'border-[var(--success)]/40 text-[var(--success)]'
           }`}
         >
           {toastNotice.type === 'error' ? (
-            <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
           ) : (
             <Check className="w-4 h-4 text-[var(--success)] shrink-0" />
           )}
@@ -1476,7 +1476,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
                 <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                   <span>{L('Total Utilisateurs', 'Всего пользователей', 'Ընդամենը օգտատերեր', 'სულ მომხმარებლები')}</span>
-                  <Users className="w-4 h-4 text-sky-500" />
+                  <Users className="w-4 h-4 text-[var(--ag-info-color)]" />
                 </div>
                 <p className="text-2xl font-bold text-[var(--foreground)] tabular-nums mt-2">
                   {metrics.totalUsers}
@@ -1515,7 +1515,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4">
                 <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
                   <span>{L('Véhicules gérés', 'Авто на платформе', 'Հաշվառված մեքենաներ', 'მართული ავტომობილები')}</span>
-                  <Car className="w-4 h-4 text-indigo-500" />
+                  <Car className="w-4 h-4 text-[var(--primary)]" />
                 </div>
                 <p className="text-2xl font-bold text-[var(--foreground)] tabular-nums mt-2">
                   {metrics.totalActiveVehicles}
@@ -2212,7 +2212,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center border ${
                         isLightCol
-                          ? 'bg-slate-100 text-slate-900 border-slate-300'
+                          ? 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]'
                           : 'bg-[var(--background)] text-[var(--primary)] border-[var(--border)]'
                       }`}
                     >
@@ -2455,7 +2455,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             data-testid="brand-preset-delete-btn"
                             onClick={() => handleDeleteCustomBrandPalette(activePalette.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] border border-red-500/40 text-red-400 hover:bg-red-500/10 transition whitespace-nowrap"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] border border-[var(--ag-expense-color)]/40 text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition whitespace-nowrap"
                           >
                             <Trash2 className="w-3 h-3" />
                             <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
@@ -3433,7 +3433,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                   onClick={() =>
                                     handleRemovePlanFeature(plan.id, featuresFieldKey, idx)
                                   }
-                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--muted-foreground)] hover:text-red-500 hover:bg-red-500/10 transition shrink-0 cursor-pointer"
+                                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition shrink-0 cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -3488,8 +3488,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               acc.subscriptionStatus === 'active'
                                 ? 'bg-[var(--success)]/15 text-[var(--success)]'
                                 : acc.subscriptionStatus === 'trial'
-                                ? 'bg-sky-500/15 text-sky-500'
-                                : 'bg-red-500/15 text-red-500'
+                                ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)]'
+                                : 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)]'
                             }`}
                           >
                             {acc.subscriptionStatus}
@@ -3788,7 +3788,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               onChange={(e) =>
                                 updateSelectedFieldCoords({ y: Number(e.target.value) || 0 })
                               }
-                              className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs font-mono text-sky-500 tabular-nums"
+                              className="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-2.5 py-2 text-xs font-mono text-[var(--ag-info-color)] tabular-nums"
                             />
                           </div>
 
@@ -4190,7 +4190,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {catFormError && (
                 <div
                   data-testid="admin-cat-error"
-                  className="px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-500 font-medium"
+                  className="px-3 py-2 rounded-xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs text-[var(--ag-expense-color)] font-medium"
                 >
                   {catFormError}
                 </div>
@@ -4278,7 +4278,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             type="button"
                             onClick={() => handleDeleteCategory(cat.id)}
                             title={L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}
-                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-red-500/15 text-red-500 transition"
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] transition"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

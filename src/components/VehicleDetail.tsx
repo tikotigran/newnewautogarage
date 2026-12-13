@@ -902,7 +902,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 type="button"
                 data-testid="vehicle-record-sale-btn"
                 onClick={() => onOpenSellModal(vehicle)}
-                className="h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span style={getTextStyle('recordSaleBtn')}>{t('recordSaleBtn')}</span>
@@ -925,7 +925,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   type="button"
                   data-testid="vehicle-cancel-sale-btn"
                   onClick={handleCancelSaleClick}
-                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>{cancelSaleBtnLabel}</span>
@@ -1029,7 +1029,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           onDeleteVehicle(vehicle.id);
                         }
                       }}
-                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-red-500 hover:bg-red-500/10 transition flex items-center gap-2.5 cursor-pointer"
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition flex items-center gap-2.5 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4 shrink-0" />
                       <span>{t('deleteVehicleTitle')}</span>
@@ -1216,7 +1216,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {saleReport.isHistoricalSnapshot && (
                     <span
                       data-testid="sale-snapshot-locked-badge"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[10px] font-bold"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--success)]/15 text-[var(--success)] border border-[var(--success)]/30 text-[10px] font-bold"
                     >
                       <ShieldCheck className="w-3 h-3" />
                       <span>{t('taxSnapshotLockedBadge')}</span>
@@ -1225,7 +1225,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {!showParticulierSimplifiedReport && (
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/30 font-sans">
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] border border-[var(--warning)]/30 font-sans">
                       {t('taxEstimateBadge')}
                     </span>
                   )}
@@ -1239,7 +1239,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       type="button"
                       data-testid="vehicle-report-cancel-sale-btn"
                       onClick={handleCancelSaleClick}
-                      className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-sans font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition"
+                      className="ml-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-sans font-bold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35 transition"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{cancelSaleBtnLabel}</span>
@@ -1339,7 +1339,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               {formatEuro(saleReport.htAmount)}
                             </SensitiveAmount>
                           </span>
-                          <span className="font-semibold text-blue-400">
+                          <span className="font-semibold text-[var(--ag-info-color)]">
                             <SensitiveAmount hidden={hideSensitivePrices}>
                               {formatEuro(saleReport.vatAmount)}
                             </SensitiveAmount>
@@ -1393,7 +1393,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                                 ka: 'IR Micro-BIC ცალკე შეფასება (71% გამოქვითვა, URSSAF-ის გარეთ)',
                               })}
                             </span>
-                            <span className="font-semibold text-amber-400">
+                            <span className="font-semibold text-[var(--warning)]">
                               <SensitiveAmount hidden={hideSensitivePrices}>
                                 {formatEuro(saleReport.microBicEstimatedTax)}
                               </SensitiveAmount>
@@ -1406,7 +1406,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         <span>
                           - {t('saleReportTax', { regime: saleReport.taxLabel })}
                         </span>
-                        <span className="text-[11px] font-semibold text-amber-400">
+                        <span className="text-[11px] font-semibold text-[var(--warning)]">
                           {pickLocalized(lang, {
                             fr: saleReport.isHistoricalSnapshot
                               ? 'Archive fiscale société (calcul IS annuel)'
@@ -1736,7 +1736,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       className="w-full h-full object-cover"
                     />
                     {photos.length > 1 && (
-                      <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-950/75 backdrop-blur-sm text-[11px] font-semibold text-white tabular-nums border border-white/10">
+                      <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-sm text-[11px] font-semibold text-white tabular-nums border border-white/10">
                         {safePhotoIndex + 1} / {photos.length}
                       </div>
                     )}
@@ -1865,7 +1865,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     <div
                       role="alert"
                       data-testid="vehicle-detail-specs-error"
-                      className="p-2.5 bg-red-500/10 border border-red-500/40 rounded-xl text-xs text-red-400"
+                      className="p-2.5 bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-xl text-xs text-[var(--ag-expense-color)]"
                     >
                       {specError}
                     </div>
@@ -2259,7 +2259,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               item.mono ? 'font-mono text-xs sm:text-sm' : ''
                             } ${item.tabular ? 'tabular-nums' : ''} ${
                               item.tone === 'plate'
-                                ? 'font-bold text-blue-500'
+                                ? 'font-bold text-[var(--ag-info-color)]'
                                 : item.tone === 'accent'
                                 ? 'font-bold text-[var(--primary)] break-all'
                                 : item.tone === 'muted'
@@ -2284,11 +2284,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm space-y-4">
               <h3 className="text-base font-bold text-[var(--foreground)] flex items-center justify-between gap-2">
                 <span className="flex items-center gap-2 min-w-0">
-                  <UserCheck className="w-4 h-4 text-purple-500 shrink-0" />
+                  <UserCheck className="w-4 h-4 text-[var(--primary)] shrink-0" />
                   <span className="truncate">{t('commercialStatusTitle')}</span>
                 </span>
                 {isSold && (
-                  <span className="text-xs font-bold text-purple-500 bg-purple-500/10 px-2.5 py-0.5 rounded-full border border-purple-500/30 whitespace-nowrap shrink-0">
+                  <span className="text-xs font-bold text-[var(--primary)] bg-[var(--primary)]/12 px-2.5 py-0.5 rounded-full border border-[var(--primary)]/30 whitespace-nowrap shrink-0">
                     {t('saleValidated')}
                   </span>
                 )}
@@ -2332,7 +2332,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {/* Quick Export Button */}
                   <button
                     onClick={() => generateSalesInvoicePDF(vehicle, garageSettings)}
-                    className="w-full mt-2 py-2 px-3 rounded-[var(--ag-button-radius)] bg-purple-600 hover:bg-purple-500 text-white font-bold flex items-center justify-center gap-2 transition whitespace-nowrap"
+                    className="w-full mt-2 py-2 px-3 rounded-[var(--ag-button-radius)] bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] font-bold flex items-center justify-center gap-2 transition whitespace-nowrap"
                   >
                     <Download className="w-4 h-4" />
                     <span>{t('downloadInvoicePdf')}</span>
@@ -2346,7 +2346,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {canEditAndSell && (
                     <button
                       onClick={() => onOpenSellModal(vehicle)}
-                      className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white shadow-sm transition flex items-center justify-center gap-2"
+                      className="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition flex items-center justify-center gap-2"
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>{t('recordSaleAndDetails')}</span>
@@ -2437,7 +2437,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       onClick={() => handleSwitchPurchaseStatus('particulier')}
                       className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
                         isPrivateMode
-                          ? 'bg-amber-500/15 border-amber-500/60 text-[var(--foreground)]'
+                          ? 'bg-[var(--warning)]/15 border-[var(--warning)]/60 text-[var(--foreground)]'
                           : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
@@ -2524,7 +2524,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   onClick={() => void updateVehicle(vehicle.id, { ctPassed: !vehicle.ctPassed })}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
                     vehicle.ctPassed
-                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+                      ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
                       : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
                   }`}
                 >
@@ -2615,7 +2615,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             task.status === 'done'
                               ? 'var(--success)'
                               : task.status === 'in_progress'
-                              ? '#3b82f6'
+                              ? 'var(--ag-info-color)'
                               : 'var(--warning)',
                         }}
                       ></span>
@@ -2632,10 +2632,10 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     <span
                       className={`text-[10px] font-bold shrink-0 px-2 py-0.5 rounded-md border ${
                         task.status === 'done'
-                          ? 'bg-emerald-500/15 text-[var(--success)] border-emerald-500/35'
+                          ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
                           : task.status === 'in_progress'
-                          ? 'bg-blue-500/15 text-blue-500 border-blue-500/35'
-                          : 'bg-amber-500/15 text-[var(--warning)] border-amber-500/35'
+                          ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/35'
+                          : 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/35'
                       }`}
                     >
                       {task.status === 'done'
@@ -2802,7 +2802,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               title={isDone ? t('taskTodo') : t('taskDone')}
                               className={`inline-flex items-center justify-center w-7 h-7 rounded-lg border transition cursor-pointer ${
                                 isDone
-                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-[var(--success)]'
+                                  ? 'bg-[var(--success)]/15 border-[var(--success)]/40 text-[var(--success)]'
                                   : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
                               }`}
                             >
@@ -2843,8 +2843,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               }
                               className={`text-xs font-bold rounded-lg px-2.5 py-1 border transition cursor-pointer ${
                                 isDone
-                                  ? 'bg-emerald-500/15 text-[var(--success)] border-emerald-500/35'
-                                  : 'bg-amber-500/15 text-[var(--warning)] border-amber-500/35'
+                                  ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
+                                  : 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/35'
                               }`}
                             >
                               {isDone ? t('taskDone') : t('taskTodo')}
@@ -2857,7 +2857,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                               type="button"
                               data-testid={`checklist-delete-${task.id}`}
                               onClick={() => deleteRepairTask(vehicle.id, task.id)}
-                              className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
+                              className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] rounded-lg hover:bg-[var(--surface-muted)] transition"
                               title={t('deleteTooltip')}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -3035,7 +3035,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)]">
               <div>
                 <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
-                  <Receipt className="w-5 h-5 text-blue-500" />
+                  <Receipt className="w-5 h-5 text-[var(--ag-info-color)]" />
                   {t('generalExpensesTitle', { count: unifiedExpenseRows.length })}
                 </h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
@@ -3057,7 +3057,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   setExpenseError(null);
                   setShowAddExpense(!showAddExpense);
                 }}
-                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition flex items-center gap-1.5"
+                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 <span>{t('newExpenseBtn')}</span>
@@ -3070,11 +3070,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 data-testid="vehicle-expense-form"
                 onSubmit={handleCreateExpense}
                 {...FORM_NO_AUTOFILL_PROPS}
-                className="bg-[var(--card)] border border-blue-500/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
+                className="bg-[var(--card)] border border-[var(--primary)]/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
               >
                 <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
                   <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
-                    <Receipt className="w-4 h-4 text-blue-500" />
+                    <Receipt className="w-4 h-4 text-[var(--primary)]" />
                     {t('recordExpenseTitle')}
                   </h3>
                   <button
@@ -3129,7 +3129,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       value={expenseAmount}
                       onChange={(e) => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
                       placeholder="0"
-                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500 font-bold"
+                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] font-bold"
                     />
                   </div>
                   <div>
@@ -3143,7 +3143,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       {...getNoAutofillProps('vehicle-expense-date', 'sensitive')}
                       value={expenseDate}
                       onChange={(e) => setExpenseDate(e.target.value)}
-                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-blue-500"
+                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
                 </div>
@@ -3162,7 +3162,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     value={expenseDesc}
                     onChange={(e) => setExpenseDesc(e.target.value)}
                     placeholder={t('expenseDescPlaceholder')}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-blue-500"
+                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
@@ -3183,7 +3183,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       hy: 'օր.՝ Հաշիվ № 2026-89 Dekra...',
                       ka: 'მაგ. ინვოისი № 2026-89 Dekra...',
                     })}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-blue-500"
+                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                   />
                 </div>
 
@@ -3191,7 +3191,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   <div
                     role="alert"
                     data-testid="vehicle-expense-error"
-                    className="px-3.5 py-2.5 rounded-[var(--ag-button-radius)] bg-rose-500/10 border border-rose-500/35 text-xs text-rose-400 font-medium flex items-start gap-2"
+                    className="px-3.5 py-2.5 rounded-[var(--ag-button-radius)] bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/35 text-xs text-[var(--ag-expense-color)] font-medium flex items-start gap-2"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>{expenseError}</span>
@@ -3214,7 +3214,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     type="submit"
                     disabled={isSavingExpense}
                     data-testid="save-expense-submit-btn"
-                    className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white shadow transition flex items-center gap-1.5"
+                    className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] shadow transition flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>{t('saveExpenseBtn')}</span>
@@ -3280,7 +3280,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                                     data-testid={`expense-author-badge-${row.id}`}
                                     className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-bold ${
                                       authorInfo.role === 'employee'
-                                        ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
+                                        ? 'bg-[var(--ag-info-color)]/12 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30'
                                         : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
                                     }`}
                                   >
@@ -3338,7 +3338,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                                       });
                                     }
                                   }}
-                                  className="p-1.5 text-[var(--muted-foreground)] hover:text-red-500 rounded-lg hover:bg-[var(--surface-muted)] transition"
+                                  className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] rounded-lg hover:bg-[var(--surface-muted)] transition"
                                   title={t('deleteTooltip')}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -3373,7 +3373,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               </div>
             ) : (
               <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-8 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-500 flex items-center justify-center mx-auto border border-blue-500/20">
+                <div className="w-12 h-12 rounded-2xl bg-[var(--ag-info-color)]/12 text-[var(--ag-info-color)] flex items-center justify-center mx-auto border border-[var(--ag-info-color)]/25">
                   <Receipt className="w-6 h-6" />
                 </div>
                 <h3 className="text-base font-bold text-[var(--foreground)]">{t('emptyExpensesTitle')}</h3>
@@ -3383,7 +3383,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAddExpense(true)}
-                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition"
+                  className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition"
                 >
                   {t('addFirstExpense')}
                 </button>
@@ -3430,9 +3430,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             {vehicleMissingReminders.length > 0 && (
               <div
                 data-testid="vehicle-missing-docs-strip"
-                className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-3 space-y-2"
+                className="bg-[var(--warning)]/8 border border-[var(--warning)]/25 rounded-xl p-3 space-y-2"
               >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--warning)]">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {t('carDocsMissingTitle')} ({vehicleMissingReminders.length})
@@ -3453,8 +3453,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       })}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition hover:opacity-90 ${
                         rem.severity === 'high'
-                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
-                          : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                          ? 'bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/30'
+                          : 'bg-[var(--warning)]/12 text-[var(--warning)] border-[var(--warning)]/30'
                       }`}
                     >
                       <Plus className="w-3 h-3" />
@@ -3560,7 +3560,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               {/* Doc 1: Facture de Vente Véhicule d'Occasion */}
               <div className="bg-[var(--surface-muted)] border border-[var(--border)] hover:border-[var(--primary)] rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4 shadow-sm transition">
                 <div className="space-y-2">
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-[var(--primary)] flex items-center justify-center border border-amber-500/20">
+                  <div className="w-10 h-10 rounded-xl bg-[var(--primary)]/12 text-[var(--primary)] flex items-center justify-center border border-[var(--primary)]/25">
                     <FileText className="w-5 h-5" />
                   </div>
                   <h3 className="font-bold text-[var(--foreground)] text-sm">
@@ -3581,9 +3581,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
               {/* Doc 2: Certificat de Cession Cerfa 15776*02 */}
               {featureFlags.cerfaGenerator && (
-                <div className="bg-[var(--surface-muted)] border border-[var(--border)] hover:border-blue-500/50 rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4 shadow-sm transition">
+                <div className="bg-[var(--surface-muted)] border border-[var(--border)] hover:border-[var(--ag-info-color)]/50 rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4 shadow-sm transition">
                   <div className="space-y-2">
-                    <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center border border-blue-500/20">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--ag-info-color)]/12 text-[var(--ag-info-color)] flex items-center justify-center border border-[var(--ag-info-color)]/25">
                       <FileCheck className="w-5 h-5" />
                     </div>
                     <h3 className="font-bold text-[var(--foreground)] text-sm">
@@ -3595,7 +3595,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   </div>
                   <button
                     onClick={() => setShowCerfaWizard(true)}
-                    className="w-full py-2.5 px-4 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center justify-center gap-2 shadow-sm"
+                    className="w-full py-2.5 px-4 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center justify-center gap-2 shadow-sm"
                   >
                     <FileCheck className="w-4 h-4" />
                     <span>{t('downloadCerfaBtn')}</span>
@@ -3605,9 +3605,9 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
               {/* Doc 3: Fiche Bilan Financier P&L Détaillé (Hidden for restricted employees) */}
               {featureFlags.pnlCalculator && canSeeOwnerFinances && (
-                <div className="bg-[var(--surface-muted)] border border-[var(--border)] hover:border-emerald-500/50 rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4 shadow-sm transition">
+                <div className="bg-[var(--surface-muted)] border border-[var(--border)] hover:border-[var(--success)]/50 rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between space-y-4 shadow-sm transition">
                   <div className="space-y-2">
-                    <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-[var(--success)] flex items-center justify-center border border-emerald-500/20">
+                    <div className="w-10 h-10 rounded-xl bg-[var(--success)]/12 text-[var(--success)] flex items-center justify-center border border-[var(--success)]/25">
                       <TrendingUp className="w-5 h-5" />
                     </div>
                     <h3 className="font-bold text-[var(--foreground)] text-sm">
@@ -3640,7 +3640,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       type="button"
                       data-testid="vehicle-documents-cancel-sale-btn"
                       onClick={handleCancelSaleClick}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/35 transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35 transition"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>{cancelSaleBtnLabel}</span>
@@ -3667,8 +3667,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       data-testid="buyer-recap-seller-regime"
                       className={`inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-bold border ${
                         isParticulier
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                          : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
+                          ? 'bg-[var(--success)]/12 text-[var(--success)] border-[var(--success)]/30'
+                          : 'bg-[var(--warning)]/12 text-[var(--warning)] border-[var(--warning)]/30'
                       }`}
                     >
                       {isParticulier

@@ -46,7 +46,7 @@ export const CancelSaleConfirmModal: React.FC<CancelSaleConfirmModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[70] overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[70] overflow-y-auto bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cancel-sale-modal-title"
@@ -55,10 +55,10 @@ export const CancelSaleConfirmModal: React.FC<CancelSaleConfirmModalProps> = ({
         if (e.target === e.currentTarget && !isSubmitting) onClose();
       }}
     >
-      <div className="bg-[var(--card)] border border-red-500/35 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div className="bg-[var(--card)] border border-[var(--ag-expense-color)]/35 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[var(--ag-expense-color)]/15 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] flex items-center justify-center shrink-0">
               <AlertTriangle className="w-4 h-4" />
             </div>
             <h2

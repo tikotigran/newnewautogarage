@@ -73,28 +73,28 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
       id: 'vehicles',
       label: L('+ Véhicules', '+ Автомобили', '+ Ավտոմեքենաներ', '+ ავტომობილები'),
       icon: <Car className="w-4 h-4" />,
-      accentClass: 'text-amber-400 bg-amber-500/10',
+      accentClass: 'text-[var(--primary)] bg-[var(--primary)]/12',
       visible: teamPermissions ? teamPermissions.canAddVehicles : true,
     },
     {
       id: 'purchases',
       label: L('+ Achats', '+ Покупки', '+ Գնումներ', '+ შესყიդვები'),
       icon: <ShoppingBag className="w-4 h-4" />,
-      accentClass: 'text-blue-400 bg-blue-500/10',
+      accentClass: 'text-[var(--ag-info-color)] bg-[var(--ag-info-color)]/12',
       visible: canViewOwnerFinances,
     },
     {
       id: 'sales',
       label: L('+ Ventes', '+ Продажи', '+ Վաճառքներ', '+ გაყიდვები'),
       icon: <TrendingUp className="w-4 h-4" />,
-      accentClass: 'text-purple-400 bg-purple-500/10',
+      accentClass: 'text-[var(--primary)] bg-[var(--primary)]/12',
       visible: teamPermissions ? teamPermissions.canEditAndSellVehicles : true,
     },
     {
       id: 'expenses',
       label: L('+ Dépenses', '+ Расходы', '+ Ծախսեր', '+ ხარჯები'),
       icon: <Receipt className="w-4 h-4" />,
-      accentClass: 'text-rose-400 bg-rose-500/10',
+      accentClass: 'text-[var(--ag-expense-color)] bg-[var(--ag-expense-color)]/12',
       visible:
         canViewOwnerFinances ||
         !teamPermissions ||
@@ -111,7 +111,7 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
         '+ Factur-X ინვოისები'
       ),
       icon: <FileCode2 className="w-4 h-4" />,
-      accentClass: 'text-emerald-400 bg-emerald-500/10',
+      accentClass: 'text-[var(--success)] bg-[var(--success)]/12',
       visible:
         canViewOwnerFinances &&
         (teamPermissions ? teamPermissions.canCreateDocsAndWarranty : true),
@@ -120,7 +120,7 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
       id: 'clients',
       label: L('+ Nouveau client', '+ Новый клиент', '+ Նոր հաճախորդ', '+ ახალი კლიენტი'),
       icon: <UserPlus className="w-4 h-4" />,
-      accentClass: 'text-sky-400 bg-sky-500/10',
+      accentClass: 'text-[var(--ag-info-color)] bg-[var(--ag-info-color)]/12',
       visible: true,
     },
   ];

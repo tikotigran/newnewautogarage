@@ -235,7 +235,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
               ) : (
                 <p
                   data-testid="quick-expense-employee-privacy-hint"
-                  className="text-[11px] text-sky-400 font-medium mt-0.5"
+                  className="text-[11px] text-[var(--ag-info-color)] font-medium mt-0.5"
                 >
                   {L(
                     'Travaux visibles · Montants propriétaire masqués (•••• €)',
@@ -378,7 +378,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
             {errorMsg && (
               <p
                 data-testid="quick-expense-error"
-                className="text-[11px] font-semibold text-rose-400"
+                className="text-[11px] font-semibold text-[var(--ag-expense-color)]"
               >
                 {errorMsg}
               </p>
@@ -444,7 +444,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                         <span
                           className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${
                             row.source === 'repair'
-                              ? 'bg-amber-500/15 text-amber-400'
+                              ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
                               : 'bg-[var(--surface-muted)] text-[var(--primary)]'
                           }`}
                         >
@@ -463,7 +463,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 border ${
                                   authorInfo.role === 'employee'
-                                    ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                    ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30'
                                     : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
                                 }`}
                               >
@@ -499,7 +499,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                             onClick={() => handleDeleteRow(row)}
                             aria-label={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
                             title={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
-                            className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer disabled:opacity-50"
+                            className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer disabled:opacity-50"
                           >
                             {deletingId === row.id ? (
                               <Loader2 className="w-3.5 h-3.5 animate-spin" />

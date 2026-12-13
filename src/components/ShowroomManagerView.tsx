@@ -1533,23 +1533,23 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const getRepriseStatusBadgeClass = (status: RepriseRequestStatus): string => {
     switch (status) {
       case 'new':
-        return 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/35';
+        return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/35';
       case 'waiting_call':
-        return 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/35';
+        return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/35';
       case 'contacted':
-        return 'bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/35';
+        return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/35';
       case 'thinking':
-        return 'bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/35';
+        return 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/35';
       case 'bought':
       case 'accepted':
-        return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/35';
+        return 'bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/35';
       case 'not_interested':
-        return 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30';
+        return 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]';
       case 'client_refused':
       case 'rejected':
-        return 'bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/35';
+        return 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/35';
       case 'quoted':
-        return 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/35';
+        return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/35';
       default:
         return 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]';
     }
@@ -1577,7 +1577,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[var(--ag-profit-color)]/15 border border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)] flex items-center justify-center shrink-0">
               <Store className="w-5 h-5" />
             </div>
             <div className="min-w-0">
@@ -1589,8 +1589,8 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                   data-testid="showroom-live-status-badge"
                   className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
                     isShowroomLive
-                      ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
-                      : 'bg-amber-500/10 text-amber-500 border-amber-500/30'
+                      ? 'bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/30'
+                      : 'bg-[var(--warning)]/10 text-[var(--warning)] border-[var(--warning)]/30'
                   }`}
                 >
                   {isShowroomLive
@@ -1696,7 +1696,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                 onClick={onOpenGlobalMarketplace}
                 className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Globe className="w-3.5 h-3.5 text-emerald-500" />
+                <Globe className="w-3.5 h-3.5 text-[var(--ag-profit-color)]" />
                 <span>{L('Catalogue global', 'Общий каталог', 'Ընդհանուր կատալոգ', 'საერთო კატალոგი')}</span>
               </button>
             )}
@@ -1783,7 +1783,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                       onChange={(e) =>
                         updateShowroomField({ showInGlobalMarketplace: e.target.checked })
                       }
-                      className="w-4 h-4 rounded border-[var(--border)] text-emerald-500 shrink-0"
+                      className="w-4 h-4 rounded border-[var(--border)] accent-[var(--primary)] shrink-0"
                     />
                   </label>
 
@@ -1854,10 +1854,10 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         data-testid="showroom-slug-status"
                         className={`text-[11px] font-semibold ${
                           slugCheckStatus.state === 'available'
-                            ? 'text-emerald-500'
+                            ? 'text-[var(--ag-profit-color)]'
                             : slugCheckStatus.state === 'checking'
                             ? 'text-[var(--muted-foreground)]'
-                            : 'text-red-500'
+                            : 'text-[var(--ag-expense-color)]'
                         }`}
                       >
                         {slugCheckStatus.state === 'checking' &&
@@ -2198,7 +2198,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                     <div>
                       <label htmlFor="showroom-siret-input" className={labelClass}>
                         <span className="inline-flex items-center gap-1">
-                          <ShieldCheck className="w-3 h-3 text-emerald-500" />
+                          <ShieldCheck className="w-3 h-3 text-[var(--ag-profit-color)]" />
                           <span>
                             {L(
                               'SIRET (badge Professionnel vérifié)',
@@ -2288,7 +2288,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                           data-testid="showroom-reprise-enabled-checkbox"
                           checked={currentShowroom.repriseEnabled !== false}
                           onChange={(e) => updateShowroomField({ repriseEnabled: e.target.checked })}
-                          className="w-4 h-4 rounded accent-emerald-600 shrink-0 cursor-pointer"
+                          className="w-4 h-4 rounded accent-[var(--primary)] shrink-0 cursor-pointer"
                         />
                       </label>
 
@@ -2419,7 +2419,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                             type="button"
                             data-testid="showroom-banner-clear-btn"
                             onClick={() => updateShowroomField({ bannerImageUrl: '' })}
-                            className="h-9 px-2.5 rounded-xl text-xs font-semibold border border-red-500/30 text-red-500 hover:bg-red-500/10 transition inline-flex items-center gap-1 cursor-pointer shrink-0"
+                            className="h-9 px-2.5 rounded-xl text-xs font-semibold border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition inline-flex items-center gap-1 cursor-pointer shrink-0"
                           >
                             <X className="w-3.5 h-3.5" />
                             <span>{L('Retirer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
@@ -2474,8 +2474,8 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
             data-testid="showroom-feedback-banner"
             className={`p-3 rounded-xl text-xs font-semibold border ${
               showroomFeedback.type === 'success'
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
-                : 'bg-red-500/10 border-red-500/30 text-red-500'
+                ? 'bg-[var(--ag-profit-color)]/10 border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)]'
+                : 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
             }`}
           >
             {showroomFeedback.text}
@@ -2513,7 +2513,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           <span
             className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
               activeTab === 'listings'
-                ? 'bg-white/20 text-white'
+                ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)]'
                 : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
             }`}
           >
@@ -2545,7 +2545,11 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           {unprocessedRepriseCount > 0 ? (
             <span
               data-testid="showroom-reprise-new-badge"
-              className="px-1.5 py-0.5 rounded-md text-[11px] font-bold bg-amber-500 text-slate-950 tabular-nums"
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums border ${
+                activeTab === 'reprise'
+                  ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)] border-transparent'
+                  : 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/35'
+              }`}
             >
               {unprocessedRepriseCount}
             </span>
@@ -2553,7 +2557,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded-md text-[11px] tabular-nums ${
                 activeTab === 'reprise'
-                  ? 'bg-white/20 text-white'
+                  ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)]'
                   : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
               }`}
             >
@@ -2728,7 +2732,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                           data-testid={`showroom-source-badge-${listingId}`}
                           className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
                             isStandalone
-                              ? 'bg-sky-500/10 text-sky-500 border-sky-500/30'
+                              ? 'bg-[var(--ag-info-color)]/10 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30'
                               : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
                           }`}
                         >
@@ -2740,7 +2744,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                           <span
                             data-testid={`showroom-listing-sync-error-${listingId}`}
                             title={showroomSyncErrors[listingId] || undefined}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-500/10 text-red-500 border border-red-500/30 inline-flex items-center gap-1"
+                            className="text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 inline-flex items-center gap-1"
                           >
                             <AlertCircle className="w-3 h-3" />
                             <span>
@@ -2755,7 +2759,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         ) : isShowroomLive ? (
                           <span
                             data-testid={`showroom-listing-sync-ok-${listingId}`}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 inline-flex items-center gap-1"
+                            className="text-[10px] font-bold px-2 py-0.5 rounded bg-[var(--ag-profit-color)]/10 text-[var(--ag-profit-color)] border border-[var(--ag-profit-color)]/30 inline-flex items-center gap-1"
                           >
                             <CheckCircle2 className="w-3 h-3" />
                             <span>
@@ -2765,7 +2769,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         ) : (
                           <span
                             data-testid={`showroom-listing-sync-off-${listingId}`}
-                            className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-500/10 text-amber-500 border border-amber-500/30"
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[var(--warning)]/10 text-[var(--warning)] border border-[var(--warning)]/30"
                           >
                             {L('Vitrine désactivée', 'Витрина выключена', 'Կայքն անջատված է', 'ვიტრინა გამორთულია')}
                           </span>
@@ -2780,7 +2784,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         </span>
                       </p>
                       {showroomSyncErrors[listingId] && (
-                        <p className="text-[11px] text-red-500 mt-1 break-all">
+                        <p className="text-[11px] text-[var(--ag-expense-color)] mt-1 break-all">
                           {showroomSyncErrors[listingId]}
                         </p>
                       )}
@@ -2794,7 +2798,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         data-testid={`showroom-retry-listing-${listingId}`}
                         disabled={retryingListingId === listingId}
                         onClick={() => void handleRetrySyncListing(item)}
-                        className="h-8 px-2.5 rounded-lg bg-red-500/10 border border-red-500/30 hover:bg-red-500/20 text-[11px] font-bold text-red-500 inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-60"
+                        className="h-8 px-2.5 rounded-lg bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 hover:bg-[var(--ag-expense-color)]/20 text-[11px] font-bold text-[var(--ag-expense-color)] inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-60"
                       >
                         <RefreshCw
                           className={`w-3 h-3 ${retryingListingId === listingId ? 'animate-spin' : ''}`}
@@ -2836,7 +2840,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         type="button"
                         data-testid={`showroom-delete-listing-${listingId}`}
                         onClick={() => setConfirmDeleteListingId(listingId)}
-                        className="h-8 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-500 text-[11px] font-semibold text-[var(--muted-foreground)] inline-flex items-center gap-1 transition cursor-pointer"
+                        className="h-8 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--ag-expense-color)]/10 hover:border-[var(--ag-expense-color)]/30 hover:text-[var(--ag-expense-color)] text-[11px] font-semibold text-[var(--muted-foreground)] inline-flex items-center gap-1 transition cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                         <span>
@@ -3376,7 +3380,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                   </div>
 
                   {garagePublishError && (
-                    <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-semibold text-red-500">
+                    <div className="p-3 rounded-xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs font-semibold text-[var(--ag-expense-color)]">
                       {garagePublishError}
                     </div>
                   )}
@@ -3429,7 +3433,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           >
             <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border border-[var(--ag-profit-color)]/25 flex items-center justify-center shrink-0">
                   <Store className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
@@ -3504,7 +3508,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         setListingFormErrors((prev) => ({ ...prev, brand: false }));
                       }}
                       placeholder="Peugeot"
-                      className={`${inputClass} ${listingFormErrors.brand ? 'border-red-500' : ''}`}
+                      className={`${inputClass} ${listingFormErrors.brand ? 'border-[var(--ag-expense-color)]' : ''}`}
                     />
                   </div>
                   <div>
@@ -3521,7 +3525,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         setListingFormErrors((prev) => ({ ...prev, model: false }));
                       }}
                       placeholder="208"
-                      className={`${inputClass} ${listingFormErrors.model ? 'border-red-500' : ''}`}
+                      className={`${inputClass} ${listingFormErrors.model ? 'border-[var(--ag-expense-color)]' : ''}`}
                     />
                   </div>
                 </div>
@@ -3585,7 +3589,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         setListingFormErrors((prev) => ({ ...prev, year: false }));
                       }}
                       placeholder="2021"
-                      className={`${inputClass} ${listingFormErrors.year ? 'border-red-500' : ''}`}
+                      className={`${inputClass} ${listingFormErrors.year ? 'border-[var(--ag-expense-color)]' : ''}`}
                     />
                   </div>
                   <div>
@@ -3626,7 +3630,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         setListingFormErrors((prev) => ({ ...prev, mileage: false }));
                       }}
                       placeholder="54000"
-                      className={`${inputClass} ${listingFormErrors.mileage ? 'border-red-500' : ''}`}
+                      className={`${inputClass} ${listingFormErrors.mileage ? 'border-[var(--ag-expense-color)]' : ''}`}
                     />
                   </div>
                   <div>
@@ -3644,7 +3648,7 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         setListingFormErrors((prev) => ({ ...prev, sellingPrice: false }));
                       }}
                       placeholder="19500"
-                      className={`${inputClass} ${listingFormErrors.sellingPrice ? 'border-red-500' : ''}`}
+                      className={`${inputClass} ${listingFormErrors.sellingPrice ? 'border-[var(--ag-expense-color)]' : ''}`}
                     />
                   </div>
                 </div>
@@ -4005,13 +4009,13 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
                         showInGlobalMarketplace: e.target.checked,
                       }))
                     }
-                    className="w-4 h-4 rounded border-[var(--border)] text-emerald-500 shrink-0"
+                    className="w-4 h-4 rounded border-[var(--border)] accent-[var(--primary)] shrink-0"
                   />
                 </label>
               )}
 
               {listingEditorError && (
-                <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-semibold text-red-500">
+                <div className="p-3 rounded-xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs font-semibold text-[var(--ag-expense-color)]">
                   {listingEditorError}
                 </div>
               )}

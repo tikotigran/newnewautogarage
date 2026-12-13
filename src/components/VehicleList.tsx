@@ -339,7 +339,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
         <span
           className={`inline-flex items-center text-[11px] rounded-lg px-2 py-0.5 border whitespace-nowrap ${
             active
-              ? 'font-bold bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+              ? 'font-bold bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
               : 'font-semibold bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
           }`}
         >
@@ -363,7 +363,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
         menuClassName="min-w-[108px]"
         triggerClassName={`text-[11px] rounded-lg px-1.5 py-1 border whitespace-nowrap gap-1 ${
           active
-            ? 'font-bold bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+            ? 'font-bold bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
             : 'font-semibold bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
         }`}
       />
@@ -623,7 +623,13 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               }`}
             >
               <span>{t('statusAll')}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 text-current tabular-nums">
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                  selectedStatus === 'all'
+                    ? 'bg-black/15 text-current'
+                    : 'bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]/60'
+                }`}
+              >
                 {counts.all}
               </span>
             </button>
@@ -631,6 +637,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
             {visibleVoStatuses.map((statusItem) => {
               const label = resolveVoStatusDisplayLabel(statusItem, lang, (k) => t(k));
               const tabCount = counts.byStatus[statusItem.id] ?? 0;
+              const isSelected = selectedStatus === statusItem.id;
               return (
                 <button
                   key={statusItem.id}
@@ -638,22 +645,28 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                   data-testid={`status-filter-${statusItem.id}`}
                   onClick={() => setSelectedStatus(statusItem.id)}
                   className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                    selectedStatus === statusItem.id
+                    isSelected
                       ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                       : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
                   }`}
                 >
                   {statusItem.id === 'preparation' ? (
-                    <Clock className="w-3 h-3 text-[var(--warning)]" />
+                    <Clock className={`w-3 h-3 ${isSelected ? 'text-current' : 'text-[var(--warning)]'}`} />
                   ) : statusItem.id === 'repair' ? (
-                    <Wrench className="w-3 h-3 text-blue-500" />
+                    <Wrench className={`w-3 h-3 ${isSelected ? 'text-current' : 'text-[var(--ag-info-color)]'}`} />
                   ) : statusItem.id === 'for_sale' ? (
-                    <Tag className="w-3 h-3 text-[var(--success)]" />
+                    <Tag className={`w-3 h-3 ${isSelected ? 'text-current' : 'text-[var(--success)]'}`} />
                   ) : (
-                    <Tag className="w-3 h-3 text-sky-400" />
+                    <Tag className={`w-3 h-3 ${isSelected ? 'text-current' : 'text-[var(--primary)]'}`} />
                   )}
                   <span>{label}</span>
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 text-current tabular-nums">
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                      isSelected
+                        ? 'bg-black/15 text-current'
+                        : 'bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]/60'
+                    }`}
+                  >
                     {tabCount}
                   </span>
                 </button>
@@ -866,8 +879,8 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                     data-testid={`list-row-tx-inline-badge-${v.id}`}
                                     className={`text-[10px] leading-none font-medium px-1.5 py-0.5 rounded border shrink-0 ${
                                       txBadge.mode === 'micro'
-                                        ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                                        : 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                        ? 'bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/30'
+                                        : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border-[var(--border)]'
                                     }`}
                                   >
                                     {txBadge.label}
@@ -1262,12 +1275,12 @@ export const VehicleList: React.FC<VehicleListProps> = ({
         <div
           data-testid="inventory-permission-error-state"
           role="alert"
-          className="bg-slate-900 border border-red-500/40 rounded-[var(--ag-card-radius)] p-6 text-center max-w-xl mx-auto space-y-3.5 shadow-lg"
+          className="bg-[var(--card)] border border-[var(--ag-expense-color)]/45 rounded-[var(--ag-card-radius)] p-6 text-center max-w-xl mx-auto space-y-3.5 shadow-lg"
         >
-          <div className="w-16 h-16 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-400 flex items-center justify-center mx-auto">
+          <div className="w-16 h-16 rounded-2xl bg-[var(--ag-expense-color)]/15 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] flex items-center justify-center mx-auto">
             <ShieldAlert className="w-8 h-8" />
           </div>
-          <h3 className="text-xl font-bold text-white">
+          <h3 className="text-xl font-bold text-[var(--foreground)]">
             {L(
               'Accès refusé à la base du garage (permission-denied)',
               'Нет прав доступа к базе автомобилей владельца (permission-denied)',
@@ -1275,7 +1288,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               'მფლობელის ავტოპარკის ბაზაზე წვდომა უარყოფილია (permission-denied)'
             )}
           </h3>
-          <p className="text-sm text-slate-300 leading-relaxed">
+          <p className="text-sm text-[var(--secondary-foreground)] leading-relaxed">
             {L(
               "Firestore a refusé la lecture des véhicules du propriétaire. Vérifiez que votre accès employé dans team_access est actif et que les règles firestore.rules sont publiées.",
               'Firestore вернул ошибку permission-denied при чтении базы автомобилей владельца. Проверьте активную запись в team_access и опубликованные правила безопасности firestore.rules.',
@@ -1284,7 +1297,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
             )}
           </p>
           {ownerUid && (
-            <div className="text-[11px] font-mono text-slate-400 bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 inline-block">
+            <div className="text-[11px] font-mono text-[var(--muted-foreground)] bg-[var(--background)] border border-[var(--border)] rounded-lg px-3 py-1.5 inline-block">
               ownerUid: {ownerUid} · path: vehicles (userId == {ownerUid})
             </div>
           )}
@@ -1329,7 +1342,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 <button
                   type="button"
                   onClick={handleAddVehicleAction}
-                  className="px-5 py-2.5 rounded-xl text-sm font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-[var(--ag-button-radius)] text-sm font-bold bg-[var(--primary)] hover:opacity-95 text-[var(--primary-foreground)] shadow-md transition flex items-center gap-2 cursor-pointer"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>{t('addVehicleBtn')}</span>
@@ -1341,9 +1354,9 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                   type="button"
                   onClick={onSeedData}
                   disabled={isSeeding}
-                  className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 transition flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-[var(--ag-button-radius)] text-sm font-semibold bg-[var(--surface-muted)] hover:bg-[var(--border)] text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-2 cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4" />
+                  <Sparkles className="w-4 h-4 text-[var(--primary)]" />
                   <span>{isSeeding ? t('loading') : t('loadDemoBtn')}</span>
                 </button>
               )}

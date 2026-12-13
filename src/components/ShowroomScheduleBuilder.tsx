@@ -101,7 +101,7 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
           onClick={handleCopyMondayToWeekdays}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--muted)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] transition-colors disabled:opacity-50 cursor-pointer"
         >
-          <Copy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+          <Copy className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
           <span>
             {L(
               'Copier Lun sur Lun–Ven',
@@ -114,7 +114,7 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
       </div>
 
       {!schedule && legacyOpeningHours && (
-        <p className="text-[11px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5">
+        <p className="text-[11px] text-[var(--warning)] bg-[var(--warning)]/10 border border-[var(--warning)]/20 rounded-lg px-2.5 py-1.5">
           {L(
             `Ancien texte conservé : « ${legacyOpeningHours} » (modifiable dès que vous ajustez un jour ci-dessous).`,
             `Сохранён прежний текст: «${legacyOpeningHours}» (обновится при изменении любого дня ниже).`
@@ -153,8 +153,8 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
                   onClick={() => updateDay(dayKey, { isOpen: !isOpen })}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
                     isOpen
-                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
-                      : 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/25 hover:bg-slate-500/20'
+                      ? 'bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/30 hover:bg-[var(--ag-profit-color)]/25'
+                      : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)] hover:opacity-85'
                   }`}
                 >
                   {isOpen
@@ -211,7 +211,7 @@ export const ShowroomScheduleBuilder: React.FC<ShowroomScheduleBuilderProps> = (
                           lunchEnd: day.lunchEnd || '14:00',
                         })
                       }
-                      className="rounded border-[var(--border)] accent-amber-500 cursor-pointer"
+                      className="rounded border-[var(--border)] accent-[var(--primary)] cursor-pointer"
                     />
                     <span className="text-[11px] font-medium text-[var(--muted-foreground)]">
                       {L('Pause déjeuner', 'Обеденный перерыв', 'Ընդմիջում', 'შესვენება')}

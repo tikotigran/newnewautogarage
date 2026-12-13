@@ -349,35 +349,35 @@ export function resolveVehicleStatusBadge(
     case 'preparation':
       return {
         label: translate('statusPreparation'),
-        bg: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
-        dot: 'bg-amber-400',
+        bg: 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/35',
+        dot: 'bg-[var(--warning)]',
       };
     case 'repair':
       return {
         label: translate('statusRepair'),
-        bg: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
-        dot: 'bg-blue-400',
+        bg: 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/35',
+        dot: 'bg-[var(--ag-info-color)]',
       };
     case 'for_sale':
       return {
         label: translate('statusForSale'),
-        bg: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
-        dot: 'bg-emerald-400',
+        bg: 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35',
+        dot: 'bg-[var(--success)]',
       };
     case 'sold':
       return {
         label: translate('statusSold'),
-        bg: 'bg-purple-500/10 text-purple-400 border-purple-500/30',
-        dot: 'bg-purple-400',
+        bg: 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/35',
+        dot: 'bg-[var(--primary)]',
       };
     default: {
       const matched = voStatuses.find((item) => item.id === status);
       return {
         label: matched ? matched.label : status,
         bg: matched
-          ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
-          : 'bg-slate-700 text-slate-300 border-slate-600',
-        dot: matched ? 'bg-sky-400' : 'bg-slate-400',
+          ? 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]'
+          : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]',
+        dot: matched ? 'bg-[var(--primary)]' : 'bg-[var(--muted-foreground)]',
       };
     }
   }

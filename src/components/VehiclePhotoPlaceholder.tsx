@@ -19,7 +19,7 @@ export const VehiclePhotoPlaceholder: React.FC<VehiclePhotoPlaceholderProps> = (
   return (
     <div
       data-testid="vehicle-photo-placeholder"
-      className={`w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-slate-900 text-slate-500 select-none ${className}`}
+      className={`w-full h-full flex flex-col items-center justify-center bg-[var(--surface-muted)] text-[var(--muted-foreground)] select-none ${className}`}
     >
       <div className="relative flex items-center justify-center">
         {/* Clean Modern Car Silhouette SVG */}
@@ -29,10 +29,10 @@ export const VehiclePhotoPlaceholder: React.FC<VehiclePhotoPlaceholderProps> = (
           xmlns="http://www.w3.org/2000/svg"
           className={
             variant === 'detail'
-              ? 'w-56 h-24 text-slate-700'
+              ? 'w-56 h-24 text-[var(--muted-foreground)] opacity-60'
               : variant === 'modal'
-              ? 'w-36 h-16 text-slate-700'
-              : 'w-40 h-18 text-slate-700'
+              ? 'w-36 h-16 text-[var(--muted-foreground)] opacity-60'
+              : 'w-40 h-18 text-[var(--muted-foreground)] opacity-60'
           }
           aria-hidden="true"
         >
@@ -65,23 +65,23 @@ export const VehiclePhotoPlaceholder: React.FC<VehiclePhotoPlaceholderProps> = (
             fillOpacity="0.08"
           />
           {/* Wheels */}
-          <circle cx="64" cy="74" r="13" stroke="currentColor" strokeWidth="3" fill="#0f172a" />
+          <circle cx="64" cy="74" r="13" stroke="currentColor" strokeWidth="3" fill="var(--card)" />
           <circle cx="64" cy="74" r="5" fill="currentColor" fillOpacity="0.5" />
-          <circle cx="178" cy="74" r="13" stroke="currentColor" strokeWidth="3" fill="#0f172a" />
+          <circle cx="178" cy="74" r="13" stroke="currentColor" strokeWidth="3" fill="var(--card)" />
           <circle cx="178" cy="74" r="5" fill="currentColor" fillOpacity="0.5" />
         </svg>
 
         {/* Camera badge */}
-        <div className="absolute -top-1 -right-2 w-7 h-7 rounded-full bg-slate-800/90 border border-slate-700 flex items-center justify-center text-amber-400/80 shadow">
+        <div className="absolute -top-1 -right-2 w-7 h-7 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)] shadow-sm">
           <Camera className="w-3.5 h-3.5" />
         </div>
       </div>
 
-      <span className="mt-1.5 text-[11px] font-semibold text-slate-400 tracking-wide">
+      <span className="mt-1.5 text-[11px] font-semibold text-[var(--muted-foreground)] tracking-wide">
         {label}
       </span>
       {variant === 'modal' && (
-        <span className="text-[10px] text-slate-500 mt-0.5">{subLabel}</span>
+        <span className="text-[10px] text-[var(--muted-foreground)] opacity-80 mt-0.5">{subLabel}</span>
       )}
     </div>
   );

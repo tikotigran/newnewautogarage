@@ -237,7 +237,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
           </div>
 
           {formError && (
-            <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold px-3 py-2">
+            <div className="rounded-lg bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] text-xs font-semibold px-3 py-2">
               {formError}
             </div>
           )}
@@ -450,10 +450,10 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                   const badge = getBillingCatalogShortBadge(item.type);
                   const badgeColor =
                     item.type === 'piece'
-                      ? 'bg-sky-500/15 text-sky-500 border-sky-500/30'
+                      ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30'
                       : item.type === 'labor'
-                      ? 'bg-amber-500/15 text-amber-500 border-amber-500/30'
-                      : 'bg-violet-500/15 text-violet-500 border-violet-500/30';
+                      ? 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30'
+                      : 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30';
 
                   return (
                     <tr
@@ -516,14 +516,14 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                                   await deleteCatalogItem(item.id);
                                   setConfirmDeleteId(null);
                                 }}
-                                className="px-2 py-1 rounded bg-rose-500 text-white text-[10px] font-bold cursor-pointer"
+                                className="px-2 py-1 rounded bg-red-600 text-white hover:bg-red-500 text-[10px] font-bold cursor-pointer"
                               >
                                 {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-1.5 py-1 rounded bg-[var(--surface-muted)] text-[10px] font-semibold cursor-pointer"
+                                className="px-1.5 py-1 rounded bg-[var(--surface-muted)] text-[var(--foreground)] text-[10px] font-semibold cursor-pointer"
                               >
                                 ×
                               </button>
@@ -533,7 +533,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                               type="button"
                               onClick={() => setConfirmDeleteId(item.id)}
                               aria-label={`${L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')} ${item.name}`}
-                              className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                              className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

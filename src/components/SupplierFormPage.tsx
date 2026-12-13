@@ -538,7 +538,7 @@ export const SupplierFormPage: React.FC<SupplierFormPageProps> = ({
         <div
           role="alert"
           data-testid="supplier-form-error"
-          className="flex items-start gap-2.5 p-3.5 rounded-[var(--ag-card-radius)] bg-rose-500/10 border border-rose-500/30 text-xs font-semibold text-rose-500"
+          className="flex items-start gap-2.5 p-3.5 rounded-[var(--ag-card-radius)] bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs font-semibold text-[var(--ag-expense-color)]"
         >
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{supError}</span>
@@ -988,7 +988,7 @@ export const SupplierFormPage: React.FC<SupplierFormPageProps> = ({
                         </div>
 
                         {companySearchError && (
-                          <p className="text-[11px] font-medium text-amber-500">
+                          <p className="text-[11px] font-medium text-[var(--warning)]">
                             {companySearchError}
                           </p>
                         )}

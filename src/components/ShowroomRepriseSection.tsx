@@ -56,16 +56,16 @@ function getManualStatusButtonClass(
       case 'bought':
         return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/50 hover:bg-[var(--primary)]/10 hover:text-[var(--primary)]';
       case 'client_refused':
-        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300';
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--ag-expense-color)]/50 hover:bg-[var(--ag-expense-color)]/10 hover:text-[var(--ag-expense-color)]';
       case 'not_interested':
-        return 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-slate-400 hover:bg-slate-500/10 hover:text-[var(--foreground)]';
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--border)] hover:bg-[var(--surface-muted)] hover:text-[var(--foreground)]';
       case 'thinking':
-        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-violet-500/50 hover:bg-violet-500/10 hover:text-violet-700 dark:hover:text-violet-300';
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/50 hover:bg-[var(--primary)]/10 hover:text-[var(--primary)]';
       case 'contacted':
-        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-sky-500/50 hover:bg-sky-500/10 hover:text-sky-700 dark:hover:text-sky-300';
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--ag-info-color)]/50 hover:bg-[var(--ag-info-color)]/10 hover:text-[var(--ag-info-color)]';
       case 'waiting_call':
       default:
-        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-orange-500/50 hover:bg-orange-500/10 hover:text-orange-700 dark:hover:text-orange-300';
+        return 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--warning)]/50 hover:bg-[var(--warning)]/10 hover:text-[var(--warning)]';
     }
   }
 
@@ -73,16 +73,16 @@ function getManualStatusButtonClass(
     case 'bought':
       return 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-xs';
     case 'client_refused':
-      return 'bg-rose-600 text-white border-rose-600 shadow-xs';
+      return 'bg-red-600 text-white border-red-600 shadow-xs';
     case 'not_interested':
-      return 'bg-slate-600 text-white border-slate-600 shadow-xs';
+      return 'bg-[var(--foreground)] text-[var(--background)] border-[var(--foreground)] shadow-xs';
     case 'thinking':
-      return 'bg-violet-600 text-white border-violet-600 shadow-xs';
+      return 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)] font-bold shadow-xs';
     case 'contacted':
-      return 'bg-sky-600 text-white border-sky-600 shadow-xs';
+      return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)] font-bold shadow-xs';
     case 'waiting_call':
     default:
-      return 'bg-orange-500 text-white border-orange-500 shadow-xs';
+      return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)] font-bold shadow-xs';
   }
 }
 
@@ -537,7 +537,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                     onClick={() => void handleCopyPhone(req.id, req.clientPhone)}
                     className={`h-8 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
                       isPhoneCopied
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                        ? 'bg-[var(--ag-profit-color)]/15 border-[var(--ag-profit-color)]/40 text-[var(--ag-profit-color)]'
                         : 'bg-[var(--card)] border-[var(--border)] hover:border-[var(--primary)] text-[var(--foreground)]'
                     }`}
                   >
@@ -611,7 +611,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                     data-testid={`reprise-email-btn-${req.id}`}
                     className="h-9 px-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] inline-flex items-center gap-1.5 transition"
                   >
-                    <Mail className="w-3.5 h-3.5 text-sky-500" />
+                    <Mail className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
                     <span>
                       {L(
                         'Répondre par Email',
@@ -679,7 +679,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                   type="button"
                   data-testid={`reprise-delete-btn-${req.id}`}
                   onClick={() => onSetConfirmDeleteRepriseId(req.id)}
-                  className="h-9 px-3 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-red-500/10 hover:border-red-500/30 hover:text-red-500 text-[var(--muted-foreground)] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
+                  className="h-9 px-3 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--ag-expense-color)]/10 hover:border-[var(--ag-expense-color)]/30 hover:text-[var(--ag-expense-color)] text-[var(--muted-foreground)] text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{L('Supprimer la demande', 'Удалить заявку', 'Ջնջել հայտը', 'მოთხოვნის წაშლა')}</span>
@@ -901,7 +901,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                 <span
                   className={`px-1.5 py-0.2 rounded text-[11px] tabular-nums ${
                     isSelected
-                      ? 'bg-white/20 text-white'
+                      ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)]'
                       : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)]'
                   }`}
                 >
@@ -1007,7 +1007,7 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
                   {hasOfferedPrice && (
                     <span
                       data-testid={`reprise-row-price-${req.id}`}
-                      className="font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap"
+                      className="font-bold text-[var(--ag-profit-color)] whitespace-nowrap"
                     >
                       {req.offeredPrice!.toLocaleString(intlLocale)} €
                     </span>

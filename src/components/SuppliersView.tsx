@@ -568,7 +568,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             </h2>
           </div>
           {channelAnalytics.bestVehicleChannel && (
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-xs">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-[var(--ag-profit-color)]/10 border border-[var(--ag-profit-color)]/25 text-xs">
               <Award className="w-3.5 h-3.5 text-[var(--ag-profit-color)] shrink-0" />
               <span className="text-[var(--muted-foreground)]">{t('channelBestBadge')}:</span>
               <span className="font-bold text-[var(--ag-profit-color)]">
@@ -605,7 +605,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                   isActiveFilter
                     ? 'bg-[var(--primary)]/10 border-[var(--primary)]'
                     : isBest
-                    ? 'bg-[var(--background)] border-emerald-500/40 hover:border-emerald-500/70'
+                    ? 'bg-[var(--background)] border-[var(--ag-profit-color)]/40 hover:border-[var(--ag-profit-color)]/70'
                     : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]/50'
                 }`}
               >
@@ -963,7 +963,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleDeletePurchase(p.id)}
-                                className="px-2 py-1 rounded-md text-[10px] font-bold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                                className="px-2 py-1 rounded-md text-[10px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                               >
                                 {pickLocalized(lang, {
                                   fr: 'Suppr.',
@@ -1006,7 +1006,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                                 onClick={() => setConfirmDeletePurchaseId(p.id)}
                                 aria-label={`${t('deleteTooltip')} ${p.description}`}
                                 title={t('deleteTooltip')}
-                                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -1216,7 +1216,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleDeletePurchase(p.id)}
-                                  className="px-2 py-1 rounded-md text-[11px] font-bold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                                  className="px-2 py-1 rounded-md text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                                 >
                                   {pickLocalized(lang, {
                                     fr: 'Suppr.',
@@ -1259,7 +1259,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                                   onClick={() => setConfirmDeletePurchaseId(p.id)}
                                   aria-label={`${t('deleteTooltip')} ${p.description}`}
                                   title={t('deleteTooltip')}
-                                  className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                                  className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1326,7 +1326,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                           <div className="font-bold text-sm text-[var(--foreground)] truncate flex items-center gap-1.5">
                             <span className="truncate">{sum.supplier.name}</span>
                             {sum.supplier.isConsignor && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-500 text-[10px] font-bold shrink-0">
+                              <span className="px-1.5 py-0.5 rounded bg-[var(--warning)]/15 text-[var(--warning)] text-[10px] font-bold shrink-0">
                                 {pickLocalized(lang, {
                                   fr: 'Déposant',
                                   ru: 'Комитент',
@@ -1520,7 +1520,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                           onClick={() =>
                             handleDeleteSupplier(selectedSupplierSummary.supplier.id)
                           }
-                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 text-white cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                         >
                           {pickLocalized(lang, {
                             fr: 'Confirmer',
@@ -1532,7 +1532,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteSupplierId(null)}
-                          className="px-2 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border)] cursor-pointer"
+                          className="px-2 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
                         >
                           {t('cancelBtn')}
                         </button>
@@ -1544,7 +1544,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                           setConfirmDeleteSupplierId(selectedSupplierSummary.supplier.id)
                         }
                         aria-label={`${t('deleteTooltip')} ${selectedSupplierSummary.supplier.name}`}
-                        className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 border border-[var(--border)] transition cursor-pointer"
+                        className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 border border-[var(--border)] transition cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

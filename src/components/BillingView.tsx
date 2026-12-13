@@ -94,15 +94,15 @@ const ALL_STATUSES: BillingDocumentStatus[] = [
 ];
 
 const STATUS_DOT_COLORS: Record<BillingDocumentStatus, string> = {
-  draft: 'bg-slate-400',
-  sent: 'bg-sky-500',
-  accepted: 'bg-emerald-500',
-  refused: 'bg-rose-500',
-  converted: 'bg-violet-500',
-  signed: 'bg-emerald-500',
-  issued: 'bg-sky-500',
-  pending: 'bg-amber-500',
-  paid: 'bg-emerald-500',
+  draft: 'bg-[var(--muted-foreground)]',
+  sent: 'bg-[var(--ag-info-color)]',
+  accepted: 'bg-[var(--success)]',
+  refused: 'bg-[var(--ag-expense-color)]',
+  converted: 'bg-[var(--primary)]',
+  signed: 'bg-[var(--success)]',
+  issued: 'bg-[var(--ag-info-color)]',
+  pending: 'bg-[var(--warning)]',
+  paid: 'bg-[var(--success)]',
 };
 
 export const BillingView: React.FC<BillingViewProps> = ({
@@ -582,7 +582,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 type="button"
                 data-testid="billing-new-devis-btn"
                 onClick={() => handleOpenCreate('devis')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] border border-[var(--ag-info-color)]/35 bg-[var(--ag-info-color)]/15 hover:bg-[var(--ag-info-color)]/25 text-[var(--ag-info-color)] text-xs font-bold transition cursor-pointer shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{L('Devis', 'Смета', 'Devis', 'Devis')}</span>
@@ -602,7 +602,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 type="button"
                 data-testid="billing-new-odr-btn"
                 onClick={() => handleOpenCreate('odr')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition cursor-pointer shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] border border-[var(--warning)]/35 bg-[var(--warning)]/15 hover:bg-[var(--warning)]/25 text-[var(--warning)] text-xs font-bold transition cursor-pointer shadow-sm"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>ODR</span>
@@ -615,7 +615,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                   onClick={() => setSubView('stats')}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer"
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-violet-500" />
+                  <BarChart3 className="w-3.5 h-3.5 text-[var(--primary)]" />
                   <span>{L('Stats', 'Статистика', 'Վիճակագրություն', 'სტატისტიკა')}</span>
                 </button>
               )}
@@ -719,7 +719,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
               <div
                 data-testid="billing-kpi-devis"
-                className="text-2xl font-extrabold tabular-nums text-sky-500 mt-1"
+                className="text-2xl font-extrabold tabular-nums text-[var(--ag-info-color)] mt-1"
               >
                 {kpis.devisCount}
               </div>
@@ -731,7 +731,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
               <div
                 data-testid="billing-kpi-factures"
-                className="text-2xl font-extrabold tabular-nums text-emerald-500 mt-1"
+                className="text-2xl font-extrabold tabular-nums text-[var(--ag-profit-color)] mt-1"
               >
                 {kpis.facturesCount}
               </div>
@@ -743,7 +743,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
               </div>
               <div
                 data-testid="billing-kpi-odr"
-                className="text-2xl font-extrabold tabular-nums text-amber-500 mt-1"
+                className="text-2xl font-extrabold tabular-nums text-[var(--warning)] mt-1"
               >
                 {kpis.odrCount}
               </div>
@@ -913,7 +913,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                               onClick={() => handleOpenEdit(doc)}
                               className={`text-xs font-bold hover:underline cursor-pointer ${
                                 isDraft
-                                  ? 'italic text-amber-500'
+                                  ? 'italic text-[var(--warning)]'
                                   : 'font-mono text-[var(--foreground)]'
                               }`}
                             >
@@ -964,7 +964,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                                   type="button"
                                   data-testid={`billing-confirm-delete-${doc.id}`}
                                   onClick={() => handleDeleteDoc(doc.id)}
-                                  className="p-1.5 rounded-lg bg-rose-500/15 text-rose-500 hover:bg-rose-500/25 cursor-pointer"
+                                  className="p-1.5 rounded-lg bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/25 cursor-pointer"
                                   title={L('Confirmer la suppression', 'Подтвердить удаление', 'Հաստատել', 'დადასტურება')}
                                 >
                                   <Check className="w-3.5 h-3.5" />
@@ -987,7 +987,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                                     onClick={() => handleQuickConvert(doc)}
                                     disabled={convertingId === doc.id}
                                     title={L('Convertir en Facture', 'Преобразовать в счёт', 'Փոխարկել հաշվի', 'ინვოისად გარდაქმნა')}
-                                    className="p-1.5 rounded-lg text-emerald-500 hover:bg-emerald-500/10 transition cursor-pointer disabled:opacity-40"
+                                    className="p-1.5 rounded-lg text-[var(--success)] hover:bg-[var(--success)]/12 transition cursor-pointer disabled:opacity-40"
                                   >
                                     <ArrowRightLeft className="w-3.5 h-3.5" />
                                   </button>
@@ -1015,7 +1015,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                                   data-testid={`billing-delete-row-${doc.id}`}
                                   onClick={() => setConfirmDeleteId(doc.id)}
                                   title={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
-                                  className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                                  className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/12 transition cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1089,8 +1089,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
                 data-testid="billing-print-fallback-notice"
                 className={`px-4 py-2.5 border-b text-xs font-medium text-[var(--foreground)] flex flex-wrap items-center justify-between gap-2 ${
                   printFallbackNotice.kind === 'blocked'
-                    ? 'border-amber-500/40 bg-amber-500/15'
-                    : 'border-sky-500/40 bg-sky-500/15'
+                    ? 'border-[var(--warning)]/40 bg-[var(--warning)]/15'
+                    : 'border-[var(--ag-info-color)]/40 bg-[var(--ag-info-color)]/15'
                 }`}
               >
                 <span className="flex-1 min-w-[220px]">{printFallbackNotice.message}</span>
@@ -1109,7 +1109,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
                     type="button"
                     onClick={() => setPrintFallbackNotice(null)}
                     aria-label={L('Fermer', 'Закрыть', 'Փակել', 'დახურვა')}
-                    className="p-1 rounded hover:bg-white/10 cursor-pointer"
+                    className="p-1 rounded hover:bg-[var(--surface-muted)] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>

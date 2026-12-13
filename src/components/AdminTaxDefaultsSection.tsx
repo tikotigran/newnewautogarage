@@ -158,7 +158,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
             aria-invalid={Boolean(errorMsg)}
             className={`w-full pl-3 pr-8 py-2 rounded-xl bg-[var(--background)] border text-xs font-bold text-[var(--foreground)] tabular-nums focus:outline-none transition disabled:opacity-50 ${
               errorMsg
-                ? 'border-red-500 focus:border-red-500 ring-1 ring-red-500/30'
+                ? 'border-[var(--ag-expense-color)] focus:border-[var(--ag-expense-color)] ring-1 ring-[var(--ag-expense-color)]/30'
                 : 'border-[var(--border)] focus:border-[var(--primary)]'
             }`}
           />
@@ -169,7 +169,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
         {errorMsg ? (
           <p
             data-testid={`${params.testId}-error`}
-            className="text-[11px] font-semibold text-red-500 flex items-center gap-1"
+            className="text-[11px] font-semibold text-[var(--ag-expense-color)] flex items-center gap-1"
           >
             <AlertCircle className="w-3 h-3 shrink-0" />
             <span>{errorMsg}</span>
@@ -252,7 +252,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
       {errorCount > 0 && (
         <div
           data-testid="admin-tax-validation-summary"
-          className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/35 text-red-500 text-xs font-semibold flex items-center gap-2"
+          className="p-3.5 rounded-2xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/35 text-[var(--ag-expense-color)] text-xs font-semibold flex items-center gap-2"
         >
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>
@@ -322,7 +322,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
                 : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:border-[var(--primary)]/50'
             }`}
           >
-            <UserIcon className="w-5 h-5 text-sky-500 shrink-0 mt-0.5" />
+            <UserIcon className="w-5 h-5 text-[var(--ag-info-color)] shrink-0 mt-0.5" />
             <div>
               <div className="text-xs font-bold">Particulier (Non professionnel)</div>
               <p className="text-[11px] text-[var(--muted-foreground)] mt-1">
@@ -338,7 +338,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
         </div>
 
         {isParticulier && (
-          <div className="rounded-xl bg-sky-500/10 border border-sky-500/25 px-3.5 py-2.5 text-xs text-sky-400 flex items-center gap-2">
+          <div className="rounded-xl bg-[var(--ag-info-color)]/10 border border-[var(--ag-info-color)]/25 px-3.5 py-2.5 text-xs text-[var(--ag-info-color)] flex items-center gap-2">
             <Info className="w-4 h-4 shrink-0" />
             <span>
               {L(
@@ -431,7 +431,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
                     aria-invalid={Boolean(fieldErrors.versementLiberatoireRate)}
                     className={`w-full pl-3 pr-8 py-2 rounded-xl bg-[var(--background)] border text-xs font-bold text-[var(--foreground)] tabular-nums focus:outline-none disabled:opacity-50 ${
                       fieldErrors.versementLiberatoireRate
-                        ? 'border-red-500 ring-1 ring-red-500/30'
+                        ? 'border-[var(--ag-expense-color)] ring-1 ring-[var(--ag-expense-color)]/30'
                         : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
@@ -442,7 +442,7 @@ export const AdminTaxDefaultsSection: React.FC<AdminTaxDefaultsSectionProps> = (
                 {fieldErrors.versementLiberatoireRate ? (
                   <p
                     data-testid="admin-tax-versement-rate-error"
-                    className="text-[11px] font-semibold text-red-500 flex items-center gap-1 mt-1"
+                    className="text-[11px] font-semibold text-[var(--ag-expense-color)] flex items-center gap-1 mt-1"
                   >
                     <AlertCircle className="w-3 h-3 shrink-0" />
                     <span>{fieldErrors.versementLiberatoireRate}</span>

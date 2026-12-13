@@ -79,15 +79,15 @@ function formatDocumentListDate(dateStr?: string): string {
 function getActionBadgeStyle(action: DocumentHistoryAction): string {
   switch (action) {
     case 'uploaded':
-      return 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30';
+      return 'bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/30';
     case 'downloaded':
-      return 'bg-sky-500/15 text-sky-400 border-sky-500/30';
+      return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30';
     case 'linked':
-      return 'bg-violet-500/15 text-violet-400 border-violet-500/30';
+      return 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30';
     case 'updated':
-      return 'bg-amber-500/15 text-amber-400 border-amber-500/30';
+      return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30';
     case 'deleted':
-      return 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+      return 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/30';
     default:
       return 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]';
   }
@@ -325,7 +325,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
             <span>{t('docsKpiLinkedVehicles')}</span>
-            <Car className="w-4 h-4 text-sky-400" />
+            <Car className="w-4 h-4 text-[var(--ag-info-color)]" />
           </div>
           <div className="mt-1.5 text-2xl font-extrabold text-[var(--foreground)] tabular-nums">
             {kpiCoveredVehicles}
@@ -339,7 +339,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
             <span>{t('docsKpiLinkedClients')}</span>
-            <User className="w-4 h-4 text-violet-400" />
+            <User className="w-4 h-4 text-[var(--primary)]" />
           </div>
           <div className="mt-1.5 text-2xl font-extrabold text-[var(--foreground)] tabular-nums">
             {uniqueClients.length}
@@ -351,22 +351,22 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           onClick={() => setActiveTab('missing')}
           className={`text-left bg-[var(--card)] border rounded-[var(--ag-card-radius)] p-4 transition ${
             missingReminders.length > 0
-              ? 'border-amber-500/40 hover:border-amber-500'
-              : 'border-emerald-500/40 hover:border-emerald-500'
+              ? 'border-[var(--warning)]/40 hover:border-[var(--warning)]'
+              : 'border-[var(--ag-profit-color)]/40 hover:border-[var(--ag-profit-color)]'
           }`}
         >
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)] font-medium">
             <span>{t('docsKpiMissing')}</span>
             {missingReminders.length > 0 ? (
-              <AlertTriangle className="w-4 h-4 text-amber-400" />
+              <AlertTriangle className="w-4 h-4 text-[var(--warning)]" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <CheckCircle2 className="w-4 h-4 text-[var(--ag-profit-color)]" />
             )}
           </div>
           <div
             data-testid="missing-docs-kpi-count"
             className={`mt-1.5 text-2xl font-extrabold tabular-nums ${
-              missingReminders.length > 0 ? 'text-amber-400' : 'text-emerald-400'
+              missingReminders.length > 0 ? 'text-[var(--warning)]' : 'text-[var(--ag-profit-color)]'
             }`}
           >
             {missingReminders.length}
@@ -378,10 +378,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       {activeTab === 'library' && missingReminders.length > 0 && (
         <div
           data-testid="missing-docs-alert-banner"
-          className="bg-amber-500/10 border border-amber-500/30 rounded-[var(--ag-card-radius)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3"
+          className="bg-[var(--warning)]/10 border border-[var(--warning)]/30 rounded-[var(--ag-card-radius)] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-[var(--warning)] shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="text-sm font-bold text-[var(--foreground)]">
                 {t('docsMissingBannerTitle')} ({missingReminders.length})
@@ -405,7 +405,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             <button
               type="button"
               onClick={() => handleUploadFromReminder(missingReminders[0])}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-amber-500 text-slate-950 hover:opacity-90 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>{t('docsUploadNowBtn')}</span>
@@ -444,7 +444,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           >
             <FileText className="w-3.5 h-3.5" />
             <span>{t('docsTabLibrary')}</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] bg-black/15 tabular-nums">
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
+                activeTab === 'library'
+                  ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)]'
+                  : 'bg-[var(--surface-muted)] text-[var(--foreground)]'
+              }`}
+            >
               {documents.length}
             </span>
           </button>
@@ -464,8 +470,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
                 missingReminders.length > 0 && activeTab !== 'missing'
-                  ? 'bg-amber-500/20 text-amber-400'
-                  : 'bg-black/15'
+                  ? 'bg-[var(--warning)]/20 text-[var(--warning)]'
+                  : activeTab === 'missing'
+                  ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)]'
+                  : 'bg-[var(--surface-muted)] text-[var(--foreground)]'
               }`}
             >
               {missingReminders.length}
@@ -484,7 +492,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
           >
             <History className="w-3.5 h-3.5" />
             <span>{t('docsTabHistory')}</span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] bg-black/15 tabular-nums">
+            <span
+              className={`px-1.5 py-0.5 rounded text-[10px] tabular-nums ${
+                activeTab === 'history'
+                  ? 'bg-[var(--primary-foreground)]/20 text-[var(--primary-foreground)]'
+                  : 'bg-[var(--surface-muted)] text-[var(--foreground)]'
+              }`}
+            >
               {historyEvents.length}
             </span>
           </button>
@@ -791,7 +805,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                                       className="w-full h-full object-cover"
                                     />
                                   ) : (
-                                    <FileText className="w-4 h-4 text-rose-400" />
+                                    <FileText className="w-4 h-4 text-[var(--ag-expense-color)]" />
                                   )}
                                 </button>
                                 <div className="min-w-0">
@@ -835,14 +849,14 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                                   onClick={() => onSelectVehicle(boundVeh)}
                                   className="inline-flex items-center gap-1.5 text-left font-semibold text-[var(--primary)] hover:underline cursor-pointer max-w-[230px]"
                                 >
-                                  <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                                  <Car className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
                                   <span className="truncate">
                                     {formatVehicleSummaryLabel(boundVeh)}
                                   </span>
                                 </button>
                               ) : doc.vehicleLabel ? (
                                 <span className="inline-flex items-center gap-1.5 font-medium text-[var(--foreground)] max-w-[230px]">
-                                  <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                                  <Car className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
                                   <span className="truncate">{doc.vehicleLabel}</span>
                                 </span>
                               ) : (
@@ -854,7 +868,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                             <td className="py-2.5 px-3">
                               {doc.clientName ? (
                                 <span className="inline-flex items-center gap-1.5 text-[var(--foreground)] font-medium max-w-[190px]">
-                                  <User className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                                  <User className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
                                   <span className="truncate">{doc.clientName}</span>
                                 </span>
                               ) : (
@@ -887,7 +901,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                                   onClick={() => handleDownloadDocument(doc)}
                                   title={`${t('docsDownloadBtn')} — ${doc.title}`}
                                   aria-label={`${t('docsDownloadBtn')} ${doc.title}`}
-                                  className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-sky-400 hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                                  className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--ag-info-color)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                 </button>
@@ -918,7 +932,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                                           setConfirmDeleteId(null);
                                         }
                                       }}
-                                      className="px-2 py-1 rounded text-[10px] font-bold bg-rose-600 text-white disabled:opacity-50 cursor-pointer"
+                                      className="px-2 py-1 rounded text-[10px] font-bold bg-red-600 text-white hover:bg-red-500 disabled:opacity-50 cursor-pointer"
                                     >
                                       {t('docsConfirmDeleteBtn')}
                                     </button>
@@ -937,7 +951,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                                     onClick={() => setConfirmDeleteId(doc.id)}
                                     title={`${t('docsDeleteBtn')} — ${doc.title}`}
                                     aria-label={`${t('docsDeleteBtn')} — ${doc.title}`}
-                                    className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+                                    className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -982,7 +996,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                               className="w-full h-full object-cover"
                             />
                           ) : (
-                            <FileText className="w-4 h-4 text-rose-400" />
+                            <FileText className="w-4 h-4 text-[var(--ag-expense-color)]" />
                           )}
                         </button>
 
@@ -1012,19 +1026,19 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                             onClick={() => onSelectVehicle(boundVeh)}
                             className="inline-flex items-center gap-1 font-semibold text-[var(--primary)] hover:underline truncate max-w-full"
                           >
-                            <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <Car className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
                             <span className="truncate">{formatVehicleSummaryLabel(boundVeh)}</span>
                           </button>
                         ) : doc.vehicleLabel ? (
                           <span className="inline-flex items-center gap-1 font-medium text-[var(--foreground)] truncate max-w-full">
-                            <Car className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                            <Car className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
                             <span className="truncate">{doc.vehicleLabel}</span>
                           </span>
                         ) : null}
 
                         {doc.clientName && (
                           <span className="inline-flex items-center gap-1 text-[var(--foreground)] truncate">
-                            <User className="w-3 h-3 text-violet-400 shrink-0" />
+                            <User className="w-3 h-3 text-[var(--primary)] shrink-0" />
                             <span className="truncate">{doc.clientName}</span>
                           </span>
                         )}
@@ -1050,7 +1064,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                             onClick={() => handleDownloadDocument(doc)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]"
                           >
-                            <Download className="w-3.5 h-3.5 text-sky-400" />
+                            <Download className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
                             <span>{t('docsDownloadBtn')}</span>
                           </button>
                         </div>
@@ -1079,7 +1093,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                                     setConfirmDeleteId(null);
                                   }
                                 }}
-                                className="px-2 py-1 rounded text-[10px] font-bold bg-rose-600 text-white disabled:opacity-50"
+                                className="px-2 py-1 rounded text-[10px] font-bold bg-red-600 text-white hover:bg-red-500 disabled:opacity-50"
                               >
                                 {t('docsConfirmDeleteBtn')}
                               </button>
@@ -1096,7 +1110,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                               type="button"
                               onClick={() => setConfirmDeleteId(doc.id)}
                               aria-label={`${t('docsDeleteBtn')} — ${doc.title}`}
-                              className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10"
+                              className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -1116,8 +1130,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
       {activeTab === 'missing' && (
         <div data-testid="missing-documents-panel" className="space-y-3">
           {missingReminders.length === 0 ? (
-            <div className="bg-[var(--card)] border border-emerald-500/30 rounded-[var(--ag-card-radius)] p-10 text-center space-y-2">
-              <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
+            <div className="bg-[var(--card)] border border-[var(--ag-profit-color)]/30 rounded-[var(--ag-card-radius)] p-10 text-center space-y-2">
+              <CheckCircle2 className="w-10 h-10 text-[var(--ag-profit-color)] mx-auto" />
               <p className="text-sm font-bold text-[var(--foreground)]">
                 {t('docsNoMissingAlerts')}
               </p>
@@ -1132,14 +1146,14 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                     data-testid={`missing-reminder-${rem.id}`}
                     className={`bg-[var(--card)] border rounded-[var(--ag-card-radius)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       rem.severity === 'high'
-                        ? 'border-rose-500/40'
-                        : 'border-amber-500/40'
+                        ? 'border-[var(--ag-expense-color)]/40'
+                        : 'border-[var(--warning)]/40'
                     }`}
                   >
                     <div className="flex items-start gap-3 min-w-0">
                       <AlertTriangle
                         className={`w-5 h-5 shrink-0 mt-0.5 ${
-                          rem.severity === 'high' ? 'text-rose-400' : 'text-amber-400'
+                          rem.severity === 'high' ? 'text-[var(--ag-expense-color)]' : 'text-[var(--warning)]'
                         }`}
                       />
                       <div className="space-y-1 min-w-0">
@@ -1318,13 +1332,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
                         <div className="flex flex-col gap-0.5">
                           {ev.vehicleLabel && (
                             <span className="inline-flex items-center gap-1 text-[var(--foreground)] font-medium">
-                              <Car className="w-3 h-3 text-sky-400" />
+                              <Car className="w-3 h-3 text-[var(--ag-info-color)]" />
                               {ev.vehicleLabel}
                             </span>
                           )}
                           {ev.clientName && (
                             <span className="inline-flex items-center gap-1 text-[var(--muted-foreground)]">
-                              <User className="w-3 h-3 text-violet-400" />
+                              <User className="w-3 h-3 text-[var(--primary)]" />
                               {ev.clientName}
                             </span>
                           )}

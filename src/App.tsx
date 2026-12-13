@@ -3011,12 +3011,12 @@ export default function App() {
                   onClick={() => void handleTogglePrivacyMode()}
                   className={`inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
                     hideSensitivePrices
-                      ? 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/50 text-amber-400'
+                      ? 'bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 border-[var(--primary)]/50 text-[var(--primary)]'
                       : 'bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
                   }`}
                 >
                   {hideSensitivePrices ? (
-                    <EyeOff className="w-4 h-4 text-amber-400" />
+                    <EyeOff className="w-4 h-4 text-[var(--primary)]" />
                   ) : (
                     <Eye className="w-4 h-4 text-[var(--primary)]" />
                   )}
@@ -3092,9 +3092,9 @@ export default function App() {
             <div
               data-testid="firestore-quota-exceeded-banner"
               role="alert"
-              className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 flex items-start gap-2.5"
+              className="mb-4 rounded-xl border border-[var(--warning)]/45 bg-[var(--warning)]/12 px-4 py-3 text-xs text-[var(--foreground)] flex items-start gap-2.5"
             >
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="font-bold">
                   {pickLocalized(lang, {
@@ -3108,7 +3108,7 @@ export default function App() {
                   href="https://console.firebase.google.com/project/gen-lang-client-0991582754/firestore/databases/ai-studio-032a65ec-8c40-4191-badb-5e3c9b87e4c5/data?openUpgradeDialog=true"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-block underline font-semibold text-amber-300 hover:text-amber-200"
+                  className="inline-block underline font-semibold text-[var(--primary)] hover:opacity-80"
                 >
                   {pickLocalized(lang, {
                     fr: 'Ouvrir les options de mise à niveau Firestore →',
@@ -3128,11 +3128,11 @@ export default function App() {
               <div
                 data-testid="workspace-permission-error-banner"
                 role="alert"
-                className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-300 flex items-start gap-2.5"
+                className="mb-4 rounded-xl border border-[var(--ag-expense-color)]/45 bg-[var(--ag-expense-color)]/10 px-4 py-3 text-xs text-[var(--foreground)] flex items-start gap-2.5"
               >
-                <ShieldAlert className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <ShieldAlert className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-bold text-red-200">
+                  <p className="font-bold text-[var(--ag-expense-color)]">
                     {pickLocalized(lang, {
                       fr: 'Accès Firestore refusé (permission-denied) lors du chargement des véhicules du propriétaire.',
                       ru: 'Ошибка доступа Firestore (permission-denied) при загрузке автомобилей владельца.',
@@ -3140,7 +3140,7 @@ export default function App() {
                       ka: 'Firestore წვდომის შეცდომა (permission-denied) მფლობელის ავტომობილების ჩატვირთვისას.',
                     })}
                   </p>
-                  <p className="font-mono text-[11px] text-red-300/80">
+                  <p className="font-mono text-[11px] text-[var(--muted-foreground)]">
                     ownerUid: {effectiveUserId} · path: vehicles (userId == {effectiveUserId})
                   </p>
                 </div>
@@ -3734,12 +3734,12 @@ export default function App() {
             data-testid="app-global-toast"
             className={`fixed bottom-4 right-4 z-[60] max-w-md bg-[var(--card)] text-[var(--foreground)] rounded-[var(--ag-card-radius)] px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs font-semibold border ${
               isValidationAlert
-                ? 'border-red-500/80 ring-2 ring-red-500/20'
+                ? 'border-[var(--ag-expense-color)]/80 ring-2 ring-[var(--ag-expense-color)]/20'
                 : 'border-[var(--primary)]/50'
             }`}
           >
             {isValidationAlert ? (
-              <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
             ) : (
               <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
             )}

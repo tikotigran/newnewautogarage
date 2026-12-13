@@ -77,19 +77,19 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
       id: 'labor',
       label: L('Main d’œuvre', 'Работы (MO)', 'Աշխատանք', 'სამუშაო'),
       amount: stats.revenueByCategory.laborHt,
-      color: 'bg-amber-500',
+      color: 'bg-[var(--warning)]',
     },
     {
       id: 'parts',
       label: L('Pièces détachées', 'Запчасти', 'Պահեստամասեր', 'ნაწილები'),
       amount: stats.revenueByCategory.partsHt,
-      color: 'bg-sky-500',
+      color: 'bg-[var(--ag-info-color)]',
     },
     {
       id: 'forfaits',
       label: L('Forfaits', 'Пакеты (Forfaits)', 'Փաթեթներ', 'პაკეტები'),
       amount: stats.revenueByCategory.forfaitsHt,
-      color: 'bg-violet-500',
+      color: 'bg-[var(--primary)]',
     },
   ];
   const categoryDenominator = Math.max(1, stats.revenueByCategory.totalHt);
@@ -188,7 +188,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
           <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
             {L('CA Net TTC (hors SIV)', 'Чистый оборот TTC', 'Զուտ շրջանառություն', 'წმინდა ბრუნვა TTC')}
           </div>
-          <div className="mt-1 text-lg font-black text-emerald-500 tabular-nums">
+          <div className="mt-1 text-lg font-black text-[var(--ag-profit-color)] tabular-nums">
             <SensitiveAmount hidden={hideSensitivePrices}>{formatEuro(stats.caNetTtc)}</SensitiveAmount>
           </div>
         </div>
@@ -206,7 +206,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
           <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
             {L('Panier moyen TTC', 'Средний чек TTC', 'Միջին կտրոն TTC', 'საშუალო ჩეკი TTC')}
           </div>
-          <div className="mt-1 text-lg font-black text-sky-500 tabular-nums">
+          <div className="mt-1 text-lg font-black text-[var(--ag-info-color)] tabular-nums">
             <SensitiveAmount hidden={hideSensitivePrices}>{formatEuro(stats.avgBasketTtc)}</SensitiveAmount>
           </div>
         </div>
@@ -215,7 +215,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
           <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
             {L('Conversion Devis', 'Конверсия смет', 'Կոնվերսիա', 'კონვერსია')}
           </div>
-          <div className="mt-1 text-lg font-black text-violet-500 tabular-nums">
+          <div className="mt-1 text-lg font-black text-[var(--primary)] tabular-nums">
             {stats.conversionRatePercent.toFixed(1)} %
           </div>
         </div>
@@ -280,7 +280,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
               <div className="text-[10px] font-bold uppercase text-[var(--muted-foreground)]">
                 {L('Marge brute HT', 'Валовая маржа HT', 'Համախառն մարժա HT', 'მთლიანი მარჟა HT')}
               </div>
-              <div className="mt-1 text-sm font-extrabold text-emerald-500 tabular-nums">
+              <div className="mt-1 text-sm font-extrabold text-[var(--ag-profit-color)] tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices}>
                   {formatEuro(stats.knownCostMargin.marginHt)}
                 </SensitiveAmount>
@@ -290,7 +290,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
               <div className="text-[10px] font-bold uppercase text-[var(--muted-foreground)]">
                 {L('Taux de marge', 'Маржинальность', 'Մարժայի տոկոս', 'მარჟინალობა')}
               </div>
-              <div className="mt-1 text-sm font-extrabold text-emerald-500 tabular-nums">
+              <div className="mt-1 text-sm font-extrabold text-[var(--ag-profit-color)] tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices}>
                   {stats.knownCostMargin.marginPercent.toFixed(1)} %
                 </SensitiveAmount>
@@ -468,7 +468,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
                       {idx + 1}
                     </span>
                     {c.clientType === 'company' && (
-                      <Building2 className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                      <Building2 className="w-3.5 h-3.5 text-[var(--warning)] shrink-0" />
                     )}
                     <span className="font-semibold text-[var(--foreground)] truncate">{c.clientName}</span>
                   </div>
@@ -487,7 +487,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
         {/* Top Parts Sold */}
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 space-y-3 min-w-0">
           <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-sky-500" />
+            <Package className="w-4 h-4 text-[var(--ag-info-color)]" />
             <h3 className="text-sm font-bold text-[var(--foreground)]">
               {L('Top Pièces vendues', 'Топ проданных запчастей', 'Թոփ պահեստամասեր', 'ტოპ გაყიდული ნაწილები')}
             </h3>
@@ -522,7 +522,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
         {/* Top Forfaits Sold */}
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 space-y-3 min-w-0">
           <div className="flex items-center gap-2">
-            <Wrench className="w-4 h-4 text-violet-500" />
+            <Wrench className="w-4 h-4 text-[var(--primary)]" />
             <h3 className="text-sm font-bold text-[var(--foreground)]">
               {L('Top Forfaits vendus', 'Топ проданных пакетов', 'Թոփ փաթեթներ', 'ტოპ გაყიდული პაკეტები')}
             </h3>

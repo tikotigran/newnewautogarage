@@ -163,8 +163,8 @@ export const AdminAuditLogSection: React.FC<AdminAuditLogSectionProps> = ({ logs
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                         isFlags
-                          ? 'bg-amber-500/10 text-[var(--primary)] border-amber-500/25'
-                          : 'bg-emerald-500/10 text-[var(--success)] border-emerald-500/25'
+                          ? 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/25'
+                          : 'bg-[var(--ag-profit-color)]/10 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/25'
                       }`}
                     >
                       {isFlags ? <ToggleRight className="w-3.5 h-3.5" /> : <Percent className="w-3.5 h-3.5" />}
@@ -195,7 +195,7 @@ export const AdminAuditLogSection: React.FC<AdminAuditLogSectionProps> = ({ logs
                           {diff.label}
                         </span>
                         <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                          <span className="px-1.5 py-0.5 rounded bg-red-500/10 text-red-400">
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)]">
                             {diff.oldValue}
                           </span>
                           <ArrowRight className="w-3 h-3 text-[var(--muted-foreground)]" />

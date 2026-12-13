@@ -302,7 +302,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center">
               <BarChart3 className="w-5 h-5" />
             </div>
             <div>
@@ -320,7 +320,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 key={opt.id}
                 type="button"
                 onClick={() => setTimeRange(opt.id)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-semibold border transition-colors ${
                   timeRange === opt.id
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
                     : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:border-[var(--primary)]'
@@ -379,7 +379,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--secondary-foreground)] flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-[var(--primary)]" />
+            <TrendingUp className="w-4 h-4 text-[var(--muted-foreground)]" />
             {t('analyticsPillarsHeading')}
           </h2>
           <span className="text-xs text-[var(--muted-foreground)]">
@@ -408,11 +408,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <div className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
               {t('pillarGrossProfitLabel')}
             </div>
-            <div
-              className={`text-2xl font-extrabold mt-2 ${
-                report.salesPerformance.grossProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
-              }`}
-            >
+            <div className="text-2xl font-extrabold text-[var(--foreground)] mt-2">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.grossProfit)}
               </SensitiveAmount>
@@ -425,15 +421,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-[var(--card)] border border-amber-500/30 rounded-[var(--ag-card-radius)] p-5">
-            <div className="text-xs font-semibold text-[var(--primary)] uppercase tracking-wide">
+          <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5">
+            <div className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">
               {t('pillarNetProfitLabel')}
             </div>
-            <div
-              className={`text-2xl font-extrabold mt-2 ${
-                report.salesPerformance.netProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
-              }`}
-            >
+            <div className="text-2xl font-extrabold text-[var(--foreground)] mt-2">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.netProfit)}
               </SensitiveAmount>
@@ -444,7 +436,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   .replace('{regime}', report.salesPerformance.taxLabel)
                   .replace('{tax}', formatEuro(report.salesPerformance.taxAmount))}
               </span>
-              <span className="font-semibold text-[var(--primary)]">
+              <span className="font-semibold text-[var(--secondary-foreground)]">
                 {report.salesPerformance.netMarginPercent.toFixed(1)}%
               </span>
             </div>
@@ -457,7 +449,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsStockValueTitle')}</span>
-            <Car className="w-4 h-4 text-[var(--primary)]" />
+            <Car className="w-4 h-4 text-[var(--muted-foreground)]" />
           </div>
           <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             <SensitiveAmount hidden={hideSensitive}>
@@ -468,7 +460,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             {t('analyticsStockValueHint').replace('{count}', String(report.inventory.activeCount))}
           </div>
           {report.inventory.unpricedCount > 0 && (
-            <div className="text-[11px] text-[var(--primary)] mt-0.5">
+            <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
               {t('analyticsUnpricedNote').replace('{count}', String(report.inventory.unpricedCount))}
             </div>
           )}
@@ -477,7 +469,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsInvestedTitle')}</span>
-            <Wallet className="w-4 h-4 text-sky-500" />
+            <Wallet className="w-4 h-4 text-[var(--muted-foreground)]" />
           </div>
           <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             <SensitiveAmount hidden={hideSensitive}>
@@ -490,13 +482,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsPotentialProfitTitle')}</span>
-            <Coins className="w-4 h-4 text-[var(--success)]" />
+            <Coins className="w-4 h-4 text-[var(--muted-foreground)]" />
           </div>
-          <div
-            className={`text-xl font-bold mt-2 ${
-              report.inventory.totalPotentialProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
-            }`}
-          >
+          <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             <SensitiveAmount hidden={hideSensitive}>
               {formatEuro(report.inventory.totalPotentialProfit)}
             </SensitiveAmount>
@@ -512,7 +500,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4">
           <div className="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
             <span>{t('analyticsAvgSaleTimeTitle')}</span>
-            <Clock className="w-4 h-4 text-violet-500" />
+            <Clock className="w-4 h-4 text-[var(--muted-foreground)]" />
           </div>
           <div className="text-xl font-bold text-[var(--foreground)] mt-2">
             {report.salesPerformance.averageDaysToSell !== null
@@ -562,13 +550,13 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               {t('analyticsMonthlyExpensesHint')}
             </div>
           </div>
-          <ArrowDownRight className="w-5 h-5 text-red-500" />
+          <ArrowDownRight className="w-5 h-5 text-[var(--ag-expense-color)]" />
         </div>
 
         <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex items-center justify-between">
           <div>
             <div className="text-xs text-[var(--muted-foreground)]">{t('analyticsAvgMarginTitle')}</div>
-            <div className="text-lg font-bold text-[var(--success)] mt-1">
+            <div className="text-lg font-bold text-[var(--ag-profit-color)] mt-1">
               <SensitiveAmount hidden={hideSensitive}>
                 {formatEuro(report.salesPerformance.averageNetMarginEuro)}
               </SensitiveAmount>
@@ -580,7 +568,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               )}
             </div>
           </div>
-          <Activity className="w-5 h-5 text-[var(--primary)]" />
+          <Activity className="w-5 h-5 text-[var(--muted-foreground)]" />
         </div>
       </div>
 
@@ -595,7 +583,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             <div className="flex items-center gap-4 text-xs">
               <div>
                 <span className="text-[var(--muted-foreground)]">{t('analyticsCashInflow')}: </span>
-                <span className="font-bold text-[var(--success)]">
+                <span className="font-bold text-[var(--ag-profit-color)]">
                   <SensitiveAmount hidden={hideSensitive}>
                     {formatEuro(report.cashFlow.inflow)}
                   </SensitiveAmount>
@@ -603,7 +591,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               </div>
               <div>
                 <span className="text-[var(--muted-foreground)]">{t('analyticsCashOutflow')}: </span>
-                <span className="font-bold text-red-500">
+                <span className="font-bold text-[var(--ag-expense-color)]">
                   <SensitiveAmount hidden={hideSensitive}>
                     {formatEuro(report.cashFlow.outflow)}
                   </SensitiveAmount>
@@ -613,7 +601,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 <span className="text-[var(--muted-foreground)]">{t('analyticsCashNet')}: </span>
                 <span
                   className={`font-bold ${
-                    report.cashFlow.netCashFlow >= 0 ? 'text-[var(--success)]' : 'text-red-500'
+                    report.cashFlow.netCashFlow >= 0 ? 'text-[var(--ag-profit-color)]' : 'text-[var(--ag-expense-color)]'
                   }`}
                 >
                   <SensitiveAmount hidden={hideSensitive}>
@@ -625,7 +613,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+            <div className="bg-[var(--ag-metric-bg)] border border-[var(--border)] rounded-xl p-3">
               <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowPurchases')}</div>
               <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
@@ -633,7 +621,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </SensitiveAmount>
               </div>
             </div>
-            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+            <div className="bg-[var(--ag-metric-bg)] border border-[var(--border)] rounded-xl p-3">
               <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowRepairs')}</div>
               <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
@@ -641,7 +629,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </SensitiveAmount>
               </div>
             </div>
-            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+            <div className="bg-[var(--ag-metric-bg)] border border-[var(--border)] rounded-xl p-3">
               <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowExpenses')}</div>
               <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
@@ -649,7 +637,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </SensitiveAmount>
               </div>
             </div>
-            <div className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3">
+            <div className="bg-[var(--ag-metric-bg)] border border-[var(--border)] rounded-xl p-3">
               <div className="text-[var(--muted-foreground)]">{t('analyticsOutflowTaxes')}</div>
               <div className="font-bold text-[var(--foreground)] mt-1">
                 <SensitiveAmount hidden={hideSensitive}>
@@ -676,11 +664,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   >
                     <div className="w-full flex items-end justify-center gap-1 h-32">
                       <div
-                        className="w-3 rounded-t bg-emerald-500/80 transition-all"
+                        className="w-3 rounded-t bg-[var(--ag-profit-color)]/85 transition-all"
                         style={{ height: `${Math.max(bucket.inflow > 0 ? 6 : 0, inflowPct)}%` }}
                       />
                       <div
-                        className="w-3 rounded-t bg-red-400/80 transition-all"
+                        className="w-3 rounded-t bg-[var(--ag-expense-color)]/85 transition-all"
                         style={{ height: `${Math.max(bucket.outflow > 0 ? 6 : 0, outflowPct)}%` }}
                       />
                     </div>
@@ -723,12 +711,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   <div
                     className={`h-full rounded-full ${
                       bracket.id === '90_plus'
-                        ? 'bg-red-500'
+                        ? 'bg-[var(--ag-expense-color)]'
                         : bracket.id === '61_90'
-                        ? 'bg-amber-500'
+                        ? 'bg-[var(--warning)]'
                         : bracket.id === '31_60'
-                        ? 'bg-sky-500'
-                        : 'bg-emerald-500'
+                        ? 'bg-[var(--ag-info-color)]'
+                        : 'bg-[var(--success)]'
                     }`}
                     style={{ width: `${Math.min(100, bracket.sharePercent)}%` }}
                   />
@@ -787,7 +775,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     }
                     className={`w-full text-left p-3 rounded-xl border transition-colors ${
                       isSelected
-                        ? 'bg-amber-500/10 border-[var(--primary)]'
+                        ? 'bg-[var(--primary)]/12 border-[var(--primary)]'
                         : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'
                     }`}
                   >
@@ -857,7 +845,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onSelectVehicle(targetVehicle)}
-                          className="px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] text-[var(--primary)] font-semibold"
+                          className="px-2.5 py-1 rounded-[var(--ag-button-radius)] bg-[var(--surface-muted)] hover:opacity-90 border border-[var(--border)] text-[var(--primary)] font-semibold"
                         >
                           {t('analyticsOpenDossier')}
                         </button>
@@ -884,24 +872,24 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               {t('analyticsNoSalesPeriod')}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
               <table className="w-full text-xs text-left">
                 <thead>
-                  <tr className="border-b border-[var(--border)] text-[var(--muted-foreground)]">
-                    <th className="py-2 pr-2 font-semibold">
+                  <tr className="bg-[var(--ag-table-header-bg)] border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                    <th className="py-2.5 px-3 font-semibold">
                       {L('Véhicule', 'Автомобиль', 'Մեքենա', 'ავტომობილი')}
                     </th>
-                    <th className="py-2 px-2 font-semibold text-right">{t('analyticsColRevenue')}</th>
-                    <th className="py-2 px-2 font-semibold text-right">{t('analyticsColGross')}</th>
-                    <th className="py-2 pl-2 font-semibold text-right">{t('analyticsColNet')}</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">{t('analyticsColRevenue')}</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">{t('analyticsColGross')}</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">{t('analyticsColNet')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
                   {report.mostProfitableVehicles.slice(0, 8).map((row) => {
                     const targetVehicle = vehicleById.get(row.vehicleId);
                     return (
-                      <tr key={row.vehicleId} className="hover:bg-[var(--surface-muted)]">
-                        <td className="py-2.5 pr-2">
+                      <tr key={row.vehicleId} className="hover:bg-[var(--ag-table-row-hover)] transition-colors">
+                        <td className="py-2.5 px-3">
                           <button
                             type="button"
                             disabled={!targetVehicle}
@@ -917,19 +905,19 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                               : ''}
                           </div>
                         </td>
-                        <td className="py-2.5 px-2 text-right text-[var(--foreground)] font-medium">
+                        <td className="py-2.5 px-3 text-right text-[var(--foreground)] font-medium">
                           <SensitiveAmount hidden={hideSensitive}>
                             {formatEuro(row.revenue)}
                           </SensitiveAmount>
                         </td>
-                        <td className="py-2.5 px-2 text-right text-[var(--secondary-foreground)]">
+                        <td className="py-2.5 px-3 text-right text-[var(--secondary-foreground)]">
                           <SensitiveAmount hidden={hideSensitive}>
                             {formatEuro(row.grossProfit)}
                           </SensitiveAmount>
                         </td>
                         <td
-                          className={`py-2.5 pl-2 text-right font-bold ${
-                            row.netProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
+                          className={`py-2.5 px-3 text-right font-bold ${
+                            row.netProfit >= 0 ? 'text-[var(--ag-profit-color)]' : 'text-[var(--ag-expense-color)]'
                           }`}
                         >
                           <SensitiveAmount hidden={hideSensitive}>
@@ -991,12 +979,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
                         row.ageTier === 'critical'
-                          ? 'bg-red-500/15 text-red-500'
+                          ? 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)]'
                           : row.ageTier === 'aging'
-                          ? 'bg-amber-500/15 text-[var(--primary)]'
+                          ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
                           : row.ageTier === 'watch'
-                          ? 'bg-sky-500/15 text-sky-500'
-                          : 'bg-emerald-500/15 text-[var(--success)]'
+                          ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)]'
+                          : 'bg-[var(--success)]/15 text-[var(--success)]'
                       }`}
                     >
                       {row.daysInStock} {L('j', 'дн.', 'օր', 'დღე')}
@@ -1020,7 +1008,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             {report.salesChannels.map((ch) => (
               <div
                 key={ch.channelId}
-                className="bg-[var(--background)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5 text-xs"
+                className="bg-[var(--ag-metric-bg)] border border-[var(--border)] rounded-xl p-3.5 space-y-1.5 text-xs"
               >
                 <div className="font-bold text-[var(--foreground)]">{getChannelLabel(ch.channelId)}</div>
                 <div className="text-[var(--muted-foreground)]">
@@ -1036,7 +1024,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                   {t('channelNetProfit')}:{' '}
                   <span
                     className={`font-bold ${
-                      ch.netProfit >= 0 ? 'text-[var(--success)]' : 'text-red-500'
+                      ch.netProfit >= 0 ? 'text-[var(--ag-profit-color)]' : 'text-[var(--ag-expense-color)]'
                     }`}
                   >
                     <SensitiveAmount hidden={hideSensitive}>{formatEuro(ch.netProfit)}</SensitiveAmount>

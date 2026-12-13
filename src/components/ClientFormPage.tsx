@@ -25,6 +25,7 @@ import { IDENTITY_DOC_TYPES, getIdentityDocTypeLabel, getSupplierCivilityLabel }
 import {
   FrenchCompanySearchResult,
   isoToFrenchDate,
+  resolveCompanyVatNumber,
   searchFrenchCompanies,
 } from '../utils/frenchCompanyLookup';
 import { normalizeSplitAddressParts } from '../utils/cerfa15776';
@@ -198,6 +199,8 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
   const handleSelectFrenchCompanyResult = (item: FrenchCompanySearchResult) => {
     setCompanyName(item.name);
     if (item.siret) setSiret(item.siret);
+    const resolvedVat = resolveCompanyVatNumber(item);
+    if (resolvedVat) setVatNumber(resolvedVat);
     if (item.address) setAddress(item.address);
     if (item.postalCode) setPostalCode(item.postalCode);
     if (item.city) setCity(item.city);
@@ -452,7 +455,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
         {error && (
           <div
             data-testid="client-form-error"
-            className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs font-medium text-rose-500 flex items-start gap-2"
+            className="p-3.5 rounded-xl bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs font-medium text-[var(--ag-expense-color)] flex items-start gap-2"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
@@ -793,7 +796,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                     </div>
 
                     {companySearchError && (
-                      <p className="text-[11px] font-medium text-amber-500">
+                      <p className="text-[11px] font-medium text-[var(--warning)]">
                         {companySearchError}
                       </p>
                     )}

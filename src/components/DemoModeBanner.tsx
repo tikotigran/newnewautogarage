@@ -50,11 +50,11 @@ export const DemoModeBanner: React.FC<DemoModeBannerProps> = ({
       role="region"
       aria-label={exitLabel}
       data-testid="demo-mode-banner"
-      className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 w-full min-w-0"
+      className="bg-[var(--warning)]/15 border-b border-[var(--warning)]/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 w-full min-w-0"
     >
       <div className="flex items-center gap-2.5 min-w-0 flex-1 basis-60">
-        <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-500/35 flex items-center justify-center shrink-0">
-          <Info className="w-4 h-4 text-amber-500" />
+        <div className="w-7 h-7 rounded-lg bg-[var(--warning)]/20 border border-[var(--warning)]/35 flex items-center justify-center shrink-0">
+          <Info className="w-4 h-4 text-[var(--warning)]" />
         </div>
         <p className="text-xs sm:text-sm font-semibold text-[var(--foreground)] leading-snug">
           {bannerMessage}
@@ -67,7 +67,7 @@ export const DemoModeBanner: React.FC<DemoModeBannerProps> = ({
           data-testid="demo-banner-exit-btn"
           disabled={isExiting}
           onClick={handleExitClick}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-500/15 hover:bg-red-500/25 text-red-500 border border-red-500/35 transition disabled:opacity-60"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--ag-expense-color)]/15 hover:bg-[var(--ag-expense-color)]/25 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35 transition disabled:opacity-60"
         >
           {isExiting ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />

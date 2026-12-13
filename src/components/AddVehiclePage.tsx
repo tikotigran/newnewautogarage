@@ -612,7 +612,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   const inputClass =
     'w-full h-[42px] px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition';
   const inputErrorClass =
-    'w-full h-[42px] px-3.5 py-2 bg-[var(--background)] border border-red-500 ring-2 ring-red-500/20 rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-red-500 transition';
+    'w-full h-[42px] px-3.5 py-2 bg-[var(--background)] border border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-[var(--ag-expense-color)] transition';
   const getInputClass = (hasErr: boolean, extra = '') =>
     `${hasErr ? inputErrorClass : inputClass}${extra ? ` ${extra}` : ''}`;
   const labelClass = 'block text-xs font-semibold text-[var(--secondary-foreground)] mb-1.5';
@@ -693,7 +693,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
                 <Car className="w-4 h-4" />
               </div>
               <h1 className="text-lg sm:text-xl font-extrabold text-[var(--foreground)] tracking-tight truncate">
@@ -751,9 +751,9 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
           <div
             role="alert"
             data-testid="add-vehicle-validation-error"
-            className="p-3.5 bg-red-500/10 border border-red-500/40 rounded-[var(--ag-card-radius)] text-xs text-red-400 flex items-center gap-2.5"
+            className="p-3.5 bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-[var(--ag-card-radius)] text-xs text-[var(--ag-expense-color)] flex items-center gap-2.5"
           >
-            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
             <span>{error}</span>
           </div>
         )}
@@ -1019,19 +1019,19 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                       data-testid="duplicate-plate-warning"
                       className={`rounded-xl border p-3.5 sm:p-4 space-y-3 transition ${
                         duplicateSubmitPrompted
-                          ? 'bg-amber-500/15 border-amber-500 ring-2 ring-amber-500/25'
-                          : 'bg-amber-500/10 border-amber-500/45'
+                          ? 'bg-[var(--warning)]/15 border-[var(--warning)] ring-2 ring-[var(--warning)]/25'
+                          : 'bg-[var(--warning)]/10 border-[var(--warning)]/45'
                       }`}
                     >
                       <div className="flex items-start gap-2.5">
-                        <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                        <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
                         <div className="min-w-0 space-y-1 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-amber-300">
+                            <span className="text-xs font-bold text-[var(--warning)]">
                               {duplicateWarning.title}
                             </span>
                             {duplicatePlateVehicle.registrationNumber && (
-                              <span className="px-2 py-0.5 rounded-md bg-[var(--background)]/80 border border-amber-500/30 text-[11px] font-mono font-bold text-[var(--foreground)]">
+                              <span className="px-2 py-0.5 rounded-md bg-[var(--background)]/80 border border-[var(--warning)]/30 text-[11px] font-mono font-bold text-[var(--foreground)]">
                                 {duplicatePlateVehicle.registrationNumber}
                               </span>
                             )}
@@ -1040,7 +1040,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                             {duplicateWarning.message}
                           </p>
                           {duplicateSubmitPrompted && (
-                            <p className="text-[11px] font-semibold text-amber-300">
+                            <p className="text-[11px] font-semibold text-[var(--warning)]">
                               {L(
                                 'Confirmez si vous souhaitez enregistrer ce véhicule malgré le doublon, ou ouvrez la fiche existante.',
                                 'Выберите действие: перейдите к существующей карточке или подтвердите сохранение.',
@@ -1058,7 +1058,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                             type="button"
                             data-testid="duplicate-plate-open-existing-btn"
                             onClick={() => onOpenExistingVehicle(duplicatePlateVehicle)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-amber-500/40 text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--warning)]/40 text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
                           >
                             <span>
                               {L(
@@ -1068,7 +1068,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                                 'არსებული ბარათის ნახვა'
                               )}
                             </span>
-                            <ArrowRight className="w-3.5 h-3.5 text-amber-400" />
+                            <ArrowRight className="w-3.5 h-3.5 text-[var(--warning)]" />
                           </button>
                         )}
                         <button
@@ -1081,7 +1081,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                               void submitCurrentForm(true);
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold transition cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>
@@ -1184,7 +1184,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                         <span
                           className={`text-[10px] font-mono ${
                             vin.replace(/\s+/g, '').length === 17
-                              ? 'text-emerald-400'
+                              ? 'text-[var(--success)]'
                               : 'text-[var(--muted-foreground)]'
                           }`}
                         >
@@ -1370,7 +1370,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     data-testid="add-vehicle-cert-presence-block"
                     className={`rounded-2xl border p-4 space-y-3 bg-[var(--background)]/65 transition ${
                       fieldErrors.hasRegistrationCertificate
-                        ? 'border-red-500 ring-2 ring-red-500/20'
+                        ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20'
                         : 'border-[var(--border)]'
                     }`}
                   >
@@ -1429,7 +1429,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                           }}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
                             hasRegistrationCertificate === false
-                              ? 'bg-amber-500/20 border-amber-500 text-amber-400'
+                              ? 'bg-[var(--warning)]/15 border-[var(--warning)] text-[var(--warning)]'
                               : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                           }`}
                         >
@@ -1809,7 +1809,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                         type="button"
                         onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== index))}
                         aria-label={t('deleteBtn')}
-                        className="absolute top-1 right-1 p-1 rounded-full bg-slate-950/85 text-red-400 hover:bg-red-500 hover:text-white transition cursor-pointer"
+                        className="absolute top-1 right-1 p-1 rounded-full bg-black/75 text-white hover:bg-[var(--ag-expense-color)] transition cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -1906,8 +1906,8 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                           data-testid="margin-preview-percent"
                           className={`inline-flex items-center gap-1 font-mono text-xs font-bold tabular-nums ${
                             marginPreview.grossMarginEuro >= 0
-                              ? 'text-emerald-400'
-                              : 'text-red-400'
+                              ? 'text-[var(--ag-profit-color)]'
+                              : 'text-[var(--ag-expense-color)]'
                           }`}
                         >
                           {marginPreview.grossMarginEuro >= 0 ? (
@@ -1925,8 +1925,8 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                         data-testid="margin-preview-euro"
                         className={`text-xl font-black font-mono tabular-nums tracking-tight ${
                           marginPreview.grossMarginEuro >= 0
-                            ? 'text-emerald-400'
-                            : 'text-red-400'
+                            ? 'text-[var(--ag-profit-color)]'
+                            : 'text-[var(--ag-expense-color)]'
                         }`}
                       >
                         {formattedMarginEuro}

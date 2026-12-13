@@ -568,7 +568,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 N° {draft.docNumber || '—'}
               </span>
               {draft.id && (
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[11px] font-bold text-emerald-400">
+                <span className="px-2 py-0.5 rounded-md bg-[var(--success)]/15 border border-[var(--success)]/30 text-[11px] font-bold text-[var(--success)]">
                   {L('Enregistrée', 'Сохранена', 'Պահպանված է', 'შენახულია')}
                 </span>
               )}
@@ -613,7 +613,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
             <span>
               {L('Garanties émises', 'Выданные гарантии', 'Տրված երաշխիքներ', 'გაცემული გარანტიები')}
             </span>
-            <span className="px-1.5 py-0.5 rounded bg-black/20 text-[10px] tabular-nums">
+            <span className="px-1.5 py-0.5 rounded bg-[var(--background)]/35 text-[10px] tabular-nums">
               {warranties.length}
             </span>
           </button>
@@ -649,9 +649,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 type="button"
                 data-testid="warranty-print-btn"
                 onClick={() => triggerCleanPrint(previewData)}
-                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
                 <span>{L('Imprimer', 'Печать', 'Տպել', 'ბეჭდვა')}</span>
               </button>
 
@@ -671,14 +671,14 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
 
       {/* Print Fallback Notice Banner (for sandboxed iframe environments) */}
       {printFallbackNotice && (
-        <div className="bg-amber-500/10 border border-amber-500/40 rounded-[var(--ag-card-radius)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs text-amber-200">{printFallbackNotice.message}</div>
+        <div className="bg-[var(--warning)]/12 border border-[var(--warning)]/40 rounded-[var(--ag-card-radius)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-xs text-[var(--foreground)]">{printFallbackNotice.message}</div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <a
               href={printFallbackNotice.htmlUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>{L('Ouvrir la fiche', 'Открыть бланк', 'Բացել բլանկը', 'ბლანკის გახსნა')}</span>
@@ -822,7 +822,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                           <button
                             type="button"
                             onClick={() => triggerCleanPrint(item)}
-                            className="p-1.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 transition cursor-pointer"
+                            className="p-1.5 rounded-lg bg-[var(--ag-info-color)]/15 hover:bg-[var(--ag-info-color)]/25 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30 transition cursor-pointer"
                             title={L('Imprimer', 'Печать', 'Տպել', 'ბეჭდვა')}
                           >
                             <Printer className="w-3.5 h-3.5" />
@@ -831,7 +831,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                           <button
                             type="button"
                             onClick={() => generateWarrantyPDF(item, garageSettings)}
-                            className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-400 border border-amber-500/30 transition cursor-pointer"
+                            className="p-1.5 rounded-lg bg-[var(--warning)]/15 hover:bg-[var(--warning)]/25 text-[var(--warning)] border border-[var(--warning)]/30 transition cursor-pointer"
                             title={L('Télécharger PDF', 'Скачать PDF', 'Ներբեռնել PDF', 'PDF ჩამოტვირთვა')}
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -859,7 +859,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(item.id)}
-                              className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 transition cursor-pointer"
+                              className="p-1.5 rounded-lg bg-[var(--ag-expense-color)]/12 hover:bg-[var(--ag-expense-color)]/22 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 transition cursor-pointer"
                               title={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -951,7 +951,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                   />
                   {selectedVehicle && (
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--muted-foreground)] pt-0.5">
-                      <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                      <span className="inline-flex items-center gap-1 text-[var(--success)] font-medium">
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {L(
                           'Paramètres véhicule importés',
@@ -961,7 +961,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                         )}
                       </span>
                       {selectedVehicle.buyerInfo && (
-                        <span className="px-2 py-0.5 rounded bg-blue-500/15 border border-blue-500/30 text-blue-300 font-semibold">
+                        <span className="px-2 py-0.5 rounded bg-[var(--ag-info-color)]/15 border border-[var(--ag-info-color)]/30 text-[var(--ag-info-color)] font-semibold">
                           {L(
                             'Acheteur importé depuis la vente',
                             'Данные покупателя подставлены из продажи',
@@ -1463,7 +1463,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3 sm:p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <span className="w-2 h-2 rounded-full bg-[var(--success)]" />
                   <span className="text-xs font-bold text-[var(--foreground)] uppercase tracking-wider">
                     {L(
                       'Aperçu en direct A4',
@@ -1477,9 +1477,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                   <button
                     type="button"
                     onClick={() => triggerCleanPrint(previewData)}
-                    className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                   >
-                    <Printer className="w-3.5 h-3.5" />
+                    <Printer className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
                     <span>{L('Imprimer A4', 'Печать А4', 'Տպել A4', 'ბეჭდვა A4')}</span>
                   </button>
                   <button

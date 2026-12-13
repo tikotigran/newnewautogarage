@@ -468,9 +468,9 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
           reminder.completed
             ? 'bg-[var(--surface-muted)]/35 border-[var(--border)] opacity-75'
             : overdue
-            ? 'bg-rose-500/10 border-rose-500/45 shadow-sm'
+            ? 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/45 shadow-sm'
             : dueToday
-            ? 'bg-amber-500/10 border-amber-500/40'
+            ? 'bg-[var(--warning)]/10 border-[var(--warning)]/40'
             : 'bg-[var(--surface-muted)]/55 border-[var(--border)]'
         }`}
       >
@@ -489,7 +489,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
               reminder.completed
                 ? 'bg-[var(--primary)]/20 border-[var(--primary)]/50 text-[var(--primary)]'
                 : overdue
-                ? 'border-rose-400/70 text-rose-400 hover:bg-rose-500/20'
+                ? 'border-[var(--ag-expense-color)]/70 text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/20'
                 : 'border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
             }`}
           >
@@ -515,9 +515,9 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium tabular-nums ${
                   overdue
-                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/35'
+                    ? 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35'
                     : dueToday
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/35'
+                    ? 'bg-[var(--warning)]/15 text-[var(--warning)] border border-[var(--warning)]/35'
                     : 'bg-[var(--background)]/80 text-[var(--muted-foreground)] border border-[var(--border)]'
                 }`}
               >
@@ -581,7 +581,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                   data-testid={`reminder-delete-confirm-${reminder.id}`}
                   disabled={deletingId === reminder.id}
                   onClick={() => handleConfirmDelete(reminder.id)}
-                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold transition cursor-pointer"
+                  className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold transition cursor-pointer"
                 >
                   {deletingId === reminder.id ? '...' : L('Oui', 'Да', 'Այո', 'დიახ')}
                 </button>
@@ -599,7 +599,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                 data-testid={`reminder-delete-${reminder.id}`}
                 onClick={() => setConfirmDeleteId(reminder.id)}
                 title={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
-                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -641,7 +641,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
               <button
                 type="button"
                 onClick={() => setListScope('overdue')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 font-bold cursor-pointer hover:bg-rose-500/25 transition"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--ag-expense-color)]/15 border border-[var(--ag-expense-color)]/40 text-[var(--ag-expense-color)] font-bold cursor-pointer hover:bg-[var(--ag-expense-color)]/25 transition"
               >
                 <AlertCircle className="w-3.5 h-3.5" />
                 <span>
@@ -828,9 +828,9 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                             key={item.id}
                             className={`text-[10px] leading-tight px-1.5 py-1 rounded-md truncate border ${
                               item.completed
-                                ? 'bg-emerald-500/10 border-emerald-500/25 text-[var(--muted-foreground)] line-through'
+                                ? 'bg-[var(--success)]/10 border-[var(--success)]/25 text-[var(--muted-foreground)] line-through'
                                 : itemOverdue
-                                ? 'bg-rose-500/15 border-rose-500/35 text-rose-300 font-semibold'
+                                ? 'bg-[var(--ag-expense-color)]/15 border-[var(--ag-expense-color)]/35 text-[var(--ag-expense-color)] font-semibold'
                                 : 'bg-[var(--primary)]/12 border-[var(--primary)]/30 text-[var(--foreground)] font-medium'
                             }`}
                           >
@@ -853,7 +853,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                       {overdueCount > 0 && (
                         <span
                           title={`${overdueCount}`}
-                          className="h-1.5 min-w-[14px] px-1 rounded-full bg-rose-500"
+                          className="h-1.5 min-w-[14px] px-1 rounded-full bg-[var(--ag-expense-color)]"
                         />
                       )}
                       {pendingCount > 0 && (
@@ -865,7 +865,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                       {completedCount > 0 && (
                         <span
                           title={`${completedCount}`}
-                          className="h-1.5 min-w-[10px] rounded-full bg-emerald-500/80"
+                          className="h-1.5 min-w-[10px] rounded-full bg-[var(--success)]"
                         />
                       )}
                     </div>
@@ -878,7 +878,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
           {/* Calendar Legend */}
           <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--ag-expense-color)]" />
               <span>{L('En retard', 'Просроченные', 'Ժամկետանց', 'ვადაგასული')}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -886,7 +886,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
               <span>{L('À venir / Aujourd’hui', 'Активные / Сегодня', 'Առաջիկա / Այսօր', 'დაგეგმილი / დღეს')}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--success)]" />
               <span>{L('Terminé', 'Выполненные', 'Ավարտված', 'შესრულებული')}</span>
             </span>
           </div>
@@ -921,7 +921,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
               </div>
 
               {formError && (
-                <div className="px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/35 text-xs text-rose-300 font-medium">
+                <div className="px-3 py-2 rounded-lg bg-[var(--ag-expense-color)]/15 border border-[var(--ag-expense-color)]/35 text-xs text-[var(--ag-expense-color)] font-medium">
                   {formError}
                 </div>
               )}
@@ -1053,11 +1053,11 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
           {overdueReminders.length > 0 && listScope !== 'overdue' && (
             <div
               data-testid="reminders-overdue-panel"
-              className="bg-rose-500/10 border border-rose-500/40 rounded-[var(--ag-card-radius)] p-4 space-y-2.5"
+              className="bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-[var(--ag-card-radius)] p-4 space-y-2.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--ag-expense-color)] flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
                   <span>
                     {L('Rappels en retard', 'Просроченные напоминания', 'Ժամկետանց հիշեցումներ', 'ვადაგასული შეხსენებები')} ({overdueReminders.length})
                   </span>
@@ -1065,7 +1065,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setListScope('overdue')}
-                  className="text-[11px] font-bold text-rose-300 hover:underline cursor-pointer"
+                  className="text-[11px] font-bold text-[var(--ag-expense-color)] hover:underline cursor-pointer"
                 >
                   {L('Voir tout', 'Показать все', 'Տեսնել բոլորը', 'ყველას ნახვა')}
                 </button>
@@ -1115,7 +1115,7 @@ export const RemindersView: React.FC<RemindersViewProps> = ({
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1 ${
                       listScope === tab.id
                         ? tab.id === 'overdue'
-                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/45'
+                          ? 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/45'
                           : 'bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/40'
                         : 'bg-[var(--surface-muted)]/60 text-[var(--muted-foreground)] border border-[var(--border)] hover:text-[var(--foreground)]'
                     }`}

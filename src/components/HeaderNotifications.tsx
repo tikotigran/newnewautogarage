@@ -228,41 +228,41 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   const renderKindIcon = (kind: WorkspaceNotificationItem['kind']) => {
     if (kind === 'public_inquiry') {
       return (
-        <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0 border border-emerald-500/25">
+        <span className="w-7 h-7 rounded-lg bg-[var(--success)]/15 text-[var(--success)] flex items-center justify-center shrink-0 border border-[var(--success)]/30">
           <MessageSquare className="w-3.5 h-3.5" />
         </span>
       );
     }
     if (kind === 'team_employee_action') {
       return (
-        <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/25">
+        <span className="w-7 h-7 rounded-lg bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] flex items-center justify-center shrink-0 border border-[var(--ag-info-color)]/30">
           <UserCheck className="w-3.5 h-3.5" />
         </span>
       );
     }
     if (kind === 'reminder_due') {
       return (
-        <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+        <span className="w-7 h-7 rounded-lg bg-[var(--warning)]/15 text-[var(--warning)] flex items-center justify-center shrink-0 border border-[var(--warning)]/25">
           <BellRing className="w-3.5 h-3.5" />
         </span>
       );
     }
     if (kind === 'ct_expiring') {
       return (
-        <span className="w-7 h-7 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+        <span className="w-7 h-7 rounded-lg bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] flex items-center justify-center shrink-0 border border-[var(--ag-expense-color)]/25">
           <AlertTriangle className="w-3.5 h-3.5" />
         </span>
       );
     }
     if (kind === 'warranty_expiring') {
       return (
-        <span className="w-7 h-7 rounded-lg bg-blue-500/15 text-blue-400 flex items-center justify-center shrink-0">
+        <span className="w-7 h-7 rounded-lg bg-[var(--primary)]/15 text-[var(--primary)] flex items-center justify-center shrink-0 border border-[var(--primary)]/25">
           <Award className="w-3.5 h-3.5" />
         </span>
       );
     }
     return (
-      <span className="w-7 h-7 rounded-lg bg-orange-500/15 text-orange-400 flex items-center justify-center shrink-0">
+      <span className="w-7 h-7 rounded-lg bg-[var(--warning)]/15 text-[var(--warning)] flex items-center justify-center shrink-0 border border-[var(--warning)]/25">
         <Receipt className="w-3.5 h-3.5" />
       </span>
     );
@@ -374,8 +374,8 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
                             <span
                               className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 border ${
                                 item.kind === 'public_inquiry'
-                                  ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
-                                  : 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                                  ? 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/30'
+                                  : 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30'
                               }`}
                             >
                               {item.badgeLabel}
@@ -418,7 +418,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           >
             <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-500 border border-emerald-500/25 flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-[var(--success)]/15 text-[var(--success)] border border-[var(--success)]/30 flex items-center justify-center shrink-0">
                   <MessageSquare className="w-4 h-4" />
                 </span>
                 <div className="min-w-0">
@@ -555,7 +555,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
                     setSelectedInquiry(null);
                     void onDeletePublicInquiry(id);
                   }}
-                  className="h-9 px-3 rounded-xl text-xs font-semibold text-red-500 hover:bg-red-500/10 inline-flex items-center gap-1.5 transition cursor-pointer"
+                  className="h-9 px-3 rounded-xl text-xs font-semibold text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>

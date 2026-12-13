@@ -662,7 +662,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
   const inputClass =
     'w-full bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] px-3.5 py-2.5 text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition';
   const inputErrorClass =
-    'w-full bg-[var(--background)] border border-red-500 ring-2 ring-red-500/20 rounded-[var(--ag-button-radius)] px-3.5 py-2.5 text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-red-500 transition';
+    'w-full bg-[var(--background)] border border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 rounded-[var(--ag-button-radius)] px-3.5 py-2.5 text-sm text-[var(--foreground)] placeholder-[var(--muted-foreground)] focus:outline-none focus:border-[var(--ag-expense-color)] transition';
   const getInputClass = (hasErr: boolean, extraClass = '') =>
     `${hasErr ? inputErrorClass : inputClass}${extraClass ? ` ${extraClass}` : ''}`;
   const labelClass = 'block text-xs font-semibold text-[var(--secondary-foreground)] mb-1.5';
@@ -673,9 +673,9 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
         <div
           role="alert"
           data-testid="cerfa-validation-alert"
-          className="bg-red-500/10 border border-red-500/40 rounded-xl p-3.5 text-xs text-red-400 flex items-start gap-2.5"
+          className="bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-xl p-3.5 text-xs text-[var(--ag-expense-color)] flex items-start gap-2.5"
         >
-          <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+          <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-bold">
               {formatCerfaMissingToast(Object.values(errors), lang)}
@@ -685,15 +685,15 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
       )}
 
       {generationError && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3.5 text-xs text-red-400 flex items-center gap-2.5">
-          <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+        <div className="bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 rounded-xl p-3.5 text-xs text-[var(--ag-expense-color)] flex items-center gap-2.5">
+          <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
           <span>{generationError}</span>
         </div>
       )}
 
       {generatedSuccess && (
-        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 text-xs text-emerald-400 flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="bg-[var(--success)]/10 border border-[var(--success)]/30 rounded-xl p-3.5 text-xs text-[var(--success)] flex items-center gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
           <span>
             {pickLocalized(lang, {
               fr: 'Le formulaire officiel Cerfa N° 15776*02 a été généré avec succès (signatures laissées vierges).',
@@ -706,8 +706,8 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
       )}
 
       {saveSuccess && (
-        <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3.5 text-xs text-emerald-400 flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="bg-[var(--success)]/10 border border-[var(--success)]/30 rounded-xl p-3.5 text-xs text-[var(--success)] flex items-center gap-2.5">
+          <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
           <span>{saveSuccess}</span>
         </div>
       )}
@@ -731,9 +731,9 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               !formData.vehicle.vin.trim()) && (
             <div
               data-testid="cerfa-step1-missing-hint"
-              className="px-3.5 py-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs text-amber-300 flex items-start gap-2"
+              className="px-3.5 py-2.5 rounded-xl border border-[var(--warning)]/40 bg-[var(--warning)]/10 text-xs text-[var(--warning)] flex items-start gap-2"
             >
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <AlertCircle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
               <span>
                 {pickLocalized(lang, {
                   fr: 'Certains champs requis pour le Cerfa 15776*02 ((B), (D.3), VIN ou présence du certificat) ne sont pas encore renseignés. Veuillez les compléter ci-dessous.',
@@ -960,7 +960,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
           <div
             className={`bg-[var(--background)]/70 border rounded-2xl p-4 space-y-3 transition ${
               errors.hasRegistrationCertificate
-                ? 'border-red-500 ring-2 ring-red-500/20'
+                ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20'
                 : 'border-[var(--border)]'
             }`}
           >
@@ -979,7 +979,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 onClick={() => updateVehicleField('hasRegistrationCertificate', true)}
                 className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                   formData.vehicle.hasRegistrationCertificate === true
-                    ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                    ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                     : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]'
                 }`}
               >
@@ -996,7 +996,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 onClick={() => updateVehicleField('hasRegistrationCertificate', false)}
                 className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                   formData.vehicle.hasRegistrationCertificate === false
-                    ? 'bg-amber-600/20 text-amber-400 border-amber-500/50'
+                    ? 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/50'
                     : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]'
                 }`}
               >
@@ -1094,7 +1094,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               onClick={() => handleSelectSellerProfileType('micro_entrepreneur')}
               className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 formData.seller.entityType === 'morale'
-                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                  ? 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/50'
                   : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
               }`}
             >
@@ -1111,7 +1111,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               onClick={() => handleSelectSellerProfileType('particulier')}
               className={`px-4 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 formData.seller.entityType === 'physique'
-                  ? 'bg-blue-600/20 text-blue-300 border-blue-500/50'
+                  ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                   : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
               }`}
             >
@@ -1136,7 +1136,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                     onClick={() => updateSellerField('sex', sx)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
                       formData.seller.sex === sx
-                        ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                        ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                         : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
                     }`}
                   >
@@ -1154,7 +1154,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
             >
               {activePick.vehicle.purchaseStatus === 'particulier' ? (
                 <>
-                  <UserCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                  <UserCheck className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
                   <span>
                     {pickLocalized(lang, {
                       fr: 'Profil lié au véhicule : 👤 Particulier (pré-rempli depuis le profil privé, sans SIRET)',
@@ -1166,7 +1166,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 </>
               ) : (
                 <>
-                  <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <Building2 className="w-3.5 h-3.5 text-[var(--warning)] shrink-0" />
                   <span>
                     {pickLocalized(lang, {
                       fr: 'Profil lié au véhicule : 💼 Micro-entrepreneur (raison sociale et SIRET professionnels)',
@@ -1442,7 +1442,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 autoComplete="off"
                 checked={formData.seller.certifyAdminSituation}
                 onChange={(e) => updateSellerField('certifyAdminSituation', e.target.checked)}
-                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
+                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
               />
               <span>
                 {L(
@@ -1459,7 +1459,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 autoComplete="off"
                 checked={formData.seller.certifyNoTransformation}
                 onChange={(e) => updateSellerField('certifyNoTransformation', e.target.checked)}
-                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
+                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
               />
               <span>
                 {L(
@@ -1476,7 +1476,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 autoComplete="off"
                 checked={formData.seller.opposeProspecting}
                 onChange={(e) => updateSellerField('opposeProspecting', e.target.checked)}
-                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
+                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
               />
               <span>
                 {L(
@@ -1500,7 +1500,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               onClick={() => updateBuyerField('entityType', 'physique')}
               className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
                 formData.buyer.entityType === 'physique'
-                  ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                  ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                   : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
               }`}
             >
@@ -1516,7 +1516,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
               onClick={() => updateBuyerField('entityType', 'morale')}
               className={`px-4 py-2 rounded-xl text-xs font-bold border transition ${
                 formData.buyer.entityType === 'morale'
-                  ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                  ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                   : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
               }`}
             >
@@ -1540,7 +1540,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                     onClick={() => updateBuyerField('sex', sx)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
                       formData.buyer.sex === sx
-                        ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                        ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                         : 'bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
                     }`}
                   >
@@ -1740,7 +1740,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 autoComplete="off"
                 checked={formData.buyer.certifyAcquire}
                 onChange={(e) => updateBuyerField('certifyAcquire', e.target.checked)}
-                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
+                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
               />
               <span>
                 {L(
@@ -1757,7 +1757,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 autoComplete="off"
                 checked={formData.buyer.certifyInformedAdmin}
                 onChange={(e) => updateBuyerField('certifyInformedAdmin', e.target.checked)}
-                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
+                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
               />
               <span>
                 {L(
@@ -1774,7 +1774,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 autoComplete="off"
                 checked={formData.buyer.opposeProspecting}
                 onChange={(e) => updateBuyerField('opposeProspecting', e.target.checked)}
-                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] text-blue-500"
+                className="mt-0.5 rounded border-[var(--border)] bg-[var(--card)] accent-[var(--primary)]"
               />
               <span>
                 {L(
@@ -1815,7 +1815,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   <ArrowLeft className="w-4 h-4" />
                 </button>
               )}
-              <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30 flex items-center justify-center shrink-0">
                 <FileCheck className="w-5 h-5" />
               </div>
               <div className="min-w-0">
@@ -1869,7 +1869,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   onClick={() => setShowFormEditor((prev) => !prev)}
                   className={`px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition flex items-center gap-1.5 ${
                     showFormEditor
-                      ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                      ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                       : 'bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border-[var(--border)]'
                   }`}
                 >
@@ -2122,7 +2122,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                       <button
                         type="button"
                         onClick={handleNext}
-                        className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-1.5 shadow"
+                        className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 shadow"
                       >
                         <span>
                           {pickLocalized(lang, {
@@ -2177,7 +2177,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
   // Modal Layout (Classic Mode / Quick Vehicle Action)
   return (
     <div
-      className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cerfa-wizard-title"
@@ -2190,7 +2190,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3 bg-[var(--background)]/70">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-500/15 text-blue-400 border border-blue-500/30 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30 flex items-center justify-center">
               <FileCheck className="w-5 h-5" />
             </div>
             <div>
@@ -2270,9 +2270,9 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   }}
                   className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition ${
                     isActive
-                      ? 'bg-blue-600/20 text-blue-400 border-blue-500/50'
+                      ? 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/50'
                       : isCompleted
-                      ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 cursor-pointer'
+                      ? 'bg-[var(--success)]/12 text-[var(--success)] border-[var(--success)]/30 cursor-pointer'
                       : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] cursor-default'
                   }`}
                 >
@@ -2331,7 +2331,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                 type="button"
                 data-testid="cerfa-wizard-next-btn"
                 onClick={handleNext}
-                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-1.5 shadow"
+                className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 shadow"
               >
                 <span>{L('Suivant', 'Далее', 'Հաջորդ', 'შემდეგი')}</span>
                 <ChevronRight className="w-4 h-4" />
@@ -2352,7 +2352,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
                   data-testid="cerfa-wizard-download-btn"
                   disabled={isGenerating}
                   onClick={() => handleGeneratePDF('download')}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white transition flex items-center gap-2 shadow-lg"
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-50 text-[var(--primary-foreground)] transition flex items-center gap-2 shadow-lg"
                 >
                   {isGenerating ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

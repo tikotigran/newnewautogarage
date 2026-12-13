@@ -86,7 +86,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
         ) : (
           <VehiclePhotoPlaceholder variant="card" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent pointer-events-none"></div>
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none"></div>
 
         {/* Status Badge */}
         <div className="absolute top-2.5 left-2.5">

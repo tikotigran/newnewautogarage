@@ -819,7 +819,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--background)]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-500 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-[var(--primary)]/12 border border-[var(--primary)]/25 text-[var(--primary)] flex items-center justify-center">
               <CheckCircle2 className="w-5 h-5" />
             </div>
             <div>
@@ -827,7 +827,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 <h2 className="text-lg font-bold text-[var(--foreground)]">{t('closeSaleTitle')}</h2>
                 <span
                   data-testid="sale-wizard-step-badge"
-                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-500/15 text-purple-500 border border-purple-500/30 tabular-nums"
+                  className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/30 tabular-nums"
                 >
                   {L(`Étape ${step}/3`, `Шаг ${step} из 3`, `Քայլ ${step}/3`, `ნაბიჯი ${step}/3`)}
                 </span>
@@ -875,9 +875,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 }}
                 className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition ${
                   isActive
-                    ? 'bg-amber-500/15 border-amber-500/50 text-[var(--primary)]'
+                    ? 'bg-[var(--primary)]/15 border-[var(--primary)]/50 text-[var(--primary)]'
                     : isCompleted
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--success)]'
+                    ? 'bg-[var(--success)]/12 border-[var(--success)]/30 text-[var(--success)]'
                     : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                 }`}
               >
@@ -904,9 +904,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
             <div
               role="alert"
               data-testid="buyer-modal-validation-error"
-              className="p-3 bg-red-500/10 border border-red-500/40 rounded-xl text-xs text-red-500 flex items-center gap-2"
+              className="p-3 bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-xl text-xs text-[var(--ag-expense-color)] flex items-center gap-2"
             >
-              <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0" />
               <span>{error}</span>
             </div>
           )}
@@ -915,7 +915,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
           {step === 1 && (
             <div data-testid="sale-wizard-step-1" className="space-y-3.5">
               <div className="p-3 rounded-2xl bg-[var(--background)] border border-[var(--border)] flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
                   <Car className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
@@ -968,7 +968,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     placeholder="84500"
                     className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                       fieldErrors.mileage
-                        ? 'border-red-500 focus:border-red-500'
+                        ? 'border-[var(--ag-expense-color)] focus:border-[var(--ag-expense-color)]'
                         : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
@@ -996,7 +996,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     }}
                     className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-xs text-[var(--foreground)] focus:outline-none ${
                       fieldErrors.firstRegistrationDate
-                        ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                        ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                         : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
@@ -1021,7 +1021,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   placeholder="VF3UPHNK0MT129841"
                   className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                     fieldErrors.vin
-                      ? 'border-red-500 focus:border-red-500'
+                      ? 'border-[var(--ag-expense-color)] focus:border-[var(--ag-expense-color)]'
                       : 'border-[var(--border)] focus:border-[var(--primary)]'
                   }`}
                 />
@@ -1046,7 +1046,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     placeholder="PEUGEOT"
                     className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                       fieldErrors.make
-                        ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                        ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                         : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
@@ -1164,7 +1164,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     placeholder="208 GT LINE"
                     className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                       fieldErrors.commercialDesignation
-                        ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                        ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                         : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
@@ -1206,7 +1206,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       }}
                       className={`px-3 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         hasRegistrationCertificate
-                          ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                          ? 'bg-[var(--primary)]/15 border-[var(--primary)]/50 text-[var(--primary)]'
                           : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
@@ -1226,7 +1226,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       }}
                       className={`px-3 py-1 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         !hasRegistrationCertificate
-                          ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                          ? 'bg-[var(--primary)]/15 border-[var(--primary)]/50 text-[var(--primary)]'
                           : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                       }`}
                     >
@@ -1259,7 +1259,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         placeholder="2021AB12345"
                         className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono uppercase text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                           fieldErrors.formulaOrCertificateDate
-                            ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                            ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                             : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
@@ -1285,7 +1285,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }}
                         className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-xs text-[var(--foreground)] focus:outline-none ${
                           fieldErrors.formulaOrCertificateDate
-                            ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                            ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                             : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
@@ -1319,7 +1319,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       )}
                       className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.absenceReason
-                          ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                          ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
@@ -1406,7 +1406,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-left transition ${
                           sellerProfileType === 'micro_entrepreneur'
-                            ? 'bg-amber-500/15 border-amber-500/50 text-[var(--foreground)] shadow-sm'
+                            ? 'bg-[var(--primary)]/15 border-[var(--primary)]/50 text-[var(--foreground)] shadow-sm'
                             : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
@@ -1630,7 +1630,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       }}
                       className={`w-full pl-9 pr-3 py-2 bg-[var(--background)] border rounded-xl text-xs text-[var(--foreground)] focus:outline-none ${
                         fieldErrors.saleDate
-                          ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                          ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
@@ -1680,7 +1680,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     }}
                     className={`w-full pl-3 pr-8 py-2 bg-[var(--background)] border rounded-xl text-sm font-bold text-[var(--success)] focus:outline-none ${
                       fieldErrors.salePrice
-                        ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                        ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                         : 'border-[var(--border)] focus:border-[var(--primary)]'
                     }`}
                   />
@@ -1723,7 +1723,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       className={`text-base font-extrabold tabular-nums ${
                         (isParticulierSeller ? projectedNetProfit : projectedGrossMargin) >= 0
                           ? 'text-[var(--success)]'
-                          : 'text-red-500'
+                          : 'text-[var(--ag-expense-color)]'
                       }`}
                     >
                       {(isParticulierSeller ? projectedNetProfit : projectedGrossMargin) >= 0 ? '+' : ''}
@@ -1767,7 +1767,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         </span>
                         <span
                           data-testid="buyer-modal-net-profit"
-                          className={`font-extrabold ${liveSnapshot.netProfitAfterTax >= 0 ? 'text-[var(--success)]' : 'text-red-500'}`}
+                          className={`font-extrabold ${liveSnapshot.netProfitAfterTax >= 0 ? 'text-[var(--success)]' : 'text-[var(--ag-expense-color)]'}`}
                         >
                           {liveSnapshot.netProfitAfterTax >= 0 ? '+' : ''}
                           {formatEuro(liveSnapshot.netProfitAfterTax)}
@@ -1778,7 +1778,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       </div>
                     </div>
                     <p className="text-[10px] text-[var(--primary)] flex items-center gap-1">
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 font-bold uppercase tracking-wider text-[9px]">
+                      <span className="px-1.5 py-0.5 rounded bg-[var(--primary)]/15 border border-[var(--primary)]/30 font-bold uppercase tracking-wider text-[9px]">
                         {t('taxEstimateBadge')}
                       </span>
                       <span>{t('taxEstimateDisclaimerShort')}</span>
@@ -1804,7 +1804,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       onClick={() => setIsCompany(false)}
                       className={`px-2.5 py-1 rounded-lg border whitespace-nowrap transition ${
                         !isCompany
-                          ? 'bg-amber-500/20 border-amber-500/40 text-[var(--primary)] font-bold'
+                          ? 'bg-[var(--primary)]/15 border-[var(--primary)]/40 text-[var(--primary)] font-bold'
                           : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'
                       }`}
                     >
@@ -1815,7 +1815,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       onClick={() => setIsCompany(true)}
                       className={`px-2.5 py-1 rounded-lg border whitespace-nowrap transition ${
                         isCompany
-                          ? 'bg-amber-500/20 border-amber-500/40 text-[var(--primary)] font-bold'
+                          ? 'bg-[var(--primary)]/15 border-[var(--primary)]/40 text-[var(--primary)] font-bold'
                           : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)]'
                       }`}
                     >
@@ -1829,7 +1829,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label
                       htmlFor="buyer-client-select"
-                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-sky-500 uppercase tracking-wider"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[var(--ag-info-color)] uppercase tracking-wider"
                     >
                       <Users className="w-3.5 h-3.5 shrink-0" />
                       <span>
@@ -1846,7 +1846,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         type="button"
                         data-testid="buyer-new-client-btn"
                         onClick={() => onRequestNewClient(vehicle)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-[11px] font-bold text-sky-500 transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--ag-info-color)]/15 hover:bg-[var(--ag-info-color)]/25 border border-[var(--ag-info-color)]/35 text-[11px] font-bold text-[var(--ag-info-color)] transition cursor-pointer"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>
@@ -1940,7 +1940,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }
                         className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                           fieldErrors.fullName
-                            ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                            ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                             : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
@@ -1987,7 +1987,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                               onClick={() => setBuyerSex((prev) => (prev === sx ? '' : sx))}
                               className={`h-[38px] rounded-xl text-xs font-bold border transition cursor-pointer ${
                                 buyerSex === sx
-                                  ? 'bg-amber-500/20 border-amber-500/50 text-[var(--primary)]'
+                                  ? 'bg-[var(--primary)]/15 border-[var(--primary)]/50 text-[var(--primary)]'
                                   : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                               }`}
                             >
@@ -2049,7 +2049,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       placeholder="14"
                       className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.streetNumber
-                          ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                          ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
@@ -2111,7 +2111,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         )}
                         className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                           fieldErrors.streetName
-                            ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                            ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                             : 'border-[var(--border)] focus:border-[var(--primary)]'
                         }`}
                       />
@@ -2138,7 +2138,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       placeholder="69003"
                       className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.postalCode
-                          ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                          ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
@@ -2161,7 +2161,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       placeholder={L('ex. Lyon', 'напр. Лион', 'օր.՝ Երևան', 'მაგ. თბილისი')}
                       className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
                         fieldErrors.city
-                          ? 'border-red-500 ring-2 ring-red-500/20 focus:border-red-500'
+                          ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
@@ -2334,7 +2334,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 {!selectedClientId && onAddClient && (
                   <label
                     htmlFor="buyer-save-to-clients"
-                    className="mt-3 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-sky-500/10 border border-sky-500/25 text-xs text-[var(--foreground)] cursor-pointer select-none"
+                    className="mt-3 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--ag-info-color)]/10 border border-[var(--ag-info-color)]/25 text-xs text-[var(--foreground)] cursor-pointer select-none"
                   >
                     <input
                       id="buyer-save-to-clients"
@@ -2342,7 +2342,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       type="checkbox"
                       checked={saveToClientsDb}
                       onChange={(e) => setSaveToClientsDb(e.target.checked)}
-                      className="w-4 h-4 rounded accent-sky-500 cursor-pointer"
+                      className="w-4 h-4 rounded accent-[var(--primary)] cursor-pointer"
                     />
                     <span className="font-semibold">
                       {L(
@@ -2357,7 +2357,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
               </div>
 
               {/* Document Auto-Generation & Fiscal Immutability Notice */}
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 to-indigo-500/10 border border-amber-500/25 text-xs flex items-start gap-2.5">
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[var(--primary)]/10 to-[var(--ag-info-color)]/10 border border-[var(--primary)]/25 text-xs flex items-start gap-2.5">
                 <Sparkles className="w-5 h-5 shrink-0 text-[var(--primary)] mt-0.5" />
                 <div className="space-y-1">
                   <p className="font-bold text-[var(--primary)]">{t('autoGenNoticeTitle')}</p>
@@ -2425,7 +2425,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   type="button"
                   data-testid="sale-wizard-next-btn"
                   onClick={handleNextStep}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-lg shadow-amber-500/20 transition inline-flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5"
                 >
                   <span>{L('Suivant', 'Далее', 'Առաջ', 'შემდეგი')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -2436,7 +2436,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   type="submit"
                   data-testid="buyer-modal-submit"
                   disabled={isSubmitting}
-                  className="px-6 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white shadow-lg shadow-purple-500/20 transition flex items-center gap-2"
+                  className="px-6 py-2.5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{isSubmitting ? t('loading') : t('confirmSaleBtn')}</span>

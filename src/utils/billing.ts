@@ -729,16 +729,16 @@ export function getBillingStatusBadgeClass(status: BillingDocumentStatus): strin
     case 'paid':
     case 'accepted':
     case 'signed':
-      return 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30';
+      return 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/30';
     case 'sent':
     case 'issued':
-      return 'bg-sky-500/15 text-sky-500 border-sky-500/30';
+      return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30';
     case 'converted':
-      return 'bg-violet-500/15 text-violet-500 border-violet-500/30';
+      return 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30';
     case 'pending':
-      return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
+      return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30';
     case 'refused':
-      return 'bg-rose-500/15 text-rose-500 border-rose-500/30';
+      return 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/30';
     case 'draft':
     default:
       return 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]';
@@ -748,11 +748,11 @@ export function getBillingStatusBadgeClass(status: BillingDocumentStatus): strin
 export function getBillingTypeBadgeClass(type: BillingDocumentType): string {
   switch (type) {
     case 'devis':
-      return 'bg-sky-500/15 text-sky-500 border-sky-500/30';
+      return 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/30';
     case 'facture':
-      return 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30';
+      return 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/30';
     case 'odr':
-      return 'bg-amber-500/15 text-amber-500 border-amber-500/30';
+      return 'bg-[var(--warning)]/15 text-[var(--warning)] border-[var(--warning)]/30';
   }
 }
 

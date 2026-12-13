@@ -64,7 +64,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <FileText className="w-6 h-6 text-rose-400" />
+              <FileText className="w-6 h-6 text-[var(--ag-expense-color)]" />
             )}
           </button>
 
@@ -95,7 +95,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
           {showVehicleLink && doc.vehicleLabel && (
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] shrink-0">
-                <Car className="w-3.5 h-3.5 text-sky-400" />
+                <Car className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
                 <span>
                   {pickLocalized(lang, {
                     fr: 'Véhicule',
@@ -125,7 +125,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
           {doc.clientName && (
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[var(--muted-foreground)] shrink-0">
-                <User className="w-3.5 h-3.5 text-violet-400" />
+                <User className="w-3.5 h-3.5 text-[var(--primary)]" />
                 <span>
                   {pickLocalized(lang, {
                     fr: 'Client',
@@ -179,9 +179,9 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
             data-testid={`doc-download-${doc.id}`}
             onClick={() => onDownload(doc)}
             aria-label={`${t('docsDownloadBtn')} ${doc.title}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:border-sky-500/50 transition"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--ag-info-color)]/50 transition"
           >
-            <Download className="w-3.5 h-3.5 text-sky-400" />
+            <Download className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
             <span>{t('docsDownloadBtn')}</span>
           </button>
         </div>
@@ -215,7 +215,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
                     setConfirmDelete(false);
                   }
                 }}
-                className="px-2 py-1 rounded text-[10px] font-bold bg-rose-600 text-white disabled:opacity-50"
+                className="px-2 py-1 rounded text-[10px] font-bold bg-red-600 text-white hover:bg-red-500 disabled:opacity-50"
               >
                 {t('docsConfirmDeleteBtn')}
               </button>
@@ -234,7 +234,7 @@ export const DocumentCard: React.FC<DocumentCardProps> = ({
               onClick={() => setConfirmDelete(true)}
               title={`${t('docsDeleteBtn')} — ${doc.title}`}
               aria-label={`${t('docsDeleteBtn')} — ${doc.title}`}
-              className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-rose-400 hover:bg-rose-500/10 transition"
+              className="p-1.5 rounded-[var(--ag-button-radius)] text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>

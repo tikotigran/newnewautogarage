@@ -128,23 +128,23 @@ export const CerfaLivePreviewSheet: React.FC<CerfaLivePreviewSheetProps> = ({
     <div
       data-testid={`${testIdPrefix}-preview-pane`}
       data-phase={renderPhase}
-      className={`bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden relative flex flex-col ${heightClassName}`}
+      className={`bg-[var(--surface-muted)] border border-[var(--border)] rounded-2xl overflow-hidden relative flex flex-col ${heightClassName}`}
     >
-      <div className="px-3.5 py-2 border-b border-slate-800 bg-slate-900/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 shrink-0">
+      <div className="px-3.5 py-2 border-b border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="font-medium text-slate-300 truncate">{title}</span>
+          <span className="font-medium text-[var(--foreground)] truncate">{title}</span>
           {activeFieldLabel && (
             <span
               data-testid={`${testIdPrefix}-highlighted-badge`}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-red-500/40 text-amber-300 text-[10px] font-bold truncate max-w-[230px]"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--warning)]/15 border border-[var(--warning)]/40 text-[var(--warning)] text-[10px] font-bold truncate max-w-[230px]"
             >
-              <Sparkles className="w-3 h-3 text-red-400 shrink-0" />
+              <Sparkles className="w-3 h-3 text-[var(--warning)] shrink-0" />
               <span className="truncate">{activeFieldLabel}</span>
             </span>
           )}
         </div>
         {isRendering && (
-          <span className="flex items-center gap-1.5 text-amber-400 font-semibold">
+          <span className="flex items-center gap-1.5 text-[var(--warning)] font-semibold">
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
             <span>{L('Actualisation...', 'Обновление...', 'Թարմացում...', 'განახლება...')}</span>
           </span>
@@ -154,7 +154,7 @@ export const CerfaLivePreviewSheet: React.FC<CerfaLivePreviewSheetProps> = ({
       {previewError && previewPages.length === 0 ? (
         <div
           data-testid={`${testIdPrefix}-preview-error`}
-          className="flex-1 flex flex-col items-center justify-center p-6 text-center text-red-400 gap-2"
+          className="flex-1 flex flex-col items-center justify-center p-6 text-center text-[var(--ag-expense-color)] gap-2"
         >
           <AlertCircle className="w-6 h-6" />
           <p className="text-xs font-semibold">{previewError}</p>
@@ -162,12 +162,12 @@ export const CerfaLivePreviewSheet: React.FC<CerfaLivePreviewSheetProps> = ({
       ) : previewPages.length > 0 ? (
         <div
           data-testid={`${testIdPrefix}-preview-pages`}
-          className="flex-1 overflow-y-auto p-3 space-y-3 bg-slate-900/60"
+          className="flex-1 overflow-y-auto p-3 space-y-3 bg-[var(--background)]"
         >
           {previewPages.map((src, idx) => (
             <div
               key={idx}
-              className={`bg-white rounded-lg border border-slate-700/60 shadow-lg overflow-hidden mx-auto ${maxPageWidthClassName}`}
+              className={`bg-white rounded-lg border border-[var(--border)] shadow-lg overflow-hidden mx-auto ${maxPageWidthClassName}`}
             >
               <img
                 src={src}
@@ -178,7 +178,7 @@ export const CerfaLivePreviewSheet: React.FC<CerfaLivePreviewSheetProps> = ({
           ))}
         </div>
       ) : (
-        <div className="flex-1 flex items-center justify-center text-slate-500 text-xs">
+        <div className="flex-1 flex items-center justify-center text-[var(--muted-foreground)] text-xs">
           <Loader2 className="w-5 h-5 animate-spin mr-2" />
           <span>{L('Chargement de l’aperçu PDF...', 'Загрузка предпросмотра PDF...', 'PDF նախադիտման բեռնում...', 'PDF გადახედვის ჩატვირთვა...')}</span>
         </div>

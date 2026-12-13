@@ -394,7 +394,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
       {/* Architecture Header Banner */}
       <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-[var(--primary)] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div className="min-w-0">
@@ -407,7 +407,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                   'გუნდი / თანამშრომლის წვდომა'
                 )}
               </h3>
-              <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-[var(--primary)]">
+              <span className="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[10px] font-bold text-[var(--primary)]">
                 {L(
                   '1 abonnement = 2 accès',
                   '1 подписка = 2 входа (Владелец + Сотрудник)',
@@ -433,8 +433,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
           data-testid="team-feedback-banner"
           className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
             displayedFeedback.type === 'success'
-              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
-              : 'bg-red-500/10 border-red-500/30 text-red-500'
+              ? 'bg-[var(--ag-profit-color)]/10 border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)]'
+              : 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
           }`}
         >
           {displayedFeedback.type === 'success' ? (
@@ -455,7 +455,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
               onClick={() => setSelectedMemberId(m.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                 activeEmployee?.id === m.id
-                  ? 'bg-amber-500/15 border-amber-500/40 text-[var(--primary)]'
+                  ? 'bg-[var(--primary)]/15 border-[var(--primary)]/40 text-[var(--primary)]'
                   : 'bg-[var(--card)] border-[var(--border)] text-[var(--secondary-foreground)] hover:border-[var(--primary)]'
               }`}
             >
@@ -583,7 +583,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
             </div>
 
             {/* Highlighted Owner Finance Visibility Switch */}
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/30 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
                 <Wallet className="w-4 h-4 text-[var(--primary)] mt-0.5 shrink-0" />
                 <div className="min-w-0">
@@ -646,8 +646,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                 <div
                   className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
                     activeEmployee.blocked
-                      ? 'bg-red-500/15 border-red-500/30 text-red-500'
-                      : 'bg-emerald-500/15 border-emerald-500/30 text-[var(--success)]'
+                      ? 'bg-[var(--ag-expense-color)]/15 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
+                      : 'bg-[var(--ag-profit-color)]/15 border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)]'
                   }`}
                 >
                   {activeEmployee.blocked ? (
@@ -665,8 +665,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                       data-testid="team-employee-status-badge"
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                         activeEmployee.blocked
-                          ? 'bg-red-500/15 border-red-500/30 text-red-500'
-                          : 'bg-emerald-500/15 border-emerald-500/30 text-[var(--success)]'
+                          ? 'bg-[var(--ag-expense-color)]/15 border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)]'
+                          : 'bg-[var(--ag-profit-color)]/15 border-[var(--ag-profit-color)]/30 text-[var(--ag-profit-color)]'
                       }`}
                     >
                       {activeEmployee.blocked
@@ -701,8 +701,8 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                   onClick={handleToggleBlocked}
                   className={`h-8 px-3 rounded-xl text-xs font-semibold border inline-flex items-center gap-1.5 cursor-pointer ${
                     activeEmployee.blocked
-                      ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-[var(--success)] border-emerald-500/30'
-                      : 'bg-amber-500/15 hover:bg-amber-500/25 text-[var(--primary)] border-amber-500/30'
+                      ? 'bg-[var(--ag-profit-color)]/15 hover:bg-[var(--ag-profit-color)]/25 text-[var(--ag-profit-color)] border-[var(--ag-profit-color)]/30'
+                      : 'bg-[var(--warning)]/15 hover:bg-[var(--warning)]/25 text-[var(--warning)] border-[var(--warning)]/30'
                   }`}
                 >
                   {activeEmployee.blocked ? (
@@ -726,7 +726,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
                       setConfirmDelete(true);
                       setEditingPassword(false);
                     }}
-                    className="h-8 px-3 rounded-xl text-xs font-semibold bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-8 px-3 rounded-xl text-xs font-semibold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>{L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}</span>
@@ -838,7 +838,7 @@ export const TeamAccessSection: React.FC<TeamAccessSectionProps> = ({
             </div>
 
             {/* Highlighted Separate Toggle: Owner Financial Privacy */}
-            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl bg-[var(--primary)]/10 border border-[var(--primary)]/30 flex items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
                 <Wallet className="w-4 h-4 text-[var(--primary)] mt-0.5 shrink-0" />
                 <div className="min-w-0">

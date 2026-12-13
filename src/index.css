@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(:root:not(.theme-light), :root:not(.theme-light) *));
 
 :root {
   color-scheme: dark;
@@ -23,6 +24,9 @@
   --ag-header-border: #1e2c4f;
   --ag-sidebar-bg: #0d152a;
   --ag-sidebar-text: #f8fafc;
+  --ag-sidebar-border: #1e2c4f;
+  --ag-sidebar-accent: #60a5fa;
+  --ag-info-color: #38bdf8;
   --ag-nav-active-bg: #3b82f6;
   --ag-nav-active-text: #ffffff;
   --ag-detail-bg: #0d152a;
@@ -174,126 +178,155 @@ select option:checked {
 }
 
 /* Semantic CSS variable bindings across surfaces, typography, borders, primary accent & P&L status */
-.bg-slate-950 {
+.bg-slate-950:not(.public-storefront-root):not(.public-storefront-root *):not([data-branding-preview="true"]):not([data-branding-preview="true"] *) {
   background-color: var(--background) !important;
 }
 
-.bg-slate-950\/85,
-.bg-slate-950\/80,
-.bg-slate-950\/70,
-.bg-slate-950\/60,
-.bg-slate-950\/50,
-.bg-slate-950\/40,
-.bg-slate-950\/30 {
+.bg-slate-950\/95:not(.public-storefront-root *),
+.bg-slate-950\/90:not(.public-storefront-root *),
+.bg-slate-950\/85:not(.public-storefront-root *),
+.bg-slate-950\/80:not(.public-storefront-root *),
+.bg-slate-950\/75:not(.public-storefront-root *),
+.bg-slate-950\/70:not(.public-storefront-root *),
+.bg-slate-950\/60:not(.public-storefront-root *),
+.bg-slate-950\/50:not(.public-storefront-root *),
+.bg-slate-950\/40:not(.public-storefront-root *),
+.bg-slate-950\/30:not(.public-storefront-root *) {
   background-color: color-mix(in srgb, var(--background) 88%, transparent) !important;
 }
 
-.bg-slate-900 {
+.bg-slate-900:not(.public-storefront-root):not(.public-storefront-root *):not(.ag-billing-print-sheet *):not(.ag-warranty-print-sheet *) {
   background-color: var(--card) !important;
 }
 
-.bg-slate-900\/95,
-.bg-slate-900\/90,
-.bg-slate-900\/80,
-.bg-slate-900\/70,
-.bg-slate-900\/60,
-.bg-slate-900\/50,
-.bg-slate-900\/40 {
+.bg-slate-900\/95:not(.public-storefront-root *),
+.bg-slate-900\/90:not(.public-storefront-root *),
+.bg-slate-900\/80:not(.public-storefront-root *),
+.bg-slate-900\/70:not(.public-storefront-root *),
+.bg-slate-900\/60:not(.public-storefront-root *),
+.bg-slate-900\/50:not(.public-storefront-root *),
+.bg-slate-900\/40:not(.public-storefront-root *),
+.bg-slate-900\/30:not(.public-storefront-root *) {
   background-color: color-mix(in srgb, var(--card) 94%, transparent) !important;
 }
 
-.bg-slate-800,
-.bg-slate-800\/90,
-.bg-slate-800\/80,
-.bg-slate-800\/70 {
+.bg-slate-800:not(.public-storefront-root *),
+.bg-slate-800\/90:not(.public-storefront-root *),
+.bg-slate-800\/80:not(.public-storefront-root *),
+.bg-slate-800\/70:not(.public-storefront-root *),
+.bg-slate-800\/60:not(.public-storefront-root *),
+.bg-slate-800\/50:not(.public-storefront-root *),
+.bg-slate-700:not(.public-storefront-root *) {
   background-color: var(--surface-muted) !important;
 }
 
-.border-slate-800,
-.border-slate-800\/80,
-.border-slate-800\/60,
-.border-slate-700,
-.border-slate-700\/80 {
+.border-slate-800:not(.public-storefront-root *),
+.border-slate-800\/80:not(.public-storefront-root *),
+.border-slate-800\/60:not(.public-storefront-root *),
+.border-slate-700:not(.public-storefront-root *),
+.border-slate-700\/80:not(.public-storefront-root *),
+.border-slate-600:not(.public-storefront-root *) {
   border-color: var(--border) !important;
 }
 
-.divide-slate-800 > :not(:last-child),
-.divide-slate-800\/80 > :not(:last-child) {
+.divide-slate-800:not(.public-storefront-root *) > :not(:last-child),
+.divide-slate-800\/80:not(.public-storefront-root *) > :not(:last-child) {
   border-color: var(--border) !important;
 }
 
-.text-white,
-.text-slate-100,
-.text-slate-200 {
+.text-white:not(.public-storefront-root *):not([data-testid="landing-page-root"] *):not([data-branding-preview="true"] *),
+.text-slate-100:not(.public-storefront-root *),
+.text-slate-200:not(.public-storefront-root *) {
   color: var(--foreground) !important;
 }
 
-.text-slate-300 {
+.text-slate-300:not(.public-storefront-root *) {
   color: var(--secondary-foreground) !important;
 }
 
-.text-slate-400,
-.text-slate-500 {
+.text-slate-400:not(.public-storefront-root *),
+.text-slate-500:not(.public-storefront-root *) {
   color: var(--muted-foreground) !important;
 }
 
 /* Primary Brand Accent bindings */
-.bg-amber-500 {
+.bg-amber-500:not(.public-storefront-root *) {
   background-color: var(--primary) !important;
 }
 
-.bg-amber-500.text-slate-950,
-.bg-gradient-to-r.from-amber-500.text-slate-950 {
+.bg-amber-500.text-slate-950:not(.public-storefront-root *),
+.bg-gradient-to-r.from-amber-500.text-slate-950:not(.public-storefront-root *) {
   color: var(--primary-foreground) !important;
 }
 
-.bg-gradient-to-r.from-amber-500 {
+.bg-gradient-to-r.from-amber-500:not(.public-storefront-root *) {
   background-image: none !important;
   background-color: var(--primary) !important;
   color: var(--primary-foreground) !important;
 }
 
-.text-amber-400,
-.text-amber-300 {
+.text-amber-400:not(.public-storefront-root *),
+.text-amber-300:not(.public-storefront-root *) {
   color: var(--primary) !important;
 }
 
-.border-amber-500,
-.border-amber-500\/50,
-.border-amber-500\/40,
-.border-amber-500\/30 {
+.border-amber-500:not(.public-storefront-root *),
+.border-amber-500\/50:not(.public-storefront-root *),
+.border-amber-500\/40:not(.public-storefront-root *),
+.border-amber-500\/30:not(.public-storefront-root *) {
   border-color: color-mix(in srgb, var(--primary) 45%, transparent) !important;
 }
 
-.bg-amber-500\/20,
-.bg-amber-500\/15,
-.bg-amber-500\/10 {
+.bg-amber-500\/20:not(.public-storefront-root *),
+.bg-amber-500\/15:not(.public-storefront-root *),
+.bg-amber-500\/10:not(.public-storefront-root *) {
   background-color: color-mix(in srgb, var(--primary) 15%, transparent) !important;
 }
 
 /* Semantic Status & P&L Profit Tints */
-.text-emerald-400,
-.text-emerald-300 {
+.text-emerald-400:not(.public-storefront-root *),
+.text-emerald-300:not(.public-storefront-root *) {
   color: var(--success) !important;
 }
 
-.bg-emerald-500\/15,
-.bg-emerald-500\/10 {
+.bg-emerald-500\/15:not(.public-storefront-root *),
+.bg-emerald-500\/10:not(.public-storefront-root *) {
   background-color: color-mix(in srgb, var(--success) 14%, transparent) !important;
 }
 
-.border-emerald-500\/30,
-.border-emerald-500\/20 {
+.border-emerald-500\/30:not(.public-storefront-root *),
+.border-emerald-500\/20:not(.public-storefront-root *) {
   border-color: color-mix(in srgb, var(--success) 35%, transparent) !important;
 }
 
-/* Preserve white text on solid semantic CTA buttons */
+/* Light-mode safety fallback for dark-surface pastel text utilities inside internal views */
+html.theme-light .text-amber-200:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  color: #b45309 !important;
+}
+html.theme-light .text-red-300:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-red-200:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-rose-300:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  color: var(--ag-expense-color) !important;
+}
+html.theme-light .text-sky-300:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-blue-300:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  color: var(--ag-info-color) !important;
+}
+
+/* Preserve white text on solid semantic CTA buttons & overlays */
 .bg-blue-600.text-white,
+.bg-sky-600.text-white,
+.bg-indigo-600.text-white,
+.bg-violet-600.text-white,
 .bg-emerald-600.text-white,
 .bg-purple-600.text-white,
 .from-purple-500.text-white,
 .bg-red-600.text-white,
-.bg-amber-600.text-white {
+.bg-rose-600.text-white,
+.bg-rose-500.text-white,
+.bg-amber-600.text-white,
+.bg-orange-500.text-white,
+.bg-slate-600.text-white {
   color: #ffffff !important;
 }
 

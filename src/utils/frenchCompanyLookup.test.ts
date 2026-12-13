@@ -6,6 +6,7 @@ import {
   frenchDateToIso,
   isoToFrenchDate,
   mapFrenchApiCompanyResult,
+  resolveCompanyVatNumber,
 } from './frenchCompanyLookup';
 
 test('formatSiretDisplay formats 14-digit SIRET cleanly', () => {
@@ -14,7 +15,7 @@ test('formatSiretDisplay formats 14-digit SIRET cleanly', () => {
   assert.equal(formatSiretDisplay('ABC-123'), 'ABC-123');
 });
 
-test('mapFrenchApiCompanyResult parses API Gouv company payload including siege and dirigeant', () => {
+test('mapFrenchApiCompanyResult parses API Gouv company payload including siege, vatNumber, and dirigeant', () => {
   const parsed = mapFrenchApiCompanyResult({
     siren: '412890123',
     nom_complet: 'BCA AUTO ENCHERES',
@@ -42,9 +43,33 @@ test('mapFrenchApiCompanyResult parses API Gouv company payload including siege 
   assert.equal(parsed.address, '12 RUE DE LA REPUBLIQUE');
   assert.equal(parsed.postalCode, '77290');
   assert.equal(parsed.city, 'MITRY MORY');
+  assert.equal(parsed.vatNumber, 'FR72412890123');
   assert.equal(parsed.repLastName, 'MOREAU');
   assert.equal(parsed.repFirstName, 'CLAIRE');
   assert.equal(parsed.repRole, 'Présidente');
+});
+
+test('resolveCompanyVatNumber computes VAT from SIREN/SIRET and preserves existing VAT when lookup has none', () => {
+  assert.equal(
+    resolveCompanyVatNumber({ siret: '443 061 841 00047', siren: '443061841' }),
+    'FR64443061841'
+  );
+  assert.equal(
+    resolveCompanyVatNumber({ siret: '', siren: '443061841' }),
+    'FR64443061841'
+  );
+  assert.equal(
+    resolveCompanyVatNumber({ siret: '', siren: '', vatNumber: 'FR11222333444' }),
+    'FR11222333444'
+  );
+  assert.equal(
+    resolveCompanyVatNumber({ siret: '', siren: '' }, 'FR99123456789'),
+    'FR99123456789'
+  );
+  assert.equal(
+    resolveCompanyVatNumber({ siret: '', siren: '' }),
+    ''
+  );
 });
 
 test('French DD.MM.YYYY date helpers convert, mask, and validate calendar dates accurately', () => {

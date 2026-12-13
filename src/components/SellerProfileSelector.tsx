@@ -247,9 +247,9 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--secondary-foreground)]">
           {isPersonal ? (
-            <User className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <User className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
           ) : (
-            <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <Building2 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
           )}
           <span>
             {isPersonal
@@ -340,7 +340,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
           </div>
 
           {Object.values(inlineErrors).length > 0 && (
-            <p className="text-[11px] text-red-400">
+            <p className="text-[11px] text-[var(--ag-expense-color)]">
               {Object.values(inlineErrors)[0]}
             </p>
           )}
@@ -389,7 +389,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
                       onClick={() => setSex(sex === sx ? '' : sx)}
                       className={`h-8 rounded-lg text-xs font-bold border transition cursor-pointer ${
                         sex === sx
-                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/50'
+                          ? 'bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border-[var(--ag-info-color)]/50'
                           : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
                       }`}
                     >

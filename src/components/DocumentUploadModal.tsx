@@ -350,9 +350,9 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
 
         <form onSubmit={handleSaveDocument} {...FORM_NO_AUTOFILL_PROPS} className="overflow-y-auto p-4 space-y-4">
           {formErrors.length > 0 && (
-            <div className="bg-rose-500/10 border border-rose-500/40 rounded-xl p-3 space-y-1">
+            <div className="bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-xl p-3 space-y-1">
               {formErrors.map((err) => (
-                <div key={err} className="text-xs font-semibold text-rose-400">
+                <div key={err} className="text-xs font-semibold text-[var(--ag-expense-color)]">
                   • {getValidationText(err)}
                 </div>
               ))}
@@ -412,7 +412,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
               <div
                 data-testid="document-file-error"
                 role="alert"
-                className="flex items-center gap-2 bg-rose-500/10 border border-rose-500/40 rounded-xl px-3 py-2 text-xs font-semibold text-rose-400"
+                className="flex items-center gap-2 bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/40 rounded-xl px-3 py-2 text-xs font-semibold text-[var(--ag-expense-color)]"
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{fileError}</span>
@@ -581,7 +581,7 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
             {liveResolvedBinding.vehicleLabel && liveResolvedBinding.clientName && (
               <div
                 data-testid="autobound-notice"
-                className="flex items-center gap-2 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 rounded-lg px-2.5 py-1.5"
+                className="flex items-center gap-2 text-[11px] font-semibold text-[var(--ag-profit-color)] bg-[var(--ag-profit-color)]/10 border border-[var(--ag-profit-color)]/25 rounded-lg px-2.5 py-1.5"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span>

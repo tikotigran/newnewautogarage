@@ -194,7 +194,7 @@ export const AdminFeatureFlagsSection: React.FC<AdminFeatureFlagsSectionProps> =
                 key={item.key}
                 data-testid={`feature-flag-row-${item.key}`}
                 className={`p-4 md:px-5 md:py-4 grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 items-center transition ${
-                  enabled ? 'hover:bg-[var(--surface-muted)]/30' : 'bg-red-500/[0.03]'
+                  enabled ? 'hover:bg-[var(--surface-muted)]/30' : 'bg-[var(--ag-expense-color)]/[0.04]'
                 }`}
               >
                 <div className="md:col-span-4 space-y-1 min-w-0">
@@ -219,7 +219,7 @@ export const AdminFeatureFlagsSection: React.FC<AdminFeatureFlagsSectionProps> =
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                       enabled
                         ? 'bg-[var(--success)]/12 text-[var(--success)] border-[var(--success)]/30'
-                        : 'bg-red-500/12 text-red-500 border-red-500/30'
+                        : 'bg-[var(--ag-expense-color)]/12 text-[var(--ag-expense-color)] border-[var(--ag-expense-color)]/30'
                     }`}
                   >
                     {enabled ? (

@@ -301,7 +301,7 @@ export const FrenchDateInput: React.FC<FrenchDateInputProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-rose-500 cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] cursor-pointer"
             >
               <X className="w-3 h-3" />
               <span>{L('Effacer', 'Очистить', 'Մաքրել', 'გასუფთავება')}</span>
