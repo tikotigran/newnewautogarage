@@ -76,7 +76,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
       className="group bg-[var(--card)] rounded-[var(--ag-card-radius)] ag-card-surface border border-[var(--border)] hover:border-[var(--primary)] shadow-sm transition-all duration-300 overflow-hidden flex flex-col cursor-pointer"
     >
       {/* Top Image Preview with Overlaid Badges */}
-      <div className="relative h-32 w-full bg-[var(--background)] overflow-hidden">
+      <div className="relative h-48 md:h-32 w-full bg-[var(--background)] overflow-hidden">
         {hasPhoto ? (
           <img
             src={photoUrl}
@@ -92,7 +92,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
         <div className="absolute top-2.5 left-2.5">
           <span className="inline-flex rounded-full bg-[var(--card)]/90 backdrop-blur-md shadow-sm">
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusBadge.bg}`}
+              className={`inline-flex items-center gap-1.5 md:gap-1 px-2.5 py-1 md:px-2 md:py-0.5 rounded-full text-xs md:text-[11px] font-semibold border ${statusBadge.bg}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`}></span>
               {statusBadge.label}
@@ -103,23 +103,23 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
         {/* Registration Number tag */}
         {vehicle.registrationNumber && (
           <div className="absolute top-2.5 right-2.5">
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[var(--card)]/92 text-[var(--foreground)] border border-[var(--border)] shadow backdrop-blur-sm">
+            <span className="px-2.5 py-1 md:px-2 md:py-0.5 rounded-md text-[11px] md:text-[10px] font-mono font-bold bg-[var(--card)]/92 text-[var(--foreground)] border border-[var(--border)] shadow backdrop-blur-sm">
               {vehicle.registrationNumber}
             </span>
           </div>
         )}
 
         {/* Bottom overlay: Make, Model & Year */}
-        <div className="absolute bottom-2 left-2.5 right-2.5 flex items-end justify-between gap-2">
+        <div className="absolute bottom-2.5 md:bottom-2 left-3 md:left-2.5 right-3 md:right-2.5 flex items-end justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-bold !text-white tracking-tight truncate group-hover:text-[var(--primary)] transition-colors">
+            <h3 className="text-base md:text-sm lg:text-base font-bold !text-white tracking-tight truncate group-hover:text-[var(--primary)] transition-colors">
               {formatVehicleDisplayName(vehicle.make, vehicle.model)}
             </h3>
-            <p className="text-[11px] !text-slate-200 font-medium truncate">
+            <p className="text-xs md:text-[11px] !text-slate-200 font-medium truncate">
               {vehicle.trim || 'Standard'}
             </p>
           </div>
-          <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow shrink-0">
+          <span className="px-2 py-0.5 md:px-1.5 rounded text-xs md:text-[11px] font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow shrink-0">
             {vehicle.year}
           </span>
         </div>
@@ -146,7 +146,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
         {/* Investment Breakdown: Purchase Price, Expenses & Total Invested (hidden when Employee has no finance access) */}
         {!hideOwnerFinances ? (
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-xs md:text-[11px]">
               <span className="text-[var(--muted-foreground)]">{t('cardPurchase')}</span>
               <span className="text-[var(--foreground)] font-semibold tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices} testId={`card-purchase-${vehicle.id}`}>
@@ -155,7 +155,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
               </span>
             </div>
 
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-xs md:text-[11px]">
               <span className="text-[var(--muted-foreground)]">{t('cardExpenses')}</span>
               <span className="text-[var(--secondary-foreground)] font-semibold tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices} testId={`card-expenses-${vehicle.id}`}>
@@ -164,7 +164,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
               </span>
             </div>
 
-            <div className="pt-1.5 mt-1 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs">
+            <div className="pt-1.5 mt-1 border-t border-dashed border-[var(--border)] flex items-center justify-between text-sm md:text-xs">
               <span className="text-[var(--foreground)] font-bold">{t('cardTotalInvested')}</span>
               <span className="text-[var(--primary)] font-extrabold tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices} testId={`card-invested-${vehicle.id}`}>
@@ -176,7 +176,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
         ) : Number(vehicle.targetSalePrice) > 0 ? (
           <div
             data-testid={`card-target-sale-price-${vehicle.id}`}
-            className="pt-1.5 mt-0.5 border-t border-dashed border-[var(--border)] flex items-center justify-between text-xs"
+            className="pt-1.5 mt-0.5 border-t border-dashed border-[var(--border)] flex items-center justify-between text-sm md:text-xs"
           >
             <span className="text-[var(--muted-foreground)] font-medium">
               {t('targetSalePrice')}
@@ -204,7 +204,7 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
                 }
               }}
               options={statusOptions}
-              triggerClassName="text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2 py-1 border border-[var(--border)] max-w-[132px]"
+              triggerClassName="text-xs md:text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] rounded-lg px-2.5 py-1.5 md:px-2 md:py-1 border border-[var(--border)] max-w-[148px] md:max-w-[132px]"
             />
           ) : (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]">
@@ -223,9 +223,9 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
                 }}
                 aria-label={`${t('editVehicleTitle')}: ${vehicle.make} ${vehicle.model}`}
                 title={t('editVehicleTitle')}
-                className="p-1.5 rounded-lg bg-[var(--surface-muted)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-[var(--border)] transition"
+                className="p-2 md:p-1.5 rounded-lg bg-[var(--surface-muted)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-[var(--border)] transition"
               >
-                <Edit className="w-3 h-3" />
+                <Edit className="w-3.5 h-3.5 md:w-3 md:h-3" />
               </button>
             )}
             <button
@@ -234,10 +234,10 @@ export const VehicleCard: React.FC<VehicleCardProps> = ({
                 e.stopPropagation();
                 onSelect(vehicle);
               }}
-              className="flex items-center gap-1 text-[11px] font-bold text-[var(--primary)] transition-colors whitespace-nowrap"
+              className="flex items-center gap-1 text-xs md:text-[11px] font-bold text-[var(--primary)] transition-colors whitespace-nowrap py-1 md:py-0"
             >
               <span>{t('dossierBtn')}</span>
-              <ArrowRight className="w-3 h-3 transform group-hover:translate-x-0.5 transition-transform" />
+              <ArrowRight className="w-3.5 h-3.5 md:w-3 md:h-3 transform group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
         </div>

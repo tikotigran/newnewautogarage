@@ -73,6 +73,11 @@ import {
 } from '../utils/voStatusUtils';
 import { normalizeExpenseTemplates } from '../utils/expenseTemplatesUtils';
 import {
+  sanitizeCustomEquipments,
+  sanitizeEquipmentTemplates,
+} from '../utils/vehicleEquipmentCatalog';
+import { sanitizeRepairTemplates } from '../utils/completedRepairsUtils';
+import {
   removePublicListing,
   syncVehicleToPublicListing,
 } from './publicShowroomService';
@@ -170,6 +175,9 @@ export const DEFAULT_GARAGE_SETTINGS: GarageSettings = {
   isCalculationHistory: [],
   taxAuditHistory: [],
   hideSensitivePrices: false,
+  equipmentTemplates: [],
+  customEquipments: [],
+  completedRepairTemplates: [],
 };
 
 export function getDefaultTaxRateForRegime(regime?: TaxRegime): number {
@@ -275,6 +283,9 @@ function hydrateGarageSettings(raw: Partial<GarageSettings>, targetId: string): 
     taxAuditHistory: Array.isArray(mergedBase.taxAuditHistory) ? mergedBase.taxAuditHistory : [],
     hideSensitivePrices: Boolean(mergedBase.hideSensitivePrices),
     expenseTemplates: normalizeExpenseTemplates(mergedBase.expenseTemplates),
+    equipmentTemplates: sanitizeEquipmentTemplates(mergedBase.equipmentTemplates),
+    customEquipments: sanitizeCustomEquipments(mergedBase.customEquipments),
+    completedRepairTemplates: sanitizeRepairTemplates(mergedBase.completedRepairTemplates),
   };
 
   return syncSellerProfileArraysToSettings(
@@ -409,6 +420,18 @@ export async function fetchGarageSettingsFromCloud(
         } else if (cloudData.selectedBrandPaletteId === undefined) {
           rawForHydration.selectedBrandPaletteId = local.selectedBrandPaletteId;
         }
+        if (cloudData.equipmentTemplates === undefined && Array.isArray(local.equipmentTemplates)) {
+          rawForHydration.equipmentTemplates = local.equipmentTemplates;
+        }
+        if (cloudData.customEquipments === undefined && Array.isArray(local.customEquipments)) {
+          rawForHydration.customEquipments = local.customEquipments;
+        }
+        if (
+          cloudData.completedRepairTemplates === undefined &&
+          Array.isArray(local.completedRepairTemplates)
+        ) {
+          rawForHydration.completedRepairTemplates = local.completedRepairTemplates;
+        }
         const merged = hydrateGarageSettings(rawForHydration, targetId);
         const localSerialized = JSON.stringify(local);
         const mergedSerialized = JSON.stringify(merged);
@@ -542,6 +565,8 @@ export async function saveGarageSettings(
         : [],
       hideSensitivePrices: Boolean(settings.hideSensitivePrices),
       expenseTemplates: normalizeExpenseTemplates(settings.expenseTemplates),
+      equipmentTemplates: sanitizeEquipmentTemplates(settings.equipmentTemplates),
+      customEquipments: sanitizeCustomEquipments(settings.customEquipments),
     },
     businessProfiles,
     personalProfiles

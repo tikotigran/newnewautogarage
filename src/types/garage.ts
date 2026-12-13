@@ -1,3 +1,9 @@
+import type {
+  CustomEquipmentOption,
+  EquipmentTemplate,
+} from '../utils/vehicleEquipmentCatalog';
+import type { CompletedRepairTemplate } from '../utils/completedRepairsUtils';
+
 export type SystemVehicleStatus = 'preparation' | 'repair' | 'for_sale' | 'sold';
 
 export type VehicleStatus = SystemVehicleStatus | (string & {});
@@ -253,6 +259,9 @@ export interface GarageSettings {
   hideSensitivePrices?: boolean;
   billingRates?: BillingLaborRates;
   expenseTemplates?: ExpenseTemplateItem[];
+  equipmentTemplates?: EquipmentTemplate[];
+  customEquipments?: CustomEquipmentOption[];
+  completedRepairTemplates?: CompletedRepairTemplate[];
   publicShowroom?: PublicShowroomSettings;
   updatedAt?: string;
 }

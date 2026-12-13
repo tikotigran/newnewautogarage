@@ -40,8 +40,11 @@ import {
 } from '../../utils/publicShowroomUtils';
 import {
   groupEquipmentsByCategory,
-  sanitizeStringList,
 } from '../../utils/vehicleEquipmentCatalog';
+import {
+  parseCompletedRepairEntry,
+  sanitizeCompletedRepairsList,
+} from '../../utils/completedRepairsUtils';
 
 interface PublicVehicleDetailPageProps {
   listingId: string;
@@ -269,9 +272,10 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
 
   // Left-side Caractéristiques block: unique non-empty fields only (zero duplication with right summary card)
   const technicalSpecRows = buildPublicVehicleTechnicalRows(listing);
-  const completedRepairs = listing ? sanitizeStringList(listing.completedRepairs, 30, 60) : [];
+  const completedRepairs = listing
+    ? sanitizeCompletedRepairsList(listing.completedRepairs, 30, 100)
+    : [];
   const equipmentGroups = listing ? groupEquipmentsByCategory(listing.equipments) : [];
-  const totalEquipmentsCount = equipmentGroups.reduce((acc, g) => acc + g.items.length, 0);
 
   return (
     <div
@@ -629,25 +633,28 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                 data-testid="public-detail-completed-repairs"
                 className="lg:col-span-7 lg:col-start-1 bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-3"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5">
-                    <Wrench className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Réparations effectuées</span>
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-md bg-stone-100 text-slate-700 text-[11px] font-bold tabular-nums">
-                    {completedRepairs.length}
-                  </span>
-                </div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 inline-flex items-center gap-1.5">
+                  <Wrench className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Réparations effectuées</span>
+                </h2>
                 <div className="flex flex-wrap gap-2">
-                  {completedRepairs.map((item) => (
-                    <span
-                      key={item}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-slate-800"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span>{item}</span>
-                    </span>
-                  ))}
+                  {completedRepairs.map((item) => {
+                    const parsed = parseCompletedRepairEntry(item, 'fr');
+                    return (
+                      <span
+                        key={item}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-slate-800"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>{parsed.label}</span>
+                        {parsed.displayDate && (
+                          <span className="text-[11px] font-medium text-slate-500 border-l border-stone-200 pl-1.5 tabular-nums">
+                            {parsed.displayDate}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -658,14 +665,9 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                 data-testid="public-detail-equipments"
                 className="lg:col-span-7 lg:col-start-1 bg-white border border-stone-200 rounded-2xl p-5 shadow-xs space-y-4"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Équipements et options
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-md bg-stone-100 text-slate-700 text-[11px] font-bold tabular-nums">
-                    {totalEquipmentsCount}
-                  </span>
-                </div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Équipements et options
+                </h2>
 
                 <div className="space-y-4">
                   {equipmentGroups.map((group) => (
@@ -674,11 +676,8 @@ export const PublicVehicleDetailPage: React.FC<PublicVehicleDetailPageProps> = (
                       data-testid={`public-detail-equipment-group-${group.category}`}
                       className="space-y-2"
                     >
-                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-100">
+                      <div className="pb-1.5 border-b border-stone-100">
                         <h3 className="text-xs font-bold text-slate-900">{group.category}</h3>
-                        <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                          {group.items.length}
-                        </span>
                       </div>
                       <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
                         {group.items.map((option) => (

@@ -135,15 +135,17 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
       <button
         type="button"
         data-testid="global-quick-create-btn"
+        aria-label={triggerLabel}
+        title={triggerLabel}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
+        className="inline-flex items-center justify-center gap-1.5 h-9 w-9 md:w-auto px-0 md:px-3.5 md:py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
       >
         <Plus className="w-4 h-4 shrink-0" />
-        <span>{triggerLabel}</span>
+        <span className="hidden md:inline">{triggerLabel}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
+          className={`hidden md:block w-3.5 h-3.5 shrink-0 transition-transform duration-150 ${
             isOpen ? 'rotate-180' : ''
           }`}
         />

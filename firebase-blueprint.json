@@ -248,6 +248,9 @@
         "personalProfiles": { "type": "array", "description": "Saved reusable personal (Particulier) seller profiles" },
         "isCalculationHistory": { "type": "array", "description": "Recorded annual corporate IS calculation history" },
         "taxAuditHistory": { "type": "array", "description": "Audit log of tax settings modifications" },
+        "equipmentTemplates": { "type": "array", "description": "Saved vehicle equipment/option templates (custom + default overrides/tombstones)" },
+        "customEquipments": { "type": "array", "description": "Owner-defined custom equipment options grouped by category" },
+        "completedRepairTemplates": { "type": "array", "description": "Saved vehicle completed repair templates (custom + default overrides/tombstones)" },
         "hideSensitivePrices": { "type": "boolean", "description": "Client-showcase privacy mode hiding purchase prices, expenses, cost basis, and profit behind a blur toggle" },
         "billingRates": { "type": "object", "description": "Workshop labor hourly rates (T1, T2, T3), default VAT %, and invoice due days" }
       },

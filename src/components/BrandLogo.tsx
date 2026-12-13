@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import voLogoAsset from '../assets/vo-logo.png';
 
-export const APP_LOGO_SRC = voLogoAsset;
+export const APP_LOGO_SRC =
+  '/assets/aistudio/Gemini_Generated_Image_mpuek6mpuek6mpue_c5346c7d.jfif';
 
 interface BrandLogoProps {
   alt?: string;
@@ -30,7 +30,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         data-testid={testId}
         role="img"
         aria-label={alt}
-        className={`${SIZE_CLASSES[size]} bg-[#F19504] border border-white/15 shadow-sm shrink-0 select-none flex items-center justify-center ${className}`}
+        className={`${SIZE_CLASSES[size]} bg-black border border-white/15 shadow-sm shrink-0 select-none flex items-center justify-center ${className}`}
       >
         <svg viewBox="0 0 100 100" className="w-[78%] h-[78%]" aria-hidden="true">
           <path
@@ -48,7 +48,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
       alt={alt}
       data-testid={testId}
       onError={() => setImgFailed(true)}
-      className={`${SIZE_CLASSES[size]} object-cover bg-[#F19504] border border-white/15 shadow-sm shrink-0 select-none ${className}`}
+      className={`${SIZE_CLASSES[size]} object-cover bg-black border border-white/15 shadow-sm shrink-0 select-none ${className}`}
     />
   );
 };

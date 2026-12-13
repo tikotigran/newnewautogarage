@@ -26,6 +26,8 @@ import {
   BellRing,
   ListFilter,
   Store,
+  ChevronDown,
+  Contact,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -45,6 +47,14 @@ import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
 import { resolveDisplayTab, type SettingsTab } from './Settings';
 import { BrandLogo } from './BrandLogo';
+import {
+  isContactsActiveView,
+  isDocsLegalActiveView,
+  isGearMenuActiveView,
+  resolveSidebarSectionVisibility,
+  type ContactsNavTarget,
+  type DocsLegalNavTarget,
+} from '../utils/sidebarNavUtils';
 
 export type SidebarNavTarget =
   | 'inventory'
@@ -106,6 +116,8 @@ interface SidebarProps {
   activeTeamSession?: ActiveTeamSession | null;
   teamPermissions?: TeamPermissions;
   canViewOwnerFinances?: boolean;
+  publicShowroomUrl?: string | null;
+  onOpenPublicShowroom?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -137,10 +149,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeTeamSession = null,
   teamPermissions,
   canViewOwnerFinances,
+  publicShowroomUrl = null,
+  onOpenPublicShowroom,
 }) => {
   const { lang, t, getTextStyle } = useI18n();
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
   const [mobileProfileOpen, setMobileProfileOpen] = useState(false);
+  const [desktopGearOpen, setDesktopGearOpen] = useState(false);
+  const [mobileGearOpen, setMobileGearOpen] = useState(false);
+  const [desktopContactsOpen, setDesktopContactsOpen] = useState(() =>
+    isContactsActiveView(activeView)
+  );
+  const [mobileContactsOpen, setMobileContactsOpen] = useState(() =>
+    isContactsActiveView(activeView)
+  );
+  const [collapsedContactsPopover, setCollapsedContactsPopover] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const [desktopDocsOpen, setDesktopDocsOpen] = useState(() => isDocsLegalActiveView(activeView));
+  const [mobileDocsOpen, setMobileDocsOpen] = useState(() => isDocsLegalActiveView(activeView));
+  const [collapsedDocsPopover, setCollapsedDocsPopover] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
   const [hoveredTooltip, setHoveredTooltip] = useState<{
     label: string;
     x: number;
@@ -148,19 +180,58 @@ export const Sidebar: React.FC<SidebarProps> = ({
   } | null>(null);
   const desktopProfileRef = useRef<HTMLDivElement | null>(null);
   const mobileProfileRef = useRef<HTMLDivElement | null>(null);
+  const desktopGearRef = useRef<HTMLDivElement | null>(null);
+  const mobileGearRef = useRef<HTMLDivElement | null>(null);
+  const collapsedContactsRef = useRef<HTMLDivElement | null>(null);
+  const collapsedDocsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!isCollapsed || desktopProfileOpen) {
+    if (isContactsActiveView(activeView)) {
+      setDesktopContactsOpen(true);
+      setMobileContactsOpen(true);
+    }
+    if (isDocsLegalActiveView(activeView)) {
+      setDesktopDocsOpen(true);
+      setMobileDocsOpen(true);
+    }
+  }, [activeView]);
+
+  useEffect(() => {
+    if (
+      !isCollapsed ||
+      desktopProfileOpen ||
+      desktopGearOpen ||
+      collapsedContactsPopover ||
+      collapsedDocsPopover
+    ) {
       setHoveredTooltip(null);
     }
-  }, [isCollapsed, desktopProfileOpen]);
+    if (!isCollapsed) {
+      setCollapsedContactsPopover(null);
+      setCollapsedDocsPopover(null);
+    }
+  }, [
+    isCollapsed,
+    desktopProfileOpen,
+    desktopGearOpen,
+    collapsedContactsPopover,
+    collapsedDocsPopover,
+  ]);
 
   const showCollapsedTooltip = (
     e: React.MouseEvent<HTMLElement> | React.FocusEvent<HTMLElement>,
     label: string,
     collapsed: boolean
   ) => {
-    if (!collapsed || desktopProfileOpen) return;
+    if (
+      !collapsed ||
+      desktopProfileOpen ||
+      desktopGearOpen ||
+      collapsedContactsPopover ||
+      collapsedDocsPopover
+    ) {
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     setHoveredTooltip({
       label,
@@ -176,11 +247,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     if (!mobileOpen) {
       setMobileProfileOpen(false);
+      setMobileGearOpen(false);
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (mobileProfileOpen) {
+        if (mobileGearOpen) {
+          setMobileGearOpen(false);
+        } else if (mobileProfileOpen) {
           setMobileProfileOpen(false);
         } else {
           onCloseMobile();
@@ -189,7 +263,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [mobileOpen, mobileProfileOpen, onCloseMobile]);
+  }, [mobileOpen, mobileProfileOpen, mobileGearOpen, onCloseMobile]);
 
   useEffect(() => {
     if (!desktopProfileOpen) return;
@@ -219,6 +293,79 @@ export const Sidebar: React.FC<SidebarProps> = ({
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [mobileProfileOpen]);
+
+  useEffect(() => {
+    if (!desktopGearOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (desktopGearRef.current && !desktopGearRef.current.contains(e.target as Node)) {
+        setDesktopGearOpen(false);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDesktopGearOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [desktopGearOpen]);
+
+  useEffect(() => {
+    if (!mobileGearOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (mobileGearRef.current && !mobileGearRef.current.contains(e.target as Node)) {
+        setMobileGearOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [mobileGearOpen]);
+
+  useEffect(() => {
+    if (!collapsedContactsPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-testid="sidebar-collapsed-contacts-trigger"]')) {
+        return;
+      }
+      if (collapsedContactsRef.current && !collapsedContactsRef.current.contains(target as Node)) {
+        setCollapsedContactsPopover(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCollapsedContactsPopover(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [collapsedContactsPopover]);
+
+  useEffect(() => {
+    if (!collapsedDocsPopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-testid="sidebar-collapsed-docs-trigger"]')) {
+        return;
+      }
+      if (collapsedDocsRef.current && !collapsedDocsRef.current.contains(target as Node)) {
+        setCollapsedDocsPopover(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCollapsedDocsPopover(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [collapsedDocsPopover]);
 
   const isEmployee = isEmployeeSession(activeTeamSession);
   const perms: TeamPermissions = isEmployee
@@ -264,17 +411,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
     : null;
   const hasOpenedGarage = hasOpenGarageWorkspace(featureFlags.multiGarage, activeGarageId);
 
-  const navItems: {
+  const sectionVisibility = resolveSidebarSectionVisibility({
+    hasOpenedGarage,
+    featureFlags,
+    isEmployee,
+    isSuperAdmin,
+    canSeeOwnerFinances,
+    permissions: perms,
+  });
+
+  type NavItemEntry = {
     id: SidebarNavTarget;
     label: string;
     icon: React.ReactNode;
     active: boolean;
     visible: boolean;
-    accentAdmin?: boolean;
     badgeCount?: number;
     badgeText?: string;
     dividerBefore?: boolean;
-  }[] = [
+  };
+
+  const preContactsNavItems: NavItemEntry[] = [
     {
       id: 'inventory',
       label: t('navInventory'),
@@ -289,32 +446,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       active: activeView === 'analytics',
       visible: hasOpenedGarage && featureFlags.expenseAnalytics && canSeeOwnerFinances,
     },
-    {
-      id: 'suppliers',
-      label: t('navSuppliers'),
-      icon: <Handshake className="w-4 h-4 shrink-0" />,
-      active: activeView === 'suppliers',
-      visible: hasOpenedGarage && featureFlags.suppliersModule && canSeeOwnerFinances,
-    },
-    {
-      id: 'clients',
-      label: t('navClients'),
-      icon: <Users className="w-4 h-4 shrink-0" />,
-      active: activeView === 'clients',
-      visible: hasOpenedGarage,
-    },
+  ];
+  const visiblePreContactsNavItems = preContactsNavItems.filter((item) => item.visible);
+
+  const postContactsNavItems: NavItemEntry[] = [
     {
       id: 'billing',
       label: t('navBilling'),
       icon: <Receipt className="w-4 h-4 shrink-0" />,
       active: activeView === 'billing',
-      visible: hasOpenedGarage && perms.canCreateDocsAndWarranty,
-    },
-    {
-      id: 'warranty',
-      label: t('navWarranty'),
-      icon: <Award className="w-4 h-4 shrink-0" />,
-      active: activeView === 'warranty',
       visible: hasOpenedGarage && perms.canCreateDocsAndWarranty,
     },
     {
@@ -324,59 +464,111 @@ export const Sidebar: React.FC<SidebarProps> = ({
       active: activeView === 'reminders',
       visible: hasOpenedGarage && perms.canUseChecklistAndReminders,
     },
-    {
-      id: 'documents',
-      label: t('navDocuments'),
-      icon: <FileText className="w-4 h-4 shrink-0" />,
-      active: activeView === 'documents',
-      visible: hasOpenedGarage && featureFlags.documentsModule,
-    },
-    {
-      id: 'police_book',
-      label: t('navPoliceBook'),
-      icon: <BookOpenCheck className="w-4 h-4 shrink-0" />,
-      active: activeView === 'police_book',
-      visible: hasOpenedGarage && canSeeOwnerFinances,
-    },
-    {
-      id: 'exports',
-      label: t('navExportsBackup'),
-      icon: <DatabaseBackup className="w-4 h-4 shrink-0" />,
-      active: activeView === 'exports',
-      visible: hasOpenedGarage && featureFlags.exportsBackup && canSeeOwnerFinances,
-    },
-    {
-      id: 'showroom',
-      label: pickLocalized(lang, {
-        fr: 'Site Vitrine',
-        ru: 'Сайт-витрина',
-        hy: 'Ցուցափեղկ կայք',
-        ka: 'ვიტრინა საიტი',
-      }),
-      icon: <Store className="w-4 h-4 shrink-0" />,
-      active: activeView === 'showroom',
-      visible: hasOpenedGarage && (!isEmployee || Boolean(perms.canEditAndSellVehicles)),
-    },
-    {
-      id: 'admin',
-      label: t('navSuperAdmin'),
-      icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
-      active: activeView === 'admin',
-      visible: isSuperAdmin && !isEmployee,
-      accentAdmin: true,
-    },
-    {
-      id: 'sold_vehicles',
-      label: t('navSoldVehicles'),
-      icon: <Archive className="w-4 h-4 shrink-0" />,
-      active: activeView === 'sold_vehicles',
-      visible: hasOpenedGarage,
-      dividerBefore: true,
-    },
   ];
-  const visibleNavItems = navItems.filter((item) => item.visible);
+  const visiblePostContactsNavItems = postContactsNavItems.filter((item) => item.visible);
+
+  const contactsGroupLabel = pickLocalized(lang, {
+    fr: 'Contacts',
+    ru: 'Контакты',
+    hy: 'Կոնտակտներ',
+    ka: 'კონტაქტები',
+  });
+
+  const contactsSubItems: {
+    id: ContactsNavTarget;
+    label: string;
+    icon: React.ReactNode;
+    active: boolean;
+  }[] = sectionVisibility.visibleContactsIds.map((id) => {
+    if (id === 'clients') {
+      return {
+        id,
+        label: t('navClients'),
+        icon: <Users className="w-3.5 h-3.5 shrink-0" />,
+        active: activeView === 'clients',
+      };
+    }
+    return {
+      id: 'suppliers',
+      label: t('navSuppliers'),
+      icon: <Handshake className="w-3.5 h-3.5 shrink-0" />,
+      active: activeView === 'suppliers',
+    };
+  });
+
+  const docsLegalLabel = pickLocalized(lang, {
+    fr: 'Documents & Loi',
+    ru: 'Документы и закон',
+    hy: 'Փաստաթղթեր և օրենք',
+    ka: 'დოკუმენტები და კანონი',
+  });
+
+  const docsLegalSubItems: {
+    id: DocsLegalNavTarget;
+    label: string;
+    icon: React.ReactNode;
+    active: boolean;
+  }[] = sectionVisibility.visibleDocsLegalIds.map((id) => {
+    if (id === 'documents') {
+      return {
+        id,
+        label: t('navDocuments'),
+        icon: <FileText className="w-3.5 h-3.5 shrink-0" />,
+        active: activeView === 'documents',
+      };
+    }
+    if (id === 'police_book') {
+      return {
+        id,
+        label: t('navPoliceBook'),
+        icon: <BookOpenCheck className="w-3.5 h-3.5 shrink-0" />,
+        active: activeView === 'police_book',
+      };
+    }
+    return {
+      id: 'warranty',
+      label: t('navWarranty'),
+      icon: <Award className="w-3.5 h-3.5 shrink-0" />,
+      active: activeView === 'warranty',
+    };
+  });
+
+  const showroomNavLabel = pickLocalized(lang, {
+    fr: 'Site Vitrine',
+    ru: 'Сайт-витрина',
+    hy: 'Ցուցափեղկ կայք',
+    ka: 'ვიტრინა საიტი',
+  });
+
+  const openShowroomSiteLabel = pickLocalized(lang, {
+    fr: 'Ouvrir le site vitrine',
+    ru: 'Открыть витрину',
+    hy: 'Բացել կայքը',
+    ka: 'საიტის გახსნა',
+  });
+
+  const soldVehiclesNavItem = {
+    id: 'sold_vehicles' as SidebarNavTarget,
+    label: t('navSoldVehicles'),
+    icon: <Archive className="w-4 h-4 shrink-0" />,
+    active: activeView === 'sold_vehicles',
+    visible: sectionVisibility.showSoldVehiclesItem,
+    dividerBefore: true,
+  };
+
+  const hasAnyVisibleNavSection =
+    visiblePreContactsNavItems.length > 0 ||
+    sectionVisibility.showContactsGroup ||
+    visiblePostContactsNavItems.length > 0 ||
+    sectionVisibility.showDocsLegalGroup ||
+    sectionVisibility.showShowroomItem ||
+    soldVehiclesNavItem.visible;
 
   const handleItemClick = (target: SidebarNavTarget, isMobileDrawer: boolean) => {
+    setCollapsedContactsPopover(null);
+    setCollapsedDocsPopover(null);
+    setDesktopGearOpen(false);
+    setMobileGearOpen(false);
     if (
       (isEmployee && (target === 'settings' || target === 'admin')) ||
       (isEmployee && target === 'showroom' && !perms.canEditAndSellVehicles)
@@ -397,6 +589,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
     const profileOpen = isMobileDrawer ? mobileProfileOpen : desktopProfileOpen;
     const setProfileOpen = isMobileDrawer ? setMobileProfileOpen : setDesktopProfileOpen;
     const profileContainerRef = isMobileDrawer ? mobileProfileRef : desktopProfileRef;
+    const gearOpen = isMobileDrawer ? mobileGearOpen : desktopGearOpen;
+    const setGearOpen = isMobileDrawer ? setMobileGearOpen : setDesktopGearOpen;
+    const gearContainerRef = isMobileDrawer ? mobileGearRef : desktopGearRef;
+    const contactsOpen = isMobileDrawer ? mobileContactsOpen : desktopContactsOpen;
+    const setContactsOpen = isMobileDrawer ? setMobileContactsOpen : setDesktopContactsOpen;
+    const docsOpen = isMobileDrawer ? mobileDocsOpen : desktopDocsOpen;
+    const setDocsOpen = isMobileDrawer ? setMobileDocsOpen : setDesktopDocsOpen;
 
     const iconHoverClass = 'hover:bg-[var(--ag-sidebar-text)]/10';
     const rowHoverClass = 'hover:bg-[var(--ag-sidebar-text)]/10';
@@ -654,6 +853,92 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{logoutLabel}</span>
         </button>
+      </div>
+    );
+
+    const adminTabHref =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}/?view=admin`
+        : '/?view=admin';
+
+    const renderGearPopover = (positionClass: string) => (
+      <div
+        role="menu"
+        data-testid={
+          isMobileDrawer ? 'sidebar-mobile-gear-popover' : 'sidebar-gear-popover'
+        }
+        className={`${positionClass} rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-60 z-50 space-y-0.5`}
+      >
+        {sectionVisibility.visibleGearMenuIds.includes('settings') && (
+          <button
+            type="button"
+            role="menuitem"
+            data-testid={
+              isMobileDrawer ? 'sidebar-mobile-gear-settings-btn' : 'sidebar-gear-settings-btn'
+            }
+            onClick={() => {
+              setGearOpen(false);
+              handleItemClick('settings', isMobileDrawer);
+            }}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
+              activeView === 'settings'
+                ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
+                : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+            }`}
+          >
+            <Settings className="w-3.5 h-3.5 shrink-0 text-[var(--ag-sidebar-accent)]" />
+            <span className="truncate flex-1">{t('navGarageSettings')}</span>
+          </button>
+        )}
+
+        {sectionVisibility.visibleGearMenuIds.includes('exports') && (
+          <button
+            type="button"
+            role="menuitem"
+            data-testid={
+              isMobileDrawer ? 'sidebar-mobile-gear-exports-btn' : 'sidebar-gear-exports-btn'
+            }
+            onClick={() => {
+              setGearOpen(false);
+              handleItemClick('exports', isMobileDrawer);
+            }}
+            className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
+              activeView === 'exports'
+                ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
+                : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+            }`}
+          >
+            <DatabaseBackup className="w-3.5 h-3.5 shrink-0 text-[var(--ag-sidebar-accent)]" />
+            <span className="truncate flex-1">{t('navExportsBackup')}</span>
+          </button>
+        )}
+
+        {sectionVisibility.visibleGearMenuIds.includes('admin') && (
+          <>
+            {sectionVisibility.visibleGearMenuIds.length > 1 && (
+              <div className="border-t border-[var(--ag-sidebar-border)] my-1" />
+            )}
+            <a
+              href={adminTabHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              role="menuitem"
+              data-testid={
+                isMobileDrawer ? 'sidebar-mobile-gear-admin-btn' : 'sidebar-gear-admin-btn'
+              }
+              onClick={() => {
+                setGearOpen(false);
+                hideCollapsedTooltip();
+                if (isMobileDrawer) onCloseMobile();
+              }}
+              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-[var(--ag-sidebar-accent)] hover:bg-[var(--ag-sidebar-text)]/10 transition"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate flex-1 text-left">{t('navSuperAdmin')}</span>
+              <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
+            </a>
+          </>
+        )}
       </div>
     );
 
@@ -1013,164 +1298,476 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 : 'pl-3 pr-0 -mr-px pt-2 pb-4 space-y-0.5'
             }`}
           >
-            {!collapsed && visibleNavItems.length > 0 && (
+            {!collapsed && hasAnyVisibleNavSection && (
               <div className="px-2 pr-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
                 {t('navSectionLabel')}
               </div>
             )}
 
-            {visibleNavItems.map((item) => {
-                if (item.id === 'admin') {
-                  const adminTabHref =
-                    typeof window !== 'undefined'
-                      ? `${window.location.origin}/?view=admin`
-                      : '/?view=admin';
-                  const linkClass = collapsed
-                    ? item.active
-                      ? 'ag-sidebar-tab-active z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors'
-                      : `mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors text-[var(--ag-sidebar-accent)] ${iconHoverClass}`
-                    : isMobileDrawer
-                    ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors ${
-                        item.active
-                          ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
-                          : 'text-[var(--ag-sidebar-accent)] hover:bg-[var(--ag-sidebar-text)]/10'
-                      }`
-                    : item.active
-                    ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors'
-                    : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors text-[var(--ag-sidebar-accent)] hover:bg-[var(--ag-sidebar-text)]/10';
+            {visiblePreContactsNavItems.map((item) => {
+              const tooltipLabel =
+                typeof item.badgeCount === 'number'
+                  ? `${item.label} (${item.badgeCount})`
+                  : item.label;
 
-                  return (
-                    <a
-                      key={item.id}
-                      href={adminTabHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
+              const navButtonClass = collapsed
+                ? item.active
+                  ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
+                  : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                : isMobileDrawer
+                ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    item.active
+                      ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
+                      : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                  }`
+                : item.active
+                ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors cursor-pointer'
+                : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10';
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={
+                    isMobileDrawer ? `sidebar-mobile-nav-${item.id}` : `sidebar-nav-${item.id}`
+                  }
+                  onClick={() => handleItemClick(item.id, isMobileDrawer)}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, tooltipLabel, collapsed)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) => showCollapsedTooltip(e, tooltipLabel, collapsed)}
+                  onBlur={hideCollapsedTooltip}
+                  aria-label={collapsed ? tooltipLabel : undefined}
+                  className={navButtonClass}
+                >
+                  {item.icon}
+                  {!collapsed && (
+                    <span className="truncate flex-1 text-left">{item.label}</span>
+                  )}
+                </button>
+              );
+            })}
+
+            {/* Contacts Dropdown Group (Clients, Suppliers & Purchases) */}
+            {sectionVisibility.showContactsGroup && (
+              collapsed ? (
+                <button
+                  type="button"
+                  data-testid="sidebar-collapsed-contacts-trigger"
+                  onClick={(e) => {
+                    hideCollapsedTooltip();
+                    setDesktopProfileOpen(false);
+                    setDesktopGearOpen(false);
+                    setCollapsedDocsPopover(null);
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setCollapsedContactsPopover((prev) =>
+                      prev ? null : { x: rect.right + 12, y: rect.top }
+                    );
+                  }}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, contactsGroupLabel, collapsed)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) => showCollapsedTooltip(e, contactsGroupLabel, collapsed)}
+                  onBlur={hideCollapsedTooltip}
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(collapsedContactsPopover)}
+                  aria-label={contactsGroupLabel}
+                  className={
+                    isContactsActiveView(activeView)
+                      ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
+                      : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                  }
+                >
+                  <Contact className="w-4 h-4 shrink-0" />
+                </button>
+              ) : (
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    data-testid={
+                      isMobileDrawer
+                        ? 'sidebar-mobile-nav-contacts'
+                        : 'sidebar-nav-contacts'
+                    }
+                    aria-expanded={contactsOpen}
+                    onClick={() => setContactsOpen((prev) => !prev)}
+                    className={
+                      isContactsActiveView(activeView) && !contactsOpen
+                        ? isMobileDrawer
+                          ? 'w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg:first-child]:text-[var(--primary)] transition-colors cursor-pointer'
+                          : 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors cursor-pointer'
+                        : isMobileDrawer
+                        ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            isContactsActiveView(activeView)
+                              ? 'bg-[var(--ag-sidebar-text)]/10 text-[var(--ag-sidebar-text)] font-bold'
+                              : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                          }`
+                        : `w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            isContactsActiveView(activeView)
+                              ? 'bg-[var(--ag-sidebar-text)]/10 text-[var(--ag-sidebar-text)] font-bold'
+                              : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                          }`
+                    }
+                  >
+                    <Contact className="w-4 h-4 shrink-0" />
+                    <span className="truncate flex-1 text-left">{contactsGroupLabel}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform duration-150 ${
+                        contactsOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {contactsOpen && (
+                    <div
+                      role="group"
+                      aria-label={contactsGroupLabel}
                       data-testid={
-                        isMobileDrawer ? `sidebar-mobile-nav-${item.id}` : `sidebar-nav-${item.id}`
+                        isMobileDrawer
+                          ? 'sidebar-mobile-contacts-menu'
+                          : 'sidebar-contacts-menu'
                       }
-                      onClick={() => {
-                        hideCollapsedTooltip();
-                        if (isMobileDrawer) onCloseMobile();
-                      }}
-                      onMouseEnter={(e) => showCollapsedTooltip(e, item.label, collapsed)}
-                      onMouseLeave={hideCollapsedTooltip}
-                      onFocus={(e) => showCollapsedTooltip(e, item.label, collapsed)}
-                      onBlur={hideCollapsedTooltip}
-                      aria-label={collapsed ? item.label : undefined}
-                      className={linkClass}
+                      className="ml-3.5 pl-2.5 border-l border-[var(--ag-sidebar-text)]/15 space-y-0.5 py-0.5"
                     >
-                      {item.icon}
-                      {!collapsed && (
-                        <>
-                          <span className="truncate flex-1 text-left">{item.label}</span>
-                          <ExternalLink className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />
-                        </>
-                      )}
-                    </a>
-                  );
-                }
+                      {contactsSubItems.map((subItem) => {
+                        const subBtnClass = isMobileDrawer
+                          ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                              subItem.active
+                                ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
+                                : 'text-[var(--ag-sidebar-text)]/75 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                            }`
+                          : subItem.active
+                          ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-2.5 pr-4 py-1.5 text-xs font-bold transition-colors cursor-pointer'
+                          : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/75 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10';
 
-                const tooltipLabel =
-                  typeof item.badgeCount === 'number'
-                    ? `${item.label} (${item.badgeCount})`
-                    : item.label;
-
-                const navButtonClass = collapsed
-                  ? item.active
-                    ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
-                    : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
-                  : isMobileDrawer
-                  ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                      item.active
-                        ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
-                        : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
-                    }`
-                  : item.active
-                  ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors cursor-pointer'
-                  : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10';
-
-                return (
-                  <React.Fragment key={item.id}>
-                    {item.dividerBefore && (
-                      <div
-                        className={
-                          collapsed
-                            ? 'mx-auto w-6 border-t border-[var(--ag-sidebar-text)]/15 my-1.5'
-                            : isMobileDrawer
-                            ? 'border-t border-[var(--ag-sidebar-text)]/15 my-2 pt-1'
-                            : 'mr-3 border-t border-[var(--ag-sidebar-text)]/15 my-2 pt-1'
-                        }
-                      />
-                    )}
-                    <button
-                      type="button"
-                      data-testid={
-                        isMobileDrawer ? `sidebar-mobile-nav-${item.id}` : `sidebar-nav-${item.id}`
-                      }
-                      onClick={() => handleItemClick(item.id, isMobileDrawer)}
-                      onMouseEnter={(e) => showCollapsedTooltip(e, tooltipLabel, collapsed)}
-                      onMouseLeave={hideCollapsedTooltip}
-                      onFocus={(e) => showCollapsedTooltip(e, tooltipLabel, collapsed)}
-                      onBlur={hideCollapsedTooltip}
-                      aria-label={collapsed ? tooltipLabel : undefined}
-                      className={navButtonClass}
-                    >
-                      {item.icon}
-                      {!collapsed && (
-                        <span className="truncate flex-1 text-left">{item.label}</span>
-                      )}
-                      {item.badgeText && !collapsed && (
-                        <span
-                          data-testid={
-                            isMobileDrawer
-                              ? `sidebar-mobile-nav-tag-${item.id}`
-                              : `sidebar-nav-tag-${item.id}`
-                          }
-                          className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider shrink-0 leading-none border ${
-                            item.active
-                              ? 'bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/30'
-                              : 'bg-[var(--ag-sidebar-accent)]/15 text-[var(--ag-sidebar-accent)] border-[var(--ag-sidebar-accent)]/30'
-                          }`}
-                        >
-                          {item.badgeText}
-                        </span>
-                      )}
-                      {typeof item.badgeCount === 'number' && !collapsed && (
-                        <span
-                          data-testid={
-                            isMobileDrawer
-                              ? `sidebar-mobile-nav-badge-${item.id}`
-                              : `sidebar-nav-badge-${item.id}`
-                          }
-                          className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums shrink-0 leading-none ${
-                            item.active
-                              ? 'bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]'
-                              : 'bg-[var(--ag-sidebar-text)]/10 text-[var(--ag-sidebar-text)]/80 border border-[var(--ag-sidebar-text)]/15'
-                          }`}
-                        >
-                          {item.badgeCount}
-                        </span>
-                      )}
-                      {typeof item.badgeCount === 'number' &&
-                        item.badgeCount > 0 &&
-                        collapsed && (
-                          <span
+                        return (
+                          <button
+                            key={subItem.id}
+                            type="button"
                             data-testid={
                               isMobileDrawer
-                                ? `sidebar-mobile-nav-badge-${item.id}`
-                                : `sidebar-nav-badge-${item.id}`
+                                ? `sidebar-mobile-nav-${subItem.id}`
+                                : `sidebar-nav-${subItem.id}`
                             }
-                            className={`absolute min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-[9px] font-bold tabular-nums flex items-center justify-center leading-none border border-[var(--ag-sidebar-bg)] ${
-                              item.active ? 'top-1 right-2' : '-top-0.5 -right-0.5'
-                            }`}
+                            onClick={() => handleItemClick(subItem.id, isMobileDrawer)}
+                            className={subBtnClass}
                           >
-                            {item.badgeCount}
-                          </span>
-                        )}
-                    </button>
-                  </React.Fragment>
-                );
-              })}
+                            {subItem.icon}
+                            <span className="truncate flex-1 text-left">{subItem.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            )}
+
+            {visiblePostContactsNavItems.map((item) => {
+              const tooltipLabel =
+                typeof item.badgeCount === 'number'
+                  ? `${item.label} (${item.badgeCount})`
+                  : item.label;
+
+              const navButtonClass = collapsed
+                ? item.active
+                  ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
+                  : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                : isMobileDrawer
+                ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    item.active
+                      ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
+                      : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                  }`
+                : item.active
+                ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors cursor-pointer'
+                : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10';
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={
+                    isMobileDrawer ? `sidebar-mobile-nav-${item.id}` : `sidebar-nav-${item.id}`
+                  }
+                  onClick={() => handleItemClick(item.id, isMobileDrawer)}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, tooltipLabel, collapsed)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) => showCollapsedTooltip(e, tooltipLabel, collapsed)}
+                  onBlur={hideCollapsedTooltip}
+                  aria-label={collapsed ? tooltipLabel : undefined}
+                  className={navButtonClass}
+                >
+                  {item.icon}
+                  {!collapsed && (
+                    <span className="truncate flex-1 text-left">{item.label}</span>
+                  )}
+                </button>
+              );
+            })}
+
+            {/* Documents & Law Dropdown Group (Documents, Police Book, Warranty) */}
+            {sectionVisibility.showDocsLegalGroup && (
+              collapsed ? (
+                <button
+                  type="button"
+                  data-testid="sidebar-collapsed-docs-trigger"
+                  onClick={(e) => {
+                    hideCollapsedTooltip();
+                    setDesktopProfileOpen(false);
+                    setDesktopGearOpen(false);
+                    setCollapsedContactsPopover(null);
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    setCollapsedDocsPopover((prev) =>
+                      prev ? null : { x: rect.right + 12, y: rect.top }
+                    );
+                  }}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, docsLegalLabel, collapsed)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) => showCollapsedTooltip(e, docsLegalLabel, collapsed)}
+                  onBlur={hideCollapsedTooltip}
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(collapsedDocsPopover)}
+                  aria-label={docsLegalLabel}
+                  className={
+                    isDocsLegalActiveView(activeView)
+                      ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
+                      : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                  }
+                >
+                  <FileText className="w-4 h-4 shrink-0" />
+                </button>
+              ) : (
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    data-testid={
+                      isMobileDrawer
+                        ? 'sidebar-mobile-nav-documents_legal'
+                        : 'sidebar-nav-documents_legal'
+                    }
+                    aria-expanded={docsOpen}
+                    onClick={() => setDocsOpen((prev) => !prev)}
+                    className={
+                      isDocsLegalActiveView(activeView) && !docsOpen
+                        ? isMobileDrawer
+                          ? 'w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg:first-child]:text-[var(--primary)] transition-colors cursor-pointer'
+                          : 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors cursor-pointer'
+                        : isMobileDrawer
+                        ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            isDocsLegalActiveView(activeView)
+                              ? 'bg-[var(--ag-sidebar-text)]/10 text-[var(--ag-sidebar-text)] font-bold'
+                              : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                          }`
+                        : `w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            isDocsLegalActiveView(activeView)
+                              ? 'bg-[var(--ag-sidebar-text)]/10 text-[var(--ag-sidebar-text)] font-bold'
+                              : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                          }`
+                    }
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span className="truncate flex-1 text-left">{docsLegalLabel}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform duration-150 ${
+                        docsOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {docsOpen && (
+                    <div
+                      role="group"
+                      aria-label={docsLegalLabel}
+                      data-testid={
+                        isMobileDrawer
+                          ? 'sidebar-mobile-docs-legal-menu'
+                          : 'sidebar-docs-legal-menu'
+                      }
+                      className="ml-3.5 pl-2.5 border-l border-[var(--ag-sidebar-text)]/15 space-y-0.5 py-0.5"
+                    >
+                      {docsLegalSubItems.map((subItem) => {
+                        const subBtnClass = isMobileDrawer
+                          ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                              subItem.active
+                                ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
+                                : 'text-[var(--ag-sidebar-text)]/75 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                            }`
+                          : subItem.active
+                          ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-2.5 pr-4 py-1.5 text-xs font-bold transition-colors cursor-pointer'
+                          : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/75 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10';
+
+                        return (
+                          <button
+                            key={subItem.id}
+                            type="button"
+                            data-testid={
+                              isMobileDrawer
+                                ? `sidebar-mobile-nav-${subItem.id}`
+                                : `sidebar-nav-${subItem.id}`
+                            }
+                            onClick={() => handleItemClick(subItem.id, isMobileDrawer)}
+                            className={subBtnClass}
+                          >
+                            {subItem.icon}
+                            <span className="truncate flex-1 text-left">{subItem.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            )}
+
+            {/* Showroom: Standalone button with quick open-site icon */}
+            {sectionVisibility.showShowroomItem && (
+              collapsed ? (
+                <button
+                  type="button"
+                  data-testid={
+                    isMobileDrawer ? 'sidebar-mobile-nav-showroom' : 'sidebar-nav-showroom'
+                  }
+                  onClick={() => handleItemClick('showroom', isMobileDrawer)}
+                  onMouseEnter={(e) => showCollapsedTooltip(e, showroomNavLabel, collapsed)}
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) => showCollapsedTooltip(e, showroomNavLabel, collapsed)}
+                  onBlur={hideCollapsedTooltip}
+                  aria-label={showroomNavLabel}
+                  className={
+                    activeView === 'showroom'
+                      ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
+                      : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                  }
+                >
+                  <Store className="w-4 h-4 shrink-0" />
+                </button>
+              ) : (
+                <div
+                  className={`relative flex items-center ${
+                    isMobileDrawer
+                      ? 'w-full'
+                      : activeView === 'showroom'
+                      ? 'w-full'
+                      : 'w-[calc(100%-0.75rem)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    data-testid={
+                      isMobileDrawer ? 'sidebar-mobile-nav-showroom' : 'sidebar-nav-showroom'
+                    }
+                    onClick={() => handleItemClick('showroom', isMobileDrawer)}
+                    className={
+                      isMobileDrawer
+                        ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] pl-3 ${
+                            onOpenPublicShowroom ? 'pr-9' : 'pr-3'
+                          } py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                            activeView === 'showroom'
+                              ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
+                              : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                          }`
+                        : activeView === 'showroom'
+                        ? `ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 ${
+                            onOpenPublicShowroom ? 'pr-10' : 'pr-4'
+                          } py-2 text-xs font-bold transition-colors cursor-pointer`
+                        : `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] pl-3 ${
+                            onOpenPublicShowroom ? 'pr-9' : 'pr-3'
+                          } py-2 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10`
+                    }
+                  >
+                    <Store className="w-4 h-4 shrink-0" />
+                    <span className="truncate flex-1 text-left">{showroomNavLabel}</span>
+                  </button>
+
+                  {onOpenPublicShowroom && (
+                    <a
+                      href={publicShowroomUrl || '#showroom'}
+                      data-testid={
+                        isMobileDrawer
+                          ? 'sidebar-mobile-nav-showroom-open'
+                          : 'sidebar-nav-showroom-open'
+                      }
+                      title={openShowroomSiteLabel}
+                      aria-label={openShowroomSiteLabel}
+                      onClick={(e) => {
+                        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          hideCollapsedTooltip();
+                          onOpenPublicShowroom();
+                          if (isMobileDrawer) {
+                            onCloseMobile();
+                          }
+                        }
+                      }}
+                      className={`absolute ${
+                        activeView === 'showroom' && !isMobileDrawer ? 'right-3' : 'right-1.5'
+                      } top-1/2 -translate-y-1/2 z-20 w-6 h-6 rounded-lg flex items-center justify-center transition ${
+                        activeView === 'showroom'
+                          ? 'text-[var(--primary)] hover:bg-[var(--primary)]/15'
+                          : 'text-[var(--ag-sidebar-text)]/70 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/15'
+                      }`}
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )
+            )}
+
+            {/* Sold Vehicles */}
+            {soldVehiclesNavItem.visible && (
+              <>
+                <div
+                  className={
+                    collapsed
+                      ? 'mx-auto w-6 border-t border-[var(--ag-sidebar-text)]/15 my-1.5'
+                      : isMobileDrawer
+                      ? 'border-t border-[var(--ag-sidebar-text)]/15 my-2 pt-1'
+                      : 'mr-3 border-t border-[var(--ag-sidebar-text)]/15 my-2 pt-1'
+                  }
+                />
+                <button
+                  type="button"
+                  data-testid={
+                    isMobileDrawer
+                      ? `sidebar-mobile-nav-${soldVehiclesNavItem.id}`
+                      : `sidebar-nav-${soldVehiclesNavItem.id}`
+                  }
+                  onClick={() => handleItemClick(soldVehiclesNavItem.id, isMobileDrawer)}
+                  onMouseEnter={(e) =>
+                    showCollapsedTooltip(e, soldVehiclesNavItem.label, collapsed)
+                  }
+                  onMouseLeave={hideCollapsedTooltip}
+                  onFocus={(e) =>
+                    showCollapsedTooltip(e, soldVehiclesNavItem.label, collapsed)
+                  }
+                  onBlur={hideCollapsedTooltip}
+                  aria-label={collapsed ? soldVehiclesNavItem.label : undefined}
+                  className={
+                    collapsed
+                      ? soldVehiclesNavItem.active
+                        ? 'ag-sidebar-tab-active relative z-10 w-full h-10 rounded-l-2xl rounded-r-none flex items-center justify-center shrink-0 transition-colors cursor-pointer'
+                        : `relative mx-auto w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                      : isMobileDrawer
+                      ? `w-full flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                          soldVehiclesNavItem.active
+                            ? 'bg-[var(--background)] text-[var(--foreground)] font-bold shadow-sm [&>svg]:text-[var(--primary)]'
+                            : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                        }`
+                      : soldVehiclesNavItem.active
+                      ? 'ag-sidebar-tab-active z-10 w-full flex items-center gap-2.5 rounded-l-2xl rounded-r-none pl-3 pr-4 py-2 text-xs font-bold transition-colors cursor-pointer'
+                      : 'w-[calc(100%-0.75rem)] flex items-center gap-2.5 rounded-[var(--ag-button-radius)] px-3 py-2 text-xs font-semibold transition-colors cursor-pointer text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                  }
+                >
+                  {soldVehiclesNavItem.icon}
+                  {!collapsed && (
+                    <span className="truncate flex-1 text-left">{soldVehiclesNavItem.label}</span>
+                  )}
+                </button>
+              </>
+            )}
           </nav>
         )}
 
@@ -1185,29 +1782,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           {collapsed ? (
             <>
-              {!isEmployee && (
-                <button
-                  type="button"
-                  data-testid={
-                    isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
-                  }
-                  onClick={() => {
-                    hideCollapsedTooltip();
-                    handleItemClick('settings', isMobileDrawer);
-                  }}
-                  onMouseEnter={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
-                  onMouseLeave={hideCollapsedTooltip}
-                  onFocus={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
-                  onBlur={hideCollapsedTooltip}
-                  aria-label={t('navGarageSettings')}
-                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
-                    activeView === 'settings'
-                      ? 'bg-[var(--background)] text-[var(--primary)] ring-1 ring-[var(--border)] shadow-sm'
-                      : `text-[var(--ag-sidebar-text)]/70 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
-                  }`}
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
+              {sectionVisibility.showGearButton && (
+                <div ref={gearContainerRef} className="relative flex justify-center">
+                  <button
+                    type="button"
+                    data-testid={
+                      isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
+                    }
+                    onClick={() => {
+                      hideCollapsedTooltip();
+                      setProfileOpen(false);
+                      setCollapsedContactsPopover(null);
+                      setCollapsedDocsPopover(null);
+                      setGearOpen((prev) => !prev);
+                    }}
+                    onMouseEnter={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
+                    onMouseLeave={hideCollapsedTooltip}
+                    onFocus={(e) => showCollapsedTooltip(e, t('navGarageSettings'), collapsed)}
+                    onBlur={hideCollapsedTooltip}
+                    aria-haspopup="menu"
+                    aria-expanded={gearOpen}
+                    aria-label={t('navGarageSettings')}
+                    className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
+                      gearOpen || isGearMenuActiveView(activeView)
+                        ? 'bg-[var(--background)] text-[var(--primary)] ring-1 ring-[var(--border)] shadow-sm'
+                        : `text-[var(--ag-sidebar-text)]/70 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                    }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+
+                  {gearOpen &&
+                    renderGearPopover('absolute left-full bottom-0 ml-3')}
+                </div>
               )}
 
               {signedInEmail ? (
@@ -1221,6 +1828,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }
                     onClick={() => {
                       hideCollapsedTooltip();
+                      setGearOpen(false);
+                      setCollapsedContactsPopover(null);
+                      setCollapsedDocsPopover(null);
                       setProfileOpen((prev) => !prev);
                     }}
                     onMouseEnter={(e) => showCollapsedTooltip(e, displayName, collapsed)}
@@ -1290,7 +1900,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         ? 'sidebar-mobile-profile-trigger'
                         : 'sidebar-profile-trigger'
                     }
-                    onClick={() => setProfileOpen((prev) => !prev)}
+                    onClick={() => {
+                      setGearOpen(false);
+                      setProfileOpen((prev) => !prev);
+                    }}
                     aria-haspopup="menu"
                     aria-expanded={profileOpen}
                     className={`w-full flex items-center gap-2.5 px-2 py-1.5 ${rowHoverClass} rounded-xl cursor-pointer text-left transition`}
@@ -1343,23 +1956,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </button>
               )}
 
-              {!isEmployee && (
-                <button
-                  type="button"
-                  data-testid={
-                    isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
-                  }
-                  onClick={() => handleItemClick('settings', isMobileDrawer)}
-                  aria-label={t('navGarageSettings')}
-                  title={t('navGarageSettings')}
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
-                    activeView === 'settings'
-                      ? 'bg-[var(--background)] text-[var(--primary)] ring-1 ring-[var(--border)] shadow-sm'
-                      : `text-[var(--ag-sidebar-text)]/70 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
-                  }`}
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
+              {sectionVisibility.showGearButton && (
+                <div ref={gearContainerRef} className="relative shrink-0">
+                  <button
+                    type="button"
+                    data-testid={
+                      isMobileDrawer ? 'sidebar-mobile-settings-btn' : 'sidebar-settings-btn'
+                    }
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setGearOpen((prev) => !prev);
+                    }}
+                    aria-haspopup="menu"
+                    aria-expanded={gearOpen}
+                    aria-label={t('navGarageSettings')}
+                    title={t('navGarageSettings')}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition cursor-pointer ${
+                      gearOpen || isGearMenuActiveView(activeView)
+                        ? 'bg-[var(--background)] text-[var(--primary)] ring-1 ring-[var(--border)] shadow-sm'
+                        : `text-[var(--ag-sidebar-text)]/70 hover:text-[var(--ag-sidebar-text)] ${iconHoverClass}`
+                    }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+
+                  {gearOpen &&
+                    renderGearPopover('absolute bottom-full right-0 mb-2')}
+                </div>
               )}
             </>
           )}
@@ -1382,7 +2005,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </aside>
 
       {/* Custom Floating Pill Tooltip for Collapsed Mode */}
-      {isCollapsed && hoveredTooltip && !desktopProfileOpen && (
+      {isCollapsed &&
+        hoveredTooltip &&
+        !desktopProfileOpen &&
+        !desktopGearOpen &&
+        !collapsedContactsPopover &&
+        !collapsedDocsPopover && (
         <div
           role="tooltip"
           data-testid="sidebar-collapsed-tooltip"
@@ -1393,6 +2021,76 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="fixed -translate-y-1/2 z-50 pointer-events-none whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold shadow-lg bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]"
         >
           {hoveredTooltip.label}
+        </div>
+      )}
+
+      {/* Floating Contacts Popover when Desktop Sidebar is Collapsed */}
+      {isCollapsed && collapsedContactsPopover && sectionVisibility.showContactsGroup && (
+        <div
+          ref={collapsedContactsRef}
+          role="menu"
+          data-testid="sidebar-collapsed-contacts-popover"
+          style={{
+            top: collapsedContactsPopover.y,
+            left: collapsedContactsPopover.x,
+          }}
+          className="fixed z-50 rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-56 space-y-0.5"
+        >
+          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
+            {contactsGroupLabel}
+          </div>
+          {contactsSubItems.map((subItem) => (
+            <button
+              key={subItem.id}
+              type="button"
+              role="menuitem"
+              data-testid={`sidebar-collapsed-nav-${subItem.id}`}
+              onClick={() => handleItemClick(subItem.id, false)}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
+                subItem.active
+                  ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
+                  : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+              }`}
+            >
+              {subItem.icon}
+              <span className="truncate flex-1">{subItem.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Floating Documents & Law Popover when Desktop Sidebar is Collapsed */}
+      {isCollapsed && collapsedDocsPopover && sectionVisibility.showDocsLegalGroup && (
+        <div
+          ref={collapsedDocsRef}
+          role="menu"
+          data-testid="sidebar-collapsed-docs-popover"
+          style={{
+            top: collapsedDocsPopover.y,
+            left: collapsedDocsPopover.x,
+          }}
+          className="fixed z-50 rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-56 space-y-0.5"
+        >
+          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
+            {docsLegalLabel}
+          </div>
+          {docsLegalSubItems.map((subItem) => (
+            <button
+              key={subItem.id}
+              type="button"
+              role="menuitem"
+              data-testid={`sidebar-collapsed-nav-${subItem.id}`}
+              onClick={() => handleItemClick(subItem.id, false)}
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
+                subItem.active
+                  ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
+                  : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+              }`}
+            >
+              {subItem.icon}
+              <span className="truncate flex-1">{subItem.label}</span>
+            </button>
+          ))}
         </div>
       )}
 

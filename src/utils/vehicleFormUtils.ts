@@ -10,6 +10,7 @@ import {
 import { calculateVehicleFinancials, roundToTwo } from './finance';
 import { Language, pickLocalized } from './i18nUtils';
 import { sanitizeStringList } from './vehicleEquipmentCatalog';
+import { sanitizeCompletedRepairsList } from './completedRepairsUtils';
 
 export interface VehicleFormInput {
   make: string;
@@ -438,9 +439,9 @@ export function buildVehicleSubmitPayload(
       : initialVehicle?.seatMaterial;
   const resolvedCompletedRepairs =
     input.completedRepairs !== undefined
-      ? sanitizeStringList(input.completedRepairs, 30, 60)
+      ? sanitizeCompletedRepairsList(input.completedRepairs, 30, 100)
       : initialVehicle?.completedRepairs !== undefined
-      ? sanitizeStringList(initialVehicle.completedRepairs, 30, 60)
+      ? sanitizeCompletedRepairsList(initialVehicle.completedRepairs, 30, 100)
       : undefined;
   const resolvedEquipments =
     input.equipments !== undefined

@@ -21,6 +21,7 @@ import {
   normalizeFrenchText,
 } from './geoUtils';
 import { sanitizeStringList } from './vehicleEquipmentCatalog';
+import { sanitizeCompletedRepairsList } from './completedRepairsUtils';
 
 export const PUBLIC_LISTING_ALLOWED_KEYS = [
   'id',
@@ -1236,7 +1237,7 @@ export function extractPublicListingSpecs(input: {
     typeof input.vehicleCondition === 'string'
       ? input.vehicleCondition.trim().slice(0, 60)
       : '';
-  const completedRepairs = sanitizeStringList(input.completedRepairs, 30, 60);
+  const completedRepairs = sanitizeCompletedRepairsList(input.completedRepairs, 30, 100);
   const equipments = sanitizeStringList(input.equipments, 150, 80);
   const warrantyMonths = sanitizeBoundedInt(input.warrantyMonths, 1, 120);
 

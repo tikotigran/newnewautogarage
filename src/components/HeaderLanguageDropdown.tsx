@@ -47,12 +47,12 @@ export const HeaderLanguageDropdown: React.FC = () => {
         aria-haspopup="menu"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex items-center gap-1.5 h-9 px-2.5 rounded-[var(--ag-button-radius)] bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] transition cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center justify-center md:justify-start gap-1.5 h-9 w-9 md:w-auto px-0 md:px-2.5 rounded-[var(--ag-button-radius)] bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-bold text-[var(--foreground)] transition cursor-pointer whitespace-nowrap"
       >
-        <Globe className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+        <Globe className="hidden md:block w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
         <span data-testid="header-language-code">{current.badge}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0 transition-transform duration-150 ${
+          className={`hidden md:block w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0 transition-transform duration-150 ${
             isOpen ? 'rotate-180' : ''
           }`}
         />

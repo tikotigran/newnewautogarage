@@ -298,7 +298,7 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           role="dialog"
           aria-label={titleLabel}
           data-testid="header-notifications-menu"
-          className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden z-50"
+          className="fixed inset-x-3 top-16 md:absolute md:inset-x-auto md:right-0 md:top-auto md:mt-2 w-auto md:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden z-50"
         >
           <div className="px-3.5 py-2.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">

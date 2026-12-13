@@ -383,7 +383,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
       {/* Page Header & Primary Action Row */}
       <div
         data-testid="inventory-page-header"
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
+        className="flex items-center justify-between gap-2.5 sm:gap-3"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
@@ -417,7 +417,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
             type="button"
             data-testid="page-header-new-vehicle"
             onClick={handleAddVehicleAction}
-            className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto h-9 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-sm transition whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden md:inline-flex items-center justify-center gap-1.5 w-auto h-9 px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-sm transition whitespace-nowrap shrink-0 cursor-pointer"
           >
             <PlusCircle className="w-4 h-4 shrink-0" />
             <span>{t('newVehicle')}</span>
@@ -476,11 +476,11 @@ export const VehicleList: React.FC<VehicleListProps> = ({
       )}
 
       {/* Controls Bar: Search & Status Filters */}
-      <div className="bg-[var(--card)] rounded-[var(--ag-card-radius)] border border-[var(--border)] p-3.5 sm:p-4 shadow-sm space-y-3">
+      <div className="bg-[var(--card)] rounded-[var(--ag-card-radius)] border border-[var(--border)] p-3 md:p-4 shadow-sm space-y-2.5 md:space-y-3">
         {/* Search, Transaction Type, Sort & View Mode Row */}
         <div
           data-testid="inventory-toolbar-row"
-          className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between"
+          className="flex flex-col md:flex-row gap-2 md:gap-2.5 items-stretch md:items-center justify-between"
         >
           <div className="relative flex-1 min-w-0">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
@@ -491,7 +491,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('searchPlaceholder')}
-              className="w-full h-9 pl-9 pr-20 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
+              className="w-full h-10 md:h-9 pl-9 pr-20 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
             />
             {searchQuery && (
               <button
@@ -505,7 +505,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
           </div>
 
           {/* Transaction Type Filter, Sort & View Mode Switcher */}
-          <div className="flex flex-wrap md:flex-nowrap items-center justify-between md:justify-end gap-2 shrink-0">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:flex md:flex-nowrap items-center md:justify-end gap-1.5 md:gap-2 shrink-0">
             <ThemedSelect<InventoryTransactionFilter>
               testId="inventory-transaction-type-filter"
               ariaLabel={L(
@@ -542,11 +542,11 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 },
               ]}
               menuClassName="min-w-[220px]"
-              triggerClassName="h-9 text-xs font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-button-radius)] px-3 py-1.5 max-w-[190px] whitespace-nowrap"
+              triggerClassName="w-full md:w-auto h-9 text-xs font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-button-radius)] px-2.5 md:px-3 py-1.5 md:max-w-[190px] whitespace-nowrap"
             />
 
             <div className="flex items-center gap-1.5 min-w-0 shrink-0">
-              <span className="text-xs text-[var(--muted-foreground)] flex items-center gap-1 shrink-0">
+              <span className="hidden md:flex text-xs text-[var(--muted-foreground)] items-center gap-1 shrink-0">
                 <ArrowUpDown className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">{t('sortBy')}</span>
               </span>
@@ -568,7 +568,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                     : [{ value: 'targetPrice', label: t('targetSalePrice') }]),
                   { value: 'mileage', label: t('sortMileage') },
                 ]}
-                triggerClassName="h-9 text-xs font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-button-radius)] px-3 py-1.5 max-w-[180px] md:max-w-[165px] xl:max-w-none"
+                triggerClassName="w-full md:w-auto h-9 text-xs font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-[var(--ag-button-radius)] px-2.5 md:px-3 py-1.5 md:max-w-[165px] xl:max-w-none"
               />
             </div>
 
@@ -579,28 +579,28 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                 data-testid="inventory-view-grid-btn"
                 onClick={() => handleViewModeChange('grid')}
                 aria-label="Grid View"
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                className={`flex items-center justify-center gap-1.5 h-8 md:h-auto px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                   viewMode === 'grid'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                     : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                 }`}
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span>{t('viewGrid')}</span>
+                <LayoutGrid className="w-4 h-4 md:w-3.5 md:h-3.5" />
+                <span className="hidden md:inline">{t('viewGrid')}</span>
               </button>
               <button
                 type="button"
                 data-testid="inventory-view-list-btn"
                 onClick={() => handleViewModeChange('list')}
                 aria-label="List View"
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                className={`flex items-center justify-center gap-1.5 h-8 md:h-auto px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                     : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
                 }`}
               >
-                <List className="w-3.5 h-3.5" />
-                <span>{t('viewList')}</span>
+                <List className="w-4 h-4 md:w-3.5 md:h-3.5" />
+                <span className="hidden md:inline">{t('viewList')}</span>
               </button>
             </div>
           </div>
@@ -610,13 +610,13 @@ export const VehicleList: React.FC<VehicleListProps> = ({
         {!isSoldView && (
           <div
             data-testid="vehicle-status-filter-bar"
-            className="flex flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar"
+            className="flex flex-nowrap md:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar"
           >
             <button
               type="button"
               data-testid="status-filter-all"
               onClick={() => setSelectedStatus('all')}
-              className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedStatus === 'all'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                   : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
@@ -644,7 +644,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                   type="button"
                   data-testid={`status-filter-${statusItem.id}`}
                   onClick={() => setSelectedStatus(statusItem.id)}
-                  className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                     isSelected
                       ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                       : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
@@ -679,7 +679,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
       {/* Grid or List View of Vehicles */}
       {filteredVehicles.length > 0 ? (
         viewMode === 'grid' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
             {filteredVehicles.map((vehicle) => (
               <VehicleCard
                 key={vehicle.id}

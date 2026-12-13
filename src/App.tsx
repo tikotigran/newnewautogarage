@@ -39,8 +39,10 @@ import {
   buildPublicReprisePath,
   buildPublicVehiclesPath,
   getPublicListingId,
+  isValidPublicSlug,
   parsePublicRoute,
   PublicRouteMatch,
+  resolveShowroomSettingsFromGarage,
 } from './utils/publicShowroomUtils';
 import {
   deletePublicInquiry,
@@ -198,9 +200,10 @@ import {
 } from './services/auditAndBackupService';
 import { computeEntityFieldDiffs, filterAuditLogsByGarage } from './utils/exportBackup';
 import { createDemoCerfaVehicle } from './utils/cerfa15776';
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Loader2, Menu, Moon, ShieldAlert, Sun } from 'lucide-react';
+import { AlertCircle, ArrowLeft, BarChart3, Car, CheckCircle2, Contact, Eye, EyeOff, Loader2, Menu, Moon, ShieldAlert, Sun } from 'lucide-react';
 import { useI18n } from './i18n/I18nContext';
 import { pickLocalized } from './utils/i18nUtils';
+import { resolveMobileBottomNavItems, resolveMobileHeaderTitle } from './utils/mobileNavUtils';
 import { buildSoldRevertUpdate, resolvePendingVehicleSelection } from './utils/vehicleFormUtils';
 import {
   computeVehicleInventoryFinancials,
@@ -1251,6 +1254,14 @@ export default function App() {
         : false,
     [canViewOwnerFinances, resolvedHeaderGarageId, settingsVersion]
   );
+
+  const activePublicShowroomSlug = useMemo(() => {
+    const resolved = resolveShowroomSettingsFromGarage(
+      getGarageSettings(resolvedHeaderGarageId),
+      activeGarageId || DEFAULT_GARAGE_ID
+    );
+    return isValidPublicSlug(resolved.slug) ? resolved.slug : null;
+  }, [activeGarageId, resolvedHeaderGarageId, settingsVersion]);
 
   const handleTogglePrivacyMode = async () => {
     if (isEmployee) return;
@@ -2825,6 +2836,29 @@ export default function App() {
   };
 
   const activeGarageRecord = garages.find((g) => g.id === activeGarageId) || null;
+  const activeGarageTitle =
+    activeGarageRecord?.name ||
+    (isEmployee ? activeTeamSession?.garageName : null) ||
+    'AutoGarage Manager';
+  const mobileHeaderTitle = resolveMobileHeaderTitle({
+    activeView,
+    hasSelectedVehicle: Boolean(selectedVehicle),
+    selectedVehicleTitle: selectedVehicle
+      ? `${selectedVehicle.make} ${selectedVehicle.model}`.trim()
+      : null,
+    garageName: activeGarageTitle,
+    lang,
+  });
+  const mobileBottomNavItems = resolveMobileBottomNavItems({
+    activeView,
+    editReturnView: editReturnTarget.view,
+    mobileSidebarOpen,
+    hasOpenedGarage: hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId),
+    canSeeOwnerFinances: canViewOwnerFinances,
+    featureFlags: effectiveFeatureFlags,
+    permissions: teamPermissions,
+    lang,
+  });
 
   return (
     <div
@@ -2863,17 +2897,23 @@ export default function App() {
         activeTeamSession={activeTeamSession}
         teamPermissions={teamPermissions}
         canViewOwnerFinances={canViewOwnerFinances}
+        publicShowroomUrl={activePublicShowroomSlug ? `/v/${activePublicShowroomSlug}` : null}
+        onOpenPublicShowroom={
+          activePublicShowroomSlug
+            ? () => handleNavigatePublicRoute(`/v/${activePublicShowroomSlug}`)
+            : undefined
+        }
       />
 
       {/* Workspace Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Global Top Header Bar aligned with Sidebar header (h-16 / 64px) */}
+        {/* Global Top Header Bar aligned with Sidebar header (h-14 on mobile, h-16 on md+) */}
         <header
           data-testid="workspace-top-header"
-          className="sticky top-0 z-30 h-16 shrink-0 border-b border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md"
+          className="sticky top-0 z-30 h-14 md:h-16 shrink-0 border-b border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md"
         >
-          <div className="h-full max-w-6xl w-full mx-auto px-3.5 md:px-5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <div className="h-full max-w-6xl w-full mx-auto px-3 md:px-5 flex items-center justify-between gap-2 md:gap-3">
+            <div className="flex items-center gap-2 md:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 data-testid="top-header-mobile-menu-btn"
@@ -2884,16 +2924,20 @@ export default function App() {
               >
                 <Menu className="w-4 h-4 text-[var(--primary)]" />
               </button>
-              <span className="text-[18px] font-bold text-[var(--ag-header-text)] truncate">
-                {activeGarageRecord?.name ||
-                  (isEmployee ? activeTeamSession?.garageName : null) ||
-                  'AutoGarage Manager'}
+              <span
+                data-testid="mobile-header-page-title"
+                className="md:hidden text-sm font-bold text-[var(--ag-header-text)] truncate"
+              >
+                {mobileHeaderTitle}
+              </span>
+              <span className="hidden md:inline text-[18px] font-bold text-[var(--ag-header-text)] truncate">
+                {activeGarageTitle}
               </span>
             </div>
 
             <div
               data-testid="header-utility-controls"
-              className="flex items-center gap-2 shrink-0"
+              className="flex items-center gap-1.5 md:gap-2 shrink-0"
             >
               <QuickCreateDropdown
                 onSelectAction={handleQuickCreateAction}
@@ -3003,7 +3047,7 @@ export default function App() {
                       : 'შესყიდვის ფასების დამალვა',
                   })}
                   onClick={() => void handleTogglePrivacyMode()}
-                  className={`inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
+                  className={`hidden md:inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
                     hideSensitivePrices
                       ? 'bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 border-[var(--primary)]/50 text-[var(--primary)]'
                       : 'bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
@@ -3060,7 +3104,7 @@ export default function App() {
         )}
 
         {/* Main App Container */}
-        <main className="flex-1 max-w-6xl w-full mx-auto p-3.5 md:p-5">
+        <main className="flex-1 max-w-6xl w-full mx-auto p-3.5 pb-24 md:p-5 md:pb-5">
           {activeView === 'settings' && !isEmployee && (
             <div className="lg:hidden flex items-center justify-end gap-2 mb-4">
               <button
@@ -3590,6 +3634,63 @@ export default function App() {
         </main>
       </div>
 
+      {/* Fixed Mobile Bottom Navigation Bar (< 768px only) */}
+      <nav
+        aria-label={t('navSectionLabel')}
+        data-testid="mobile-bottom-nav"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-4 h-full max-w-md mx-auto px-1">
+          {mobileBottomNavItems.map((item) => {
+            const icon =
+              item.id === 'inventory' ? (
+                <Car className="w-5 h-5 shrink-0" />
+              ) : item.id === 'contacts' ? (
+                <Contact className="w-5 h-5 shrink-0" />
+              ) : item.id === 'finances' ? (
+                <BarChart3 className="w-5 h-5 shrink-0" />
+              ) : (
+                <Menu className="w-5 h-5 shrink-0" />
+              );
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={item.disabled}
+                data-testid={`mobile-bottom-nav-${item.id}`}
+                onClick={() => {
+                  if (item.disabled) return;
+                  if (item.target === 'menu') {
+                    setMobileSidebarOpen(true);
+                    return;
+                  }
+                  setMobileSidebarOpen(false);
+                  handleSidebarNavigate(item.target);
+                }}
+                aria-current={item.active ? 'page' : undefined}
+                className={`relative flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                  item.disabled
+                    ? 'opacity-40 cursor-not-allowed text-[var(--muted-foreground)]'
+                    : item.active
+                    ? 'text-[var(--primary)] font-bold'
+                    : 'text-[var(--ag-header-text)]/75 hover:text-[var(--ag-header-text)]'
+                }`}
+              >
+                {item.active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--primary)]"
+                  />
+                )}
+                {icon}
+                <span className="truncate max-w-full leading-tight">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
 
       {/* Searchable Vehicle Picker for Quick-Create Sales / Expenses */}
       <QuickVehiclePickerModal
@@ -3726,7 +3827,7 @@ export default function App() {
             role={isValidationAlert ? 'alert' : 'status'}
             aria-live={isValidationAlert ? 'assertive' : 'polite'}
             data-testid="app-global-toast"
-            className={`fixed bottom-4 right-4 z-[60] max-w-md bg-[var(--card)] text-[var(--foreground)] rounded-[var(--ag-card-radius)] px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs font-semibold border ${
+            className={`fixed bottom-20 md:bottom-4 right-3 left-3 md:left-auto md:right-4 z-[60] max-w-md bg-[var(--card)] text-[var(--foreground)] rounded-[var(--ag-card-radius)] px-4 py-3 shadow-2xl flex items-center gap-2.5 text-xs font-semibold border ${
               isValidationAlert
                 ? 'border-[var(--ag-expense-color)]/80 ring-2 ring-[var(--ag-expense-color)]/20'
                 : 'border-[var(--primary)]/50'
