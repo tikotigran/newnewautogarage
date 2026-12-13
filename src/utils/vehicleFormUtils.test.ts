@@ -939,23 +939,34 @@ test('findDuplicateActiveVehicleByPlate detects active matches across formatting
 
   const fleet = [soldCar, archivedCar, activePrep, activeRepair];
 
-  // Formatting-insensitive match on active vehicles
-  assert.equal(findDuplicateActiveVehicleByPlate('ab456cd', fleet)?.id, 'v_prep');
-  assert.equal(findDuplicateActiveVehicleByPlate('  ev 719 vw ', fleet)?.id, 'v_repair');
+  // Formatting-insensitive match on active vehicles (including custom active statuses)
+  const customActiveCar = createMockVehicle({
+    id: 'v_custom',
+    make: 'Audi',
+    model: 'A4',
+    registrationNumber: 'FS-624-VV',
+    status: 'custom_transit',
+  });
+  const extendedFleet = [...fleet, customActiveCar];
 
-  // Sold and archived vehicles must NOT trigger duplicate warnings
+  assert.equal(findDuplicateActiveVehicleByPlate('ab456cd', extendedFleet)?.id, 'v_prep');
+  assert.equal(findDuplicateActiveVehicleByPlate('  ev 719 vw ', extendedFleet)?.id, 'v_repair');
+  assert.equal(findDuplicateActiveVehicleByPlate('fs 624 vv', extendedFleet)?.id, 'v_custom');
+
+  // Sold and archived vehicles must NOT trigger duplicate warnings (e.g. re-purchase of sold vehicle)
   assert.equal(isActiveVehicleForDuplicateCheck(soldCar), false);
   assert.equal(isActiveVehicleForDuplicateCheck(archivedCar), false);
-  assert.equal(findDuplicateActiveVehicleByPlate('ZZ-999-AA', fleet), null);
-  assert.equal(findDuplicateActiveVehicleByPlate('ar 111 ch', fleet), null);
+  assert.equal(findDuplicateActiveVehicleByPlate('ZZ-999-AA', extendedFleet), null);
+  assert.equal(findDuplicateActiveVehicleByPlate('zz 999 aa', extendedFleet), null);
+  assert.equal(findDuplicateActiveVehicleByPlate('ar 111 ch', extendedFleet), null);
 
   // Self-exclusion when editing existing vehicle
-  assert.equal(findDuplicateActiveVehicleByPlate('AB-456-CD', fleet, 'v_prep'), null);
+  assert.equal(findDuplicateActiveVehicleByPlate('AB-456-CD', extendedFleet, 'v_prep'), null);
   // Still warns when editing v_prep to match another active vehicle v_repair
-  assert.equal(findDuplicateActiveVehicleByPlate('EV719VW', fleet, 'v_prep')?.id, 'v_repair');
+  assert.equal(findDuplicateActiveVehicleByPlate('EV719VW', extendedFleet, 'v_prep')?.id, 'v_repair');
 
   // Empty plate returns null
-  assert.equal(findDuplicateActiveVehicleByPlate('  ', fleet), null);
+  assert.equal(findDuplicateActiveVehicleByPlate('  ', extendedFleet), null);
 });
 
 test('formatDuplicatePlateWarning includes vehicle make/model and localized status', () => {
@@ -967,6 +978,7 @@ test('formatDuplicatePlateWarning includes vehicle make/model and localized stat
   const ruWarn = formatDuplicatePlateWarning(match, 'ru');
   assert.ok(ruWarn.message.includes('Volkswagen Golf VII'));
   assert.ok(ruWarn.message.includes('В продаже'));
+  assert.ok(ruWarn.message.includes('на складе'));
 
   const frWarn = formatDuplicatePlateWarning(match, 'fr');
   assert.ok(frWarn.message.includes('Volkswagen Golf VII'));

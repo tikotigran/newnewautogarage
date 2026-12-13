@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Car,
@@ -41,7 +40,6 @@ import {
   findDuplicateActiveVehicleByPlate,
   formatDuplicatePlateWarning,
   MAX_VEHICLE_PHOTOS_BYTES,
-  normalizeRegistrationPlate,
   resolveDefaultPurchaseStatus,
   resolveDefaultSellerProfileId,
   resolveInitialConsolidatedModel,
@@ -256,31 +254,21 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<VehicleFormFieldErrorKey, string>>>(
     {}
   );
-  const [acknowledgedDuplicatePlateKey, setAcknowledgedDuplicatePlateKey] = useState<string | null>(
-    null
-  );
   const [duplicateSubmitPrompted, setDuplicateSubmitPrompted] = useState(false);
   const duplicateWarningRef = useRef<HTMLDivElement | null>(null);
 
-  const normalizedPlate = useMemo(
-    () => normalizeRegistrationPlate(registrationNumber),
-    [registrationNumber]
-  );
+  const shouldSkipDuplicatePlateCheck = Boolean(isEditMode && status === 'sold');
 
   const duplicatePlateVehicle = useMemo(
     () =>
-      findDuplicateActiveVehicleByPlate(
-        registrationNumber,
-        existingVehicles,
-        initialVehicle?.id
-      ),
-    [registrationNumber, existingVehicles, initialVehicle?.id]
-  );
-
-  const isDuplicateAcknowledged = Boolean(
-    duplicatePlateVehicle &&
-      normalizedPlate &&
-      acknowledgedDuplicatePlateKey === normalizedPlate
+      shouldSkipDuplicatePlateCheck
+        ? null
+        : findDuplicateActiveVehicleByPlate(
+            registrationNumber,
+            existingVehicles,
+            initialVehicle?.id
+          ),
+    [shouldSkipDuplicatePlateCheck, registrationNumber, existingVehicles, initialVehicle?.id]
   );
 
   const duplicateWarning = useMemo(
@@ -388,7 +376,6 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     }
     setError(null);
     setFieldErrors({});
-    setAcknowledgedDuplicatePlateKey(null);
     setDuplicateSubmitPrompted(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialVehicle?.id, targetGarageId, defaultPurchaseStatus]);
@@ -532,7 +519,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     e.target.value = '';
   };
 
-  const submitCurrentForm = async (bypassDuplicatePrompt = false) => {
+  const submitCurrentForm = async () => {
     const { supplierId, supplierName } = resolveSelectedSupplier();
     const consolidatedModel = model.trim();
     const formState = {
@@ -604,13 +591,10 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
       return;
     }
 
-    if (
-      !bypassDuplicatePrompt &&
-      duplicatePlateVehicle &&
-      !isDuplicateAcknowledged &&
-      duplicateWarning
-    ) {
+    if (duplicatePlateVehicle && duplicateWarning) {
       setDuplicateSubmitPrompted(true);
+      setFieldErrors((prev) => ({ ...prev, registrationNumber: duplicateWarning.message }));
+      setError(duplicateWarning.message);
       onValidationToast?.(duplicateWarning.message);
       duplicateWarningRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
@@ -645,7 +629,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await submitCurrentForm(false);
+    await submitCurrentForm();
   };
 
   const inputClass =
@@ -712,43 +696,51 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     <div
       data-testid="add-vehicle-page"
       data-mode={isEditMode ? 'edit' : 'create'}
-      className="max-w-6xl mx-auto space-y-5 pb-10"
+      className="max-w-6xl mx-auto space-y-3 md:space-y-5 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:pb-10"
     >
       {/* Page Header Bar */}
       <div
         data-testid="add-vehicle-page-header"
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-1"
+        className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-4 md:pb-1"
       >
-        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-          <button
-            type="button"
-            data-testid="add-vehicle-back-btn"
-            onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap shrink-0 mt-0.5 sm:mt-0"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{backLabel}</span>
-          </button>
+        <div className="flex flex-col md:flex-row md:items-center gap-1.5 md:gap-3.5 min-w-0">
+          <div className="flex items-center gap-2.5 md:gap-3.5 min-w-0">
+            <button
+              type="button"
+              data-testid="add-vehicle-back-btn"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] transition cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>{backLabel}</span>
+            </button>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
-                <Car className="w-4 h-4" />
+            <div className="min-w-0 flex-1 md:flex-none">
+              <div className="flex items-center gap-2 md:gap-2.5 min-w-0">
+                <div className="w-7 h-7 md:w-8 md:h-8 rounded-lg bg-[var(--primary)]/15 border border-[var(--primary)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
+                  <Car className="w-3.5 h-3.5 md:w-4 md:h-4" />
+                </div>
+                <h1 className="text-[15px] leading-snug md:text-xl md:leading-tight font-extrabold text-[var(--foreground)] tracking-tight md:truncate">
+                  {pageTitle}
+                </h1>
               </div>
-              <h1 className="text-lg sm:text-xl font-extrabold text-[var(--foreground)] tracking-tight truncate">
-                {pageTitle}
-              </h1>
+              <p className="hidden md:block text-xs text-[var(--muted-foreground)] mt-1 truncate">
+                {subtitleText}
+              </p>
             </div>
-            <p className="text-xs text-[var(--muted-foreground)] mt-1 truncate">{subtitleText}</p>
           </div>
+
+          <p className="md:hidden text-[11px] leading-snug text-[var(--muted-foreground)]">
+            {subtitleText}
+          </p>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 shrink-0">
+        <div className="flex items-center justify-end gap-2 md:gap-2.5 w-full md:w-auto shrink-0">
           <button
             type="button"
             data-testid="add-vehicle-cancel-btn"
             onClick={onBack}
-            className="px-4 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--border)] transition cursor-pointer whitespace-nowrap shrink-0"
+            className="px-3.5 py-2 md:px-4 md:py-2.5 rounded-[var(--ag-button-radius)] text-xs font-semibold text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--border)] transition cursor-pointer whitespace-nowrap shrink-0"
           >
             {t('cancelBtn')}
           </button>
@@ -757,19 +749,19 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
             form="add-vehicle-intake-form"
             data-testid="add-vehicle-submit-btn"
             disabled={isSubmitting || isCompressingPhotos}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-md transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+            className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 md:px-4 md:py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-md transition cursor-pointer disabled:opacity-60 whitespace-nowrap min-w-0 md:shrink-0"
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>{t('loading')}</span>
               </>
             ) : (
               <>
                 {isEditMode ? (
-                  <Check className="w-4 h-4 stroke-[2.5]" />
+                  <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
                 ) : (
-                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                  <Plus className="w-4 h-4 stroke-[2.5] shrink-0" />
                 )}
                 <span>{topSubmitLabel}</span>
               </>
@@ -797,15 +789,15 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 md:gap-5 items-start">
           {/* Left Column (~65% width, 8/12): Identity + Purchase + Collapsible Extended Technical/Cerfa Card */}
-          <div className="lg:col-span-8 space-y-5">
+          <div className="lg:col-span-8 space-y-3.5 md:space-y-5">
             {/* Card 1: Vehicle & Identification */}
             <section
               data-testid="add-vehicle-card-identity"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 sm:p-6 shadow-sm space-y-5"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 sm:p-5 md:p-6 shadow-sm space-y-3.5 md:space-y-5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[var(--border)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 md:gap-3 pb-2.5 md:pb-3.5 border-b border-[var(--border)]">
                 <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
                     'Véhicule & identification',
@@ -835,7 +827,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                       setPurchaseStatus('micro');
                       setSellerProfileId(resolveDefaultSellerProfileId('micro', garageSettings));
                     }}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-2.5 py-1 md:px-3 rounded-full text-[11px] font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                       purchaseStatus === 'micro'
                         ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -859,7 +851,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                         resolveDefaultSellerProfileId('particulier', garageSettings)
                       );
                     }}
-                    className={`px-3 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-2.5 py-1 md:px-3 rounded-full text-[11px] font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
                       purchaseStatus === 'particulier'
                         ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                         : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
@@ -875,7 +867,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[var(--background)]/65 border border-[var(--border)]">
+              <div className="p-2.5 md:p-3.5 rounded-xl bg-[var(--background)]/65 border border-[var(--border)]">
                 <SellerProfileSelector
                   compact
                   purchaseStatus={purchaseStatus}
@@ -890,7 +882,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
               </div>
 
               {/* Row 1 (2 columns): Brand * / Model * */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
                 <div>
                   <label htmlFor="add-vehicle-make" className={labelClass}>
                     {L(
@@ -955,7 +947,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
               </div>
 
               {/* Row 2 (4 columns): Year * / Plate * / Mileage / Status */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-3.5">
                 <div>
                   <label htmlFor="add-vehicle-year" className={labelClass}>
                     {t('year')} *
@@ -998,17 +990,12 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                       setRegistrationNumber(e.target.value.toUpperCase());
                       setFieldErrors((prev) => ({ ...prev, registrationNumber: undefined }));
                       setDuplicateSubmitPrompted(false);
+                      if (error) setError(null);
                     }}
                     placeholder="AA-123-BB"
                     className={getInputClass(
-                      Boolean(fieldErrors.registrationNumber),
-                      `font-mono uppercase placeholder:normal-case ${
-                        !fieldErrors.registrationNumber &&
-                        duplicatePlateVehicle &&
-                        !isDuplicateAcknowledged
-                          ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/20 focus:border-[var(--primary)]'
-                          : ''
-                      }`
+                      Boolean(fieldErrors.registrationNumber || duplicatePlateVehicle),
+                      'font-mono uppercase placeholder:normal-case'
                     )}
                   />
                 </div>
@@ -1049,131 +1036,58 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 </div>
               </div>
 
-              {/* Active Duplicate Plate Warning Banner */}
+              {/* Active Duplicate Plate Blocking Banner */}
               {duplicatePlateVehicle && duplicateWarning && (
                 <div ref={duplicateWarningRef}>
-                  {!isDuplicateAcknowledged ? (
-                    <div
-                      role={duplicateSubmitPrompted ? 'alert' : 'status'}
-                      data-testid="duplicate-plate-warning"
-                      className={`rounded-xl border p-3.5 sm:p-4 space-y-3 transition ${
-                        duplicateSubmitPrompted
-                          ? 'bg-[var(--warning)]/15 border-[var(--warning)] ring-2 ring-[var(--warning)]/25'
-                          : 'bg-[var(--warning)]/10 border-[var(--warning)]/45'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5">
-                        <AlertTriangle className="w-4 h-4 text-[var(--warning)] shrink-0 mt-0.5" />
-                        <div className="min-w-0 space-y-1 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-bold text-[var(--warning)]">
-                              {duplicateWarning.title}
+                  <div
+                    role="alert"
+                    data-testid="duplicate-plate-warning"
+                    className={`rounded-xl border p-3.5 sm:p-4 space-y-3 transition ${
+                      duplicateSubmitPrompted
+                        ? 'bg-[var(--ag-expense-color)]/15 border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/25'
+                        : 'bg-[var(--ag-expense-color)]/10 border-[var(--ag-expense-color)]/45'
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0 mt-0.5" />
+                      <div className="min-w-0 space-y-1 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-[var(--ag-expense-color)]">
+                            {duplicateWarning.title}
+                          </span>
+                          {duplicatePlateVehicle.registrationNumber && (
+                            <span className="px-2 py-0.5 rounded-md bg-[var(--background)]/80 border border-[var(--ag-expense-color)]/30 text-[11px] font-mono font-bold text-[var(--foreground)]">
+                              {duplicatePlateVehicle.registrationNumber}
                             </span>
-                            {duplicatePlateVehicle.registrationNumber && (
-                              <span className="px-2 py-0.5 rounded-md bg-[var(--background)]/80 border border-[var(--warning)]/30 text-[11px] font-mono font-bold text-[var(--foreground)]">
-                                {duplicatePlateVehicle.registrationNumber}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-[var(--foreground)] leading-relaxed">
-                            {duplicateWarning.message}
-                          </p>
-                          {duplicateSubmitPrompted && (
-                            <p className="text-[11px] font-semibold text-[var(--warning)]">
-                              {L(
-                                'Confirmez si vous souhaitez enregistrer ce véhicule malgré le doublon, ou ouvrez la fiche existante.',
-                                'Выберите действие: перейдите к существующей карточке или подтвердите сохранение.',
-                                'Ընտրեք գործողություն՝ անցեք առկա քարտին կամ հաստատեք պահպանումը։',
-                                'აირჩიეთ მოქმედება: გადადით არსებულ ბარათზე ან დაადასტურეთ შენახვა.'
-                              )}
-                            </p>
                           )}
                         </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 pl-6">
-                        {onOpenExistingVehicle && (
-                          <button
-                            type="button"
-                            data-testid="duplicate-plate-open-existing-btn"
-                            onClick={() => onOpenExistingVehicle(duplicatePlateVehicle)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--warning)]/40 text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
-                          >
-                            <span>
-                              {L(
-                                'Voir la fiche existante',
-                                'Перейти к существующей карточке',
-                                'Բացել առկա քարտը',
-                                'არსებული ბარათის ნახვა'
-                              )}
-                            </span>
-                            <ArrowRight className="w-3.5 h-3.5 text-[var(--warning)]" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          data-testid="duplicate-plate-continue-btn"
-                          onClick={() => {
-                            setAcknowledgedDuplicatePlateKey(normalizedPlate);
-                            setDuplicateSubmitPrompted(false);
-                            if (duplicateSubmitPrompted) {
-                              void submitCurrentForm(true);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold transition cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>
-                            {duplicateSubmitPrompted
-                              ? L(
-                                  'Continuer et enregistrer',
-                                  'Продолжить и сохранить',
-                                  'Շարունակել և պահպանել',
-                                  'გაგრძელება და შენახვა'
-                                )
-                              : L(
-                                  'Continuer malgré tout',
-                                  'Продолжить сохранение',
-                                  'Շարունակել պահպանումը',
-                                  'შენახვის გაგრძელება'
-                                )}
-                          </span>
-                        </button>
+                        <p className="text-xs text-[var(--foreground)] leading-relaxed">
+                          {duplicateWarning.message}
+                        </p>
                       </div>
                     </div>
-                  ) : (
-                    <div
-                      data-testid="duplicate-plate-acknowledged"
-                      className="rounded-xl border border-[var(--border)] bg-[var(--background)]/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]"
-                    >
-                      <span>
-                        {L(
-                          `Doublon signalé (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) — enregistrement autorisé.`,
-                          `Предупреждение о дубликате (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) учтено — сохранение разрешено.`,
-                          `Կրկնօրինակի նախազգուշացումը (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) հաստատված է։`,
-                          `დუბლიკატის გაფრთხილება (${duplicatePlateVehicle.make} ${duplicatePlateVehicle.model}) დადასტურებულია.`
-                        )}
-                      </span>
-                      {onOpenExistingVehicle && (
+
+                    {onOpenExistingVehicle && (
+                      <div className="flex flex-wrap items-center gap-2 pl-6">
                         <button
                           type="button"
                           data-testid="duplicate-plate-open-existing-btn"
                           onClick={() => onOpenExistingVehicle(duplicatePlateVehicle)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--ag-expense-color)]/35 text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
                         >
                           <span>
                             {L(
-                              'Ouvrir la fiche',
-                              'Открыть карточку',
-                              'Բացել քարտը',
-                              'ბარათის გახსნა'
+                              'Voir la fiche existante',
+                              'Перейти к существующей карточке',
+                              'Բացել առկա քարտը',
+                              'არსებული ბარათის ნახვა'
                             )}
                           </span>
-                          <ArrowRight className="w-3 h-3" />
+                          <ArrowRight className="w-3.5 h-3.5 text-[var(--ag-expense-color)]" />
                         </button>
-                      )}
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
             </section>
@@ -1189,11 +1103,11 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 aria-expanded={isExtendedOpen}
                 aria-controls="add-vehicle-extra-section"
                 onClick={() => setIsExtendedOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left hover:bg-[var(--surface-muted)]/40 transition cursor-pointer"
+                className="w-full flex items-center justify-between gap-3 px-3.5 sm:px-5 md:px-6 py-3.5 md:py-4 text-left hover:bg-[var(--surface-muted)]/40 transition cursor-pointer"
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <FileText className="w-4 h-4 text-[var(--primary)] shrink-0" />
-                  <span className="text-sm font-bold text-[var(--foreground)] truncate">
+                  <span className="text-sm font-bold text-[var(--foreground)] leading-snug md:truncate">
                     {isExtendedOpen ? t('extraCerfaToggleHide') : t('extraCerfaToggle')}
                   </span>
                 </span>
@@ -1208,7 +1122,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 <div
                   id="add-vehicle-extra-section"
                   data-testid="add-vehicle-extra-section"
-                  className="px-5 sm:px-6 pb-6 pt-4 border-t border-[var(--border)] space-y-5"
+                  className="px-3.5 sm:px-5 md:px-6 pb-4 md:pb-6 pt-3.5 md:pt-4 border-t border-[var(--border)] space-y-4 md:space-y-5"
                 >
                   {/* Technical: VIN, (B) First Reg, (J.1) Genre, Fuel, Gearbox */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1558,9 +1472,9 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
             {/* Card 2b: Condition, Exterior/Interior Characteristics, Repairs & Equipments */}
             <section
               data-testid="add-vehicle-card-characteristics"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 sm:p-6 shadow-sm space-y-5"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 sm:p-5 md:p-6 shadow-sm space-y-4 md:space-y-5"
             >
-              <div className="pb-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3">
+              <div className="pb-2.5 md:pb-3.5 border-b border-[var(--border)] flex items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
                     'État, finitions, réparations & équipements',
@@ -1593,9 +1507,9 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
             {/* Card 3: Purchase & Supplier */}
             <section
               data-testid="add-vehicle-card-purchase"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 sm:p-6 shadow-sm space-y-5"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 sm:p-5 md:p-6 shadow-sm space-y-4 md:space-y-5"
             >
-              <div className="pb-3.5 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="pb-2.5 md:pb-3.5 border-b border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
                     'Achat & fournisseur',
@@ -1778,13 +1692,13 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
           </div>
 
           {/* Right Column (~35% width, 4/12): Photos + Margin Estimate */}
-          <div className="lg:col-span-4 space-y-5">
+          <div className="lg:col-span-4 space-y-3.5 md:space-y-5">
             {/* Card 3: Compact Photo */}
             <section
               data-testid="add-vehicle-photos"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 shadow-sm space-y-4"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 sm:p-4 md:p-5 shadow-sm space-y-3.5 md:space-y-4"
             >
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 md:pb-3 border-b border-[var(--border)]">
                 <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
                     'Photo compacte',
@@ -1897,9 +1811,9 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
             {canViewOwnerFinances && (
               <section
                 data-testid="add-vehicle-card-margin"
-                className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-5 shadow-sm space-y-4"
+                className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 sm:p-4 md:p-5 shadow-sm space-y-3.5 md:space-y-4"
               >
-                <div className="pb-3 border-b border-[var(--border)]">
+                <div className="pb-2.5 md:pb-3 border-b border-[var(--border)]">
                   <h2 className="text-sm font-bold text-[var(--foreground)]">
                     {L(
                       'Estimation de marge',
@@ -2028,7 +1942,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
         {/* Bottom Action Bar */}
         <div
           data-testid="add-vehicle-bottom-actions"
-          className="pt-4 border-t border-[var(--border)] flex items-center justify-end gap-2.5"
+          className="pt-3.5 md:pt-4 border-t border-[var(--border)] flex items-center justify-end gap-2 md:gap-2.5 scroll-mb-24"
         >
           <button
             type="button"
@@ -2042,16 +1956,16 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
             type="submit"
             data-testid="add-vehicle-footer-submit-btn"
             disabled={isSubmitting || isCompressingPhotos}
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-md transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+            className="flex-1 md:flex-none inline-flex items-center justify-center gap-1.5 px-4 md:px-5 py-2.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 shadow-md transition cursor-pointer disabled:opacity-60 whitespace-nowrap min-w-0 md:shrink-0"
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>{t('loading')}</span>
               </>
             ) : (
               <>
-                <Check className="w-4 h-4 stroke-[2.5]" />
+                <Check className="w-4 h-4 stroke-[2.5] shrink-0" />
                 <span>{bottomSubmitLabel}</span>
               </>
             )}

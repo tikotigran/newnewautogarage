@@ -1,4 +1,5 @@
 import {
+  BillingDocument,
   BuyerInfo,
   Client,
   ClientType,
@@ -168,6 +169,53 @@ function normalizeMatchText(val?: string | null): string {
     .replace(/\s+/g, ' ');
 }
 
+export function normalizeClientSiret(siret?: string | null): string {
+  if (!siret || typeof siret !== 'string') return '';
+  return siret.replace(/\D+/g, '');
+}
+
+export function findDuplicateClientBySiret(
+  siret: string | null | undefined,
+  clients: readonly Client[],
+  excludeClientId?: string | null
+): Client | null {
+  const normalizedTarget = normalizeClientSiret(siret);
+  if (!normalizedTarget) return null;
+
+  for (const candidate of clients) {
+    if (excludeClientId && candidate.id === excludeClientId) {
+      continue;
+    }
+    if (normalizeClientSiret(candidate.siret) === normalizedTarget) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+export function formatDuplicateClientSiretWarning(
+  existingClient: Pick<
+    Client,
+    'type' | 'name' | 'companyName' | 'civility' | 'lastName' | 'firstName' | 'siret'
+  >,
+  lang: Language = 'ru'
+): { title: string; message: string; clientName: string } {
+  const clientName = formatClientDisplayName(existingClient) || existingClient.name || '—';
+  const title = pickLocalized(lang, {
+    fr: 'Un client avec ce SIRET existe déjà',
+    ru: 'Клиент с таким SIRET уже существует',
+    hy: 'Այս SIRET-ով հաճախորդ արդեն գոյություն ունի',
+    ka: 'ამ SIRET-ით კლიენტი უკვე არსებობს',
+  });
+  const message = pickLocalized(lang, {
+    fr: `Le client « ${clientName} » avec ce numéro SIRET existe déjà dans la base. L’enregistrement en double est bloqué.`,
+    ru: `Клиент «${clientName}» с таким номером SIRET уже есть в базе. Повторное сохранение заблокировано.`,
+    hy: `«${clientName}» հաճախորդը արդեն գրանցված է այս SIRET համարով։ Կրկնակի պահպանումը արգելափակված է։`,
+    ka: `კლიენტი «${clientName}» ამ SIRET ნომრით უკვე არის ბაზაში. განმეორებითი შენახვა დაბლოკილია.`,
+  });
+  return { title, message, clientName };
+}
+
 export interface ClientPurchasedVehiclesStats {
   vehicles: Vehicle[];
   count: number;
@@ -219,6 +267,70 @@ export function getClientPurchasedVehicles(
     totalSpent: Math.round((totalSpent + Number.EPSILON) * 100) / 100,
     lastSaleDate: matched[0]?.buyerInfo?.saleDate || null,
   };
+}
+
+export function getClientBillingDocuments(
+  client: Pick<Client, 'id' | 'type' | 'name' | 'companyName' | 'firstName' | 'lastName'>,
+  billingDocuments: readonly BillingDocument[]
+): BillingDocument[] {
+  const nameCandidates = new Set<string>();
+  const addCandidate = (s?: string) => {
+    const n = normalizeMatchText(s);
+    if (n) nameCandidates.add(n);
+  };
+  addCandidate(client.name);
+  addCandidate(client.companyName);
+  if (client.firstName || client.lastName) {
+    addCandidate(`${client.lastName || ''} ${client.firstName || ''}`);
+    addCandidate(`${client.firstName || ''} ${client.lastName || ''}`);
+  }
+
+  const matched = billingDocuments.filter((doc) => {
+    if (doc.clientId) {
+      return doc.clientId === client.id;
+    }
+    const candidateNames = [
+      doc.clientCompanyName,
+      doc.clientName,
+      doc.clientLastName || doc.clientFirstName
+        ? `${doc.clientLastName || ''} ${doc.clientFirstName || ''}`
+        : '',
+    ];
+    return candidateNames.some((n) => {
+      const normalized = normalizeMatchText(n);
+      return Boolean(normalized && nameCandidates.has(normalized));
+    });
+  });
+
+  return [...matched].sort((a, b) => {
+    const dateA = a.issueDate || a.createdAt || '';
+    const dateB = b.issueDate || b.createdAt || '';
+    return dateB.localeCompare(dateA);
+  });
+}
+
+export function hasClientIdentityDetails(client: Client): boolean {
+  if (client.type === 'company') {
+    return Boolean(
+      client.repLastName?.trim() ||
+        client.repFirstName?.trim() ||
+        client.repRole?.trim() ||
+        client.contactPerson?.trim() ||
+        client.siret?.trim() ||
+        client.vatNumber?.trim()
+    );
+  }
+  return Boolean(
+    client.civility ||
+      client.lastName?.trim() ||
+      client.firstName?.trim() ||
+      client.birthDate?.trim() ||
+      client.birthPlace?.trim() ||
+      client.identityDocType?.trim() ||
+      client.identityDocNumber?.trim() ||
+      client.identityDocIssueDate?.trim() ||
+      client.identityDocIssuer?.trim()
+  );
 }
 
 export function filterClients(

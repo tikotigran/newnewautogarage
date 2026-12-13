@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Sidebar, SidebarNavTarget } from './components/Sidebar';
+import { MobileBottomMenuSheet } from './components/MobileBottomMenuSheet';
 import { VehicleList } from './components/VehicleList';
 import { VehicleDetail } from './components/VehicleDetail';
 import { AddVehiclePage } from './components/AddVehiclePage';
@@ -427,6 +428,7 @@ export default function App() {
     }
   });
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [mobileBottomMenuOpen, setMobileBottomMenuOpen] = useState(false);
 
   const handleToggleSidebarCollapse = () => {
     setSidebarCollapsed((prev) => {
@@ -1048,6 +1050,7 @@ export default function App() {
     setTeamNotifications([]);
     setUserProfile(null);
     setMobileSidebarOpen(false);
+    setMobileBottomMenuOpen(false);
     setIsAuthModalOpen(false);
     setDocumentsAlignerMode(false);
     setIsDemoMode(false);
@@ -1753,6 +1756,7 @@ export default function App() {
     setChangeLogs([]);
     setBackupSnapshots([]);
     setMobileSidebarOpen(false);
+    setMobileBottomMenuOpen(false);
     setIsAuthModalOpen(false);
     setDocumentsAlignerMode(false);
     setIsAdminMode(false);
@@ -2852,7 +2856,7 @@ export default function App() {
   const mobileBottomNavItems = resolveMobileBottomNavItems({
     activeView,
     editReturnView: editReturnTarget.view,
-    mobileSidebarOpen,
+    mobileSidebarOpen: mobileSidebarOpen || mobileBottomMenuOpen,
     hasOpenedGarage: hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId),
     canSeeOwnerFinances: canViewOwnerFinances,
     featureFlags: effectiveFeatureFlags,
@@ -2906,18 +2910,21 @@ export default function App() {
       />
 
       {/* Workspace Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col pt-14 md:pt-0">
         {/* Global Top Header Bar aligned with Sidebar header (h-14 on mobile, h-16 on md+) */}
         <header
           data-testid="workspace-top-header"
-          className="sticky top-0 z-30 h-14 md:h-16 shrink-0 border-b border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md"
+          className="fixed top-0 inset-x-0 md:sticky md:inset-x-auto w-full z-40 md:z-30 h-14 md:h-16 shrink-0 border-b border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md"
         >
           <div className="h-full max-w-6xl w-full mx-auto px-3 md:px-5 flex items-center justify-between gap-2 md:gap-3">
             <div className="flex items-center gap-2 md:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 data-testid="top-header-mobile-menu-btn"
-                onClick={() => setMobileSidebarOpen((prev) => !prev)}
+                onClick={() => {
+                  setMobileBottomMenuOpen(false);
+                  setMobileSidebarOpen((prev) => !prev);
+                }}
                 aria-label={t('openNavMenu')}
                 aria-expanded={mobileSidebarOpen}
                 className="lg:hidden inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] transition shrink-0 cursor-pointer"
@@ -3104,7 +3111,7 @@ export default function App() {
         )}
 
         {/* Main App Container */}
-        <main className="flex-1 max-w-6xl w-full mx-auto p-3.5 pb-24 md:p-5 md:pb-5">
+        <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-3.5 pb-24 md:p-5 md:pb-5">
           {activeView === 'settings' && !isEmployee && (
             <div className="lg:hidden flex items-center justify-end gap-2 mb-4">
               <button
@@ -3226,6 +3233,7 @@ export default function App() {
             <ClientsView
               clients={garageClients}
               vehicles={activeGarageId ? garageVehicles : vehicles}
+              billingDocuments={garageBillingDocuments}
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
               requestedCreateNonce={clientsCreateRequest}
@@ -3260,6 +3268,7 @@ export default function App() {
                 setSelectedVehicle(v);
                 handleSetActiveView('desktop');
               }}
+              onValidationToast={showGlobalToast}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'billing' &&
@@ -3662,9 +3671,11 @@ export default function App() {
                 onClick={() => {
                   if (item.disabled) return;
                   if (item.target === 'menu') {
-                    setMobileSidebarOpen(true);
+                    setMobileSidebarOpen(false);
+                    setMobileBottomMenuOpen((prev) => !prev);
                     return;
                   }
+                  setMobileBottomMenuOpen(false);
                   setMobileSidebarOpen(false);
                   handleSidebarNavigate(item.target);
                 }}
@@ -3690,6 +3701,28 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {/* Mobile Bottom Sheet Menu (< 768px only) */}
+      <MobileBottomMenuSheet
+        open={mobileBottomMenuOpen}
+        onClose={() => setMobileBottomMenuOpen(false)}
+        activeView={activeView === 'edit_vehicle' ? editReturnTarget.view : activeView}
+        onNavigate={handleSidebarNavigate}
+        soldVehiclesCount={soldGarageVehiclesCount}
+        garageTitle={activeGarageTitle}
+        hasOpenedGarage={hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId)}
+        featureFlags={effectiveFeatureFlags}
+        isEmployee={isEmployee}
+        isSuperAdmin={isSuperAdmin}
+        canSeeOwnerFinances={canViewOwnerFinances}
+        permissions={teamPermissions}
+        publicShowroomUrl={activePublicShowroomSlug ? `/v/${activePublicShowroomSlug}` : null}
+        onOpenPublicShowroom={
+          activePublicShowroomSlug
+            ? () => handleNavigatePublicRoute(`/v/${activePublicShowroomSlug}`)
+            : undefined
+        }
+      />
 
 
       {/* Searchable Vehicle Picker for Quick-Create Sales / Expenses */}

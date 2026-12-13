@@ -30,6 +30,7 @@ import {
 import type { CreateClientInput } from '../services/garageService';
 import {
   buildClientPayloadFromBuyer,
+  findDuplicateClientBySiret,
   formatClientDisplayName,
   getClientTypeBadgeShort,
   mapClientToBuyerFields,
@@ -674,32 +675,39 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         undefined;
 
       if (!selectedClientId && saveToClientsDb && onAddClient) {
-        const createdClient = await onAddClient(
-          buildClientPayloadFromBuyer({
-            userId: vehicle.userId,
-            garageId: vehicle.garageId,
-            isCompany,
-            sex: buyerSex,
-            fullName,
-            siret,
-            birthDate,
-            birthPlace,
-            streetNumber,
-            streetExtension,
-            streetType,
-            streetName,
-            postalCode,
-            city,
-            phone: buyerPhone,
-            email: buyerEmail,
-            identityDocType: buyerIdDocType,
-            identityDocNumber: buyerIdDocNumber,
-            identityDocIssueDate: buyerIdDocIssueDate,
-            identityDocIssuer: buyerIdDocIssuer,
-            paymentMethod: salePaymentMethod,
-          })
-        );
-        finalClientId = createdClient.id;
+        const existingBySiret = isCompany
+          ? findDuplicateClientBySiret(siret, clients)
+          : null;
+        if (existingBySiret) {
+          finalClientId = existingBySiret.id;
+        } else {
+          const createdClient = await onAddClient(
+            buildClientPayloadFromBuyer({
+              userId: vehicle.userId,
+              garageId: vehicle.garageId,
+              isCompany,
+              sex: buyerSex,
+              fullName,
+              siret,
+              birthDate,
+              birthPlace,
+              streetNumber,
+              streetExtension,
+              streetType,
+              streetName,
+              postalCode,
+              city,
+              phone: buyerPhone,
+              email: buyerEmail,
+              identityDocType: buyerIdDocType,
+              identityDocNumber: buyerIdDocNumber,
+              identityDocIssueDate: buyerIdDocIssueDate,
+              identityDocIssuer: buyerIdDocIssuer,
+              paymentMethod: salePaymentMethod,
+            })
+          );
+          finalClientId = createdClient.id;
+        }
       }
 
       const buyerData: BuyerInfo = {

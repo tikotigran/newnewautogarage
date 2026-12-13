@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowRight,
   Building2,
   Calendar,
+  Edit3,
   IdCard,
   Loader2,
   MapPin,
@@ -18,7 +20,9 @@ import {
 } from '../types/garage';
 import { addClient, updateClient } from '../services/garageService';
 import {
+  findDuplicateClientBySiret,
   formatClientDisplayName,
+  formatDuplicateClientSiretWarning,
   validateClientInput,
 } from '../utils/clients';
 import { IDENTITY_DOC_TYPES, getIdentityDocTypeLabel, getSupplierCivilityLabel } from '../utils/suppliers';
@@ -40,8 +44,12 @@ interface ClientFormPageProps {
   editingClient: Client | null;
   userId: string;
   activeGarageId: string | null;
+  existingClients?: readonly Client[];
   returnTargetLabel?: string;
   onCancel: () => void;
+  onOpenExistingClient?: (client: Client) => void;
+  onGoToExistingClientInList?: (client: Client) => void;
+  onValidationToast?: (message: string) => void;
   onSaved: (client: Client, isEdit: boolean) => void;
 }
 
@@ -49,13 +57,18 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
   editingClient,
   userId,
   activeGarageId,
+  existingClients = [],
   returnTargetLabel,
   onCancel,
+  onOpenExistingClient,
+  onGoToExistingClientInList,
+  onValidationToast,
   onSaved,
 }) => {
   const { lang, t } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const siretDuplicateRef = useRef<HTMLDivElement | null>(null);
 
   const [clientType, setClientType] = useState<ClientType>(
     editingClient?.type || 'individual'
@@ -118,6 +131,22 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
 
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const duplicateSiretClient = useMemo(
+    () =>
+      clientType === 'company'
+        ? findDuplicateClientBySiret(siret, existingClients, editingClient?.id)
+        : null,
+    [clientType, siret, existingClients, editingClient?.id]
+  );
+
+  const duplicateSiretWarning = useMemo(
+    () =>
+      duplicateSiretClient
+        ? formatDuplicateClientSiretWarning(duplicateSiretClient, lang)
+        : null,
+    [duplicateSiretClient, lang]
+  );
 
   useEffect(() => {
     setClientType(editingClient?.type || 'individual');
@@ -297,6 +326,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
       return;
     }
 
+    if (clientType === 'company' && duplicateSiretClient && duplicateSiretWarning) {
+      setError(duplicateSiretWarning.message);
+      onValidationToast?.(duplicateSiretWarning.message);
+      siretDuplicateRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
     const splitParts = normalizeSplitAddressParts({
       rawAddress: address.trim(),
     });
@@ -405,17 +441,21 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
   };
 
   return (
-    <div ref={rootRef} data-testid="client-form-page" className="space-y-5">
+    <div
+      ref={rootRef}
+      data-testid="client-form-page"
+      className="min-w-0 overflow-x-clip space-y-3 md:space-y-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
       {/* Top Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-3">
+        <div className="flex flex-col items-start gap-2 md:flex-row md:items-start md:gap-3">
           <button
             type="button"
             data-testid="client-form-back-btn"
             onClick={onCancel}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 md:px-3 md:py-2 rounded-[var(--ag-button-radius)] bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer shrink-0"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span>
               {returnTargetLabel
                 ? returnTargetLabel
@@ -423,8 +463,8 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
             </span>
           </button>
 
-          <div>
-            <h1 className="text-lg sm:text-xl font-extrabold text-[var(--foreground)] tracking-tight">
+          <div className="min-w-0 w-full md:w-auto">
+            <h1 className="text-[17px] leading-snug md:text-xl md:leading-normal font-extrabold text-[var(--foreground)] tracking-tight">
               {editingClient
                 ? L(
                     'Modifier la fiche client',
@@ -439,7 +479,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                     'ახალი კლიენტი (მყიდველი)'
                   )}
             </h1>
-            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+            <p className="text-xs leading-snug md:leading-normal text-[var(--muted-foreground)] mt-0.5">
               {L(
                 'Coordonnées utilisées pour les ventes, le Cerfa 15776*02 et le Livre de police',
                 'Данные покупателя используются при продаже авто, в Cerfa 15776*02 и Livre de police',
@@ -451,7 +491,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
         </div>
       </div>
 
-      <form {...FORM_NO_AUTOFILL_PROPS} onSubmit={handleSubmit} className="space-y-4">
+      <form {...FORM_NO_AUTOFILL_PROPS} onSubmit={handleSubmit} className="space-y-3 md:space-y-4">
         {error && (
           <div
             data-testid="client-form-error"
@@ -463,11 +503,11 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
         )}
 
         {/* Client Type Switcher */}
-        <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-3">
+        <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:p-5 space-y-2 md:space-y-3">
           <label className="block text-xs font-bold text-[var(--secondary-foreground)]">
             {L('Statut de l’acquéreur', 'Тип клиента', 'Հաճախորդի տիպ', 'კლიენტის ტიპი')}
           </label>
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2 md:gap-2.5 items-stretch">
             <button
               type="button"
               data-testid="client-mode-individual-btn"
@@ -476,13 +516,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                 setClientType('individual');
                 setError(null);
               }}
-              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+              className={`h-full md:h-auto min-h-[44px] md:min-h-0 flex items-center justify-center text-center gap-1.5 md:gap-2 px-2 py-2 md:px-3 md:py-2.5 rounded-xl border text-[11px] leading-tight md:text-xs md:leading-normal font-bold transition cursor-pointer ${
                 clientType === 'individual'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
                   : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]/50'
               }`}
             >
-              <User className="w-4 h-4 shrink-0" />
+              <User className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
               <span>
                 {L(
                   'Particulier (Personne physique)',
@@ -501,13 +541,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                 setClientType('company');
                 setError(null);
               }}
-              className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${
+              className={`h-full md:h-auto min-h-[44px] md:min-h-0 flex items-center justify-center text-center gap-1.5 md:gap-2 px-2 py-2 md:px-3 md:py-2.5 rounded-xl border text-[11px] leading-tight md:text-xs md:leading-normal font-bold transition cursor-pointer ${
                 clientType === 'company'
                   ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
                   : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]/50'
               }`}
             >
-              <Building2 className="w-4 h-4 shrink-0" />
+              <Building2 className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
               <span>
                 {L(
                   'Entreprise (Professionnel)',
@@ -521,13 +561,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
         </section>
 
         {/* Main 2-Column Workspace */}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 md:gap-4 items-start">
           {/* LEFT COLUMN: Individual or Company Identity */}
-          <div className="xl:col-span-6 space-y-4">
+          <div className="xl:col-span-6 space-y-3 md:space-y-4">
             {clientType === 'individual' ? (
               <>
-                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-3.5">
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-[var(--border)]">
+                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:p-5 space-y-3 md:space-y-3.5">
+                  <div className="flex items-center gap-2 pb-2 md:pb-2.5 border-b border-[var(--border)]">
                     <User className="w-4 h-4 text-[var(--primary)] shrink-0" />
                     <h2 className="text-sm font-bold text-[var(--foreground)]">
                       {L(
@@ -543,7 +583,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                     <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1.5">
                       {L('Civilité', 'Обращение', 'Դիմելաձև', 'მიმართვა')}
                     </label>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 gap-2 md:gap-2.5 items-stretch">
                       {(['M', 'Mme'] as const).map((civ) => (
                         <button
                           key={civ}
@@ -551,7 +591,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                           data-testid={`client-civility-${civ.toLowerCase()}`}
                           aria-pressed={civility === civ}
                           onClick={() => setCivility((prev) => (prev === civ ? '' : civ))}
-                          className={`px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                          className={`h-full md:h-auto min-h-[38px] md:min-h-0 flex items-center justify-center text-center px-2.5 py-2 md:px-3 md:py-2 rounded-xl border text-xs leading-tight md:leading-normal font-bold transition cursor-pointer ${
                             civility === civ
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
                               : 'bg-[var(--background)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]/50'
@@ -642,8 +682,8 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                 </section>
 
                 {/* Identity Document */}
-                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-3.5">
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-[var(--border)]">
+                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:p-5 space-y-3 md:space-y-3.5">
+                  <div className="flex items-center gap-2 pb-2 md:pb-2.5 border-b border-[var(--border)]">
                     <IdCard className="w-4 h-4 text-[var(--primary)] shrink-0" />
                     <h2 className="text-sm font-bold text-[var(--foreground)]">
                       {L(
@@ -732,8 +772,8 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
               </>
             ) : (
               <>
-                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-3.5">
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-[var(--border)]">
+                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:p-5 space-y-3 md:space-y-3.5">
+                  <div className="flex items-center gap-2 pb-2 md:pb-2.5 border-b border-[var(--border)]">
                     <Building2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
                     <h2 className="text-sm font-bold text-[var(--foreground)]">
                       {L(
@@ -756,7 +796,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                       )}
                     </label>
                     <div className="flex gap-2">
-                      <div className="relative flex-1">
+                      <div className="relative flex-1 min-w-0">
                         <Search className="w-3.5 h-3.5 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
@@ -877,9 +917,16 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                         data-testid="client-siret-input"
                         {...getNoAutofillProps('client-siret', 'sensitive')}
                         value={siret}
-                        onChange={(e) => setSiret(e.target.value)}
+                        onChange={(e) => {
+                          setSiret(e.target.value);
+                          if (error) setError(null);
+                        }}
                         placeholder="912 345 678 00019"
-                        className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-mono tabular-nums text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                        className={`w-full px-3 py-2 rounded-xl bg-[var(--background)] border text-xs font-mono tabular-nums text-[var(--foreground)] focus:outline-none focus:ring-1 ${
+                          duplicateSiretClient
+                            ? 'border-[var(--ag-expense-color)] ring-1 ring-[var(--ag-expense-color)]/30 focus:ring-[var(--ag-expense-color)]'
+                            : 'border-[var(--border)] focus:ring-[var(--primary)]'
+                        }`}
                       />
                     </div>
 
@@ -903,11 +950,80 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
                       />
                     </div>
                   </div>
+
+                  {duplicateSiretClient && duplicateSiretWarning && (
+                    <div
+                      ref={siretDuplicateRef}
+                      role="alert"
+                      data-testid="client-duplicate-siret-warning"
+                      className="rounded-xl border border-[var(--ag-expense-color)]/45 bg-[var(--ag-expense-color)]/10 p-3 space-y-2.5"
+                    >
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-[var(--ag-expense-color)] shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-[var(--ag-expense-color)]">
+                              {duplicateSiretWarning.title}
+                            </span>
+                            {duplicateSiretClient.siret && (
+                              <span className="px-2 py-0.5 rounded-md bg-[var(--background)]/80 border border-[var(--ag-expense-color)]/30 text-[11px] font-mono font-bold text-[var(--foreground)]">
+                                {duplicateSiretClient.siret}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[var(--foreground)] leading-relaxed">
+                            {duplicateSiretWarning.message}
+                          </p>
+                        </div>
+                      </div>
+
+                      {(onOpenExistingClient || onGoToExistingClientInList) && (
+                        <div className="flex flex-wrap items-center gap-2 pl-6">
+                          {onOpenExistingClient && (
+                            <button
+                              type="button"
+                              data-testid="duplicate-client-edit-btn"
+                              onClick={() => onOpenExistingClient(duplicateSiretClient)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--surface-muted)] border border-[var(--ag-expense-color)]/35 text-xs font-bold text-[var(--foreground)] transition cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                              <span>
+                                {L(
+                                  'Modifier ce client',
+                                  'Редактировать клиента',
+                                  'Խմբագրել հաճախորդին',
+                                  'კლიენტის რედაქტირება'
+                                )}
+                              </span>
+                            </button>
+                          )}
+                          {onGoToExistingClientInList && (
+                            <button
+                              type="button"
+                              data-testid="duplicate-client-locate-btn"
+                              onClick={() => onGoToExistingClientInList(duplicateSiretClient)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--background)] hover:bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer"
+                            >
+                              <span>
+                                {L(
+                                  'Voir dans la liste',
+                                  'Перейти к клиенту',
+                                  'Անցնել հաճախորդին',
+                                  'კლიენტზე გადასվლა'
+                                )}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </section>
 
                 {/* Company Representative */}
-                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-3.5">
-                  <div className="flex items-center gap-2 pb-2.5 border-b border-[var(--border)]">
+                <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:p-5 space-y-3 md:space-y-3.5">
+                  <div className="flex items-center gap-2 pb-2 md:pb-2.5 border-b border-[var(--border)]">
                     <IdCard className="w-4 h-4 text-[var(--primary)] shrink-0" />
                     <h2 className="text-sm font-bold text-[var(--foreground)]">
                       {L(
@@ -969,9 +1085,9 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
           </div>
 
           {/* RIGHT COLUMN: Address, Contacts & Notes */}
-          <div className="xl:col-span-6 space-y-4">
-            <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-3.5">
-              <div className="flex items-center gap-2 pb-2.5 border-b border-[var(--border)]">
+          <div className="xl:col-span-6 space-y-3 md:space-y-4">
+            <section className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:p-5 space-y-3 md:space-y-3.5">
+              <div className="flex items-center gap-2 pb-2 md:pb-2.5 border-b border-[var(--border)]">
                 <MapPin className="w-4 h-4 text-[var(--primary)] shrink-0" />
                 <h2 className="text-sm font-bold text-[var(--foreground)]">
                   {L(
@@ -1100,7 +1216,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
         {/* Bottom Action Bar */}
         <div
           data-testid="client-form-action-bar"
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:px-5 rounded-[var(--ag-card-radius)] bg-[var(--card)] border border-[var(--border)] shadow-sm"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 md:gap-3 p-3.5 md:p-4 md:px-5 rounded-[var(--ag-card-radius)] bg-[var(--card)] border border-[var(--border)] shadow-sm scroll-mb-24"
         >
           <div className="text-xs text-[var(--muted-foreground)]">
             {L(
@@ -1110,12 +1226,12 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
               '*-ით მონიშნული ველები სავალდებულოა.'
             )}
           </div>
-          <div className="flex items-center justify-end gap-2.5 shrink-0">
+          <div className="grid grid-cols-2 gap-2 md:flex md:items-center md:justify-end md:gap-2.5 md:shrink-0">
             <button
               type="button"
               data-testid="client-form-cancel-btn"
               onClick={onCancel}
-              className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer"
+              className="w-full md:w-auto min-h-[40px] md:min-h-0 flex items-center justify-center px-3 py-2 md:px-4 md:py-2 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 transition cursor-pointer text-center"
             >
               {t('cancelBtn')}
             </button>
@@ -1123,7 +1239,7 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
               type="submit"
               data-testid="save-client-btn"
               disabled={isSaving}
-              className="px-5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:opacity-95 transition cursor-pointer disabled:opacity-60"
+              className="w-full md:w-auto min-h-[40px] md:min-h-0 flex items-center justify-center px-3 py-2 md:px-5 md:py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:opacity-95 transition cursor-pointer disabled:opacity-60 text-center leading-tight md:leading-normal"
             >
               {isSaving
                 ? L('Enregistrement...', 'Сохранение...', 'Պահպանում...', 'შენახვა...')

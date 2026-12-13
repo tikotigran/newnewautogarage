@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   buildClientPayloadFromBuyer,
   filterClients,
+  findDuplicateClientBySiret,
   formatClientDisplayName,
   formatClientFullAddress,
+  formatDuplicateClientSiretWarning,
   getClientPurchasedVehicles,
   mapClientToBuyerFields,
+  normalizeClientSiret,
   validateClientInput,
 } from './clients';
 import { Client, Vehicle } from '../types/garage';
@@ -219,5 +222,148 @@ test('validateClientInput catches missing required names and invalid formats', (
       email: 'jean@example.fr',
     }),
     []
+  );
+});
+
+test('normalizeClientSiret strips spaces, dashes and non-digits consistently', () => {
+  assert.equal(normalizeClientSiret('123 456 789 00012'), '12345678900012');
+  assert.equal(normalizeClientSiret('123-456-789-00012'), '12345678900012');
+  assert.equal(normalizeClientSiret('  12345678900012  '), '12345678900012');
+  assert.equal(normalizeClientSiret('FR 123 456 789 00012'), '12345678900012');
+  assert.equal(normalizeClientSiret('   '), '');
+  assert.equal(normalizeClientSiret(null), '');
+});
+
+test('findDuplicateClientBySiret detects formatted duplicates, excludes edited client, and ignores empty SIRET', () => {
+  const individualNoSiret = makeClient({ id: 'cli-ind', type: 'individual', siret: '' });
+  const companyA = makeClient({
+    id: 'cli-comp-a',
+    type: 'company',
+    name: 'Garage Alpha SAS',
+    companyName: 'Garage Alpha SAS',
+    siret: '123 456 789 00012',
+  });
+  const companyB = makeClient({
+    id: 'cli-comp-b',
+    type: 'company',
+    name: 'Transport Beta SARL',
+    companyName: 'Transport Beta SARL',
+    siret: '987-654-321-00099',
+  });
+
+  const existing = [individualNoSiret, companyA, companyB];
+
+  // Formatting-insensitive match on creation
+  assert.equal(findDuplicateClientBySiret('12345678900012', existing)?.id, 'cli-comp-a');
+  assert.equal(findDuplicateClientBySiret('123-456-789-00012', existing)?.id, 'cli-comp-a');
+  assert.equal(findDuplicateClientBySiret('987 654 321 00099', existing)?.id, 'cli-comp-b');
+
+  // Empty or non-digit SIRET never blocks (e.g. private individuals)
+  assert.equal(findDuplicateClientBySiret('', existing), null);
+  assert.equal(findDuplicateClientBySiret('   ', existing), null);
+  assert.equal(findDuplicateClientBySiret(undefined, existing), null);
+
+  // Self-exclusion when editing the same client
+  assert.equal(findDuplicateClientBySiret('12345678900012', existing, 'cli-comp-a'), null);
+  // Still catches collision with a different client on edit
+  assert.equal(
+    findDuplicateClientBySiret('987 654 321 00099', existing, 'cli-comp-a')?.id,
+    'cli-comp-b'
+  );
+
+  const warnRu = formatDuplicateClientSiretWarning(companyA, 'ru');
+  assert.ok(warnRu.message.includes('Garage Alpha SAS'));
+  assert.ok(warnRu.message.includes('SIRET'));
+});
+
+test('getClientBillingDocuments and hasClientIdentityDetails resolve client history and identity presence', async () => {
+  const { getClientBillingDocuments, hasClientIdentityDetails } = await import('./clients');
+
+  const client = makeClient({ id: 'cli-hist', name: 'DUPONT Jean', lastName: 'Dupont', firstName: 'Jean' });
+  const bareIndividual = makeClient({
+    id: 'cli-bare',
+    type: 'individual',
+    civility: undefined,
+    firstName: '',
+    lastName: '',
+    birthDate: '',
+    birthPlace: '',
+    identityDocType: '',
+    identityDocNumber: '',
+    identityDocIssueDate: '',
+    identityDocIssuer: '',
+  });
+  assert.equal(hasClientIdentityDetails(client), true);
+  assert.equal(hasClientIdentityDetails(bareIndividual), false);
+
+  const docs = [
+    {
+      id: 'b-1',
+      userId: 'u1',
+      docNumber: 'FAC-2026-001',
+      type: 'facture' as const,
+      status: 'issued' as const,
+      issueDate: '2026-02-01',
+      clientId: 'cli-hist',
+      clientType: 'individual' as const,
+      clientName: 'DUPONT Jean',
+      lines: [],
+      partsHt: 0,
+      laborHt: 0,
+      forfaitsHt: 0,
+      sivTotal: 0,
+      totalHt: 500,
+      totalTva: 100,
+      totalTtc: 600,
+      createdAt: '2026-02-01T10:00:00Z',
+      updatedAt: '2026-02-01T10:00:00Z',
+    },
+    {
+      id: 'b-2',
+      userId: 'u1',
+      docNumber: 'DEV-2026-002',
+      type: 'devis' as const,
+      status: 'issued' as const,
+      issueDate: '2026-03-01',
+      clientType: 'individual' as const,
+      clientName: 'Jean Dupont',
+      lines: [],
+      partsHt: 0,
+      laborHt: 0,
+      forfaitsHt: 0,
+      sivTotal: 0,
+      totalHt: 200,
+      totalTva: 40,
+      totalTtc: 240,
+      createdAt: '2026-03-01T10:00:00Z',
+      updatedAt: '2026-03-01T10:00:00Z',
+    },
+    {
+      id: 'b-3',
+      userId: 'u1',
+      docNumber: 'FAC-2026-003',
+      type: 'facture' as const,
+      status: 'issued' as const,
+      issueDate: '2026-03-10',
+      clientId: 'cli-other',
+      clientType: 'individual' as const,
+      clientName: 'DUPONT Jean',
+      lines: [],
+      partsHt: 0,
+      laborHt: 0,
+      forfaitsHt: 0,
+      sivTotal: 0,
+      totalHt: 100,
+      totalTva: 20,
+      totalTtc: 120,
+      createdAt: '2026-03-10T10:00:00Z',
+      updatedAt: '2026-03-10T10:00:00Z',
+    },
+  ];
+
+  const matched = getClientBillingDocuments(client, docs);
+  assert.deepEqual(
+    matched.map((d) => d.id),
+    ['b-2', 'b-1']
   );
 });

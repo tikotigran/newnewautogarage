@@ -939,7 +939,7 @@ export function normalizeRegistrationPlate(plate?: string | null): string {
   if (!plate || typeof plate !== 'string') return '';
   return plate
     .trim()
-    .replace(/[\s\-\u2010-\u2015]+/g, '')
+    .replace(/[\s\-\u2010-\u2015_]+/g, '')
     .toUpperCase();
 }
 
@@ -947,7 +947,7 @@ export function isActiveVehicleForDuplicateCheck(
   vehicle: Pick<Vehicle, 'status'> & { archived?: boolean }
 ): boolean {
   if (vehicle.archived === true) return false;
-  const rawStatus = String(vehicle.status || '').toLowerCase();
+  const rawStatus = String(vehicle.status || '').trim().toLowerCase();
   if (rawStatus === 'sold' || rawStatus === 'archived') return false;
   return true;
 }
@@ -1019,16 +1019,16 @@ export function formatDuplicatePlateWarning(
   const vehicleName = [vehicle.make, vehicle.model].filter(Boolean).join(' ').trim() || '—';
   const statusLabel = getLocalizedVehicleStatusLabel(vehicle.status, lang);
   const title = pickLocalized(lang, {
-    fr: 'Immatriculation déjà présente dans le parc actif',
-    ru: 'Обнаружен активный дубликат по госномеру',
-    hy: 'Ակտիվ ավտոպարկում արդեն կա նույն պետհամարանիշով մեքենա',
-    ka: 'აქტიურ ბაზაში უკვე არსებობს ავტომობილი ამ ნომრით',
+    fr: 'Véhicule déjà présent dans le stock actif',
+    ru: 'Автомобиль с таким гос. номером уже числится на складе',
+    hy: 'Այս պետհամարանիշով մեքենան արդեն պահեստում է',
+    ka: 'ამ სახელმწიფო ნომრით ავტომობილი უკვე საწყობშია',
   });
   const message = pickLocalized(lang, {
-    fr: `Un véhicule actif avec ce numéro est déjà enregistré dans la base : ${vehicleName}, ${statusLabel}.`,
-    ru: `Машина с таким номером уже зарегистрирована в базе: ${vehicleName}, ${statusLabel}.`,
-    hy: `Այս համարով մեքենա արդեն գրանցված է բազայում՝ ${vehicleName}, ${statusLabel}։`,
-    ka: `ამ ნომრით ავტომობილი უკვე დარეგისტრირებულია ბაზაში: ${vehicleName}, ${statusLabel}.`,
+    fr: `Un véhicule avec cette immatriculation est déjà en stock : ${vehicleName} (${statusLabel}). L’ajout est impossible tant qu’il n’est pas vendu.`,
+    ru: `Автомобиль с таким номером уже числится на складе: ${vehicleName} (${statusLabel}). Повторное добавление запрещено, пока этот автомобиль не продан.`,
+    hy: `Այս համարով մեքենան արդեն գրանցված է պահեստում՝ ${vehicleName} (${statusLabel})։ Կրկնակի ավելացումն արգելված է, մինչև այն չվաճառվի։`,
+    ka: `ამ ნომრით ავტომობილი უკვე ირიცხება საწყობში: ${vehicleName} (${statusLabel}). ხელახალი დამატება აკრძალულია გაყიდვამდე.`,
   });
   return { title, message, statusLabel };
 }

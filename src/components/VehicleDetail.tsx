@@ -142,6 +142,8 @@ import { LocaleDateInput } from './LocaleDateInput';
 import {
   buildCerfaSpecsUpdatePayload,
   buildSoldRevertUpdate,
+  findDuplicateActiveVehicleByPlate,
+  formatDuplicatePlateWarning,
   resolveDefaultSellerProfileId,
   resolveInitialHasRegistrationCertificate,
   resolveVehiclePurchaseStatus,
@@ -827,58 +829,56 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   const hasMoreActions = showWarrantyItem || showReminderItem || showDeleteItem;
 
   return (
-    <div className="space-y-[var(--ag-section-gap)]">
+    <div className="space-y-[var(--ag-section-gap)] min-w-0 overflow-x-clip pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* Top Breadcrumb & Actions Bar */}
       <div
         data-testid="vehicle-detail-header"
-        className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] py-3 px-4 shadow-sm"
+        className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 md:py-3 md:px-4 shadow-sm"
       >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center md:items-start gap-x-2.5 gap-y-2 md:gap-x-3 md:gap-y-1 min-w-0 flex-1">
           <button
             onClick={onBack}
-            className="p-2 text-[var(--muted-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0 cursor-pointer"
+            className="h-9 w-9 md:h-auto md:w-auto md:p-2 md:row-span-2 md:self-center inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0 cursor-pointer"
             title={t('backToFleet')}
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4 md:w-5 md:h-5" />
           </button>
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-black text-[var(--foreground)] tracking-tight truncate">
-              {vehicle.make} {vehicle.model}
-            </h1>
-            <div
-              data-testid="vehicle-header-meta"
-              className="flex flex-wrap items-center gap-2 mt-1 text-xs"
-            >
-              {vehicle.registrationNumber && (
-                <>
-                  <span
-                    data-testid="vehicle-header-plate-badge"
-                    className="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] font-mono font-bold tracking-wide"
-                  >
-                    {vehicle.registrationNumber}
-                  </span>
-                  <span className="text-[var(--muted-foreground)]/60" aria-hidden="true">
-                    ·
-                  </span>
-                </>
-              )}
-              <span className="text-[var(--muted-foreground)] font-medium tabular-nums">
-                {vehicle.year}
-              </span>
-              <span className="text-[var(--muted-foreground)]/60" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-[var(--muted-foreground)] font-medium tabular-nums">
-                {vehicle.mileage.toLocaleString(getIntlLocale(lang))} km
-              </span>
-            </div>
+          <h1 className="text-[17px] leading-snug md:text-2xl md:leading-tight font-black text-[var(--foreground)] tracking-tight break-words md:truncate min-w-0">
+            {vehicle.make} {vehicle.model}
+          </h1>
+          <div
+            data-testid="vehicle-header-meta"
+            className="col-span-2 md:col-span-1 md:col-start-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs min-w-0"
+          >
+            {vehicle.registrationNumber && (
+              <>
+                <span
+                  data-testid="vehicle-header-plate-badge"
+                  className="px-2 py-0.5 rounded-md bg-[var(--primary)]/15 text-[var(--primary)] font-mono font-bold tracking-wide"
+                >
+                  {vehicle.registrationNumber}
+                </span>
+                <span className="text-[var(--muted-foreground)]/60" aria-hidden="true">
+                  ·
+                </span>
+              </>
+            )}
+            <span className="text-[var(--muted-foreground)] font-medium tabular-nums">
+              {vehicle.year}
+            </span>
+            <span className="text-[var(--muted-foreground)]/60" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-[var(--muted-foreground)] font-medium tabular-nums">
+              {vehicle.mileage.toLocaleString(getIntlLocale(lang))} km
+            </span>
           </div>
         </div>
 
         {/* Action Buttons: Status selector, Primary Sale Action, Edit, More Menu */}
         <div
           data-testid="vehicle-detail-actions"
-          className="flex flex-wrap items-center gap-2 shrink-0"
+          className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-[var(--border)]/60 md:pt-0 md:border-t-0 shrink-0 w-full md:w-auto"
         >
           {/* Dynamic Lifecycle Status Selector (compact, no label) */}
           {canEditAndSell ? (
@@ -888,11 +888,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               value={vehicle.status}
               onChange={(val) => handleStatusChange(val)}
               options={statusOptions}
-              triggerClassName="h-9 text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] rounded-[var(--ag-button-radius)] px-3 py-1.5 border border-[var(--border)] whitespace-nowrap transition cursor-pointer"
+              triggerClassName="order-1 flex-1 min-w-0 md:flex-none h-9 text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] rounded-[var(--ag-button-radius)] px-3 py-1.5 border border-[var(--border)] whitespace-nowrap transition cursor-pointer"
             />
           ) : (
-            <span className="h-9 inline-flex items-center px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] whitespace-nowrap shrink-0">
-              {statusBadge.label}
+            <span className="order-1 flex-1 min-w-0 md:flex-none h-9 inline-flex items-center px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] whitespace-nowrap shrink-0">
+              <span className="truncate">{statusBadge.label}</span>
             </span>
           )}
 
@@ -902,19 +902,19 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 type="button"
                 data-testid="vehicle-record-sale-btn"
                 onClick={() => onOpenSellModal(vehicle)}
-                className="h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                className="order-4 md:order-2 w-full md:w-auto justify-center h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                 <span style={getTextStyle('recordSaleBtn')}>{t('recordSaleBtn')}</span>
               </button>
             )
           ) : (
-            <>
+            <div className="order-4 md:order-2 basis-full md:basis-auto flex flex-col sm:flex-row md:contents gap-2">
               {(canCreateDocsOrWarranty || canSeeOwnerFinances) && (
                 <button
                   type="button"
                   onClick={() => generateSalesInvoicePDF(vehicle, garageSettings)}
-                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="w-full sm:flex-1 md:w-auto md:flex-none md:order-2 justify-center h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0" />
                   <span style={getTextStyle('invoicePdfBtn')}>{t('invoicePdfBtn')}</span>
@@ -925,13 +925,13 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   type="button"
                   data-testid="vehicle-cancel-sale-btn"
                   onClick={handleCancelSaleClick}
-                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="w-full sm:flex-1 md:w-auto md:flex-none md:order-2 justify-center h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/35 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span>{cancelSaleBtnLabel}</span>
                 </button>
               )}
-            </>
+            </div>
           )}
 
           {canEditAndSell && (
@@ -939,7 +939,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               type="button"
               data-testid="vehicle-edit-btn"
               onClick={() => onOpenEdit(vehicle)}
-              className="h-9 w-9 inline-flex items-center justify-center text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0 cursor-pointer"
+              className="order-2 md:order-3 h-9 w-9 inline-flex items-center justify-center text-[var(--secondary-foreground)] hover:text-[var(--foreground)] bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 border border-[var(--border)] rounded-[var(--ag-button-radius)] transition shrink-0 cursor-pointer"
               title={t('editVehicleTitle')}
               aria-label={t('editVehicleTitle')}
             >
@@ -948,7 +948,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           )}
 
           {hasMoreActions && (
-            <div ref={moreActionsMenuRef} className="relative shrink-0">
+            <div ref={moreActionsMenuRef} className="order-3 md:order-4 relative shrink-0">
               <button
                 type="button"
                 data-testid="vehicle-more-actions-btn"
@@ -1048,23 +1048,34 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           data-testid="vehicle-financial-dashboard"
           className="bg-[var(--ag-detail-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm"
         >
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--ag-detail-heading)] mb-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5" style={getTextStyle('pnlBannerTitle')}>
-              <TrendingUp className="w-4 h-4" />
-              {t('pnlBannerTitle')}
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--ag-detail-heading)] mb-3 flex flex-col items-start gap-1.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-2">
+            <span
+              className="flex items-center gap-1.5 normal-case tracking-normal text-sm md:text-xs md:uppercase md:tracking-wider"
+              style={getTextStyle('pnlBannerTitle')}
+            >
+              <TrendingUp className="w-4 h-4 shrink-0" />
+              <span className="md:hidden">
+                {pickLocalized(lang, {
+                  fr: 'Bilan financier (P&L)',
+                  ru: 'Финансовый баланс (P&L)',
+                  hy: 'Ֆինանսական հաշվեկշիռ (P&L)',
+                  ka: 'ფინანსური ბალანსი (P&L)',
+                })}
+              </span>
+              <span className="hidden md:inline">{t('pnlBannerTitle')}</span>
             </span>
-            <span className="text-[11px] font-mono text-[var(--muted-foreground)] font-normal">
+            <span className="text-[11px] leading-snug font-mono text-[var(--muted-foreground)] font-normal normal-case tracking-normal md:uppercase md:tracking-wider">
               {t('pnlBannerFormula')}
             </span>
           </div>
 
           {/* 5 Key Financial Metric Cards (with unified vehicle expenses) */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5 md:gap-3">
             {/* 1. Prix d'achat */}
-            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
+            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)] min-w-0">
               <span
                 style={getTextStyle('purchasePriceLabel')}
-                className="text-[11px] text-[var(--muted-foreground)] block mb-1"
+                className="text-[11px] leading-snug md:leading-normal text-[var(--muted-foreground)] block mb-1 break-words"
               >
                 {t('purchasePriceLabel')}
               </span>
@@ -1073,16 +1084,16 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {formatEuro(vehicle.purchasePrice)}
                 </SensitiveAmount>
               </div>
-              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums">
+              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums block">
                 {t('acquiredOn', { date: formatDate(vehicle.purchaseDate) })}
               </span>
             </div>
 
             {/* 2. Dépenses véhicule unifiées */}
-            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
+            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)] min-w-0">
               <span
                 style={getTextStyle('generalExpensesLabel')}
-                className="text-[11px] text-[var(--muted-foreground)] block mb-1"
+                className="text-[11px] leading-snug md:leading-normal text-[var(--muted-foreground)] block mb-1 break-words"
               >
                 {t('generalExpensesLabel')}
               </span>
@@ -1091,7 +1102,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   {formatEuro(fin.totalExpenses)}
                 </SensitiveAmount>
               </div>
-              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums">
+              <span className="text-[10px] text-[var(--muted-foreground)] tabular-nums block">
                 {t('expensesCount', {
                   count: mergeVehicleCostRows(vehicle.id, expenses, repairs).length,
                 })}
@@ -1100,7 +1111,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
             {/* 3. Total Capital Investi */}
             <div
-              className="p-3 rounded-xl border"
+              className="p-3 rounded-xl border min-w-0"
               style={{
                 backgroundColor: 'color-mix(in srgb, var(--primary) 12%, var(--ag-metric-bg))',
                 borderColor: 'color-mix(in srgb, var(--primary) 35%, var(--border))',
@@ -1108,7 +1119,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             >
               <span
                 style={getTextStyle('totalCapitalInvestedLabel')}
-                className="text-[11px] text-[var(--primary)] font-semibold block mb-1"
+                className="text-[11px] leading-snug md:leading-normal text-[var(--primary)] font-semibold block mb-1 break-words"
               >
                 {t('totalCapitalInvestedLabel')}
               </span>
@@ -1125,8 +1136,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </div>
 
             {/* 5. Prix de Vente (Visé ou Réalisé) — Toujours visible */}
-            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)]">
-              <span className="text-[11px] text-[var(--muted-foreground)] block mb-1">
+            <div className="bg-[var(--ag-metric-bg)] p-3 rounded-xl border border-[var(--border)] min-w-0">
+              <span className="text-[11px] leading-snug md:leading-normal text-[var(--muted-foreground)] block mb-1 break-words">
                 {isSold ? t('realizedSalePrice') : t('targetSalePrice')}
               </span>
               <div
@@ -1137,7 +1148,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               >
                 {hasDisplaySalePrice ? formatEuro(displaySalePrice) : '—'}
               </div>
-              <span className="text-[10px] text-[var(--muted-foreground)]">
+              <span className="text-[10px] text-[var(--muted-foreground)] block">
                 {isSold ? t('soldTo', { name: vehicle.buyerInfo?.fullName || 'Client' }) : t('inListing')}
               </span>
             </div>
@@ -1145,7 +1156,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             {/* 6. Bénéfice Net (Marge P&L & ROI - Uniquement après vente validée) */}
             <div
               data-testid="vehicle-net-profit-card"
-              className={`p-3 rounded-xl border ${
+              className={`col-span-2 md:col-span-1 p-3 rounded-xl border min-w-0 ${
                 !hasRealizedSale
                   ? 'bg-[var(--ag-metric-bg)] border-[var(--border)] text-[var(--muted-foreground)]'
                   : ''
@@ -1168,7 +1179,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             >
               <span
                 style={getTextStyle('netProfitLabel')}
-                className="text-[11px] font-semibold block mb-1"
+                className="text-[11px] leading-snug md:leading-normal font-semibold block mb-1 break-words"
               >
                 {t('netProfitLabel')}
               </span>
@@ -1478,16 +1489,16 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           ) : (
             <div
               data-testid="sale-report-pending"
-              className="mt-4 bg-[var(--ag-receipt-bg)] border border-dashed border-[var(--border)] rounded-[var(--ag-card-radius)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+              className="mt-4 bg-[var(--ag-receipt-bg)] border border-dashed border-[var(--border)] rounded-[var(--ag-card-radius)] px-3.5 py-3 md:px-4 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3 text-xs"
             >
-              <div className="flex items-center gap-2.5 text-[var(--muted-foreground)] min-w-0">
-                <Receipt className="w-4 h-4 shrink-0 text-[var(--primary)]" />
-                <span>{t('saleReportPendingNotice')}</span>
+              <div className="flex items-start md:items-center gap-2.5 text-[var(--muted-foreground)] min-w-0">
+                <Receipt className="w-4 h-4 shrink-0 text-[var(--primary)] mt-0.5 md:mt-0" />
+                <span className="leading-snug">{t('saleReportPendingNotice')}</span>
               </div>
               <button
                 type="button"
                 onClick={() => onOpenSellModal(vehicle)}
-                className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition whitespace-nowrap shrink-0"
+                className="w-full md:w-auto justify-center px-3 py-2 md:py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition whitespace-nowrap shrink-0 inline-flex items-center"
               >
                 {t('recordSaleBtn')}
               </button>
@@ -1844,6 +1855,19 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     if (validationError) {
                       setSpecError(validationError);
                       return;
+                    }
+                    if (vehicle.status !== 'sold') {
+                      const duplicatePlateMatch = findDuplicateActiveVehicleByPlate(
+                        specReg,
+                        allVehicles,
+                        vehicle.id
+                      );
+                      if (duplicatePlateMatch) {
+                        const warn = formatDuplicatePlateWarning(duplicatePlateMatch, lang);
+                        setSpecError(warn.message);
+                        onValidationToast?.(warn.message);
+                        return;
+                      }
                     }
                     setSpecSaving(true);
                     setSpecError(null);

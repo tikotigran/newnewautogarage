@@ -269,8 +269,8 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="flex-1 min-w-0 w-full">
           {options.length > 0 ? (
             <ThemedSelect
               testId={`${testIdPrefix}-select`}
@@ -287,7 +287,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
           ) : (
             <div
               data-testid={`${testIdPrefix}-empty`}
-              className="w-full h-9 px-3 flex items-center rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-[11px] text-[var(--muted-foreground)] truncate"
+              className="w-full min-h-9 px-3 py-1.5 sm:py-0 sm:h-9 flex items-center rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-[11px] leading-snug text-[var(--muted-foreground)] sm:truncate"
             >
               {emptyLabel}
             </div>
@@ -301,7 +301,7 @@ export const SellerProfileSelector: React.FC<SellerProfileSelectorProps> = ({
             setInlineErrors({});
             setIsAdding((prev) => !prev);
           }}
-          className={`h-9 px-3 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`h-9 px-3 rounded-xl text-xs font-bold border transition inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 w-full sm:w-auto cursor-pointer ${
             isAdding
               ? 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)]'
               : 'bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/40 hover:bg-[var(--primary)]/20'

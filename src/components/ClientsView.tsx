@@ -16,7 +16,7 @@ import {
   User,
   Users,
 } from 'lucide-react';
-import { Client, ClientType, Vehicle } from '../types/garage';
+import { BillingDocument, Client, ClientType, Vehicle } from '../types/garage';
 import { deleteClient } from '../services/garageService';
 import {
   filterClients,
@@ -32,10 +32,12 @@ import { formatDate, formatEuro } from '../utils/finance';
 import { pickLocalized } from '../utils/i18nUtils';
 import { useI18n } from '../i18n/I18nContext';
 import { ClientFormPage } from './ClientFormPage';
+import { ClientDetailPage } from './ClientDetailPage';
 
 interface ClientsViewProps {
   clients: Client[];
   vehicles: Vehicle[];
+  billingDocuments?: BillingDocument[];
   userId: string;
   activeGarageId: string | null;
   onSelectVehicle: (vehicle: Vehicle) => void;
@@ -43,6 +45,7 @@ interface ClientsViewProps {
   pendingSaleReturnLabel?: string;
   onClientCreatedForSale?: (client: Client) => void;
   onCancelCreateForSale?: () => void;
+  onValidationToast?: (message: string) => void;
 }
 
 type ClientViewMode = 'list' | 'grid';
@@ -50,6 +53,7 @@ type ClientViewMode = 'list' | 'grid';
 export const ClientsView: React.FC<ClientsViewProps> = ({
   clients,
   vehicles,
+  billingDocuments = [],
   userId,
   activeGarageId,
   onSelectVehicle,
@@ -57,6 +61,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   pendingSaleReturnLabel,
   onClientCreatedForSale,
   onCancelCreateForSale,
+  onValidationToast,
 }) => {
   const { lang, t } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
@@ -67,10 +72,17 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [openedClientId, setOpenedClientId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const openedClient = useMemo(
+    () => (openedClientId ? clients.find((c) => c.id === openedClientId) || null : null),
+    [clients, openedClientId]
+  );
 
   useEffect(() => {
     if (requestedCreateNonce) {
+      setOpenedClientId(null);
       setEditingClient(null);
       setIsFormOpen(true);
     }
@@ -104,11 +116,18 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   }, [clients, vehicles]);
 
   const openNewForm = () => {
+    setOpenedClientId(null);
     setEditingClient(null);
     setIsFormOpen(true);
   };
 
+  const openClientDetail = (client: Client) => {
+    setConfirmDeleteId(null);
+    setOpenedClientId(client.id);
+  };
+
   const openEditForm = (client: Client) => {
+    setConfirmDeleteId(null);
     setEditingClient(client);
     setIsFormOpen(true);
   };
@@ -132,6 +151,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   const handleDelete = async (clientId: string) => {
     await deleteClient(clientId);
     setConfirmDeleteId(null);
+    if (openedClientId === clientId) {
+      setOpenedClientId(null);
+    }
   };
 
   if (isFormOpen) {
@@ -140,9 +162,47 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         editingClient={editingClient}
         userId={userId}
         activeGarageId={activeGarageId}
-        returnTargetLabel={pendingSaleReturnLabel}
+        existingClients={clients}
+        returnTargetLabel={
+          pendingSaleReturnLabel ||
+          (openedClient
+            ? L(
+                `Retour à ${formatClientDisplayName(openedClient)}`,
+                `Назад к карточке (${formatClientDisplayName(openedClient)})`,
+                `Վերադառնալ (${formatClientDisplayName(openedClient)})`,
+                `დაბრუნება (${formatClientDisplayName(openedClient)})`
+              )
+            : undefined)
+        }
         onCancel={handleFormCancel}
+        onOpenExistingClient={(existing) => {
+          setEditingClient(existing);
+          setIsFormOpen(true);
+        }}
+        onGoToExistingClientInList={(existing) => {
+          setIsFormOpen(false);
+          setEditingClient(null);
+          setOpenedClientId(null);
+          setTypeFilter('all');
+          setSearchQuery(existing.siret || existing.companyName || existing.name || '');
+        }}
+        onValidationToast={onValidationToast}
         onSaved={handleFormSaved}
+      />
+    );
+  }
+
+  if (openedClient) {
+    return (
+      <ClientDetailPage
+        client={openedClient}
+        vehicles={vehicles}
+        billingDocuments={billingDocuments}
+        activeGarageId={activeGarageId}
+        onBack={() => setOpenedClientId(null)}
+        onEditClient={openEditForm}
+        onDeleteClient={handleDelete}
+        onSelectVehicle={onSelectVehicle}
       />
     );
   }
@@ -384,7 +444,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       <tr
                         key={client.id}
                         data-testid={`client-row-${client.id}`}
-                        className="hover:bg-[var(--ag-table-row-hover)] transition-colors"
+                        onClick={() => openClientDetail(client)}
+                        className="hover:bg-[var(--ag-table-row-hover)] transition-colors cursor-pointer"
                       >
                         <td className="py-3 px-4 align-top">
                           <div className="flex items-start gap-2.5">
@@ -400,7 +461,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                             <div className="min-w-0">
                               <button
                                 type="button"
-                                onClick={() => openEditForm(client)}
+                                data-testid={`client-open-btn-${client.id}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openClientDetail(client);
+                                }}
                                 className="font-bold text-[var(--foreground)] hover:text-[var(--primary)] text-left transition cursor-pointer truncate block max-w-[240px]"
                               >
                                 {displayName}
@@ -495,7 +560,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                                   <button
                                     key={v.id}
                                     type="button"
-                                    onClick={() => onSelectVehicle(v)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onSelectVehicle(v);
+                                    }}
                                     className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--surface-muted)] hover:border-[var(--primary)] border border-[var(--border)] text-[10px] font-semibold text-[var(--foreground)] cursor-pointer"
                                   >
                                     <span>
@@ -509,20 +577,29 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           )}
                         </td>
 
-                        <td className="py-3 px-4 text-right whitespace-nowrap align-top">
+                        <td
+                          className="py-3 px-4 text-right whitespace-nowrap align-top"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {isConfirmingDelete ? (
                             <div className="inline-flex items-center gap-1">
                               <button
                                 type="button"
                                 data-testid={`client-confirm-delete-${client.id}`}
-                                onClick={() => void handleDelete(client.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleDelete(client.id);
+                                }}
                                 className="px-2 py-1 rounded-md text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                               >
                                 {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setConfirmDeleteId(null)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteId(null);
+                                }}
                                 className="px-2 py-1 rounded-md text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
                               >
                                 {t('cancelBtn')}
@@ -533,7 +610,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                               <button
                                 type="button"
                                 data-testid={`client-edit-btn-${client.id}`}
-                                onClick={() => openEditForm(client)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditForm(client);
+                                }}
                                 title={L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}
                                 className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
                               >
@@ -542,7 +622,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                               <button
                                 type="button"
                                 data-testid={`client-delete-btn-${client.id}`}
-                                onClick={() => setConfirmDeleteId(client.id)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteId(client.id);
+                                }}
                                 title={t('deleteTooltip')}
                                 className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                               >
@@ -567,14 +650,19 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 <div
                   key={client.id}
                   data-testid={`client-mobile-row-${client.id}`}
-                  className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 space-y-2.5"
+                  onClick={() => openClientDetail(client)}
+                  className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3.5 space-y-2.5 cursor-pointer hover:border-[var(--primary)]/50 transition"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <button
                         type="button"
-                        onClick={() => openEditForm(client)}
-                        className="font-bold text-sm text-[var(--foreground)] text-left truncate block"
+                        data-testid={`client-mobile-open-btn-${client.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openClientDetail(client);
+                        }}
+                        className="font-bold text-sm text-[var(--foreground)] hover:text-[var(--primary)] text-left break-words block cursor-pointer"
                       >
                         {displayName}
                       </button>
@@ -601,45 +689,66 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)] text-xs">
-                    <div className="text-[var(--muted-foreground)] space-x-2">
+                    <div className="text-[var(--muted-foreground)] space-x-2 min-w-0 break-all">
                       {client.phone && <span className="tabular-nums">{client.phone}</span>}
                       {client.email && <span>{client.email}</span>}
                     </div>
-                    {isConfirmingDelete ? (
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(client.id)}
-                          className="px-2 py-1 rounded text-[11px] font-bold bg-red-600 text-white hover:bg-red-500"
-                        >
-                          {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2 py-1 rounded text-[11px] bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]"
-                        >
-                          {t('cancelBtn')}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => openEditForm(client)}
-                          className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-[var(--foreground)]"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(client.id)}
-                          className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-[var(--ag-expense-color)]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
+                    <div onClick={(e) => e.stopPropagation()} className="shrink-0">
+                      {isConfirmingDelete ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid={`client-mobile-confirm-delete-${client.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleDelete(client.id);
+                            }}
+                            className="px-2 py-1 rounded text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
+                          >
+                            {L('Suppr.', 'Удалить', 'Ջնջել', 'წაშლა')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteId(null);
+                            }}
+                            className="px-2 py-1 rounded text-[11px] bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
+                          >
+                            {t('cancelBtn')}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            data-testid={`client-mobile-edit-btn-${client.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditForm(client);
+                            }}
+                            aria-label={L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}
+                            title={L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-[var(--foreground)] hover:opacity-90 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`client-mobile-delete-btn-${client.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteId(client.id);
+                            }}
+                            aria-label={t('deleteTooltip')}
+                            title={t('deleteTooltip')}
+                            className="p-1.5 rounded-lg bg-[var(--surface-muted)] text-[var(--ag-expense-color)] hover:opacity-90 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -658,7 +767,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               <article
                 key={client.id}
                 data-testid={`client-card-${client.id}`}
-                className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between gap-3 shadow-sm hover:border-[var(--primary)]/50 transition"
+                onClick={() => openClientDetail(client)}
+                className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 flex flex-col justify-between gap-3 shadow-sm hover:border-[var(--primary)]/50 transition cursor-pointer"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2.5">
@@ -674,7 +784,17 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       </div>
                       <div className="min-w-0">
                         <h3 className="font-bold text-sm text-[var(--foreground)] truncate">
-                          {displayName}
+                          <button
+                            type="button"
+                            data-testid={`client-card-open-btn-${client.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openClientDetail(client);
+                            }}
+                            className="font-bold text-sm text-[var(--foreground)] hover:text-[var(--primary)] text-left transition cursor-pointer truncate block max-w-full"
+                          >
+                            {displayName}
+                          </button>
                         </h3>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           <span
@@ -747,7 +867,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           <button
                             key={v.id}
                             type="button"
-                            onClick={() => onSelectVehicle(v)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectVehicle(v);
+                            }}
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--surface-muted)] hover:border-[var(--primary)] border border-[var(--border)] text-[11px] font-semibold text-[var(--foreground)] cursor-pointer"
                           >
                             <span>
@@ -761,19 +884,29 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                   )}
                 </div>
 
-                <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-end gap-2">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="pt-2.5 border-t border-[var(--border)] flex items-center justify-end gap-2"
+                >
                   {isConfirmingDelete ? (
                     <>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(client.id)}
+                        data-testid={`client-card-confirm-delete-${client.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDelete(client.id);
+                        }}
                         className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 cursor-pointer"
                       >
                         {L('Confirmer', 'Удалить', 'Հաստատել', 'წაშლა')}
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(null)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteId(null);
+                        }}
                         className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
                       >
                         {t('cancelBtn')}
@@ -783,7 +916,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                     <>
                       <button
                         type="button"
-                        onClick={() => openEditForm(client)}
+                        data-testid={`client-card-edit-btn-${client.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditForm(client);
+                        }}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -791,7 +928,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(client.id)}
+                        data-testid={`client-card-delete-btn-${client.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteId(client.id);
+                        }}
                         className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer"
                         title={t('deleteTooltip')}
                       >

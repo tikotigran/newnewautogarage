@@ -61,6 +61,7 @@ import {
   saveBillingDocument,
 } from '../services/billingService';
 import { CreateClientInput, generateId } from '../services/garageService';
+import { findDuplicateClientBySiret } from '../utils/clients';
 import { formatEuro, roundToTwo } from '../utils/finance';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
 import { useI18n } from '../i18n/I18nContext';
@@ -700,24 +701,33 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
     try {
       let linkedClientId = clientId;
       if (!linkedClientId && saveNewClientToDb && resolvedClientName) {
-        const createdClient = await onAddClient({
-          userId,
-          garageId: activeGarageId || undefined,
-          type: clientType,
-          name: resolvedClientName,
-          lastName: clientLastName.trim() || undefined,
-          firstName: clientFirstName.trim() || undefined,
-          companyName: clientCompanyName.trim() || undefined,
-          siret: clientSiret.trim() || undefined,
-          phone: clientPhone.trim() || undefined,
-          email: clientEmail.trim() || undefined,
-          address: clientAddress.trim() || undefined,
-          postalCode: clientPostalCode.trim() || undefined,
-          city: clientCity.trim() || undefined,
-          country: clientCountry.trim() || 'France',
-        });
-        linkedClientId = createdClient.id;
-        setClientId(createdClient.id);
+        const existingBySiret =
+          clientType === 'company'
+            ? findDuplicateClientBySiret(clientSiret, clients)
+            : null;
+        if (existingBySiret) {
+          linkedClientId = existingBySiret.id;
+          setClientId(existingBySiret.id);
+        } else {
+          const createdClient = await onAddClient({
+            userId,
+            garageId: activeGarageId || undefined,
+            type: clientType,
+            name: resolvedClientName,
+            lastName: clientLastName.trim() || undefined,
+            firstName: clientFirstName.trim() || undefined,
+            companyName: clientCompanyName.trim() || undefined,
+            siret: clientSiret.trim() || undefined,
+            phone: clientPhone.trim() || undefined,
+            email: clientEmail.trim() || undefined,
+            address: clientAddress.trim() || undefined,
+            postalCode: clientPostalCode.trim() || undefined,
+            city: clientCity.trim() || undefined,
+            country: clientCountry.trim() || 'France',
+          });
+          linkedClientId = createdClient.id;
+          setClientId(createdClient.id);
+        }
       }
 
       const finalStatus: BillingDocumentStatus =

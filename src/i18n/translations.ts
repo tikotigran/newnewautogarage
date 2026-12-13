@@ -716,8 +716,8 @@ const ru: Record<TranslationKey, string> = {
   // Vehicle Card & Table
   boughtOn: 'Куплен',
   purchaseAndExpenses: 'Покупка + Ремонт + Расходы :',
-  realizedSalePrice: 'Итоговая цена продажи :',
-  targetSalePrice: 'Целевая цена продажи :',
+  realizedSalePrice: 'Итоговая цена продажи:',
+  targetSalePrice: 'Целевая цена продажи:',
   netMargin: 'Чистая прибыль (P&L) :',
   marginPercent: '{val}% маржа',
   roiPercent: '{val}% ROI',

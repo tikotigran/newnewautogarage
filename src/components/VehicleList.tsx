@@ -296,10 +296,14 @@ export const VehicleList: React.FC<VehicleListProps> = ({
     [transactionFilteredVehicles, voStatuses]
   );
 
-  const renderStatusSelect = (v: Vehicle, testIdPrefix: string) => {
+  const renderStatusSelect = (
+    v: Vehicle,
+    testIdPrefix: string,
+    extraTriggerClassName = ''
+  ) => {
     if (!perms.canEditAndSellVehicles) {
       return (
-        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)]">
+        <span className="inline-flex items-center px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] whitespace-nowrap">
           {buildVehicleStatusDropdownOptions(voStatuses, v.status, lang, (k) => t(k)).find((o) => o.value === v.status)?.label || v.status}
         </span>
       );
@@ -318,7 +322,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
           }
         }}
         options={buildVehicleStatusDropdownOptions(voStatuses, v.status, lang, (k) => t(k))}
-        triggerClassName="text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] rounded-lg px-1.5 py-1 border border-[var(--border)] gap-1"
+        triggerClassName={`text-[11px] font-semibold bg-[var(--background)] text-[var(--foreground)] rounded-lg px-1.5 py-1 border border-[var(--border)] gap-1 ${extraTriggerClassName}`.trim()}
       />
     );
   };
@@ -330,14 +334,15 @@ export const VehicleList: React.FC<VehicleListProps> = ({
   const renderQuickBoolSelect = (
     v: Vehicle,
     field: 'ctPassed' | 'docsCompleted',
-    testIdPrefix: string
+    testIdPrefix: string,
+    extraTriggerClassName = ''
   ) => {
     const flags = resolveVehicleQuickFlags(v);
     const active = flags[field];
     if (!perms.canEditAndSellVehicles) {
       return (
         <span
-          className={`inline-flex items-center text-[11px] rounded-lg px-2 py-0.5 border whitespace-nowrap ${
+          className={`inline-flex items-center justify-center text-[11px] rounded-lg px-2 py-0.5 border whitespace-nowrap ${
             active
               ? 'font-bold bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
               : 'font-semibold bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
@@ -365,7 +370,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
           active
             ? 'font-bold bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/35'
             : 'font-semibold bg-[var(--background)] text-[var(--muted-foreground)] border-[var(--border)]'
-        }`}
+        } ${extraTriggerClassName}`.trim()}
       />
     );
   };
@@ -1180,7 +1185,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                               className="text-xs font-mono tabular-nums"
                             >
                               <span className="text-[10px] text-[var(--muted-foreground)] mr-1.5">
-                                {t('targetSalePrice')}:
+                                {t('targetSalePrice')}
                               </span>
                               <span className="font-extrabold text-[var(--primary)]">
                                 {formatEuro(v.targetSalePrice)}
@@ -1203,25 +1208,44 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       )
                     )}
 
-                    <div className="flex flex-wrap items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {renderStatusSelect(v, 'mobile-list')}
-                        <div className="inline-flex items-center gap-1">
-                          <span className="text-[10px] font-bold text-[var(--muted-foreground)]">CT</span>
-                          {renderQuickBoolSelect(v, 'ctPassed', 'mobile-list-ct-select')}
+                    <div className="space-y-2 pt-0.5" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="min-w-0 flex-1">
+                          {renderStatusSelect(v, 'mobile-list', 'w-full')}
                         </div>
-                        <div className="inline-flex items-center gap-1">
-                          <span className="text-[10px] font-bold text-[var(--muted-foreground)]">{docsHeaderLabel}</span>
-                          {renderQuickBoolSelect(v, 'docsCompleted', 'mobile-list-docs-select')}
+                        <button
+                          type="button"
+                          onClick={() => onSelectVehicle(v)}
+                          className="text-xs font-bold text-[var(--primary)] px-2 py-1 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          {t('dossierBtn')} →
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-bold text-[var(--muted-foreground)] shrink-0">
+                            CT
+                          </span>
+                          {renderQuickBoolSelect(
+                            v,
+                            'ctPassed',
+                            'mobile-list-ct-select',
+                            'min-w-[60px] justify-between shrink-0'
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[10px] font-bold text-[var(--muted-foreground)] whitespace-nowrap shrink-0">
+                            {docsHeaderLabel}
+                          </span>
+                          {renderQuickBoolSelect(
+                            v,
+                            'docsCompleted',
+                            'mobile-list-docs-select',
+                            'min-w-[60px] justify-between shrink-0'
+                          )}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onSelectVehicle(v)}
-                        className="text-xs font-bold text-[var(--primary)] px-2 py-1"
-                      >
-                        {t('dossierBtn')} →
-                      </button>
                     </div>
                   </div>
                 );
