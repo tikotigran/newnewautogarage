@@ -318,6 +318,15 @@ async function run() {
   const blockedMsg = formatAuthErrorMessage(new Error('EMPLOYEE_ACCESS_BLOCKED'), 'ru');
   assert.ok(blockedMsg.message.includes('заблокирован'));
 
+  const popupBlockedMsg = formatAuthErrorMessage({ code: 'auth/popup-blocked' }, 'ru', {
+    popupBlockedText: 'Браузер заблокировал окно входа Google. Разрешите всплывающие окна.',
+  });
+  assert.equal(popupBlockedMsg.isUnauthorizedDomain, false);
+  assert.ok(popupBlockedMsg.message.includes('Разрешите всплывающие окна'));
+
+  const popupClosedMsg = formatAuthErrorMessage({ code: 'auth/popup-closed-by-user' }, 'ru');
+  assert.ok(popupClosedMsg.message.includes('Окно входа через Google'));
+
   // 9. Email-keyed team_access payload & owner subcollection team_members payload
   assert.equal(buildSafeTeamMemberDocId('Emp.One@Garage.FR', 'uid_abc_123'), 'uid_abc_123');
   assert.equal(buildSafeTeamMemberDocId('Emp.One@Garage.FR'), 'emp_emp_one_garage_fr');

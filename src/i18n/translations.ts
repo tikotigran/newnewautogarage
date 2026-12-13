@@ -683,7 +683,7 @@ const ru: Record<TranslationKey, string> = {
   authNoAccount: 'Нет аккаунта? Зарегистрироваться',
   authHaveAccount: 'Уже есть аккаунт? Войти',
   authDevAdmin: 'Dev-вход SuperAdmin ({email})',
-  authPopupBlocked: 'Всплывающее окно заблокировано браузером. Используйте вход по Email или Dev SuperAdmin.',
+  authPopupBlocked: 'Браузер заблокировал окно входа Google. Разрешите всплывающие окна для этого сайта и попробуйте ещё раз либо войдите по Email.',
   authMissingFields: 'Введите email и пароль.',
 
   // Fleet stats ribbon
