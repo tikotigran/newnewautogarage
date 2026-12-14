@@ -73,6 +73,10 @@ select option:checked {
   color: var(--foreground) !important;
 }
 
+.public-storefront-root {
+  color-scheme: light;
+}
+
 .public-storefront-root select {
   color-scheme: light;
   background-color: #fafaf9 !important;

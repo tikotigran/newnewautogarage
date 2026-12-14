@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, Loader2, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { PublicVehicleListing } from '../../types/garage';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import {
   buildBrandFilterOptions,
+  buildGarageBrandFilterOptions,
   buildModelFilterOptions,
   filterPublicListings,
+  getCollapsibleFilterSlice,
   pruneSelectedModelsForBrandChange,
 } from '../../utils/publicShowroomUtils';
 import {
@@ -19,6 +21,7 @@ import {
   normalizeFrenchText,
   searchFrenchLocationsAndDepartments,
 } from '../../utils/geoUtils';
+import { StorefrontCheckbox } from './StorefrontCheckbox';
 
 export interface MobileMarketplaceFilterValues {
   brands: string[];
@@ -29,6 +32,8 @@ export interface MobileMarketplaceFilterValues {
   maxPrice: string;
   minYear: string;
   maxYear: string;
+  minMileage?: string;
+  maxMileage?: string;
   fuels: string[];
   transmissions: string[];
 }
@@ -40,10 +45,11 @@ interface FacetOption {
 }
 
 interface MobileMarketplaceFiltersSheetProps {
+  scope?: 'marketplace' | 'garage';
   isOpen: boolean;
   onClose: () => void;
   listings: PublicVehicleListing[];
-  brandCatalog: ReturnType<typeof buildBrandFilterOptions>;
+  brandCatalog?: ReturnType<typeof buildBrandFilterOptions>;
   fuelOptions: FacetOption[];
   transmissionOptions: FacetOption[];
   confirmedValues: MobileMarketplaceFilterValues;
@@ -51,10 +57,14 @@ interface MobileMarketplaceFiltersSheetProps {
   onResetAll: () => void;
 }
 
+const COMPACT_GARAGE_FILTER_THRESHOLD = 5;
+const COLLAPSED_LIST_LIMIT = 6;
+
 const toggleSelection = (list: string[], value: string): string[] =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
 export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersSheetProps> = ({
+  scope = 'marketplace',
   isOpen,
   onClose,
   listings,
@@ -67,6 +77,8 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
 }) => {
   useBodyScrollLock(isOpen);
 
+  const isGarageScope = scope === 'garage';
+
   const [draftBrands, setDraftBrands] = useState<string[]>(confirmedValues.brands);
   const [draftModels, setDraftModels] = useState<string[]>(confirmedValues.models);
   const [draftLocation, setDraftLocation] = useState<FrenchUnifiedSuggestion | null>(
@@ -77,6 +89,12 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
   const [draftMaxPrice, setDraftMaxPrice] = useState<string>(confirmedValues.maxPrice);
   const [draftMinYear, setDraftMinYear] = useState<string>(confirmedValues.minYear);
   const [draftMaxYear, setDraftMaxYear] = useState<string>(confirmedValues.maxYear);
+  const [draftMinMileage, setDraftMinMileage] = useState<string>(
+    confirmedValues.minMileage ?? ''
+  );
+  const [draftMaxMileage, setDraftMaxMileage] = useState<string>(
+    confirmedValues.maxMileage ?? ''
+  );
   const [draftFuels, setDraftFuels] = useState<string[]>(confirmedValues.fuels);
   const [draftTransmissions, setDraftTransmissions] = useState<string[]>(
     confirmedValues.transmissions
@@ -84,6 +102,8 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
 
   const [brandSearch, setBrandSearch] = useState('');
   const [modelSearch, setModelSearch] = useState('');
+  const [showAllBrands, setShowAllBrands] = useState(false);
+  const [showAllModels, setShowAllModels] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
   const [locationSuggestions, setLocationSuggestions] = useState<FrenchUnifiedSuggestion[]>([]);
   const [isSearchingLocations, setIsSearchingLocations] = useState(false);
@@ -101,10 +121,14 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
     setDraftMaxPrice(confirmedValues.maxPrice);
     setDraftMinYear(confirmedValues.minYear);
     setDraftMaxYear(confirmedValues.maxYear);
+    setDraftMinMileage(confirmedValues.minMileage ?? '');
+    setDraftMaxMileage(confirmedValues.maxMileage ?? '');
     setDraftFuels(confirmedValues.fuels);
     setDraftTransmissions(confirmedValues.transmissions);
     setBrandSearch('');
     setModelSearch('');
+    setShowAllBrands(false);
+    setShowAllModels(false);
     setLocationQuery('');
     setLocationSuggestions([]);
   }, [isOpen, confirmedValues]);
@@ -133,9 +157,9 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  // Unified French location & department autocomplete inside sheet
+  // Unified French location & department autocomplete inside sheet (marketplace only)
   useEffect(() => {
-    if (!isOpen || draftLocation !== null) {
+    if (!isOpen || isGarageScope || draftLocation !== null) {
       setLocationSuggestions([]);
       setIsSearchingLocations(false);
       return;
@@ -160,22 +184,62 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
     }, 240);
 
     return () => clearTimeout(timer);
-  }, [isOpen, locationQuery, draftLocation]);
+  }, [isOpen, isGarageScope, locationQuery, draftLocation]);
+
+  const effectiveBrandOptions = useMemo(() => {
+    if (isGarageScope) {
+      return buildGarageBrandFilterOptions(listings);
+    }
+    if (brandCatalog?.alphabetical) {
+      return brandCatalog.alphabetical;
+    }
+    return buildBrandFilterOptions(listings).alphabetical;
+  }, [isGarageScope, brandCatalog, listings]);
+
+  const showBrandSearch =
+    !isGarageScope || effectiveBrandOptions.length > COMPACT_GARAGE_FILTER_THRESHOLD;
 
   const filteredBrandOptions = useMemo(() => {
+    if (!showBrandSearch) return effectiveBrandOptions;
     const q = normalizeFrenchText(brandSearch);
-    if (!q) return brandCatalog.alphabetical;
-    return brandCatalog.alphabetical.filter((b) =>
-      normalizeFrenchText(b.label).includes(q)
-    );
-  }, [brandCatalog.alphabetical, brandSearch]);
+    if (!q) return effectiveBrandOptions;
+    return effectiveBrandOptions.filter((b) => normalizeFrenchText(b.label).includes(q));
+  }, [effectiveBrandOptions, brandSearch, showBrandSearch]);
+
+  const brandSlice = useMemo(() => {
+    if (isGarageScope && effectiveBrandOptions.length <= COMPACT_GARAGE_FILTER_THRESHOLD) {
+      return {
+        visibleItems: filteredBrandOptions,
+        hiddenCount: 0,
+        isCollapsible: false,
+      };
+    }
+    return getCollapsibleFilterSlice(filteredBrandOptions, {
+      expanded: showAllBrands,
+      searchQuery: showBrandSearch ? brandSearch : '',
+      limit: COLLAPSED_LIST_LIMIT,
+      isSelected: (b) => draftBrands.includes(b.value),
+    });
+  }, [
+    isGarageScope,
+    effectiveBrandOptions.length,
+    filteredBrandOptions,
+    showAllBrands,
+    showBrandSearch,
+    brandSearch,
+    draftBrands,
+  ]);
 
   const draftModelCatalog = useMemo(
     () => buildModelFilterOptions(listings, draftBrands),
     [listings, draftBrands]
   );
 
+  const showModelSearch =
+    !isGarageScope || draftModelCatalog.length > COMPACT_GARAGE_FILTER_THRESHOLD;
+
   const filteredModelOptions = useMemo(() => {
+    if (!showModelSearch) return draftModelCatalog;
     const q = normalizeFrenchText(modelSearch);
     if (!q) return draftModelCatalog;
     return draftModelCatalog.filter(
@@ -184,14 +248,38 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
         normalizeFrenchText(m.modelLabel).includes(q) ||
         normalizeFrenchText(m.brandLabel).includes(q)
     );
-  }, [draftModelCatalog, modelSearch]);
+  }, [draftModelCatalog, modelSearch, showModelSearch]);
+
+  const modelSlice = useMemo(() => {
+    if (isGarageScope && draftModelCatalog.length <= COMPACT_GARAGE_FILTER_THRESHOLD) {
+      return {
+        visibleItems: filteredModelOptions,
+        hiddenCount: 0,
+        isCollapsible: false,
+      };
+    }
+    return getCollapsibleFilterSlice(filteredModelOptions, {
+      expanded: showAllModels,
+      searchQuery: showModelSearch ? modelSearch : '',
+      limit: COLLAPSED_LIST_LIMIT,
+      isSelected: (m) => draftModels.includes(m.key),
+    });
+  }, [
+    isGarageScope,
+    draftModelCatalog.length,
+    filteredModelOptions,
+    showAllModels,
+    showModelSearch,
+    modelSearch,
+    draftModels,
+  ]);
 
   const draftCoords: Coordinates | null = useMemo(
     () =>
-      draftLocation?.kind === 'city'
+      !isGarageScope && draftLocation?.kind === 'city'
         ? { lat: draftLocation.lat, lng: draftLocation.lng }
         : null,
-    [draftLocation]
+    [isGarageScope, draftLocation]
   );
 
   const draftMatchingCount = useMemo(
@@ -200,19 +288,24 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
         brands: draftBrands,
         models: draftModels,
         departmentCode:
-          draftLocation?.kind === 'department' ? draftLocation.departmentCode : null,
+          !isGarageScope && draftLocation?.kind === 'department'
+            ? draftLocation.departmentCode
+            : null,
         buyerLocation: draftCoords,
-        buyerCity: draftLocation?.kind === 'city' ? draftLocation.city : null,
-        radiusKm: draftLocation?.kind === 'city' ? draftRadiusKm : null,
+        buyerCity: !isGarageScope && draftLocation?.kind === 'city' ? draftLocation.city : null,
+        radiusKm: !isGarageScope && draftLocation?.kind === 'city' ? draftRadiusKm : null,
         minPrice: draftMinPrice ? Number(draftMinPrice) : null,
         maxPrice: draftMaxPrice ? Number(draftMaxPrice) : null,
         minYear: draftMinYear ? Number(draftMinYear) : null,
         maxYear: draftMaxYear ? Number(draftMaxYear) : null,
+        minMileage: isGarageScope && draftMinMileage ? Number(draftMinMileage) : null,
+        maxMileage: isGarageScope && draftMaxMileage ? Number(draftMaxMileage) : null,
         fuelTypes: draftFuels,
         transmissions: draftTransmissions,
       }).length,
     [
       listings,
+      isGarageScope,
       draftBrands,
       draftModels,
       draftLocation,
@@ -222,6 +315,8 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
       draftMaxPrice,
       draftMinYear,
       draftMaxYear,
+      draftMinMileage,
+      draftMaxMileage,
       draftFuels,
       draftTransmissions,
     ]
@@ -238,10 +333,14 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
     setDraftMaxPrice('');
     setDraftMinYear('');
     setDraftMaxYear('');
+    setDraftMinMileage('');
+    setDraftMaxMileage('');
     setDraftFuels([]);
     setDraftTransmissions([]);
     setBrandSearch('');
     setModelSearch('');
+    setShowAllBrands(false);
+    setShowAllModels(false);
     setLocationQuery('');
     setLocationSuggestions([]);
     onResetAll();
@@ -251,12 +350,18 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
     onApply({
       brands: draftBrands,
       models: draftModels,
-      location: draftLocation,
+      location: isGarageScope ? null : draftLocation,
       radiusKm: draftRadiusKm,
       minPrice: draftMinPrice,
       maxPrice: draftMaxPrice,
       minYear: draftMinYear,
       maxYear: draftMaxYear,
+      ...(isGarageScope
+        ? {
+            minMileage: draftMinMileage,
+            maxMileage: draftMaxMileage,
+          }
+        : {}),
       fuels: draftFuels,
       transmissions: draftTransmissions,
     });
@@ -303,9 +408,12 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
         </div>
 
         {/* Scrollable Filter Sections */}
-        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-5 bg-stone-50/50">
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-4 bg-stone-50/50">
           {/* 1. Marque */}
-          <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+          <section
+            data-testid="marketplace-mobile-brand-section"
+            className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5"
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">Marque</h3>
               {draftBrands.length > 0 && (
@@ -314,41 +422,47 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                 </span>
               )}
             </div>
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                data-testid="marketplace-mobile-brand-search-input"
-                value={brandSearch}
-                onChange={(e) => setBrandSearch(e.target.value)}
-                placeholder="Rechercher une marque"
-                className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
-              />
-              {brandSearch && (
-                <button
-                  type="button"
-                  aria-label="Effacer la recherche de marque"
-                  onClick={() => setBrandSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <div className="max-h-40 overflow-y-auto pr-1">
-              {filteredBrandOptions.length === 0 ? (
-                <p className="text-xs text-slate-500 py-1">Aucune marque trouvée.</p>
+
+            {showBrandSearch && (
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="marketplace-mobile-brand-search-input"
+                  value={brandSearch}
+                  onChange={(e) => setBrandSearch(e.target.value)}
+                  placeholder="Rechercher une marque"
+                  className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
+                />
+                {brandSearch && (
+                  <button
+                    type="button"
+                    aria-label="Effacer la recherche de marque"
+                    onClick={() => setBrandSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className={showAllBrands || Boolean(brandSearch.trim()) ? 'max-h-48 overflow-y-auto pr-1' : ''}>
+              {brandSlice.visibleItems.length === 0 ? (
+                <p className="text-xs text-slate-500 py-1">
+                  {isGarageScope ? 'Aucune marque disponible.' : 'Aucune marque trouvée.'}
+                </p>
               ) : (
                 <div className="grid grid-cols-2 gap-1.5">
-                  {filteredBrandOptions.map((b) => {
+                  {brandSlice.visibleItems.map((b) => {
                     const checked = draftBrands.includes(b.value);
                     return (
                       <label
                         key={`mob-brand-${b.value}`}
+                        data-testid={`marketplace-mobile-brand-option-${b.value}`}
                         className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                       >
-                        <input
-                          type="checkbox"
+                        <StorefrontCheckbox
                           checked={checked}
                           onChange={() => {
                             const nextBrands = toggleSelection(draftBrands, b.value);
@@ -357,7 +471,6 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                             );
                             setDraftBrands(nextBrands);
                           }}
-                          className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                         />
                         <span className="truncate font-medium">
                           {b.label}{' '}
@@ -369,10 +482,31 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                 </div>
               )}
             </div>
+
+            {brandSlice.isCollapsible && (
+              <button
+                type="button"
+                data-testid="marketplace-mobile-brands-toggle-btn"
+                onClick={() => setShowAllBrands((prev) => !prev)}
+                className="w-full pt-1.5 border-t border-slate-100 text-xs font-semibold text-slate-700 hover:text-slate-950 inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <span>
+                  {showAllBrands
+                    ? 'Voir moins'
+                    : `Voir plus (${brandSlice.hiddenCount})`}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showAllBrands ? 'rotate-180' : ''}`}
+                />
+              </button>
+            )}
           </section>
 
           {/* 2. Modèle */}
-          <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+          <section
+            data-testid="marketplace-mobile-model-section"
+            className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5"
+          >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-900">Modèle</h3>
               {draftBrands.length > 0 && (
@@ -381,46 +515,49 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                 </span>
               )}
             </div>
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                data-testid="marketplace-mobile-model-search-input"
-                value={modelSearch}
-                onChange={(e) => setModelSearch(e.target.value)}
-                placeholder="Rechercher un modèle"
-                className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
-              />
-              {modelSearch && (
-                <button
-                  type="button"
-                  aria-label="Effacer la recherche de modèle"
-                  onClick={() => setModelSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-            <div className="max-h-40 overflow-y-auto pr-1">
-              {filteredModelOptions.length === 0 ? (
+
+            {showModelSearch && (
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="marketplace-mobile-model-search-input"
+                  value={modelSearch}
+                  onChange={(e) => setModelSearch(e.target.value)}
+                  placeholder="Rechercher un modèle"
+                  className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
+                />
+                {modelSearch && (
+                  <button
+                    type="button"
+                    aria-label="Effacer la recherche de modèle"
+                    onClick={() => setModelSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className={showAllModels || Boolean(modelSearch.trim()) ? 'max-h-48 overflow-y-auto pr-1' : ''}>
+              {modelSlice.visibleItems.length === 0 ? (
                 <p className="text-xs text-slate-500 py-1">Aucun modèle trouvé.</p>
               ) : (
                 <div className="grid grid-cols-2 gap-1.5">
-                  {filteredModelOptions.map((m) => {
+                  {modelSlice.visibleItems.map((m) => {
                     const checked = draftModels.includes(m.key);
                     return (
                       <label
                         key={`mob-model-${m.key}`}
+                        data-testid={`marketplace-mobile-model-option-${m.key}`}
                         className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                       >
-                        <input
-                          type="checkbox"
+                        <StorefrontCheckbox
                           checked={checked}
                           onChange={() =>
                             setDraftModels((prev) => toggleSelection(prev, m.key))
                           }
-                          className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                         />
                         <span className="truncate font-medium">
                           {m.displayLabel}{' '}
@@ -432,133 +569,153 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                 </div>
               )}
             </div>
+
+            {modelSlice.isCollapsible && (
+              <button
+                type="button"
+                data-testid="marketplace-mobile-models-toggle-btn"
+                onClick={() => setShowAllModels((prev) => !prev)}
+                className="w-full pt-1.5 border-t border-slate-100 text-xs font-semibold text-slate-700 hover:text-slate-950 inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <span>
+                  {showAllModels
+                    ? 'Voir moins'
+                    : `Voir plus (${modelSlice.hiddenCount})`}
+                </span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${showAllModels ? 'rotate-180' : ''}`}
+                />
+              </button>
+            )}
           </section>
 
-          {/* 3. Localisation */}
-          <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
-            <h3 className="text-sm font-bold text-slate-900">Localisation</h3>
-            {draftLocation ? (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                  <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-[#0f172a] text-white text-xs font-semibold min-w-0 max-w-full">
-                    <MapPin className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{draftLocation.label}</span>
-                    <button
-                      type="button"
-                      aria-label="Changer de localisation"
-                      onClick={() => {
-                        setDraftLocation(null);
-                        setLocationQuery('');
-                        setLocationSuggestions([]);
-                      }}
-                      className="p-0.5 rounded hover:bg-white/20 transition cursor-pointer shrink-0"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                  <span className="text-[11px] font-medium text-slate-400 shrink-0">
-                    {draftLocation.kind === 'department' ? 'Département' : 'Ville'}
-                  </span>
-                </div>
-
-                {draftLocation.kind === 'city' && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <label
-                        htmlFor="marketplace-mobile-radius-slider"
-                        className="font-medium text-slate-600"
-                      >
-                        Dans un rayon de
-                      </label>
-                      <span className="font-bold text-slate-950 tabular-nums">
-                        {formatCityRadiusLabel(draftRadiusKm)}
-                      </span>
-                    </div>
-                    <input
-                      id="marketplace-mobile-radius-slider"
-                      type="range"
-                      min={MIN_CITY_RADIUS_KM}
-                      max={MAX_CITY_RADIUS_KM}
-                      step={CITY_RADIUS_STEP_KM}
-                      value={draftRadiusKm}
-                      onChange={(e) => setDraftRadiusKm(Number(e.target.value))}
-                      className="w-full h-1.5 accent-[#0f172a] cursor-pointer"
-                    />
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
-                      <span>0 km</span>
-                      <span>200 km</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="relative">
-                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    data-testid="marketplace-mobile-city-input"
-                    value={locationQuery}
-                    onChange={(e) => setLocationQuery(e.target.value)}
-                    placeholder="Ville, code postal ou département..."
-                    className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
-                  />
-                  {locationQuery && (
-                    <button
-                      type="button"
-                      aria-label="Effacer la saisie"
-                      onClick={() => {
-                        setLocationQuery('');
-                        setLocationSuggestions([]);
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {isSearchingLocations && locationSuggestions.length === 0 ? (
-                  <div className="py-1.5 text-xs text-slate-500 flex items-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Recherche en cours...</span>
-                  </div>
-                ) : locationSuggestions.length > 0 ? (
-                  <div className="max-h-44 overflow-y-auto border border-slate-100 rounded-xl divide-y divide-slate-100">
-                    {locationSuggestions.map((item) => (
+          {/* 3. Localisation (global marketplace only) */}
+          {!isGarageScope && (
+            <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+              <h3 className="text-sm font-bold text-slate-900">Localisation</h3>
+              {draftLocation ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                    <div className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-[#0f172a] text-white text-xs font-semibold min-w-0 max-w-full">
+                      <MapPin className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{draftLocation.label}</span>
                       <button
-                        key={`mob-loc-${item.id}`}
                         type="button"
+                        aria-label="Changer de localisation"
                         onClick={() => {
-                          setDraftLocation(item);
-                          setDraftRadiusKm(DEFAULT_CITY_RADIUS_KM);
+                          setDraftLocation(null);
                           setLocationQuery('');
                           setLocationSuggestions([]);
                         }}
-                        className="w-full text-left px-3 py-2 hover:bg-slate-50 transition flex items-center justify-between gap-2 cursor-pointer"
+                        className="p-0.5 rounded hover:bg-white/20 transition cursor-pointer shrink-0"
                       >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900 truncate">
-                            {item.label}
-                          </div>
-                          {item.kind === 'city' && item.context && (
-                            <div className="text-[11px] text-slate-500 truncate">
-                              {item.context}
-                            </div>
-                          )}
-                        </div>
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 shrink-0">
-                          {item.kind === 'department' ? 'Département' : 'Ville'}
-                        </span>
+                        <X className="w-3 h-3" />
                       </button>
-                    ))}
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-400 shrink-0">
+                      {draftLocation.kind === 'department' ? 'Département' : 'Ville'}
+                    </span>
                   </div>
-                ) : locationQuery.trim().length >= 2 ? (
-                  <p className="text-xs text-slate-500">Aucune ville ou département trouvé.</p>
-                ) : null}
-              </div>
-            )}
-          </section>
+
+                  {draftLocation.kind === 'city' && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <label
+                          htmlFor="marketplace-mobile-radius-slider"
+                          className="font-medium text-slate-600"
+                        >
+                          Dans un rayon de
+                        </label>
+                        <span className="font-bold text-slate-950 tabular-nums">
+                          {formatCityRadiusLabel(draftRadiusKm)}
+                        </span>
+                      </div>
+                      <input
+                        id="marketplace-mobile-radius-slider"
+                        type="range"
+                        min={MIN_CITY_RADIUS_KM}
+                        max={MAX_CITY_RADIUS_KM}
+                        step={CITY_RADIUS_STEP_KM}
+                        value={draftRadiusKm}
+                        onChange={(e) => setDraftRadiusKm(Number(e.target.value))}
+                        className="w-full h-1.5 accent-[#0f172a] cursor-pointer"
+                      />
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 tabular-nums">
+                        <span>0 km</span>
+                        <span>200 km</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="relative">
+                    <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      data-testid="marketplace-mobile-city-input"
+                      value={locationQuery}
+                      onChange={(e) => setLocationQuery(e.target.value)}
+                      placeholder="Ville, code postal ou département..."
+                      className="w-full h-9 pl-9 pr-8 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:bg-white focus:border-slate-400"
+                    />
+                    {locationQuery && (
+                      <button
+                        type="button"
+                        aria-label="Effacer la saisie"
+                        onClick={() => {
+                          setLocationQuery('');
+                          setLocationSuggestions([]);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {isSearchingLocations && locationSuggestions.length === 0 ? (
+                    <div className="py-1.5 text-xs text-slate-500 flex items-center gap-2">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Recherche en cours...</span>
+                    </div>
+                  ) : locationSuggestions.length > 0 ? (
+                    <div className="max-h-44 overflow-y-auto border border-slate-100 rounded-xl divide-y divide-slate-100">
+                      {locationSuggestions.map((item) => (
+                        <button
+                          key={`mob-loc-${item.id}`}
+                          type="button"
+                          onClick={() => {
+                            setDraftLocation(item);
+                            setDraftRadiusKm(DEFAULT_CITY_RADIUS_KM);
+                            setLocationQuery('');
+                            setLocationSuggestions([]);
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-slate-50 transition flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-900 truncate">
+                              {item.label}
+                            </div>
+                            {item.kind === 'city' && item.context && (
+                              <div className="text-[11px] text-slate-500 truncate">
+                                {item.context}
+                              </div>
+                            )}
+                          </div>
+                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 shrink-0">
+                            {item.kind === 'department' ? 'Département' : 'Ville'}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : locationQuery.trim().length >= 2 ? (
+                    <p className="text-xs text-slate-500">Aucune ville ou département trouvé.</p>
+                  ) : null}
+                </div>
+              )}
+            </section>
+          )}
 
           {/* 4. Prix */}
           <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
@@ -648,6 +805,53 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
             </div>
           </section>
 
+          {/* 5b. Kilométrage (garage showroom scope) */}
+          {isGarageScope && (
+            <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+              <h3 className="text-sm font-bold text-slate-900">Kilométrage</h3>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label
+                    htmlFor="marketplace-mobile-min-mileage"
+                    className="block text-[11px] font-semibold text-slate-500 mb-1"
+                  >
+                    Min km
+                  </label>
+                  <input
+                    id="marketplace-mobile-min-mileage"
+                    data-testid="marketplace-mobile-min-mileage-input"
+                    type="number"
+                    min={0}
+                    step={5000}
+                    value={draftMinMileage}
+                    onChange={(e) => setDraftMinMileage(e.target.value)}
+                    placeholder="Min km"
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 tabular-nums focus:outline-none focus:bg-white focus:border-slate-400"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="marketplace-mobile-max-mileage"
+                    className="block text-[11px] font-semibold text-slate-500 mb-1"
+                  >
+                    Max km
+                  </label>
+                  <input
+                    id="marketplace-mobile-max-mileage"
+                    data-testid="marketplace-mobile-max-mileage-input"
+                    type="number"
+                    min={0}
+                    step={5000}
+                    value={draftMaxMileage}
+                    onChange={(e) => setDraftMaxMileage(e.target.value)}
+                    placeholder="Max km"
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 tabular-nums focus:outline-none focus:bg-white focus:border-slate-400"
+                  />
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* 6. Énergie */}
           <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2">
             <h3 className="text-sm font-bold text-slate-900">Énergie</h3>
@@ -663,13 +867,11 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                       className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <input
-                          type="checkbox"
+                        <StorefrontCheckbox
                           checked={checked}
                           onChange={() =>
                             setDraftFuels((prev) => toggleSelection(prev, opt.value))
                           }
-                          className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                         />
                         <span className="font-medium truncate">{opt.label}</span>
                       </span>
@@ -698,13 +900,11 @@ export const MobileMarketplaceFiltersSheet: React.FC<MobileMarketplaceFiltersShe
                       className="flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                     >
                       <span className="flex items-center gap-2 min-w-0">
-                        <input
-                          type="checkbox"
+                        <StorefrontCheckbox
                           checked={checked}
                           onChange={() =>
                             setDraftTransmissions((prev) => toggleSelection(prev, opt.value))
                           }
-                          className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                         />
                         <span className="font-medium truncate">{opt.label}</span>
                       </span>

@@ -18,6 +18,7 @@ import {
 import {
   buildModelFilterOptions,
   buildPublicReprisePath,
+  countActiveMarketplaceFilters,
   filterPublicListings,
   getPublicListingId,
   pruneSelectedModelsForBrandChange,
@@ -31,6 +32,11 @@ import {
   PublicGarageVehicleCard,
   PublicGarageVehicleListCard,
 } from './PublicGarageChrome';
+import {
+  MobileMarketplaceFiltersSheet,
+  MobileMarketplaceFilterValues,
+} from './MobileMarketplaceFiltersSheet';
+import { StorefrontCheckbox } from './StorefrontCheckbox';
 
 interface PublicGarageVehiclesPageProps {
   slug: string;
@@ -140,6 +146,7 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
   const [minMileage, setMinMileage] = useState('');
   const [maxMileage, setMaxMileage] = useState('');
   const [sortBy, setSortBy] = useState<PublicListingSortOrder>('newest');
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
   // Draft values for the open popover
   const [draftBrands, setDraftBrands] = useState<string[]>([]);
@@ -219,6 +226,7 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
     setDraftMaxMileage('');
     setSortBy('newest');
     setActivePopover(null);
+    setIsMobileFiltersOpen(false);
     setFailedCards({});
   }, [slug]);
 
@@ -407,6 +415,76 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
       minMileage ||
       maxMileage
   );
+
+  const activeFilterCount = useMemo(
+    () =>
+      countActiveMarketplaceFilters({
+        brandsCount: selectedBrands.length,
+        modelsCount: selectedModels.length,
+        minPrice,
+        maxPrice,
+        minYear,
+        maxYear,
+        minMileage,
+        maxMileage,
+        fuelsCount: selectedFuels.length,
+        transmissionsCount: selectedTransmissions.length,
+      }),
+    [
+      selectedBrands.length,
+      selectedModels.length,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      minMileage,
+      maxMileage,
+      selectedFuels.length,
+      selectedTransmissions.length,
+    ]
+  );
+
+  const mobileConfirmedValues: MobileMarketplaceFilterValues = useMemo(
+    () => ({
+      brands: selectedBrands,
+      models: selectedModels,
+      location: null,
+      radiusKm: 0,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      minMileage,
+      maxMileage,
+      fuels: selectedFuels,
+      transmissions: selectedTransmissions,
+    }),
+    [
+      selectedBrands,
+      selectedModels,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      minMileage,
+      maxMileage,
+      selectedFuels,
+      selectedTransmissions,
+    ]
+  );
+
+  const handleApplyMobileFilters = (next: MobileMarketplaceFilterValues) => {
+    setSelectedBrands(next.brands);
+    setSelectedModels(next.models);
+    setMinPrice(next.minPrice);
+    setMaxPrice(next.maxPrice);
+    setMinYear(next.minYear);
+    setMaxYear(next.maxYear);
+    setMinMileage(next.minMileage ?? '');
+    setMaxMileage(next.maxMileage ?? '');
+    setSelectedFuels(next.fuels);
+    setSelectedTransmissions(next.transmissions);
+  };
 
   const resetAllFilters = () => {
     setSelectedBrands([]);
@@ -614,11 +692,108 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
           </section>
 
           <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-            {/* Compact Popover Filter Bar */}
+            {/* Mobile Compact Filter & Sort Row (< 768px only) */}
+            <section
+              data-testid="showroom-mobile-toolbar"
+              className="md:hidden bg-white border border-stone-200 rounded-2xl p-2.5 shadow-xs space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  data-testid="showroom-mobile-filters-btn"
+                  aria-expanded={isMobileFiltersOpen}
+                  onClick={() => setIsMobileFiltersOpen(true)}
+                  className={`h-9 px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                    activeFilterCount > 0
+                      ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
+                      : 'border-stone-200 bg-white text-slate-900 hover:border-slate-400 hover:bg-stone-50'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>Filtres</span>
+                  {activeFilterCount > 0 && (
+                    <span
+                      data-testid="showroom-mobile-filters-badge"
+                      className="min-w-[18px] h-[18px] px-1 rounded-full bg-white text-slate-900 text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums"
+                    >
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+
+                <select
+                  aria-label="Trier"
+                  data-testid="showroom-mobile-sort-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as PublicListingSortOrder)}
+                  className="h-9 px-3 rounded-full border border-stone-200 bg-white text-xs font-medium text-slate-800 hover:border-slate-400 focus:outline-none cursor-pointer min-w-0 max-w-[58%]"
+                >
+                  <option value="newest">Plus récents</option>
+                  <option value="price_asc">Prix croissant</option>
+                  <option value="price_desc">Prix décroissant</option>
+                  <option value="mileage_asc">Kilométrage croissant</option>
+                  <option value="year_desc">Année récente</option>
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-slate-700 tabular-nums">
+                    {visibleListings.length}{' '}
+                    {visibleListings.length > 1 ? 'résultats' : 'résultat'}
+                  </span>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      data-testid="showroom-mobile-inline-reset-btn"
+                      onClick={resetAllFilters}
+                      className="font-semibold text-slate-700 hover:text-slate-950 underline cursor-pointer"
+                    >
+                      Réinitialiser
+                    </button>
+                  )}
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Mode d’affichage"
+                  className="inline-flex items-center p-0.5 rounded-lg border border-stone-200 bg-stone-100/80 shrink-0"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === 'list'}
+                    onClick={() => handleChangeViewMode('list')}
+                    className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-[11px] transition cursor-pointer ${
+                      viewMode === 'list'
+                        ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800 font-medium'
+                    }`}
+                  >
+                    <List className="w-3 h-3 shrink-0" />
+                    <span>Liste</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={viewMode === 'grid'}
+                    onClick={() => handleChangeViewMode('grid')}
+                    className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-[11px] transition cursor-pointer ${
+                      viewMode === 'grid'
+                        ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                        : 'text-slate-500 hover:text-slate-800 font-medium'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3 h-3 shrink-0" />
+                    <span>Grille</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Compact Popover Filter Bar (>= 768px only) */}
             <div
               ref={filterBarRef}
               data-testid="showroom-filter-bar"
-              className="relative bg-white border border-stone-200 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5"
+              className="hidden md:block relative bg-white border border-stone-200 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -685,13 +860,11 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                                     data-testid={`showroom-brand-option-${b.value}`}
                                     className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-stone-50 cursor-pointer text-xs text-slate-800"
                                   >
-                                    <input
-                                      type="checkbox"
+                                    <StorefrontCheckbox
                                       checked={checked}
                                       onChange={() =>
                                         setDraftBrands((prev) => toggleSelection(prev, b.value))
                                       }
-                                      className="w-4 h-4 rounded accent-slate-900 cursor-pointer shrink-0"
                                     />
                                     <span className="truncate font-medium">
                                       {b.label}{' '}
@@ -813,13 +986,11 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                                     data-testid={`showroom-model-option-${m.key}`}
                                     className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-stone-50 cursor-pointer text-xs text-slate-800"
                                   >
-                                    <input
-                                      type="checkbox"
+                                    <StorefrontCheckbox
                                       checked={checked}
                                       onChange={() =>
                                         setDraftModels((prev) => toggleSelection(prev, m.key))
                                       }
-                                      className="w-4 h-4 rounded accent-slate-900 cursor-pointer shrink-0"
                                     />
                                     <span className="truncate font-medium">
                                       {m.displayLabel}{' '}
@@ -1102,13 +1273,11 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                                   className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-stone-50 cursor-pointer text-xs text-slate-800"
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
-                                    <input
-                                      type="checkbox"
+                                    <StorefrontCheckbox
                                       checked={checked}
                                       onChange={() =>
                                         setDraftFuels((prev) => toggleSelection(prev, opt.value))
                                       }
-                                      className="w-4 h-4 rounded accent-slate-900 cursor-pointer shrink-0"
                                     />
                                     <span className="font-medium truncate">{opt.label}</span>
                                   </span>
@@ -1193,15 +1362,13 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                                   className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-stone-50 cursor-pointer text-xs text-slate-800"
                                 >
                                   <span className="flex items-center gap-2 min-w-0">
-                                    <input
-                                      type="checkbox"
+                                    <StorefrontCheckbox
                                       checked={checked}
                                       onChange={() =>
                                         setDraftTransmissions((prev) =>
                                           toggleSelection(prev, opt.value)
                                         )
                                       }
-                                      className="w-4 h-4 rounded accent-slate-900 cursor-pointer shrink-0"
                                     />
                                     <span className="font-medium truncate">{opt.label}</span>
                                   </span>
@@ -1516,6 +1683,18 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
           </div>
         </main>
       )}
+
+      <MobileMarketplaceFiltersSheet
+        scope="garage"
+        isOpen={isMobileFiltersOpen}
+        onClose={() => setIsMobileFiltersOpen(false)}
+        listings={listings}
+        fuelOptions={fuelOptions}
+        transmissionOptions={transmissionOptions}
+        confirmedValues={mobileConfirmedValues}
+        onApply={handleApplyMobileFilters}
+        onResetAll={resetAllFilters}
+      />
 
       <PublicGarageFooter
         slug={slug}

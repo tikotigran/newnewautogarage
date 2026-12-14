@@ -446,7 +446,9 @@ test('filterPublicListings keeps vehicles with empty fuel/transmission and selli
 });
 
 import {
+  buildGarageBrandFilterOptions,
   countActiveMarketplaceFilters,
+  getCollapsibleFilterSlice,
   getEligibleGarageVehiclesForShowroom,
   wrapCarouselPhotoIndex,
 } from './publicShowroomUtils';
@@ -2148,5 +2150,104 @@ test('countActiveMarketplaceFilters and wrapCarouselPhotoIndex compute mobile ba
   assert.equal(wrapCarouselPhotoIndex(3, 1, 4), 0);
   assert.equal(wrapCarouselPhotoIndex(1, 1, 4), 2);
 });
+
+test('buildGarageBrandFilterOptions returns only brands present in garage stock without zero-count placeholders', () => {
+  const garageListings = [
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'g1', make: 'Peugeot', model: '3008' }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'g2', make: 'peugeot', model: '208' }),
+      garage: SAMPLE_GARAGE,
+    }),
+    buildPublicListingPayload({
+      vehicle: makeSensitiveVehicle({ id: 'g3', make: 'dacia', model: 'Sandero' }),
+      garage: SAMPLE_GARAGE,
+    }),
+  ];
+
+  // Global marketplace injects 0-count popular brands
+  const globalCatalog = buildBrandFilterOptions(garageListings);
+  assert.ok(globalCatalog.alphabetical.some((b) => b.label === 'Renault' && b.count === 0));
+
+  // Garage showroom strictly includes only brands actually in stock (count > 0)
+  const garageBrands = buildGarageBrandFilterOptions(garageListings);
+  assert.deepEqual(
+    garageBrands.map((b) => ({ value: b.value, label: b.label, count: b.count })),
+    [
+      { value: 'dacia', label: 'Dacia', count: 1 },
+      { value: 'peugeot', label: 'Peugeot', count: 2 },
+    ]
+  );
+  assert.equal(garageBrands.every((b) => b.count > 0), true);
+  assert.deepEqual(buildGarageBrandFilterOptions([]), []);
+});
+
+test('getCollapsibleFilterSlice collapses long lists, expands on toggle or search, and prioritizes selected items', () => {
+  const items = [
+    { id: 'audi', label: 'Audi' },
+    { id: 'bmw', label: 'BMW' },
+    { id: 'citroen', label: 'Citroën' },
+    { id: 'dacia', label: 'Dacia' },
+    { id: 'fiat', label: 'Fiat' },
+    { id: 'ford', label: 'Ford' },
+    { id: 'peugeot', label: 'Peugeot' },
+    { id: 'renault', label: 'Renault' },
+    { id: 'volvo', label: 'Volvo' },
+  ];
+
+  // Collapsed by default to 6 items
+  const collapsed = getCollapsibleFilterSlice(items, {
+    expanded: false,
+    searchQuery: '',
+    limit: 6,
+    isSelected: (item) => item.id === 'volvo',
+  });
+  assert.equal(collapsed.isCollapsible, true);
+  assert.equal(collapsed.visibleItems.length, 6);
+  assert.equal(collapsed.hiddenCount, 3);
+  // Selected item beyond index 6 stays visible
+  assert.equal(collapsed.visibleItems[0].id, 'volvo');
+
+  // Expanded reveals all items with 0 hidden
+  const expanded = getCollapsibleFilterSlice(items, {
+    expanded: true,
+    searchQuery: '',
+    limit: 6,
+  });
+  assert.equal(expanded.isCollapsible, true);
+  assert.equal(expanded.visibleItems.length, 9);
+  assert.equal(expanded.hiddenCount, 0);
+
+  // Active search disables collapse
+  const searching = getCollapsibleFilterSlice(items.slice(0, 7), {
+    expanded: false,
+    searchQuery: 'peu',
+    limit: 6,
+  });
+  assert.equal(searching.isCollapsible, false);
+  assert.equal(searching.visibleItems.length, 7);
+
+  // Short lists <= limit are never collapsible
+  const shortList = getCollapsibleFilterSlice(items.slice(0, 5), {
+    expanded: false,
+    searchQuery: '',
+    limit: 6,
+  });
+  assert.equal(shortList.isCollapsible, false);
+  assert.equal(shortList.hiddenCount, 0);
+
+  // Mileage counts as 1 active filter in countActiveMarketplaceFilters
+  assert.equal(
+    countActiveMarketplaceFilters({
+      brandsCount: 1,
+      minMileage: '10000',
+      maxMileage: '90000',
+    }),
+    2
+  );
+});
+
 
 

@@ -260,6 +260,39 @@ export function buildBrandFilterOptions(
   return { popular, alphabetical };
 }
 
+export function buildGarageBrandFilterOptions(
+  listings: Pick<PublicVehicleListing, 'brand'>[]
+): BrandFilterOption[] {
+  const countsByNorm = new Map<string, { display: string; count: number }>();
+
+  for (const item of listings) {
+    const raw = (item.brand || '').trim();
+    if (!raw) continue;
+    const norm = raw.toLowerCase();
+    const existing = countsByNorm.get(norm);
+    if (existing) {
+      existing.count += 1;
+      if (/^[A-Z]/.test(raw) && !/^[A-Z]/.test(existing.display)) {
+        existing.display = raw;
+      }
+    } else {
+      const formatted =
+        raw.charAt(0) === raw.charAt(0).toLowerCase()
+          ? raw.charAt(0).toUpperCase() + raw.slice(1)
+          : raw;
+      countsByNorm.set(norm, { display: formatted, count: 1 });
+    }
+  }
+
+  return Array.from(countsByNorm.entries())
+    .map(([value, entry]) => ({
+      value,
+      label: entry.display,
+      count: entry.count,
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr', { sensitivity: 'base' }));
+}
+
 export interface ModelFilterOption {
   key: string; // `${brandNorm}::${modelNorm}`
   brandValue: string;
@@ -2644,6 +2677,8 @@ export function countActiveMarketplaceFilters(filters: {
   maxPrice?: string;
   minYear?: string;
   maxYear?: string;
+  minMileage?: string;
+  maxMileage?: string;
   fuelsCount?: number;
   transmissionsCount?: number;
 }): number {
@@ -2653,9 +2688,56 @@ export function countActiveMarketplaceFilters(filters: {
   if (filters.hasLocation) count += 1;
   if (Boolean(filters.minPrice?.trim() || filters.maxPrice?.trim())) count += 1;
   if (Boolean(filters.minYear?.trim() || filters.maxYear?.trim())) count += 1;
+  if (Boolean(filters.minMileage?.trim() || filters.maxMileage?.trim())) count += 1;
   if ((filters.fuelsCount || 0) > 0) count += 1;
   if ((filters.transmissionsCount || 0) > 0) count += 1;
   return count;
+}
+
+export function getCollapsibleFilterSlice<T>(
+  items: readonly T[],
+  options: {
+    expanded: boolean;
+    searchQuery?: string;
+    limit?: number;
+    isSelected?: (item: T) => boolean;
+  }
+): {
+  visibleItems: T[];
+  hiddenCount: number;
+  isCollapsible: boolean;
+} {
+  const limit = Math.max(1, options.limit ?? 6);
+  const hasSearch = Boolean(options.searchQuery?.trim());
+  const isCollapsible = !hasSearch && items.length > limit;
+
+  if (!isCollapsible || options.expanded) {
+    return {
+      visibleItems: [...items],
+      hiddenCount: 0,
+      isCollapsible,
+    };
+  }
+
+  const isSelected = options.isSelected;
+  let visibleItems: T[];
+  if (isSelected) {
+    const selected = items.filter((item) => isSelected(item));
+    const unselected = items.filter((item) => !isSelected(item));
+    visibleItems = [...selected, ...unselected].slice(
+      0,
+      Math.max(limit, selected.length)
+    );
+  } else {
+    visibleItems = items.slice(0, limit);
+  }
+
+  const hiddenCount = Math.max(0, items.length - visibleItems.length);
+  return {
+    visibleItems,
+    hiddenCount,
+    isCollapsible: hiddenCount > 0 || options.expanded,
+  };
 }
 
 export function wrapCarouselPhotoIndex(
@@ -2668,3 +2750,4 @@ export function wrapCarouselPhotoIndex(
   const safeDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
   return (((safeCurrent + safeDelta) % total) + total) % total;
 }
+

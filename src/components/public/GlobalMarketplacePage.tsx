@@ -26,6 +26,7 @@ import {
   MobileMarketplaceFiltersSheet,
   MobileMarketplaceFilterValues,
 } from './MobileMarketplaceFiltersSheet';
+import { StorefrontCheckbox } from './StorefrontCheckbox';
 import {
   calculateDistanceKm,
   CITY_RADIUS_STEP_KM,
@@ -736,13 +737,11 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                                   key={`pop-${b.value}`}
                                   className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                                 >
-                                  <input
-                                    type="checkbox"
+                                  <StorefrontCheckbox
                                     checked={checked}
                                     onChange={() =>
                                       setDraftBrands((prev) => toggleSelection(prev, b.value))
                                     }
-                                    className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                                   />
                                   <span className="truncate font-medium">
                                     {b.label}{' '}
@@ -772,13 +771,11 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                                 data-testid={`marketplace-brand-option-${b.value}`}
                                 className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                               >
-                                <input
-                                  type="checkbox"
+                                <StorefrontCheckbox
                                   checked={checked}
                                   onChange={() =>
                                     setDraftBrands((prev) => toggleSelection(prev, b.value))
                                   }
-                                  className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                                 />
                                 <span className="truncate font-medium">
                                   {b.label}{' '}
@@ -897,13 +894,11 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                                 data-testid={`marketplace-model-option-${m.key}`}
                                 className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                               >
-                                <input
-                                  type="checkbox"
+                                <StorefrontCheckbox
                                   checked={checked}
                                   onChange={() =>
                                     setDraftModels((prev) => toggleSelection(prev, m.key))
                                   }
-                                  className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                                 />
                                 <span className="truncate font-medium">
                                   {m.displayLabel}{' '}
@@ -1402,13 +1397,11 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                               className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                             >
                               <span className="flex items-center gap-2 min-w-0">
-                                <input
-                                  type="checkbox"
+                                <StorefrontCheckbox
                                   checked={checked}
                                   onChange={() =>
                                     setDraftFuels((prev) => toggleSelection(prev, opt.value))
                                   }
-                                  className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                                 />
                                 <span className="font-medium truncate">{opt.label}</span>
                               </span>
@@ -1489,15 +1482,13 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                               className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-xs text-slate-800"
                             >
                               <span className="flex items-center gap-2 min-w-0">
-                                <input
-                                  type="checkbox"
+                                <StorefrontCheckbox
                                   checked={checked}
                                   onChange={() =>
                                     setDraftTransmissions((prev) =>
                                       toggleSelection(prev, opt.value)
                                     )
                                   }
-                                  className="w-4 h-4 rounded accent-[#0f172a] cursor-pointer shrink-0"
                                 />
                                 <span className="font-medium truncate">{opt.label}</span>
                               </span>
@@ -1722,6 +1713,7 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
       </main>
 
       <MobileMarketplaceFiltersSheet
+        scope="marketplace"
         isOpen={isMobileFiltersOpen}
         onClose={() => setIsMobileFiltersOpen(false)}
         listings={listings}
