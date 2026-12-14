@@ -1436,6 +1436,8 @@ export async function updateVehicle(
 ): Promise<void> {
   const path = `vehicles/${vehicleId}`;
   const explicitClearBuyerInfo = 'buyerInfo' in updates && updates.buyerInfo === undefined;
+  const explicitClearSupplierId = 'supplierId' in updates && updates.supplierId === undefined;
+  const explicitClearSupplierName = 'supplierName' in updates && updates.supplierName === undefined;
   const cleanUpdates = stripUndefined(updates);
   if (cleanUpdates.registrationNumber !== undefined) {
     cleanUpdates.registrationNumber = String(cleanUpdates.registrationNumber).trim().toUpperCase();
@@ -1469,6 +1471,12 @@ export async function updateVehicle(
 
       if (isRevertingFromSold || explicitClearBuyerInfo) {
         next = stripSaleFieldsFromLocalVehicle(next);
+      }
+      if (explicitClearSupplierId) {
+        delete next.supplierId;
+      }
+      if (explicitClearSupplierName) {
+        delete next.supplierName;
       }
       if (next.status === 'sold') {
         next.publishedToPublic = false;
@@ -1560,6 +1568,12 @@ export async function updateVehicle(
       for (const legacyField of LEGACY_SALE_FIELDS) {
         payload[legacyField] = deleteField();
       }
+    }
+    if (explicitClearSupplierId) {
+      payload.supplierId = deleteField();
+    }
+    if (explicitClearSupplierName) {
+      payload.supplierName = deleteField();
     }
 
     await updateDoc(doc(db, 'vehicles', vehicleId), payload);

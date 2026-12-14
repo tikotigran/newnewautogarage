@@ -13,16 +13,24 @@ import {
   TrendingDown,
   TrendingUp,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   GarageSettings,
   PurchasePaymentMethod,
   Supplier,
+  SupplierType,
   Vehicle,
   VehiclePurchaseStatus,
   VehicleStatus,
 } from '../types/garage';
-import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
+import {
+  getPaymentMethodLabel,
+  getSupplierTypeLabel,
+  PAYMENT_METHODS,
+  SUPPLIER_TYPES,
+  validateSupplierInput,
+} from '../utils/suppliers';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
@@ -31,6 +39,7 @@ import { SellerProfileSelector } from './SellerProfileSelector';
 import { VehicleSpecsAndRepairsFields } from './VehicleSpecsAndRepairsFields';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { fetchGarageSettingsFromCloud, getGarageSettings } from '../services/garageService';
+import { createSupplier } from '../services/supplierService';
 import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
 import { formatEuro } from '../utils/finance';
 import {
@@ -196,7 +205,7 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     () => initialVehicle?.purchasePaymentMethod || ''
   );
 
-  // Supplier / Source (dropdown + optional custom text)
+  // Supplier / Source (dropdown + optional custom text + inline quick-add supplier)
   const initialSupplierState = resolveInitialSupplierState(initialVehicle, suppliers);
   const [supplierSelection, setSupplierSelection] = useState<string>(
     initialSupplierState.selection
@@ -204,6 +213,14 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
   const [customSupplierName, setCustomSupplierName] = useState<string>(
     initialSupplierState.customName
   );
+  const [quickCreatedSuppliers, setQuickCreatedSuppliers] = useState<Supplier[]>([]);
+  const [isQuickAddSupplierOpen, setIsQuickAddSupplierOpen] = useState(false);
+  const [quickSupName, setQuickSupName] = useState('');
+  const [quickSupType, setQuickSupType] = useState<SupplierType>('dealership');
+  const [quickSupPhone, setQuickSupPhone] = useState('');
+  const [quickSupCity, setQuickSupCity] = useState('');
+  const [quickSupError, setQuickSupError] = useState<string | null>(null);
+  const [isSavingQuickSup, setIsSavingQuickSup] = useState(false);
 
   // Collapsible Technical & Carte Grise / Cerfa Details
   const [isExtendedOpen, setIsExtendedOpen] = useState<boolean>(() => Boolean(initialVehicle));
@@ -409,14 +426,28 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     [purchasePrice, targetSalePrice]
   );
 
+  const availableSuppliers = useMemo(() => {
+    const map = new Map<string, Supplier>();
+    for (const s of suppliers) map.set(s.id, s);
+    for (const s of quickCreatedSuppliers) {
+      if (!map.has(s.id)) map.set(s.id, s);
+    }
+    return Array.from(map.values());
+  }, [suppliers, quickCreatedSuppliers]);
+
   const supplierOptions = [
     {
       value: '',
-      label: L('Non précisé', 'Не указан', 'Նշված չէ', 'მითითებული არ არის'),
+      label: L(
+        'Non précisé / Particulier',
+        'Не указан / Частное лицо',
+        'Նշված չէ / Անհատ',
+        'მითითებული არ არის / კერძო პირი'
+      ),
     },
-    ...suppliers.map((s) => ({
+    ...availableSuppliers.map((s) => ({
       value: `sup:${s.id}`,
-      label: s.name,
+      label: `${s.name} (${getSupplierTypeLabel(s.type, lang)})`,
     })),
     ...presetSources,
     {
@@ -447,11 +478,63 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
     }
     if (supplierSelection.startsWith('sup:')) {
       const id = supplierSelection.slice(4);
-      const found = suppliers.find((s) => s.id === id);
+      const found = availableSuppliers.find((s) => s.id === id);
       return found ? { supplierId: found.id, supplierName: found.name } : { supplierId: '', supplierName: '' };
     }
     const preset = presetSources.find((p) => p.value === supplierSelection);
     return preset ? { supplierId: '', supplierName: preset.label } : { supplierId: '', supplierName: '' };
+  };
+
+  const handleSaveQuickSupplier = async () => {
+    const errs = validateSupplierInput({
+      name: quickSupName,
+      type: quickSupType,
+      supplierMode: quickSupType === 'private_seller' ? 'individual' : 'professional',
+      phone: quickSupPhone,
+    });
+    if (errs.length > 0) {
+      setQuickSupError(
+        L(
+          'Indiquez le nom du fournisseur.',
+          'Укажите название или имя поставщика.',
+          'Նշեք մատակարարի անունը։',
+          'მიუთითეთ მომწოდებლის სახელი.'
+        )
+      );
+      return;
+    }
+
+    try {
+      setIsSavingQuickSup(true);
+      setQuickSupError(null);
+      const created = await createSupplier({
+        userId,
+        garageId: targetGarageId,
+        name: quickSupName.trim(),
+        type: quickSupType,
+        supplierMode: quickSupType === 'private_seller' ? 'individual' : 'professional',
+        phone: quickSupPhone.trim() || undefined,
+        city: quickSupCity.trim() || undefined,
+      });
+      setQuickCreatedSuppliers((prev) => [...prev, created]);
+      setSupplierSelection(`sup:${created.id}`);
+      setCustomSupplierName('');
+      setQuickSupName('');
+      setQuickSupPhone('');
+      setQuickSupCity('');
+      setIsQuickAddSupplierOpen(false);
+    } catch {
+      setQuickSupError(
+        L(
+          'Impossible de créer le fournisseur.',
+          'Не удалось создать поставщика.',
+          'Չհաջողվեց ստեղծել մատակարարին։',
+          'მომწოდებლის შექმნა ვერ მოხერხდა.'
+        )
+      );
+    } finally {
+      setIsSavingQuickSup(false);
+    }
   };
 
   const handleFirstRegDateChange = (nextDate: string) => {
@@ -1589,17 +1672,42 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Supplier / Source & Payment Method (+ optional custom input) */}
+              {/* Row 2: Supplier / Source & Payment Method (+ optional custom input & quick-add supplier) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="add-vehicle-supplier" className={labelClass}>
-                    {L(
-                      'Fournisseur / Source',
-                      'Поставщик / Источник',
-                      'Մատակարար / Աղբյուր',
-                      'მომწოდებელი / წყარო'
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="add-vehicle-supplier"
+                      className="text-xs font-semibold text-[var(--secondary-foreground)]"
+                    >
+                      {L(
+                        'Fournisseur / Source',
+                        'Поставщик / Источник',
+                        'Մատակարար / Աղբյուր',
+                        'მომწოდებელი / წყარო'
+                      )}
+                    </label>
+                    {canViewOwnerFinances && (
+                      <button
+                        type="button"
+                        data-testid="add-vehicle-quick-new-supplier-btn"
+                        onClick={() => {
+                          setQuickSupError(null);
+                          setIsQuickAddSupplierOpen((prev) => !prev);
+                        }}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline cursor-pointer shrink-0"
+                      >
+                        {isQuickAddSupplierOpen ? (
+                          <X className="w-3.5 h-3.5" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {isQuickAddSupplierOpen ? t('cancelBtn') : t('newSupplierBtn')}
+                        </span>
+                      </button>
                     )}
-                  </label>
+                  </div>
                   <ThemedSelect
                     id="add-vehicle-supplier"
                     testId="add-vehicle-supplier-select"
@@ -1659,6 +1767,147 @@ export const AddVehiclePage: React.FC<AddVehiclePageProps> = ({
                     triggerClassName={inputClass}
                   />
                 </div>
+
+                {isQuickAddSupplierOpen && canViewOwnerFinances && (
+                  <div
+                    data-testid="add-vehicle-quick-supplier-card"
+                    className="sm:col-span-2 p-3.5 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--primary)]/40 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[var(--foreground)]">
+                        {t('supplierModalAddTitle')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsQuickAddSupplierOpen(false);
+                          setQuickSupError(null);
+                        }}
+                        aria-label={t('cancelBtn')}
+                        className="p-1 text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {quickSupError && (
+                      <div className="text-xs font-semibold text-[var(--ag-expense-color)]">
+                        {quickSupError}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="quick-sup-name"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
+                        >
+                          {t('supplierNameLabel')}
+                        </label>
+                        <input
+                          id="quick-sup-name"
+                          data-testid="quick-sup-name-input"
+                          type="text"
+                          {...getNoAutofillProps('quick-sup-name', 'sensitive')}
+                          value={quickSupName}
+                          onChange={(e) => {
+                            setQuickSupName(e.target.value);
+                            if (quickSupError) setQuickSupError(null);
+                          }}
+                          placeholder={L(
+                            'Ex. BCA Paris, Garage Martin...',
+                            'Напр. BCA Paris, Иван Петров...',
+                            'Օր.՝ BCA Paris, Արմեն Սարգսյան...',
+                            'მაგ. BCA Paris, გიორგი ბერიძე...'
+                          )}
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="quick-sup-type"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
+                        >
+                          {t('supplierTypeLabel')}
+                        </label>
+                        <ThemedSelect<SupplierType>
+                          id="quick-sup-type"
+                          testId="quick-sup-type-select"
+                          ariaLabel={t('supplierTypeLabel')}
+                          value={quickSupType}
+                          onChange={setQuickSupType}
+                          options={SUPPLIER_TYPES.map((st) => ({
+                            value: st.id,
+                            label: getSupplierTypeLabel(st.id, lang),
+                          }))}
+                          triggerClassName={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="quick-sup-phone"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
+                        >
+                          {t('phone')}
+                        </label>
+                        <input
+                          id="quick-sup-phone"
+                          data-testid="quick-sup-phone-input"
+                          type="tel"
+                          {...getNoAutofillProps('quick-sup-phone', 'sensitive')}
+                          value={quickSupPhone}
+                          onChange={(e) => setQuickSupPhone(e.target.value)}
+                          placeholder="+33 6 00 00 00 00"
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="quick-sup-city"
+                          className="block text-[11px] font-semibold text-[var(--secondary-foreground)] mb-1"
+                        >
+                          {t('supplierCityLabel')}
+                        </label>
+                        <input
+                          id="quick-sup-city"
+                          data-testid="quick-sup-city-input"
+                          type="text"
+                          {...getNoAutofillProps('quick-sup-city', 'sensitive')}
+                          value={quickSupCity}
+                          onChange={(e) => setQuickSupCity(e.target.value)}
+                          placeholder="Paris / Lyon..."
+                          className={inputClass}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsQuickAddSupplierOpen(false);
+                          setQuickSupError(null);
+                        }}
+                        className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 cursor-pointer"
+                      >
+                        {t('cancelBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="quick-sup-save-btn"
+                        disabled={isSavingQuickSup}
+                        onClick={() => void handleSaveQuickSupplier()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition cursor-pointer disabled:opacity-60"
+                      >
+                        {isSavingQuickSup && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        <span>{t('saveSupplierBtn')}</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {supplierSelection === CUSTOM_SUPPLIER_VALUE && (
                   <div className="sm:col-span-2">

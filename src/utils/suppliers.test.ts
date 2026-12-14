@@ -11,12 +11,16 @@ import {
   filterSuppliersByGarage,
   formatSupplierFullAddress,
   getIdentityDocTypeLabel,
+  getPurchaseCategoryLabel,
   getSupplierCivilityLabel,
   getSupplierInitials,
   getSupplierLinkedVehiclesData,
   hasSupplierIdentityDetails,
   inferSupplierMode,
+  normalizeOperationalPurchaseCategory,
+  OPERATIONAL_PURCHASE_CATEGORIES,
   parseMakeModelFromPurchaseDescription,
+  resolveInitialPurchaseSupplierId,
   resolveRetainedSupplierSelection,
   shouldCreateVehicleForPurchase,
   shouldShowVehicleDocumentsForPurchase,
@@ -552,3 +556,72 @@ test('resolveRetainedSupplierSelection never auto-selects the first supplier and
   assert.equal(resolveRetainedSupplierSelection('sup_deleted', summaries), null);
   assert.equal(resolveRetainedSupplierSelection('sup_private', []), null);
 });
+
+test('operational purchase categories omit vehicle while preserving historical display and direct vehicle.supplierId linking', () => {
+  assert.deepEqual(
+    OPERATIONAL_PURCHASE_CATEGORIES.map((c) => c.id),
+    ['parts', 'repair', 'transport', 'other']
+  );
+  assert.equal(normalizeOperationalPurchaseCategory(undefined), 'parts');
+  assert.equal(normalizeOperationalPurchaseCategory('vehicle'), 'other');
+  assert.equal(normalizeOperationalPurchaseCategory('repair'), 'repair');
+
+  // Historical purchase rows with category === 'vehicle' still render properly
+  assert.equal(getPurchaseCategoryLabel('vehicle', 'ru'), 'Покупка автомобиля');
+  assert.equal(getPurchaseCategoryLabel('vehicle', 'fr'), 'Achat véhicule');
+
+  // Vehicle linked solely via vehicle.supplierId (no purchase row) appears in supplier summary & linked VO tab
+  const directLinkedVehicle: Vehicle = {
+    ...vehicles[0],
+    id: 'veh_direct_supplier',
+    supplierId: 'sup_parts',
+    supplierName: 'Oscaro Pro',
+    status: 'for_sale',
+    purchaseDate: '2026-11-15',
+  };
+  const directSummaries = computeSupplierSummaries({
+    suppliers: [suppliers[2]],
+    purchases: [],
+    vehicles: [directLinkedVehicle],
+  });
+  assert.deepEqual(directSummaries[0].linkedVehicleIds, ['veh_direct_supplier']);
+
+  const linkedVo = getSupplierLinkedVehiclesData({
+    supplierId: 'sup_parts',
+    purchases: [],
+    vehicles: [directLinkedVehicle],
+  });
+  assert.equal(linkedVo.counts.total, 1);
+  assert.equal(linkedVo.counts.forSale, 1);
+  assert.equal(linkedVo.vehicles[0].id, 'veh_direct_supplier');
+});
+
+test('resolveInitialPurchaseSupplierId leaves supplier empty on global open and prefills only when opened from supplier context or edit', () => {
+  assert.equal(resolveInitialPurchaseSupplierId({}), '');
+  assert.equal(
+    resolveInitialPurchaseSupplierId({ presetSupplierId: 'sup_auction' }),
+    'sup_auction'
+  );
+  assert.equal(
+    resolveInitialPurchaseSupplierId({ editingSupplierId: 'sup_private' }),
+    'sup_private'
+  );
+  assert.equal(
+    resolveInitialPurchaseSupplierId({
+      initialDraftSupplierId: 'sup_parts',
+      presetSupplierId: 'sup_auction',
+    }),
+    'sup_parts'
+  );
+
+  const missingSupplierErrors = validatePurchaseInput({
+    supplierId: '',
+    category: 'parts',
+    description: 'Plaquettes de frein',
+    amount: 120,
+    date: '2026-12-14',
+    paymentMethod: 'card',
+  });
+  assert.ok(missingSupplierErrors.includes('supplier_required'));
+});
+

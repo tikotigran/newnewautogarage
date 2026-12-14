@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
   CreditCard,
   Eye,
   FileCheck,
@@ -24,13 +23,13 @@ import {
 } from '../types/garage';
 import {
   buildSyncedExpenseFromPurchase,
-  buildVehiclePayloadFromPurchase,
   getPaymentMethodLabel,
   getPurchaseCategoryLabel,
   getSupplierTypeLabel,
+  normalizeOperationalPurchaseCategory,
+  OPERATIONAL_PURCHASE_CATEGORIES,
   PAYMENT_METHODS,
-  PURCHASE_CATEGORIES,
-  shouldCreateVehicleForPurchase,
+  resolveInitialPurchaseSupplierId,
   shouldShowVehicleDocumentsForPurchase,
   shouldSyncExpenseForPurchase,
   validatePurchaseInput,
@@ -38,13 +37,11 @@ import {
 import { frenchDateToIso, isoToFrenchDate } from '../utils/frenchCompanyLookup';
 import { createPurchase, updatePurchase } from '../services/supplierService';
 import {
-  createVehicle,
   generateId,
   removeGeneralExpensesBySupplierPurchaseId,
   removeRepairTasksBySupplierPurchaseId,
   upsertGeneralExpenseBySupplierPurchaseId,
 } from '../services/garageService';
-import { createGarageDocument } from '../services/documentService';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -92,17 +89,16 @@ function getTodayDateString(): string {
 
 export function getDefaultCategoryForSupplierType(type: SupplierType): PurchaseCategory {
   switch (type) {
-    case 'parts_supplier':
-      return 'parts';
     case 'workshop':
       return 'repair';
     case 'transport_company':
       return 'transport';
+    case 'parts_supplier':
     case 'auction':
     case 'dealership':
     case 'private_seller':
     default:
-      return 'vehicle';
+      return 'parts';
   }
 }
 
@@ -124,22 +120,27 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const rootRef = useRef<HTMLDivElement | null>(null);
 
-  const defaultSupId = useMemo(() => {
-    if (initialDraft?.supplierId) return initialDraft.supplierId;
-    if (editingPurchase?.supplierId) return editingPurchase.supplierId;
-    if (presetSupplierId) return presetSupplierId;
-    return suppliers[0]?.id || '';
-  }, [initialDraft, editingPurchase, presetSupplierId, suppliers]);
+  const defaultSupId = useMemo(
+    () =>
+      resolveInitialPurchaseSupplierId({
+        initialDraftSupplierId: initialDraft?.supplierId,
+        editingSupplierId: editingPurchase?.supplierId,
+        presetSupplierId,
+      }),
+    [initialDraft?.supplierId, editingPurchase?.supplierId, presetSupplierId]
+  );
 
   const defaultSup = suppliers.find((s) => s.id === defaultSupId);
   const initialIsoDate =
     initialDraft?.date ?? editingPurchase?.date ?? getTodayDateString();
 
   const [purSupplierId, setPurSupplierId] = useState(defaultSupId);
-  const [purCategory, setPurCategory] = useState<PurchaseCategory>(
-    initialDraft?.category ??
-      editingPurchase?.category ??
-      (defaultSup ? getDefaultCategoryForSupplierType(defaultSup.type) : 'vehicle')
+  const [purCategory, setPurCategory] = useState<PurchaseCategory>(() =>
+    normalizeOperationalPurchaseCategory(
+      initialDraft?.category ??
+        editingPurchase?.category ??
+        (defaultSup ? getDefaultCategoryForSupplierType(defaultSup.type) : 'parts')
+    )
   );
   const [purVehicleId, setPurVehicleId] = useState(
     initialDraft?.vehicleId ?? editingPurchase?.vehicleId ?? ''
@@ -346,9 +347,9 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
     }
 
     const targetGarageId = activeGarageId || DEFAULT_GARAGE_ID;
-    let resolvedVehicleId = purVehicleId ? purVehicleId : undefined;
+    const resolvedVehicleId = purVehicleId ? purVehicleId : undefined;
     const existingLinkedVehicle = resolvedVehicleId ? vehicleMap.get(resolvedVehicleId) : undefined;
-    let vehicleLabel = existingLinkedVehicle
+    const vehicleLabel = existingLinkedVehicle
       ? `${existingLinkedVehicle.make} ${existingLinkedVehicle.model} (${existingLinkedVehicle.year})`
       : undefined;
 
@@ -356,69 +357,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
       setIsSavingPurchase(true);
       setPurError(null);
 
-      // 1. Auto-create a Vehicle when acquiring a vehicle without selecting an existing stock lot
-      if (shouldCreateVehicleForPurchase(purCategory, resolvedVehicleId)) {
-        const vehiclePayload = buildVehiclePayloadFromPurchase({
-          userId,
-          garageId: targetGarageId,
-          supplier: chosenSupplier,
-          description: purDescription,
-          amount: numericAmount,
-          date: resolvedIsoDate,
-          vehicleDocuments: purVehicleDocs,
-          invoiceProofName: purInvoiceProofName,
-          invoiceProofUrl: purInvoiceProofUrl,
-        });
-        const createdVehicleId = await createVehicle(vehiclePayload);
-        if (createdVehicleId) {
-          resolvedVehicleId = createdVehicleId;
-          vehicleLabel = `${vehiclePayload.make} ${vehiclePayload.model} (${vehiclePayload.year})`;
-
-          // Mirror uploaded documents into central Documents Vault for full traceability
-          const docsToMirror: Array<{
-            title: string;
-            url: string;
-            category: 'facture_achat' | 'documents_administratifs';
-          }> = [
-            ...purVehicleDocs
-              .filter((d) => Boolean(d.url))
-              .map((d) => ({
-                title: d.name,
-                url: d.url,
-                category: 'documents_administratifs' as const,
-              })),
-            ...(purInvoiceProofName.trim() && purInvoiceProofUrl
-              ? [
-                  {
-                    title: purInvoiceProofName.trim(),
-                    url: purInvoiceProofUrl,
-                    category: 'facture_achat' as const,
-                  },
-                ]
-              : []),
-          ];
-
-          for (const item of docsToMirror) {
-            await createGarageDocument({
-              userId,
-              garageId: targetGarageId,
-              title: item.title,
-              category: item.category,
-              bindingType: 'vehicle',
-              vehicleId: createdVehicleId,
-              vehicleLabel,
-              fileName: item.title,
-              mimeType: item.url.startsWith('data:image/') ? 'image/jpeg' : 'application/pdf',
-              fileSize: Math.max(1024, Math.round((item.url.length * 3) / 4)),
-              fileUrl: item.url,
-              documentDate: resolvedIsoDate || getTodayDateString(),
-              notes: `${chosenSupplier.name} — ${purDescription.trim()}`,
-            });
-          }
-        }
-      }
-
-      // 2. Persist supplier purchase with final resolved vehicleId & label
+      // Persist supplier purchase with linked vehicleId & label (without auto-creating duplicate vehicles)
       const effectiveVehicleDocs = showVehicleDocsSection ? purVehicleDocs : [];
       let savedPurchaseId = editingPurchase?.id || '';
       if (editingPurchase) {
@@ -573,10 +512,10 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
             </h1>
             <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
               {L(
-                'Suivi des acquisitions VO, pièces, réparations et pièces justificatives avec synchronisation stock & P&L',
-                'Регистрация закупки авто, запчастей или услуг с автосвязью со складом, ремонтами и себестоимостью',
-                'Ավտոմեքենաների, պահեստամասերի և ծառայությունների գնումների հաշվառում',
-                'ავტომობილების, ნაწილებისა და სერვისების შესყიდვების აღრიცხვა'
+                'Suivi des pièces détachées, prestations atelier, transport et justificatifs avec synchronisation frais & P&L',
+                'Учёт закупок запчастей, услуг автосервиса, доставки и чеков с привязкой к расходам автомобиля',
+                'Պահեստամասերի, արհեստանոցի ծառայությունների և առաքման գնումների հաշվառում',
+                'სათადარიგო ნაწილების, სერვისის და მიწოდების შესყიდვების აღრიცხვა'
               )}
             </p>
           </div>
@@ -637,6 +576,9 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                     value={purSupplierId}
                     onChange={(val) => {
                       setPurSupplierId(val);
+                      if (val && purError) {
+                        setPurError(null);
+                      }
                       if (!editingPurchase) {
                         const nextSup = suppliers.find((s) => s.id === val);
                         if (nextSup) {
@@ -644,11 +586,28 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                         }
                       }
                     }}
-                    options={suppliers.map((s) => ({
-                      value: s.id,
-                      label: `${s.name} (${getSupplierTypeLabel(s.type, lang)})`,
-                    }))}
-                    triggerClassName="w-full bg-[var(--background)] border border-[var(--border)] rounded-xl px-3 py-2.5 text-xs font-semibold text-[var(--foreground)]"
+                    options={[
+                      {
+                        value: '',
+                        label: L(
+                          'Sélectionner un fournisseur...',
+                          'Выберите поставщика...',
+                          'Ընտրեք մատակարարին...',
+                          'აირჩიეთ მომწოდებელი...'
+                        ),
+                      },
+                      ...suppliers.map((s) => ({
+                        value: s.id,
+                        label: `${s.name} (${getSupplierTypeLabel(s.type, lang)})`,
+                      })),
+                    ]}
+                    triggerClassName={`w-full bg-[var(--background)] border ${
+                      purError && !purSupplierId
+                        ? 'border-[var(--ag-expense-color)]'
+                        : 'border-[var(--border)]'
+                    } rounded-xl px-3 py-2.5 text-xs font-semibold ${
+                      purSupplierId ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]'
+                    }`}
                   />
                 ) : (
                   <div className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--muted-foreground)] flex items-center justify-between gap-2">
@@ -683,7 +642,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                     ariaLabel={t('purchaseCategoryLabel')}
                     value={purCategory}
                     onChange={(val) => setPurCategory(val as PurchaseCategory)}
-                    options={PURCHASE_CATEGORIES.map((c) => ({
+                    options={OPERATIONAL_PURCHASE_CATEGORIES.map((c) => ({
                       value: c.id,
                       label: getPurchaseCategoryLabel(c.id, lang),
                     }))}
@@ -705,9 +664,6 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                         const v = vehicleMap.get(val);
                         if (v) {
                           setPurDescription(`${v.make} ${v.model} ${v.year}`);
-                          if (purCategory === 'vehicle' && !purAmount) {
-                            setPurAmount(String(v.purchasePrice || ''));
-                          }
                         }
                       }
                     }}
@@ -725,23 +681,7 @@ export const PurchaseFormPage: React.FC<PurchaseFormPageProps> = ({
                 </div>
               </div>
 
-              {/* Auto-creation / Auto-sync contextual hints */}
-              {shouldCreateVehicleForPurchase(purCategory, purVehicleId) && (
-                <div
-                  data-testid="purchase-auto-vehicle-hint"
-                  className="p-3 rounded-xl bg-[var(--ag-profit-color)]/10 border border-[var(--ag-profit-color)]/25 text-xs text-[var(--ag-profit-color)] flex items-start gap-2"
-                >
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    {L(
-                      'Un nouveau véhicule en statut « Préparation » sera créé automatiquement dans le parc avec ses documents.',
-                      'Автомобиль в статусе «Подготовка» и его документы будут созданы в парке автоматически.',
-                      'Նոր մեքենան «Նախապատրաստում» կարգավիճակով և փաստաթղթերով կստեղծվի ավտոմատ։',
-                      'ახალი ავტომობილი „მომზადების“ სტატუსით და მისი დოკუმენტები ავტომატურად შეიქმნება.'
-                    )}
-                  </span>
-                </div>
-              )}
+              {/* Auto-sync contextual hint */}
 
               {shouldSyncExpenseForPurchase(purCategory, purVehicleId) && (
                 <div

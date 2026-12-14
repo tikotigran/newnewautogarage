@@ -178,6 +178,18 @@ export const PURCHASE_CATEGORIES: {
   },
 ];
 
+export const OPERATIONAL_PURCHASE_CATEGORIES = PURCHASE_CATEGORIES.filter(
+  (c) => c.id !== 'vehicle'
+);
+
+export function normalizeOperationalPurchaseCategory(
+  category?: PurchaseCategory | null
+): PurchaseCategory {
+  if (!category) return 'parts';
+  if (category === 'vehicle') return 'other';
+  return OPERATIONAL_PURCHASE_CATEGORIES.some((c) => c.id === category) ? category : 'parts';
+}
+
 export function getSupplierTypeLabel(type: SupplierType, lang: Language): string {
   const found = SUPPLIER_TYPES.find((t) => t.id === type);
   if (!found) return type;
@@ -447,12 +459,22 @@ export function computeSupplierSummaries(params: {
           linkedVehicleIdSet.add(d.vehicleId);
         }
       }
+      for (const v of vehicles) {
+        if (v.supplierId === supplier.id) {
+          linkedVehicleIdSet.add(v.id);
+        }
+      }
 
-      // Focus realized profit ROI on vehicles sourced from this supplier (category === 'vehicle')
+      // Focus realized profit ROI on vehicles sourced from this supplier (legacy 'vehicle' purchase or direct vehicle.supplierId)
       const sourcedVehicleIdSet = new Set<string>();
       for (const d of deals) {
         if (d.vehicleId && d.category === 'vehicle') {
           sourcedVehicleIdSet.add(d.vehicleId);
+        }
+      }
+      for (const v of vehicles) {
+        if (v.supplierId === supplier.id) {
+          sourcedVehicleIdSet.add(v.id);
         }
       }
 
@@ -526,6 +548,11 @@ export function computeChannelProfitability(params: {
     const sourcedVehicleIds = new Set<string>();
     for (const vp of vehiclePurchases) {
       if (vp.vehicleId) sourcedVehicleIds.add(vp.vehicleId);
+    }
+    for (const v of vehicles) {
+      if (v.supplierId && supplierMap.get(v.supplierId)?.type === meta.id) {
+        sourcedVehicleIds.add(v.id);
+      }
     }
 
     let soldVehiclesCount = 0;
@@ -1004,3 +1031,15 @@ export function resolveRetainedSupplierSelection(
     ? currentSelectedId
     : null;
 }
+
+export function resolveInitialPurchaseSupplierId(params: {
+  initialDraftSupplierId?: string;
+  editingSupplierId?: string;
+  presetSupplierId?: string;
+}): string {
+  if (params.initialDraftSupplierId) return params.initialDraftSupplierId;
+  if (params.editingSupplierId) return params.editingSupplierId;
+  if (params.presetSupplierId) return params.presetSupplierId;
+  return '';
+}
+
