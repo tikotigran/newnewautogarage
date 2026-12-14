@@ -155,7 +155,7 @@ export const QuickVehiclePickerModal: React.FC<QuickVehiclePickerModalProps> = (
         aria-modal="true"
         aria-labelledby="quick-vehicle-picker-title"
         data-testid="quick-vehicle-picker-modal"
-        className="w-full max-w-xl bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-[var(--ag-modal-radius)] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        className="w-full max-w-xl bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-[var(--ag-modal-radius)] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] max-h-[85dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -214,7 +214,7 @@ export const QuickVehiclePickerModal: React.FC<QuickVehiclePickerModalProps> = (
                 'Որոնել ըստ մակնիշի, մոդելի կամ պետհամարանիշի...',
                 'ძებნა მარკით, მოდელით ან სახ. ნომრით...'
               )}
-              className="w-full h-10 pl-10 pr-9 rounded-xl bg-[var(--background)] border border-[var(--border)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 focus:border-[var(--primary)] transition"
+              className="w-full min-w-0 max-w-full h-10 pl-10 pr-9 rounded-xl bg-[var(--background)] border border-[var(--border)] text-base md:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 focus:border-[var(--primary)] transition"
             />
             {searchQuery && (
               <button

@@ -2988,7 +2988,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                     hy: 'Փնտրել ծախսի շաբլոնը (կամ լատինատառ)...',
                     ka: 'ხარჯის შაბლონის ძებნა...',
                   })}
-                  className="w-full pl-10 pr-9 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                  className="w-full min-w-0 max-w-full pl-10 pr-9 py-2.5 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-base md:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
                 />
                 {expenseTemplateQuery && (
                   <button
@@ -3094,7 +3094,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 data-testid="vehicle-expense-form"
                 onSubmit={handleCreateExpense}
                 {...FORM_NO_AUTOFILL_PROPS}
-                className="bg-[var(--card)] border border-[var(--primary)]/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95"
+                className="bg-[var(--card)] border border-[var(--primary)]/40 rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-lg space-y-4 animate-in fade-in zoom-in-95 min-w-0 max-w-full overflow-hidden"
               >
                 <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
                   <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
@@ -3110,9 +3110,10 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   </button>
                 </div>
 
-                {/* Category & Amount */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
+                {/* Fields: Mobile (<768px) order Category -> Description (full width) -> Amount -> Date -> Receipt; Desktop (>=768px) unchanged */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
+                  {/* 1. Category */}
+                  <div className="order-1 md:order-1 md:col-span-1 min-w-0">
                     <label htmlFor="new-expense-category-select" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {t('expenseCategoryLabel')}
                     </label>
@@ -3134,10 +3135,12 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                           ka: cat.labelKa || cat.labelRu || cat.labelFr,
                         }),
                       }))}
-                      triggerClassName="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)]"
+                      triggerClassName="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-base md:text-sm text-[var(--foreground)]"
                     />
                   </div>
-                  <div>
+
+                  {/* 3. Amount (Mobile: 3rd; Desktop >=768px: row 1 col 2) */}
+                  <div className="order-3 md:order-2 md:col-span-1 min-w-0">
                     <label htmlFor="vehicle-expense-amount-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {t('expenseAmountLabel')}
                     </label>
@@ -3146,6 +3149,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       id="vehicle-expense-amount-input"
                       data-testid="vehicle-expense-amount-input"
                       type="number"
+                      inputMode="decimal"
                       required
                       min={0}
                       step="any"
@@ -3153,10 +3157,12 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       value={expenseAmount}
                       onChange={(e) => setExpenseAmount(e.target.value === '' ? '' : Number(e.target.value))}
                       placeholder="0"
-                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] font-bold"
+                      className="w-full min-w-0 max-w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-base md:text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)] font-bold"
                     />
                   </div>
-                  <div>
+
+                  {/* 4. Date (Mobile: 4th; Desktop >=768px: row 1 col 3) */}
+                  <div className="order-4 md:order-3 md:col-span-1 min-w-0">
                     <label htmlFor="vehicle-expense-date-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {t('expenseDateLabel')}
                     </label>
@@ -3167,48 +3173,48 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       {...getNoAutofillProps('vehicle-expense-date', 'sensitive')}
                       value={expenseDate}
                       onChange={(e) => setExpenseDate(e.target.value)}
-                      className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      className="w-full min-w-0 max-w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-base md:text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
-                </div>
 
-                {/* Description */}
-                <div>
-                  <label htmlFor="vehicle-expense-desc-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('expenseDescLabel')}
-                  </label>
-                  <input
-                    id="vehicle-expense-desc-input"
-                    data-testid="vehicle-expense-desc-input"
-                    type="text"
-                    required
-                    {...getNoAutofillProps('vehicle-expense-desc', 'standard')}
-                    value={expenseDesc}
-                    onChange={(e) => setExpenseDesc(e.target.value)}
-                    placeholder={t('expenseDescPlaceholder')}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
-                  />
-                </div>
+                  {/* 2. Description (Mobile: 2nd full width; Desktop >=768px: row 2 full width) */}
+                  <div className="order-2 md:order-4 md:col-span-3 min-w-0">
+                    <label htmlFor="vehicle-expense-desc-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                      {t('expenseDescLabel')}
+                    </label>
+                    <input
+                      id="vehicle-expense-desc-input"
+                      data-testid="vehicle-expense-desc-input"
+                      type="text"
+                      required
+                      {...getNoAutofillProps('vehicle-expense-desc', 'standard')}
+                      value={expenseDesc}
+                      onChange={(e) => setExpenseDesc(e.target.value)}
+                      placeholder={t('expenseDescPlaceholder')}
+                      className="w-full min-w-0 max-w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-base md:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
 
-                {/* Receipt Reference or attachment note */}
-                <div>
-                  <label htmlFor="vehicle-expense-receipt-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                    {t('expenseReceiptLabel')}
-                  </label>
-                  <input
-                    id="vehicle-expense-receipt-input"
-                    type="text"
-                    {...getNoAutofillProps('vehicle-expense-receipt', 'sensitive')}
-                    value={expenseReceipt}
-                    onChange={(e) => setExpenseReceipt(e.target.value)}
-                    placeholder={pickLocalized(lang, {
-                      fr: 'ex. Facture N° 2026-89 Dekra...',
-                      ru: 'напр. Счёт № 2026-89 Dekra...',
-                      hy: 'օր.՝ Հաշիվ № 2026-89 Dekra...',
-                      ka: 'მაგ. ინვოისი № 2026-89 Dekra...',
-                    })}
-                    className="w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
-                  />
+                  {/* 5. Receipt Reference or attachment note */}
+                  <div className="order-5 md:order-5 md:col-span-3 min-w-0">
+                    <label htmlFor="vehicle-expense-receipt-input" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                      {t('expenseReceiptLabel')}
+                    </label>
+                    <input
+                      id="vehicle-expense-receipt-input"
+                      type="text"
+                      {...getNoAutofillProps('vehicle-expense-receipt', 'sensitive')}
+                      value={expenseReceipt}
+                      onChange={(e) => setExpenseReceipt(e.target.value)}
+                      placeholder={pickLocalized(lang, {
+                        fr: 'ex. Facture N° 2026-89 Dekra...',
+                        ru: 'напр. Счёт № 2026-89 Dekra...',
+                        hy: 'օր.՝ Հաշիվ № 2026-89 Dekra...',
+                        ka: 'მაგ. ინვოისი № 2026-89 Dekra...',
+                      })}
+                      className="w-full min-w-0 max-w-full px-3.5 py-2 bg-[var(--background)] border border-[var(--border)] rounded-[var(--ag-button-radius)] text-base md:text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
                 </div>
 
                 {expenseError && (
@@ -3223,7 +3229,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 )}
 
                 {/* Submit Buttons */}
-                <div className="flex items-center justify-end gap-3 pt-2">
+                <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => {

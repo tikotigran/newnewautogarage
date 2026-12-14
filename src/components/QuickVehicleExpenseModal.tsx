@@ -202,7 +202,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
         aria-modal="true"
         data-testid="quick-expense-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh] max-h-[90dvh]"
       >
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-[var(--border)] bg-[var(--ag-table-header-bg)] flex items-center justify-between gap-3">
@@ -265,7 +265,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
           </button>
         </div>
 
-        <div className="p-4 space-y-4 overflow-y-auto">
+        <div className="p-4 space-y-4 overflow-y-auto overflow-x-hidden">
           {/* Quick Presets */}
           <div className="space-y-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] block">
@@ -294,11 +294,16 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
           </div>
 
           {/* Add Expense Form */}
-          <form onSubmit={handleSubmit} {...FORM_NO_AUTOFILL_PROPS} className="space-y-3 bg-[var(--background)]/70 border border-[var(--border)] rounded-xl p-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
+          <form
+            onSubmit={handleSubmit}
+            {...FORM_NO_AUTOFILL_PROPS}
+            className="space-y-3 bg-[var(--background)]/70 border border-[var(--border)] rounded-xl p-3 min-w-0 max-w-full overflow-hidden"
+          >
+            <div className="flex flex-wrap gap-2.5 min-w-0">
+              {/* 1. Category (Mobile: row 1 full width; Desktop >=768px: row 1 left) */}
+              <div className="w-full md:w-[calc(50%-5px)] order-1 md:order-1 min-w-0">
                 <label className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
-                  {L('Catégorie', 'Категория', 'Կատեգորիա', 'კატეგორია')}
+                  {L('Catégorie', 'Категория', 'Կատեգորիա', 'კատեგორია')}
                 </label>
                 <ThemedSelect
                   testId="quick-expense-category-select"
@@ -309,11 +314,12 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                     if (errorMsg) setErrorMsg(null);
                   }}
                   options={categoryOptions}
-                  triggerClassName="w-full h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"
+                  triggerClassName="w-full h-10 md:h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-base md:text-xs font-semibold text-[var(--foreground)]"
                 />
               </div>
 
-              <div>
+              {/* Amount (Mobile: row 3 flex-1 next to button; Desktop >=768px: row 1 right) */}
+              <div className="flex-1 min-w-0 order-3 md:flex-none md:w-[calc(50%-5px)] md:order-2">
                 <label
                   htmlFor="quick-expense-amount"
                   className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1"
@@ -323,6 +329,7 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                 <input
                   id="quick-expense-amount"
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step="0.01"
                   data-testid="quick-expense-amount-input"
@@ -334,19 +341,18 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                     if (errorMsg) setErrorMsg(null);
                   }}
                   placeholder="0"
-                  className="w-full h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs font-mono font-bold text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
+                  className="w-full min-w-0 max-w-full h-10 md:h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-base md:text-xs font-mono font-bold text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
                 />
               </div>
-            </div>
 
-            <div>
-              <label
-                htmlFor="quick-expense-description"
-                className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1"
-              >
-                {L('Description', 'Описание', 'Նկարագրություն', 'აღწერა')}
-              </label>
-              <div className="flex items-center gap-2">
+              {/* 2. Description (Mobile: row 2 full width; Desktop >=768px: row 2 flex-1 next to button) */}
+              <div className="w-full min-w-0 order-2 md:flex-1 md:order-3">
+                <label
+                  htmlFor="quick-expense-description"
+                  className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1"
+                >
+                  {L('Description', 'Описание', 'Նկարագրություն', 'აღწერა')}
+                </label>
                 <input
                   id="quick-expense-description"
                   type="text"
@@ -363,22 +369,24 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
                     'Օրինակ՝ Տեխզննում, անվադողեր...',
                     'მაგ: ტექდათვალიერება, საბურავები...'
                   )}
-                  className="flex-1 min-w-0 h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
+                  className="w-full min-w-0 max-w-full h-10 md:h-9 px-2.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-base md:text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition"
                 />
-                <button
-                  type="submit"
-                  data-testid="quick-expense-submit-btn"
-                  disabled={isSubmitting || !canSubmit}
-                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isSubmitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="w-3.5 h-3.5" />
-                  )}
-                  <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება')}</span>
-                </button>
               </div>
+
+              {/* Add button (Mobile: row 3 right; Desktop >=768px: row 2 right) */}
+              <button
+                type="submit"
+                data-testid="quick-expense-submit-btn"
+                disabled={isSubmitting || !canSubmit}
+                className="order-4 self-end inline-flex items-center justify-center gap-1.5 h-10 md:h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-95 transition shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isSubmitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Plus className="w-3.5 h-3.5" />
+                )}
+                <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება')}</span>
+              </button>
             </div>
 
             {errorMsg && (
