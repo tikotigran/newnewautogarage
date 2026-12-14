@@ -2636,3 +2636,35 @@ export function resolvePublicCardSubtitle(
   return cleanSubtitle;
 }
 
+export function countActiveMarketplaceFilters(filters: {
+  brandsCount?: number;
+  modelsCount?: number;
+  hasLocation?: boolean;
+  minPrice?: string;
+  maxPrice?: string;
+  minYear?: string;
+  maxYear?: string;
+  fuelsCount?: number;
+  transmissionsCount?: number;
+}): number {
+  let count = 0;
+  if ((filters.brandsCount || 0) > 0) count += 1;
+  if ((filters.modelsCount || 0) > 0) count += 1;
+  if (filters.hasLocation) count += 1;
+  if (Boolean(filters.minPrice?.trim() || filters.maxPrice?.trim())) count += 1;
+  if (Boolean(filters.minYear?.trim() || filters.maxYear?.trim())) count += 1;
+  if ((filters.fuelsCount || 0) > 0) count += 1;
+  if ((filters.transmissionsCount || 0) > 0) count += 1;
+  return count;
+}
+
+export function wrapCarouselPhotoIndex(
+  currentIndex: number,
+  delta: number,
+  total: number
+): number {
+  if (total <= 1) return 0;
+  const safeCurrent = Number.isFinite(currentIndex) ? Math.trunc(currentIndex) : 0;
+  const safeDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  return (((safeCurrent + safeDelta) % total) + total) % total;
+}

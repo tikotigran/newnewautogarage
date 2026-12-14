@@ -445,7 +445,11 @@ test('filterPublicListings keeps vehicles with empty fuel/transmission and selli
   assert.equal(res.length, 1);
 });
 
-import { getEligibleGarageVehiclesForShowroom } from './publicShowroomUtils';
+import {
+  countActiveMarketplaceFilters,
+  getEligibleGarageVehiclesForShowroom,
+  wrapCarouselPhotoIndex,
+} from './publicShowroomUtils';
 
 test('getEligibleGarageVehiclesForShowroom excludes sold, other garage, and already published vehicles', () => {
   const eligible = makeSensitiveVehicle({
@@ -2114,4 +2118,35 @@ test('public listing payloads, equality sync check, and technical rows include c
     false
   );
 });
+
+test('countActiveMarketplaceFilters and wrapCarouselPhotoIndex compute mobile badge counts and photo wrapping accurately', () => {
+  assert.equal(countActiveMarketplaceFilters({}), 0);
+  assert.equal(
+    countActiveMarketplaceFilters({
+      brandsCount: 2,
+      modelsCount: 1,
+      hasLocation: true,
+      minPrice: '5000',
+      maxYear: '2024',
+      fuelsCount: 1,
+      transmissionsCount: 1,
+    }),
+    7
+  );
+  assert.equal(
+    countActiveMarketplaceFilters({
+      minPrice: '8000',
+      maxPrice: '15000',
+      brandsCount: 0,
+    }),
+    1
+  );
+
+  assert.equal(wrapCarouselPhotoIndex(0, 1, 0), 0);
+  assert.equal(wrapCarouselPhotoIndex(0, 1, 1), 0);
+  assert.equal(wrapCarouselPhotoIndex(0, -1, 4), 3);
+  assert.equal(wrapCarouselPhotoIndex(3, 1, 4), 0);
+  assert.equal(wrapCarouselPhotoIndex(1, 1, 4), 2);
+});
+
 

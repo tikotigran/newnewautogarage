@@ -14,12 +14,18 @@ import { fetchGlobalMarketplaceListings } from '../../services/publicShowroomSer
 import {
   buildBrandFilterOptions,
   buildModelFilterOptions,
+  countActiveMarketplaceFilters,
   filterPublicListings,
   getPublicListingId,
   pruneSelectedModelsForBrandChange,
   PublicListingSortOrder,
   sortPublicListings,
 } from '../../utils/publicShowroomUtils';
+import { MobileListingPhotoCarousel } from './MobileListingPhotoCarousel';
+import {
+  MobileMarketplaceFiltersSheet,
+  MobileMarketplaceFilterValues,
+} from './MobileMarketplaceFiltersSheet';
 import {
   calculateDistanceKm,
   CITY_RADIUS_STEP_KM,
@@ -97,6 +103,7 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
   const [selectedFuels, setSelectedFuels] = useState<string[]>([]);
   const [selectedTransmissions, setSelectedTransmissions] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<PublicListingSortOrder>('newest');
+  const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
   // Draft states for whichever popover is currently open
   const [draftBrands, setDraftBrands] = useState<string[]>([]);
@@ -383,6 +390,75 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
       selectedTransmissions.length > 0
   );
 
+  const activeFilterCount = useMemo(
+    () =>
+      countActiveMarketplaceFilters({
+        brandsCount: selectedBrands.length,
+        modelsCount: selectedModels.length,
+        hasLocation: confirmedLocation !== null,
+        minPrice,
+        maxPrice,
+        minYear,
+        maxYear,
+        fuelsCount: selectedFuels.length,
+        transmissionsCount: selectedTransmissions.length,
+      }),
+    [
+      selectedBrands.length,
+      selectedModels.length,
+      confirmedLocation,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      selectedFuels.length,
+      selectedTransmissions.length,
+    ]
+  );
+
+  const mobileConfirmedValues: MobileMarketplaceFilterValues = useMemo(
+    () => ({
+      brands: selectedBrands,
+      models: selectedModels,
+      location: confirmedLocation,
+      radiusKm: confirmedRadiusKm,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      fuels: selectedFuels,
+      transmissions: selectedTransmissions,
+    }),
+    [
+      selectedBrands,
+      selectedModels,
+      confirmedLocation,
+      confirmedRadiusKm,
+      minPrice,
+      maxPrice,
+      minYear,
+      maxYear,
+      selectedFuels,
+      selectedTransmissions,
+    ]
+  );
+
+  const handleApplyMobileFilters = (next: MobileMarketplaceFilterValues) => {
+    setSelectedBrands(next.brands);
+    setSelectedModels(next.models);
+    setConfirmedLocation(next.location);
+    setConfirmedRadiusKm(next.radiusKm);
+    if (next.location?.kind !== 'city' && sortBy === 'distance_asc') {
+      setSortBy('newest');
+    }
+    setMinPrice(next.minPrice);
+    setMaxPrice(next.maxPrice);
+    setMinYear(next.minYear);
+    setMaxYear(next.maxYear);
+    setSelectedFuels(next.fuels);
+    setSelectedTransmissions(next.transmissions);
+  };
+
   const resetAllFilters = () => {
     setSelectedBrands([]);
     setDraftBrands([]);
@@ -497,7 +573,7 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
     >
       {/* Clean Public Top Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-12 md:h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#0f172a] text-white flex items-center justify-center shrink-0">
               <CarFront className="w-4 h-4" />
@@ -509,10 +585,10 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-4 sm:space-y-5">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 md:px-6 py-3 md:py-6 space-y-2.5 md:space-y-5">
         {/* Editorial Header */}
-        <section className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500 tabular-nums">
+        <section className="space-y-0.5 md:space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] md:text-xs font-semibold text-slate-500 tabular-nums">
             <span>
               {listings.length} {listings.length > 1 ? 'véhicules disponibles' : 'véhicule disponible'}
             </span>
@@ -521,18 +597,81 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
               {uniqueGaragesCount} {uniqueGaragesCount > 1 ? 'garages partenaires' : 'garage partenaire'}
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-950">
+          <h1 className="text-lg md:text-2xl font-extrabold tracking-tight text-slate-950 leading-snug">
             Véhicules d’occasion sélectionnés par nos garages
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 max-w-3xl">
+          <p className="hidden md:block text-xs sm:text-sm text-slate-600 max-w-3xl">
             Comparez les offres multi-garages, filtrez par marque, localisation ou budget et contactez directement le vendeur.
           </p>
         </section>
 
-        {/* Unified La Centrale / Leboncoin Filter Pill Bar */}
+        {/* Mobile Compact Filter & Sort Row (< 768px only) */}
+        <section
+          data-testid="marketplace-mobile-toolbar"
+          className="md:hidden bg-white border border-slate-200 rounded-2xl p-2.5 shadow-xs space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              data-testid="marketplace-mobile-filters-btn"
+              aria-expanded={isMobileFiltersOpen}
+              onClick={() => setIsMobileFiltersOpen(true)}
+              className={`h-9 px-3.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                activeFilterCount > 0
+                  ? 'border-[#0f172a] bg-[#0f172a] text-white hover:bg-slate-800'
+                  : 'border-slate-200 bg-white text-slate-900 hover:border-slate-400 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>Filtres</span>
+              {activeFilterCount > 0 && (
+                <span
+                  data-testid="marketplace-mobile-filters-badge"
+                  className="min-w-[18px] h-[18px] px-1 rounded-full bg-white text-[#0f172a] text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums"
+                >
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+
+            <select
+              aria-label="Trier"
+              data-testid="marketplace-mobile-sort-select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as PublicListingSortOrder)}
+              className="h-9 px-3 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-800 hover:border-slate-400 focus:outline-none cursor-pointer min-w-0 max-w-[58%]"
+            >
+              <option value="newest">Plus récents</option>
+              {buyerCoords && <option value="distance_asc">Plus proches d’abord</option>}
+              <option value="price_asc">Prix croissant</option>
+              <option value="price_desc">Prix décroissant</option>
+              <option value="mileage_asc">Kilométrage croissant</option>
+              <option value="year_desc">Année récente</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-500 px-0.5">
+            <span className="font-semibold text-slate-700 tabular-nums">
+              {visibleListings.length}{' '}
+              {visibleListings.length > 1 ? 'annonces affichées' : 'annonce affichée'}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                data-testid="marketplace-mobile-inline-reset-btn"
+                onClick={resetAllFilters}
+                className="font-semibold text-slate-700 hover:text-slate-950 underline cursor-pointer"
+              >
+                Réinitialiser
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* Desktop Unified La Centrale / Leboncoin Filter Pill Bar (>= 768px only) */}
         <section
           ref={filterBarRef}
-          className="relative bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5"
+          className="hidden md:block relative bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 shadow-xs space-y-2.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -1487,24 +1626,38 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
                   className="group bg-white border border-stone-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md hover:border-stone-300 transition flex flex-col cursor-pointer"
                 >
                   <div className="relative aspect-[16/10] w-full bg-stone-100 overflow-hidden">
-                    {!isBroken ? (
-                      <img
-                        src={thumb}
-                        alt={`${item.brand} ${item.model}`}
-                        referrerPolicy="no-referrer"
-                        onError={() =>
+                    <div className="hidden md:block w-full h-full">
+                      {!isBroken ? (
+                        <img
+                          src={thumb}
+                          alt={`${item.brand} ${item.model}`}
+                          referrerPolicy="no-referrer"
+                          onError={() =>
+                            setFailedCards((prev) => ({ ...prev, [listingId]: true }))
+                          }
+                          className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+                          <CarFront className="w-9 h-9 stroke-[1.5]" />
+                          <span className="text-xs font-medium text-slate-500">
+                            {item.brand} {item.model}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="md:hidden w-full h-full">
+                      <MobileListingPhotoCarousel
+                        photos={item.photos}
+                        brand={item.brand}
+                        model={item.model}
+                        listingId={listingId}
+                        isCardFailed={Boolean(failedCards[listingId])}
+                        onImageError={() =>
                           setFailedCards((prev) => ({ ...prev, [listingId]: true }))
                         }
-                        className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
                       />
-                    ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2">
-                        <CarFront className="w-9 h-9 stroke-[1.5]" />
-                        <span className="text-xs font-medium text-slate-500">
-                          {item.brand} {item.model}
-                        </span>
-                      </div>
-                    )}
+                    </div>
                   </div>
 
                   <div className="px-3.5 py-3 flex-1 flex flex-col justify-between gap-2">
@@ -1567,6 +1720,18 @@ export const GlobalMarketplacePage: React.FC<GlobalMarketplacePageProps> = ({
           </section>
         )}
       </main>
+
+      <MobileMarketplaceFiltersSheet
+        isOpen={isMobileFiltersOpen}
+        onClose={() => setIsMobileFiltersOpen(false)}
+        listings={listings}
+        brandCatalog={brandCatalog}
+        fuelOptions={fuelOptions}
+        transmissionOptions={transmissionOptions}
+        confirmedValues={mobileConfirmedValues}
+        onApply={handleApplyMobileFilters}
+        onResetAll={resetAllFilters}
+      />
     </div>
   );
 };
