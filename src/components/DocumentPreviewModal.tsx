@@ -9,6 +9,7 @@ import { formatFileSize, getDocumentCategoryLabel } from '../utils/documents';
 import { useI18n } from '../i18n/I18nContext';
 import { getIntlLocale, pickLocalized } from '../utils/i18nUtils';
 import { PdfCanvasPreview } from './PdfCanvasPreview';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface DocumentPreviewModalProps {
   doc: GarageDocument | null;
@@ -46,6 +47,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
     if (!doc) return [];
     return historyEvents.filter((e) => e.documentId === doc.id);
   }, [doc, historyEvents]);
+
+  useBodyScrollLock(Boolean(doc));
 
   if (!doc) return null;
 

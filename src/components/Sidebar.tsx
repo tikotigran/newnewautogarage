@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Car,
   BarChart3,
@@ -47,6 +48,7 @@ import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
 import { resolveDisplayTab, type SettingsTab } from './Settings';
 import { BrandLogo } from './BrandLogo';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   isContactsActiveView,
   isDocsLegalActiveView,
@@ -244,6 +246,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
     setHoveredTooltip(null);
   };
 
+  const anyPopoverOpen =
+    desktopProfileOpen ||
+    mobileProfileOpen ||
+    desktopGearOpen ||
+    mobileGearOpen ||
+    Boolean(collapsedContactsPopover) ||
+    Boolean(collapsedDocsPopover);
+
+  useBodyScrollLock(mobileOpen || anyPopoverOpen);
+
+  const closeAllPopovers = () => {
+    setDesktopProfileOpen(false);
+    setMobileProfileOpen(false);
+    setDesktopGearOpen(false);
+    setMobileGearOpen(false);
+    setCollapsedContactsPopover(null);
+    setCollapsedDocsPopover(null);
+  };
+
   useEffect(() => {
     if (!mobileOpen) {
       setMobileProfileOpen(false);
@@ -266,106 +287,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [mobileOpen, mobileProfileOpen, mobileGearOpen, onCloseMobile]);
 
   useEffect(() => {
-    if (!desktopProfileOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (desktopProfileRef.current && !desktopProfileRef.current.contains(e.target as Node)) {
-        setDesktopProfileOpen(false);
-      }
-    };
+    if (!anyPopoverOpen) return;
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDesktopProfileOpen(false);
+      if (e.key === 'Escape') {
+        closeAllPopovers();
+      }
     };
-    document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [desktopProfileOpen]);
-
-  useEffect(() => {
-    if (!mobileProfileOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (mobileProfileRef.current && !mobileProfileRef.current.contains(e.target as Node)) {
-        setMobileProfileOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [mobileProfileOpen]);
-
-  useEffect(() => {
-    if (!desktopGearOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (desktopGearRef.current && !desktopGearRef.current.contains(e.target as Node)) {
-        setDesktopGearOpen(false);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDesktopGearOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [desktopGearOpen]);
-
-  useEffect(() => {
-    if (!mobileGearOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (mobileGearRef.current && !mobileGearRef.current.contains(e.target as Node)) {
-        setMobileGearOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [mobileGearOpen]);
-
-  useEffect(() => {
-    if (!collapsedContactsPopover) return;
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-testid="sidebar-collapsed-contacts-trigger"]')) {
-        return;
-      }
-      if (collapsedContactsRef.current && !collapsedContactsRef.current.contains(target as Node)) {
-        setCollapsedContactsPopover(null);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCollapsedContactsPopover(null);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [collapsedContactsPopover]);
-
-  useEffect(() => {
-    if (!collapsedDocsPopover) return;
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-testid="sidebar-collapsed-docs-trigger"]')) {
-        return;
-      }
-      if (collapsedDocsRef.current && !collapsedDocsRef.current.contains(target as Node)) {
-        setCollapsedDocsPopover(null);
-      }
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCollapsedDocsPopover(null);
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [collapsedDocsPopover]);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [anyPopoverOpen]);
 
   const isEmployee = isEmployeeSession(activeTeamSession);
   const perms: TeamPermissions = isEmployee
@@ -754,14 +684,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     };
 
-    const renderProfilePopover = (positionClass: string) => (
-      <div
-        role="menu"
-        data-testid={
-          isMobileDrawer ? 'sidebar-mobile-profile-popover' : 'sidebar-profile-popover'
-        }
-        className={`${positionClass} rounded-xl border border-[var(--border)]/60 bg-[var(--card)] text-[var(--foreground)] shadow-xl p-2 w-60 z-50`}
-      >
+    const renderProfilePopover = (
+      mode: 'collapsed' | 'expanded',
+      anchorEl: HTMLDivElement | null
+    ) => {
+      if (typeof document === 'undefined') return null;
+      const rect = anchorEl?.getBoundingClientRect();
+      const posStyle: React.CSSProperties = rect
+        ? mode === 'collapsed'
+          ? {
+              position: 'fixed',
+              left: Math.min(rect.right + 12, window.innerWidth - 248),
+              bottom: Math.max(8, window.innerHeight - rect.bottom),
+            }
+          : {
+              position: 'fixed',
+              left: Math.min(Math.max(8, rect.left), window.innerWidth - 248),
+              bottom: Math.max(8, window.innerHeight - rect.top + 8),
+            }
+        : { position: 'fixed', left: 12, bottom: 64 };
+
+      return createPortal(
+        <div
+          role="menu"
+          data-testid={
+            isMobileDrawer ? 'sidebar-mobile-profile-popover' : 'sidebar-profile-popover'
+          }
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          style={posStyle}
+          className="rounded-xl border border-[var(--border)]/60 bg-[var(--card)] text-[var(--foreground)] shadow-xl p-2 w-60 z-[9991]"
+        >
         {/* Header: Clickable Subscription Plan Badge (Owner) or Employee Role Badge */}
         <div className="px-2 py-1.5 space-y-1">
           <div className="flex items-center justify-between gap-2">
@@ -853,22 +806,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <LogOut className="w-3.5 h-3.5 shrink-0" />
           <span className="truncate">{logoutLabel}</span>
         </button>
-      </div>
-    );
+      </div>,
+        document.body
+      );
+    };
 
     const adminTabHref =
       typeof window !== 'undefined'
         ? `${window.location.origin}/?view=admin`
         : '/?view=admin';
 
-    const renderGearPopover = (positionClass: string) => (
-      <div
-        role="menu"
-        data-testid={
-          isMobileDrawer ? 'sidebar-mobile-gear-popover' : 'sidebar-gear-popover'
-        }
-        className={`${positionClass} rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-60 z-50 space-y-0.5`}
-      >
+    const renderGearPopover = (
+      mode: 'collapsed' | 'expanded',
+      anchorEl: HTMLDivElement | null
+    ) => {
+      if (typeof document === 'undefined') return null;
+      const rect = anchorEl?.getBoundingClientRect();
+      const posStyle: React.CSSProperties = rect
+        ? mode === 'collapsed'
+          ? {
+              position: 'fixed',
+              left: Math.min(rect.right + 12, window.innerWidth - 248),
+              bottom: Math.max(8, window.innerHeight - rect.bottom),
+            }
+          : {
+              position: 'fixed',
+              left: Math.max(8, Math.min(rect.right - 240, window.innerWidth - 248)),
+              bottom: Math.max(8, window.innerHeight - rect.top + 8),
+            }
+        : { position: 'fixed', left: 12, bottom: 64 };
+
+      return createPortal(
+        <div
+          role="menu"
+          data-testid={
+            isMobileDrawer ? 'sidebar-mobile-gear-popover' : 'sidebar-gear-popover'
+          }
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          style={posStyle}
+          className="rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-60 z-[9991] space-y-0.5"
+        >
         {sectionVisibility.visibleGearMenuIds.includes('settings') && (
           <button
             type="button"
@@ -939,8 +917,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </a>
           </>
         )}
-      </div>
-    );
+        </div>,
+        document.body
+      );
+    };
 
     return (
       <div className="flex flex-col h-full">
@@ -1813,7 +1793,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   {gearOpen &&
-                    renderGearPopover('absolute left-full bottom-0 ml-3')}
+                    renderGearPopover('collapsed', gearContainerRef.current)}
                 </div>
               )}
 
@@ -1862,7 +1842,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   {profileOpen &&
-                    renderProfilePopover('absolute left-full bottom-0 ml-3')}
+                    renderProfilePopover('collapsed', profileContainerRef.current)}
                 </div>
               ) : (
                 <button
@@ -1931,7 +1911,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   {profileOpen &&
-                    renderProfilePopover('absolute bottom-full left-0 mb-2')}
+                    renderProfilePopover('expanded', profileContainerRef.current)}
                 </div>
               ) : (
                 <button
@@ -1981,7 +1961,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   </button>
 
                   {gearOpen &&
-                    renderGearPopover('absolute bottom-full right-0 mb-2')}
+                    renderGearPopover('expanded', gearContainerRef.current)}
                 </div>
               )}
             </>
@@ -2024,75 +2004,101 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
+      {/* Shared Transparent Click-Blocking Backdrop for Floating Sidebar Popovers */}
+      {anyPopoverOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid="sidebar-popover-backdrop"
+            aria-hidden="true"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeAllPopovers();
+            }}
+            className="fixed inset-0 z-[9990] bg-transparent"
+          />,
+          document.body
+        )}
+
       {/* Floating Contacts Popover when Desktop Sidebar is Collapsed */}
-      {isCollapsed && collapsedContactsPopover && sectionVisibility.showContactsGroup && (
-        <div
-          ref={collapsedContactsRef}
-          role="menu"
-          data-testid="sidebar-collapsed-contacts-popover"
-          style={{
-            top: collapsedContactsPopover.y,
-            left: collapsedContactsPopover.x,
-          }}
-          className="fixed z-50 rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-56 space-y-0.5"
-        >
-          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
-            {contactsGroupLabel}
-          </div>
-          {contactsSubItems.map((subItem) => (
-            <button
-              key={subItem.id}
-              type="button"
-              role="menuitem"
-              data-testid={`sidebar-collapsed-nav-${subItem.id}`}
-              onClick={() => handleItemClick(subItem.id, false)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
-                subItem.active
-                  ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
-                  : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
-              }`}
-            >
-              {subItem.icon}
-              <span className="truncate flex-1">{subItem.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {isCollapsed && collapsedContactsPopover && sectionVisibility.showContactsGroup && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={collapsedContactsRef}
+            role="menu"
+            data-testid="sidebar-collapsed-contacts-popover"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              top: collapsedContactsPopover.y,
+              left: collapsedContactsPopover.x,
+            }}
+            className="fixed z-[9991] rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-56 space-y-0.5"
+          >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
+              {contactsGroupLabel}
+            </div>
+            {contactsSubItems.map((subItem) => (
+              <button
+                key={subItem.id}
+                type="button"
+                role="menuitem"
+                data-testid={`sidebar-collapsed-nav-${subItem.id}`}
+                onClick={() => handleItemClick(subItem.id, false)}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
+                  subItem.active
+                    ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
+                    : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                }`}
+              >
+                {subItem.icon}
+                <span className="truncate flex-1">{subItem.label}</span>
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
 
       {/* Floating Documents & Law Popover when Desktop Sidebar is Collapsed */}
-      {isCollapsed && collapsedDocsPopover && sectionVisibility.showDocsLegalGroup && (
-        <div
-          ref={collapsedDocsRef}
-          role="menu"
-          data-testid="sidebar-collapsed-docs-popover"
-          style={{
-            top: collapsedDocsPopover.y,
-            left: collapsedDocsPopover.x,
-          }}
-          className="fixed z-50 rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-56 space-y-0.5"
-        >
-          <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
-            {docsLegalLabel}
-          </div>
-          {docsLegalSubItems.map((subItem) => (
-            <button
-              key={subItem.id}
-              type="button"
-              role="menuitem"
-              data-testid={`sidebar-collapsed-nav-${subItem.id}`}
-              onClick={() => handleItemClick(subItem.id, false)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
-                subItem.active
-                  ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
-                  : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
-              }`}
-            >
-              {subItem.icon}
-              <span className="truncate flex-1">{subItem.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {isCollapsed && collapsedDocsPopover && sectionVisibility.showDocsLegalGroup && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={collapsedDocsRef}
+            role="menu"
+            data-testid="sidebar-collapsed-docs-popover"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              top: collapsedDocsPopover.y,
+              left: collapsedDocsPopover.x,
+            }}
+            className="fixed z-[9991] rounded-xl border border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-xl p-1.5 w-56 space-y-0.5"
+          >
+            <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ag-sidebar-text)]/60">
+              {docsLegalLabel}
+            </div>
+            {docsLegalSubItems.map((subItem) => (
+              <button
+                key={subItem.id}
+                type="button"
+                role="menuitem"
+                data-testid={`sidebar-collapsed-nav-${subItem.id}`}
+                onClick={() => handleItemClick(subItem.id, false)}
+                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer text-left ${
+                  subItem.active
+                    ? 'bg-[var(--ag-sidebar-text)]/15 text-[var(--ag-sidebar-text)] font-bold'
+                    : 'text-[var(--ag-sidebar-text)]/85 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10'
+                }`}
+              >
+                {subItem.icon}
+                <span className="truncate flex-1">{subItem.label}</span>
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
 
       {/* Mobile & Tablet Slide-Out Drawer (< lg / 1024px) */}
       {mobileOpen && (
@@ -2101,12 +2107,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           className="lg:hidden fixed inset-0 z-50 flex"
         >
           <div
-            onClick={onCloseMobile}
+            data-testid="mobile-sidebar-backdrop"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onCloseMobile();
+            }}
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
             aria-hidden="true"
           />
           <aside
             data-testid="mobile-sidebar-drawer"
+            onClick={(e) => e.stopPropagation()}
             className="relative z-10 w-72 max-w-[85vw] h-full bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] border-r border-[var(--ag-sidebar-border)] shadow-2xl"
           >
             {renderSidebarBody(false, true)}

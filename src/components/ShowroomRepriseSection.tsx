@@ -26,6 +26,7 @@ import {
   REPRISE_MANUAL_STATUS_OPTIONS,
   RepriseStatusFilterGroup,
 } from '../utils/publicShowroomUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export interface ShowroomRepriseSectionProps {
   repriseRequests: RepriseRequest[];
@@ -135,6 +136,8 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
   );
 
   const activePhotos = selectedRequest?.photoUrls ?? [];
+
+  useBodyScrollLock(lightboxIndex !== null && Boolean(activePhotos[lightboxIndex]));
 
   useEffect(() => {
     if (selectedRepriseId && !selectedRequest) {
@@ -760,7 +763,10 @@ export const ShowroomRepriseSection: React.FC<ShowroomRepriseSectionProps> = ({
             aria-modal="true"
             aria-label={L('Aperçu photo', 'Просмотр фотографии', 'Լուսանկարի դիտում', 'ფოტოს ნახვა')}
             data-testid="reprise-photo-lightbox"
-            onClick={() => setLightboxIndex(null)}
+            onMouseDown={(e) => {
+              if (e.target === e.currentTarget) e.stopPropagation();
+            }}
+            onClick={(e) => e.stopPropagation()}
             className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4"
           >
             <div

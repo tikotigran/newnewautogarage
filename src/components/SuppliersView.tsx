@@ -46,6 +46,7 @@ import {
   getSupplierTypeLabel,
   PAYMENT_METHODS,
   PURCHASE_CATEGORIES,
+  resolveRetainedSupplierSelection,
   SUPPLIER_TYPES,
 } from '../utils/suppliers';
 import { deletePurchase, deleteSupplier } from '../services/supplierService';
@@ -61,6 +62,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { ThemedSelect } from './ThemedSelect';
 import { SupplierDetailPage } from './SupplierDetailPage';
 import { SupplierFormPage } from './SupplierFormPage';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   getDefaultCategoryForSupplierType,
   PurchaseFormDraft,
@@ -127,9 +129,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     if (requestedTab?.tab) {
       setActiveTab(requestedTab.tab);
       setOpenedSupplierId(requestedTab.supplierId || null);
-      if (requestedTab.supplierId) {
-        setSelectedSupplierId(requestedTab.supplierId);
-      }
+      setSelectedSupplierId(requestedTab.supplierId || null);
       setIsSupplierFormOpen(false);
       setEditingSupplier(null);
       setIsPurchaseFormOpen(false);
@@ -160,6 +160,8 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
 
   // Document preview modal state (replaces window.open)
   const [previewDoc, setPreviewDoc] = useState<{ name: string; url: string } | null>(null);
+
+  useBodyScrollLock(Boolean(previewDoc));
 
   // Full-page Supplier Create / Edit view state
   const [isSupplierFormOpen, setIsSupplierFormOpen] = useState(false);
@@ -216,14 +218,11 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
     ]
   );
 
-  // Auto-select first supplier when viewing suppliers tab if current selection is absent
+  // Keep supplier list collapsed by default; only clear selection if that supplier was removed
   useEffect(() => {
-    if (supplierSummaries.length === 0) {
-      setSelectedSupplierId(null);
-      return;
-    }
-    if (!selectedSupplierId || !supplierSummaries.some((s) => s.supplier.id === selectedSupplierId)) {
-      setSelectedSupplierId(supplierSummaries[0].supplier.id);
+    const nextSelected = resolveRetainedSupplierSelection(selectedSupplierId, supplierSummaries);
+    if (nextSelected !== selectedSupplierId) {
+      setSelectedSupplierId(nextSelected);
     }
   }, [supplierSummaries, selectedSupplierId]);
 
@@ -325,7 +324,9 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   const handleSupplierFormSaved = (savedSupplier: Supplier, _isEdit: boolean) => {
     setIsSupplierFormOpen(false);
     setEditingSupplier(null);
-    setSelectedSupplierId(savedSupplier.id);
+    if (openedSupplierId === savedSupplier.id) {
+      setSelectedSupplierId(savedSupplier.id);
+    }
     if (returnToPurchaseForm) {
       setPurchaseDraft((prev) =>
         prev
@@ -494,7 +495,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           purchases={purchases}
           vehicles={vehicles}
           activeGarageId={activeGarageId}
-          onBack={() => setOpenedSupplierId(null)}
+          onBack={() => {
+            setOpenedSupplierId(null);
+            setSelectedSupplierId(null);
+          }}
           onEditSupplier={openEditSupplierForm}
           onDeleteSupplier={handleDeleteSupplier}
           onNewPurchase={(supId) => openNewPurchaseForm(supId)}
@@ -740,7 +744,10 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             aria-selected={activeTab === 'suppliers'}
             data-testid="tab-suppliers"
             title={t('tabSuppliers').replace('{count}', String(suppliers.length))}
-            onClick={() => setActiveTab('suppliers')}
+            onClick={() => {
+              setActiveTab('suppliers');
+              setSelectedSupplierId(null);
+            }}
             className={`flex-auto sm:flex-none px-1.5 sm:px-3.5 py-2 rounded-lg text-[11px] sm:text-sm font-bold truncate text-center transition cursor-pointer ${
               activeTab === 'suppliers'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
@@ -1413,7 +1420,9 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
           {/* Right: Supplier Deal History Panel */}
           <div
             data-testid="supplier-deal-history-panel"
-            className="lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 space-y-4"
+            className={`${
+              selectedSupplierSummary ? 'block' : 'hidden lg:block'
+            } lg:col-span-7 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 space-y-4`}
           >
             {!selectedSupplierSummary ? (
               <div className="py-12 text-center space-y-2">

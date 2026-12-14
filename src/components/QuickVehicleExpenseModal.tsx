@@ -21,6 +21,7 @@ import {
   isExpenseCreatedByEmployee,
   resolveExpenseAuthorLabel,
 } from '../utils/teamAccess';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface QuickVehicleExpenseModalProps {
   isOpen: boolean;
@@ -64,6 +65,8 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useBodyScrollLock(isOpen && Boolean(vehicle));
 
   useEffect(() => {
     if (!isOpen) return;
@@ -188,7 +191,10 @@ export const QuickVehicleExpenseModal: React.FC<QuickVehicleExpenseModalProps> =
   return (
     <div
       data-testid="quick-expense-modal-backdrop"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.stopPropagation();
+      }}
+      onClick={(e) => e.stopPropagation()}
       className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
     >
       <div

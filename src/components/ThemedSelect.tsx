@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export interface ThemedSelectOption<T extends string = string> {
   value: T;
@@ -50,6 +51,8 @@ export function ThemedSelect<T extends string = string>({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
+  useBodyScrollLock(open && !disabled);
+
   const selectedOption = options.find((o) => o.value === value) || options[0];
 
   const updatePosition = () => {
@@ -80,17 +83,6 @@ export function ThemedSelect<T extends string = string>({
 
   useEffect(() => {
     if (!open) return;
-
-    const onMouseDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        triggerRef.current?.contains(target) ||
-        menuRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setOpen(false);
-    };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -123,12 +115,10 @@ export function ThemedSelect<T extends string = string>({
       updatePosition();
     };
 
-    document.addEventListener('mousedown', onMouseDown);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', onScrollOrResize);
     window.addEventListener('scroll', onScrollOrResize, true);
     return () => {
-      document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', onScrollOrResize);
       window.removeEventListener('scroll', onScrollOrResize, true);
@@ -168,57 +158,73 @@ export function ThemedSelect<T extends string = string>({
         !disabled &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            ref={menuRef}
-            role="listbox"
-            aria-label={ariaLabel}
-            data-testid={testId ? `${testId}-menu` : 'themed-select-menu'}
-            onClick={(e) => {
-              if (stopPropagation) e.stopPropagation();
-            }}
-            style={{
-              position: 'fixed',
-              top: coords.openUpward ? undefined : coords.top,
-              bottom: coords.openUpward ? window.innerHeight - coords.top : undefined,
-              left: coords.left,
-              minWidth: coords.minWidth,
-            }}
-            className={`z-[9999] max-w-[calc(100vw-16px)] max-h-64 overflow-y-auto bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-xl shadow-2xl p-1 ${menuClassName}`}
-          >
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === value;
-              const isHighlighted = idx === highlightedIndex;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  onMouseEnter={() => setHighlightedIndex(idx)}
-                  onClick={(e) => {
-                    if (stopPropagation) e.stopPropagation();
-                    onChange(opt.value);
-                    setOpen(false);
-                    triggerRef.current?.focus();
-                  }}
-                  className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs text-left transition-colors whitespace-nowrap cursor-pointer ${
-                    isSelected
-                      ? 'bg-[var(--surface-muted)] text-[var(--foreground)] font-bold'
-                      : isHighlighted
-                      ? 'bg-[var(--surface-muted)] text-[var(--foreground)] font-semibold'
-                      : 'bg-transparent text-[var(--foreground)] hover:bg-[var(--surface-muted)] font-medium'
-                  }`}
-                >
-                  <span className="truncate">{opt.label}</span>
-                  {isSelected && (
-                    <span className="w-4 h-4 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>,
+          <>
+            <div
+              data-testid={testId ? `${testId}-backdrop` : 'themed-select-backdrop'}
+              aria-hidden="true"
+              onMouseDown={(e) => {
+                e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setOpen(false);
+              }}
+              className="fixed inset-0 z-[9998] bg-transparent"
+            />
+            <div
+              ref={menuRef}
+              role="listbox"
+              aria-label={ariaLabel}
+              data-testid={testId ? `${testId}-menu` : 'themed-select-menu'}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+              }}
+              style={{
+                position: 'fixed',
+                top: coords.openUpward ? undefined : coords.top,
+                bottom: coords.openUpward ? window.innerHeight - coords.top : undefined,
+                left: coords.left,
+                minWidth: coords.minWidth,
+              }}
+              className={`z-[9999] max-w-[calc(100vw-16px)] max-h-64 overflow-y-auto bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] rounded-xl shadow-2xl p-1 ${menuClassName}`}
+            >
+              {options.map((opt, idx) => {
+                const isSelected = opt.value === value;
+                const isHighlighted = idx === highlightedIndex;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onMouseEnter={() => setHighlightedIndex(idx)}
+                    onClick={(e) => {
+                      if (stopPropagation) e.stopPropagation();
+                      onChange(opt.value);
+                      setOpen(false);
+                      triggerRef.current?.focus();
+                    }}
+                    className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs text-left transition-colors whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? 'bg-[var(--surface-muted)] text-[var(--foreground)] font-bold'
+                        : isHighlighted
+                        ? 'bg-[var(--surface-muted)] text-[var(--foreground)] font-semibold'
+                        : 'bg-transparent text-[var(--foreground)] hover:bg-[var(--surface-muted)] font-medium'
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {isSelected && (
+                      <span className="w-4 h-4 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center shrink-0">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </>,
           document.body
         )}
     </>

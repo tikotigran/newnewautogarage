@@ -367,3 +367,35 @@ test('getClientBillingDocuments and hasClientIdentityDetails resolve client hist
     ['b-2', 'b-1']
   );
 });
+
+test('sanitizePhoneForTel and buildClientGoogleMapsUrl format tel links and Google Maps URLs safely', async () => {
+  const { sanitizePhoneForTel, buildClientGoogleMapsUrl } = await import('./clients');
+
+  assert.equal(sanitizePhoneForTel('+33 6 12-34.56(78)'), '+33612345678');
+  assert.equal(sanitizePhoneForTel('06 12 34 56 78'), '0612345678');
+  assert.equal(sanitizePhoneForTel('   ---  '), '');
+  assert.equal(sanitizePhoneForTel(undefined), '');
+
+  const withAddress = makeClient();
+  const mapsUrl = buildClientGoogleMapsUrl(withAddress);
+  assert.equal(
+    mapsUrl,
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      '14 bis Rue des Lilas, 69003 Lyon, France'
+    )}`
+  );
+
+  // Default country alone without street/postalCode/city must not enable route button
+  const onlyCountry = makeClient({
+    address: '',
+    streetNumber: '',
+    streetExtension: '',
+    streetType: '',
+    streetName: '',
+    postalCode: '',
+    city: '',
+    country: 'France',
+  });
+  assert.equal(buildClientGoogleMapsUrl(onlyCountry), '');
+});
+

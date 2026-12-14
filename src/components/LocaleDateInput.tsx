@@ -13,6 +13,7 @@ import {
   parseLocaleDateToIso,
 } from '../utils/dateInputUtils';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface LocaleDateInputProps {
   id?: string;
@@ -64,6 +65,8 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
 
+  useBodyScrollLock(isCalendarOpen);
+
   const updatePosition = useCallback(() => {
     const containerEl = containerRef.current;
     if (!containerEl) return;
@@ -97,16 +100,6 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
 
   useEffect(() => {
     if (!isCalendarOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (
-        containerRef.current?.contains(target) ||
-        popupRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setIsCalendarOpen(false);
-    };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -116,12 +109,10 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
     const handleViewportChange = () => {
       updatePosition();
     };
-    document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
     window.addEventListener('resize', handleViewportChange);
     window.addEventListener('scroll', handleViewportChange, true);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
       window.removeEventListener('resize', handleViewportChange);
       window.removeEventListener('scroll', handleViewportChange, true);
@@ -249,20 +240,34 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
       {isCalendarOpen &&
         typeof document !== 'undefined' &&
         createPortal(
-          <div
-            ref={popupRef}
-            role="dialog"
-            aria-label={monthTitle}
-            data-testid={testId ? `${testId}-calendar` : 'locale-date-picker-calendar'}
-            data-placement={coords.openUpward ? 'top' : 'bottom'}
-            style={{
-              position: 'fixed',
-              top: coords.top,
-              left: coords.left,
-              zIndex: 9999,
-            }}
-            className="w-64 max-w-[calc(100vw-16px)] rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-2xl p-3 space-y-2.5"
-          >
+          <>
+            <div
+              data-testid={testId ? `${testId}-backdrop` : 'locale-date-picker-backdrop'}
+              aria-hidden="true"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsCalendarOpen(false);
+              }}
+              className="fixed inset-0 z-[9998] bg-transparent"
+            />
+            <div
+              ref={popupRef}
+              role="dialog"
+              aria-label={monthTitle}
+              data-testid={testId ? `${testId}-calendar` : 'locale-date-picker-calendar'}
+              data-placement={coords.openUpward ? 'top' : 'bottom'}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                top: coords.top,
+                left: coords.left,
+                zIndex: 9999,
+              }}
+              className="w-64 max-w-[calc(100vw-16px)] rounded-2xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] shadow-2xl p-3 space-y-2.5"
+            >
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -356,7 +361,8 @@ export const LocaleDateInput: React.FC<LocaleDateInputProps> = ({
               })}
             </button>
           </div>
-        </div>,
+            </div>
+          </>,
           document.body
         )}
     </div>

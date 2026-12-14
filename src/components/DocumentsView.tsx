@@ -50,6 +50,7 @@ import { DocumentCard } from './DocumentCard';
 import { DocumentUploadModal, DocumentUploadPreset } from './DocumentUploadModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface DocumentsViewProps {
   vehicles: Vehicle[];
@@ -130,6 +131,8 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
   // Cerfa vehicle selector state (avoids silently picking vehicles[0])
   const [isCerfaPickerOpen, setIsCerfaPickerOpen] = useState(false);
   const [cerfaSearchQuery, setCerfaSearchQuery] = useState('');
+
+  useBodyScrollLock(isCerfaPickerOpen);
 
   const filteredCerfaVehicles = useMemo(() => {
     const q = cerfaSearchQuery.trim().toLowerCase();
@@ -1383,7 +1386,10 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
         <div
           data-testid="documents-cerfa-picker-modal"
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in"
-          onClick={() => setIsCerfaPickerOpen(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) e.stopPropagation();
+          }}
+          onClick={(e) => e.stopPropagation()}
         >
           <div
             className="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden"

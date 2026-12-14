@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   formatFrenchDateTyping,
@@ -8,6 +9,8 @@ import {
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
 import { pickLocalized } from '../utils/i18nUtils';
 import { useI18n } from '../i18n/I18nContext';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { computeFloatingMenuCoords } from '../utils/overlayLockUtils';
 
 interface FrenchDateInputProps {
   value: string; // Stored ISO YYYY-MM-DD or ''
@@ -77,7 +80,30 @@ export const FrenchDateInput: React.FC<FrenchDateInputProps> = ({
   const [viewYear, setViewYear] = useState(initialDate.year);
   const [viewMonth, setViewMonth] = useState(initialDate.month);
 
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
+
+  useBodyScrollLock(isOpen);
+
+  const updatePosition = useCallback(() => {
+    const el = containerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const menuWidth = popupRef.current?.offsetWidth || 256;
+    const menuHeight = popupRef.current?.offsetHeight || 288;
+    const next = computeFloatingMenuCoords({
+      triggerRect: rect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth,
+      menuHeight,
+      align: window.innerWidth < 640 ? 'right' : 'left',
+      offset: 6,
+      margin: 8,
+    });
+    setCoords({ top: next.top, left: next.left });
+  }, []);
 
   useEffect(() => {
     setDisplayValue(isoToFrenchDate(value));
@@ -89,23 +115,28 @@ export const FrenchDateInput: React.FC<FrenchDateInputProps> = ({
     }
   }, [value]);
 
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+  }, [isOpen, viewYear, viewMonth, updatePosition]);
+
   useEffect(() => {
     if (!isOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
         setIsOpen(false);
       }
     };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
-    };
-    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     document.addEventListener('keydown', handleKey);
     return () => {
-      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
       document.removeEventListener('keydown', handleKey);
     };
-  }, [isOpen]);
+  }, [isOpen, updatePosition]);
 
   const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const formatted = formatFrenchDateTyping(e.target.value);
@@ -200,11 +231,34 @@ export const FrenchDateInput: React.FC<FrenchDateInputProps> = ({
         </button>
       </div>
 
-      {isOpen && (
-        <div
-          data-testid={testId ? `${testId}-popover` : undefined}
-          className="absolute z-50 mt-1.5 right-0 sm:left-0 w-64 p-3 rounded-xl bg-[var(--ag-modal-bg)] border border-[var(--border)] shadow-2xl space-y-2.5"
-        >
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              data-testid={testId ? `${testId}-backdrop` : 'french-date-picker-backdrop'}
+              aria-hidden="true"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsOpen(false);
+              }}
+              className="fixed inset-0 z-[9998] bg-transparent"
+            />
+            <div
+              ref={popupRef}
+              data-testid={testId ? `${testId}-popover` : undefined}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                top: coords.top,
+                left: coords.left,
+                zIndex: 9999,
+              }}
+              className="w-64 max-w-[calc(100vw-16px)] p-3 rounded-xl bg-[var(--ag-modal-bg)] border border-[var(--border)] shadow-2xl space-y-2.5"
+            >
           <div className="flex items-center justify-between gap-1.5">
             <button
               type="button"
@@ -322,8 +376,10 @@ export const FrenchDateInput: React.FC<FrenchDateInputProps> = ({
               {L("Aujourd'hui", 'Сегодня', 'Այսօր', 'დღეს')}
             </button>
           </div>
-        </div>
-      )}
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 };

@@ -58,6 +58,7 @@ import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
 import { SensitiveAmount } from './SensitiveAmount';
 import { DocumentEditorPage } from './DocumentEditorPage';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { BillingStatsPage } from './BillingStatsPage';
 import { CatalogPage } from './CatalogPage';
 import { BillingPrintSheet } from './BillingPrintSheet';
@@ -146,6 +147,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   // Document HTML/Print/PDF Preview Modal (no blocked blob iframe)
   const [previewDoc, setPreviewDoc] = useState<BillingDocument | null>(null);
+
+  useBodyScrollLock(Boolean(previewDoc));
   const [printFallbackNotice, setPrintFallbackNotice] = useState<{
     kind: 'opened' | 'blocked';
     message: string;

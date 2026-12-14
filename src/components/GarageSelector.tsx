@@ -27,6 +27,7 @@ import { resolveUserProfileType } from '../utils/frenchTaxEngine';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface GarageSelectorProps {
   garages: GarageWorkspace[];
@@ -75,6 +76,8 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  useBodyScrollLock(isFormOpen || Boolean(deletingGarage));
 
   const openCreateModal = () => {
     setEditingGarage(null);
@@ -408,9 +411,10 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="garage-form-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeFormModal();
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) e.stopPropagation();
           }}
+          onClick={(e) => e.stopPropagation()}
         >
           <div className="w-full max-w-md bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">
@@ -608,11 +612,10 @@ export const GarageSelector: React.FC<GarageSelectorProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-garage-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isDeleting) {
-              setDeletingGarage(null);
-            }
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) e.stopPropagation();
           }}
+          onClick={(e) => e.stopPropagation()}
         >
           <div className="w-full max-w-md bg-[var(--ag-modal-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] shadow-2xl overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--border)]">

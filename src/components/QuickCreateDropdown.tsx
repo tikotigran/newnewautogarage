@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Car,
   ChevronDown,
   FileCode2,
-  Handshake,
   Plus,
   Receipt,
   ShoppingBag,
@@ -13,6 +13,8 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { TeamPermissions } from '../types/garage';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { computeFloatingMenuCoords } from '../utils/overlayLockUtils';
 
 export type QuickCreateAction =
   | 'vehicles'
@@ -37,16 +39,38 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
 
   const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 56, left: 8 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useBodyScrollLock(isOpen);
+
+  const updateCoords = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const menuWidth = menuRef.current?.offsetWidth || 224;
+    const menuHeight = menuRef.current?.offsetHeight || 280;
+    const next = computeFloatingMenuCoords({
+      triggerRect: rect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth,
+      menuHeight,
+      align: 'right',
+      offset: 8,
+      margin: 8,
+    });
+    setCoords({ top: next.top, left: next.left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updateCoords();
+  }, [isOpen, updateCoords]);
 
   useEffect(() => {
     if (!isOpen) return;
-
-    const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -54,13 +78,13 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
       }
     };
 
-    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('resize', updateCoords);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('resize', updateCoords);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, updateCoords]);
 
   const items: {
     id: QuickCreateAction;
@@ -131,8 +155,9 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
   const triggerLabel = L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება');
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div className="relative shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         data-testid="global-quick-create-btn"
         aria-label={triggerLabel}
@@ -151,34 +176,58 @@ export const QuickCreateDropdown: React.FC<QuickCreateDropdownProps> = ({
         />
       </button>
 
-      {isOpen && (
-        <div
-          role="menu"
-          data-testid="global-quick-create-menu"
-          className="absolute right-0 mt-2 w-56 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150"
-        >
-          {visibleItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="menuitem"
-              data-testid={`quick-create-item-${item.id}`}
-              onClick={() => {
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              data-testid="global-quick-create-backdrop"
+              aria-hidden="true"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
                 setIsOpen(false);
-                onSelectAction(item.id);
               }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition text-left cursor-pointer"
+              className="fixed inset-0 z-[9990] bg-transparent"
+            />
+            <div
+              ref={menuRef}
+              role="menu"
+              data-testid="global-quick-create-menu"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                top: coords.top,
+                left: coords.left,
+              }}
+              className="w-56 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-1.5 z-[9991] animate-in fade-in zoom-in-95 duration-150"
             >
-              <span
-                className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${item.accentClass}`}
-              >
-                {item.icon}
-              </span>
-              <span className="truncate">{item.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+              {visibleItems.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  data-testid={`quick-create-item-${item.id}`}
+                  onClick={() => {
+                    setIsOpen(false);
+                    onSelectAction(item.id);
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition text-left cursor-pointer"
+                >
+                  <span
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${item.accentClass}`}
+                  >
+                    {item.icon}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </>,
+          document.body
+        )}
     </div>
   );
 };

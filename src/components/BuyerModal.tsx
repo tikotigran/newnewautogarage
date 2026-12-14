@@ -65,6 +65,7 @@ import {
   resolveDefaultSellerProfileId,
   VIN_REGEX,
 } from '../utils/vehicleFormUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export type SaleWizardStep = 1 | 2 | 3;
 
@@ -136,6 +137,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
 }) => {
   const { t, lang } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
+
+  useBodyScrollLock(isOpen && Boolean(vehicle));
 
   const [localSettings, setLocalSettings] = useState<GarageSettings>(() =>
     getGarageSettings(vehicle?.garageId)

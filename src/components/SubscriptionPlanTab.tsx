@@ -25,6 +25,7 @@ import {
 import { changeUserSubscriptionPlan } from '../services/adminService';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface SubscriptionPlanTabProps {
   userId: string;
@@ -59,6 +60,8 @@ export const SubscriptionPlanTab: React.FC<SubscriptionPlanTabProps> = ({
   const [billingCycle, setBillingCycle] = useState<BillingCycle>(currentBillingCycle);
   const [pendingTargetPlan, setPendingTargetPlan] = useState<SubscriptionPlan | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useBodyScrollLock(Boolean(pendingTargetPlan));
 
   const currentPlan = useMemo(
     () => plans.find((p) => p.id === currentPlanId) || plans[0],

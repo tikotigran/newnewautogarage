@@ -44,6 +44,7 @@ import {
   updateEquipmentTemplateItemsInSettings,
 } from '../services/equipmentTemplatesService';
 import { fetchGarageSettingsFromCloud } from '../services/garageService';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface EquipmentSelectorModalProps {
   isOpen: boolean;
@@ -70,6 +71,8 @@ export const EquipmentSelectorModal: React.FC<EquipmentSelectorModalProps> = ({
   const [activeCategory, setActiveCategory] = useState<EquipmentCategoryKey>('Extérieur');
   const [searchQuery, setSearchQuery] = useState('');
   const [draftSelected, setDraftSelected] = useState<string[]>(() => sanitizeStringList(selected));
+
+  useBodyScrollLock(isOpen);
 
   // Persisted templates & custom options state
   const [templates, setTemplates] = useState<EquipmentTemplate[]>(() =>
@@ -411,9 +414,10 @@ export const EquipmentSelectorModal: React.FC<EquipmentSelectorModalProps> = ({
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center p-3 sm:p-5 bg-black/65 backdrop-blur-xs"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.stopPropagation();
       }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div
         role="dialog"

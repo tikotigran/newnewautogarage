@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   Building2,
@@ -14,6 +15,8 @@ import {
   IdCard,
   Mail,
   MapPin,
+  MoreVertical,
+  Navigation,
   Package,
   Phone,
   Plus,
@@ -26,6 +29,8 @@ import {
 } from 'lucide-react';
 import { Purchase, Supplier, SupplierType, Vehicle } from '../types/garage';
 import {
+  buildSupplierGoogleMapsUrl,
+  formatSupplierFullAddress,
   getIdentityDocTypeLabel,
   getPaymentMethodLabel,
   getPurchaseCategoryLabel,
@@ -37,6 +42,9 @@ import {
   inferSupplierMode,
   SupplierSummary,
 } from '../utils/suppliers';
+import { sanitizePhoneForTel } from '../utils/clients';
+import { computeFloatingMenuCoords } from '../utils/overlayLockUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { isoToFrenchDate } from '../utils/frenchCompanyLookup';
 import { formatEuro } from '../utils/finance';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -97,14 +105,72 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
   const { voStatuses } = useVoDeskStatuses(activeGarageId);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const mobileMenuRef = useRef<HTMLDivElement | null>(null);
+
   const [confirmDeleteSupplier, setConfirmDeleteSupplier] = useState(false);
+  const [isDeletingSupplier, setIsDeletingSupplier] = useState(false);
   const [confirmDeletePurchaseId, setConfirmDeletePurchaseId] = useState<string | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileMenuCoords, setMobileMenuCoords] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+
+  useBodyScrollLock(isMobileMenuOpen);
+
+  const updateMobileMenuCoords = useCallback(() => {
+    if (!mobileMenuBtnRef.current) return;
+    const rect = mobileMenuBtnRef.current.getBoundingClientRect();
+    const menuWidth = mobileMenuRef.current?.offsetWidth || 192;
+    const menuHeight = mobileMenuRef.current?.offsetHeight || 104;
+    const next = computeFloatingMenuCoords({
+      triggerRect: rect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth,
+      menuHeight,
+      align: 'right',
+      offset: 6,
+      margin: 8,
+    });
+    setMobileMenuCoords({ top: next.top, left: next.left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isMobileMenuOpen) return;
+    updateMobileMenuCoords();
+  }, [isMobileMenuOpen, updateMobileMenuCoords]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+      }
+    };
+    const handleResize = () => {
+      if (window.innerWidth >= 768) {
+        setIsMobileMenuOpen(false);
+        return;
+      }
+      updateMobileMenuCoords();
+    };
+    window.addEventListener('resize', handleResize);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMobileMenuOpen, updateMobileMenuCoords]);
 
   const { supplier, deals } = summary;
 
   useEffect(() => {
     setConfirmDeleteSupplier(false);
+    setIsDeletingSupplier(false);
     setConfirmDeletePurchaseId(null);
+    setIsMobileMenuOpen(false);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'auto' });
       let parent: HTMLElement | null = rootRef.current?.parentElement || null;
@@ -118,9 +184,28 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
     }
   }, [supplier.id]);
 
+  const handleConfirmDeleteSupplier = async () => {
+    try {
+      setIsDeletingSupplier(true);
+      await onDeleteSupplier(supplier.id);
+    } finally {
+      setIsDeletingSupplier(false);
+    }
+  };
+
   const initials = getSupplierInitials(supplier);
   const supplierMode = inferSupplierMode(supplier);
   const hasIdentity = hasSupplierIdentityDetails(supplier);
+  const cleanTelPhone = sanitizePhoneForTel(supplier.phone);
+  const fullAddress = formatSupplierFullAddress(supplier);
+  const googleMapsUrl = buildSupplierGoogleMapsUrl(supplier);
+  const headerLocality = [
+    [supplier.postalCode, supplier.city].filter(Boolean).join(' '),
+    supplier.country,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const mobileHeaderLocationText = headerLocality || fullAddress;
   const linkedVehiclesData = getSupplierLinkedVehiclesData({
     supplierId: supplier.id,
     purchases,
@@ -169,17 +254,21 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
   };
 
   return (
-    <div ref={rootRef} data-testid="supplier-detail-page" className="space-y-4">
+    <div
+      ref={rootRef}
+      data-testid="supplier-detail-page"
+      className="min-w-0 overflow-x-clip space-y-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
       {/* Top Back Navigation */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           data-testid="supplier-detail-back-top"
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/60 transition cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/60 transition cursor-pointer whitespace-nowrap min-w-0"
         >
-          <ArrowLeft className="w-3.5 h-3.5 text-[var(--primary)]" />
-          <span>
+          <ArrowLeft className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+          <span className="truncate">
             {L(
               'Retour à la liste des fournisseurs',
               'Назад к списку поставщиков',
@@ -188,7 +277,118 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
             )}
           </span>
         </button>
+
+        {/* Mobile-only 3-dots actions button (< 768px) */}
+        <div className="md:hidden shrink-0">
+          <button
+            ref={mobileMenuBtnRef}
+            type="button"
+            data-testid="supplier-detail-mobile-menu-btn"
+            aria-label={L('Actions', 'Действия', 'Գործողություններ', 'მოქმედებები')}
+            aria-haspopup="menu"
+            aria-expanded={isMobileMenuOpen}
+            onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--ag-button-radius)] bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/60 transition cursor-pointer"
+          >
+            <MoreVertical className="w-4 h-4" />
+          </button>
+        </div>
       </div>
+
+      {isMobileMenuOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              data-testid="supplier-detail-mobile-menu-backdrop"
+              aria-hidden="true"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsMobileMenuOpen(false);
+              }}
+              className="fixed inset-0 z-[9990] bg-transparent"
+            />
+            <div
+              ref={mobileMenuRef}
+              role="menu"
+              aria-label={L('Actions fournisseur', 'Действия с поставщиком', 'Մատակարարի գործողություններ', 'მომწოდებლის მოქმედებები')}
+              data-testid="supplier-detail-mobile-menu"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'fixed',
+                top: mobileMenuCoords.top,
+                left: mobileMenuCoords.left,
+              }}
+              className="w-48 rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl p-1.5 z-[9991] space-y-0.5"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="supplier-detail-mobile-menu-edit"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onEditSupplier(supplier);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer text-left"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                <span>{L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}</span>
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="supplier-detail-mobile-menu-delete"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setConfirmDeleteSupplier(true);
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 transition cursor-pointer text-left"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}</span>
+              </button>
+            </div>
+          </>,
+          document.body
+        )}
+
+      {confirmDeleteSupplier && (
+        <div
+          data-testid="supplier-detail-mobile-delete-confirm"
+          className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--ag-card-radius)] bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs"
+        >
+          <span className="font-semibold text-[var(--ag-expense-color)] truncate">
+            {L(
+              'Supprimer ce fournisseur ?',
+              'Удалить поставщика?',
+              'Ջնջե՞լ մատակարարին',
+              'წავშალოთ მომწოდებელი?'
+            )}
+          </span>
+          <div className="inline-flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="supplier-detail-mobile-confirm-delete-btn"
+              disabled={isDeletingSupplier}
+              onClick={() => void handleConfirmDeleteSupplier()}
+              className="h-7 px-2.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 transition cursor-pointer disabled:opacity-60"
+            >
+              {L('Confirmer', 'Удалить', 'Հաստատել', 'წაშლა')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteSupplier(false)}
+              className="h-7 px-2.5 rounded-[var(--ag-button-radius)] text-[11px] font-semibold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
+            >
+              {t('cancelBtn')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Header Card */}
       <section
@@ -196,7 +396,83 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
         className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          {/* Mobile Header Info (< 768px only) */}
+          <div className="flex md:hidden items-start gap-3.5 min-w-0">
+            <div
+              data-testid="supplier-detail-mobile-avatar"
+              className="w-12 h-12 rounded-2xl bg-[var(--primary)]/15 border border-[var(--primary)]/35 text-[var(--primary)] flex items-center justify-center text-base font-extrabold shrink-0 select-none mt-0.5"
+            >
+              {initials}
+            </div>
+
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold border bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/30 leading-tight">
+                  {getSupplierTypeIcon(supplier.type)}
+                  <span>{getSupplierTypeLabel(supplier.type, lang)}</span>
+                </span>
+                {supplier.isConsignor && (
+                  <span
+                    data-testid="supplier-detail-mobile-consignor-badge"
+                    className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--warning)]/15 border border-[var(--warning)]/30 text-[var(--warning)] font-bold text-[11px] leading-tight"
+                  >
+                    {L('Déposant · Dépôt-vente', 'Комитент · Dépôt-vente', 'Կոմիտենտ · Dépôt-vente', 'კომიტენტი · Dépôt-vente')}
+                  </span>
+                )}
+              </div>
+
+              <h1
+                data-testid="supplier-detail-mobile-name"
+                className="text-lg font-extrabold tracking-tight text-[var(--foreground)] break-words leading-tight"
+              >
+                {supplier.name}
+              </h1>
+
+              {fullPersonLine && fullPersonLine.toLowerCase() !== supplier.name.trim().toLowerCase() && (
+                <p className="text-xs text-[var(--secondary-foreground)] break-words">
+                  {fullPersonLine}
+                </p>
+              )}
+
+              {(mobileHeaderLocationText || supplier.siret || supplier.vatNumber) && (
+                <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-[var(--muted-foreground)] pt-0.5">
+                  {mobileHeaderLocationText &&
+                    (googleMapsUrl ? (
+                      <a
+                        href={googleMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="supplier-detail-mobile-header-address-link"
+                        className="inline-flex items-center gap-1.5 min-w-0 hover:text-[var(--primary)] transition"
+                      >
+                        <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
+                        <span className="break-words">{mobileHeaderLocationText}</span>
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 shrink-0 text-[var(--muted-foreground)]" />
+                        <span className="break-words">{mobileHeaderLocationText}</span>
+                      </span>
+                    ))}
+
+                  {supplier.siret && (
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                      <span>SIRET {supplier.siret}</span>
+                    </span>
+                  )}
+
+                  {supplier.vatNumber && (
+                    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                      <span>TVA {supplier.vatNumber}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Desktop Header Info (>= 768px untouched) */}
+          <div className="hidden md:flex items-start sm:items-center gap-3.5 min-w-0">
             <div
               data-testid="supplier-detail-avatar"
               className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[var(--primary)]/15 border border-[var(--primary)]/35 text-[var(--primary)] flex items-center justify-center text-base sm:text-lg font-extrabold shrink-0 select-none"
@@ -271,8 +547,70 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Quick Actions */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Mobile Action Buttons (< 768px only): + New Purchase, Call, Route */}
+          <div
+            data-testid="supplier-detail-mobile-actions"
+            className="md:hidden space-y-2.5 w-full"
+          >
+            <button
+              type="button"
+              data-testid="supplier-detail-mobile-new-purchase-btn"
+              onClick={() => onNewPurchase(supplier.id)}
+              className="w-full inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:opacity-95 transition cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('newPurchaseBtn')}</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-2.5 w-full">
+              {cleanTelPhone ? (
+                <a
+                  href={`tel:${cleanTelPhone}`}
+                  data-testid="supplier-detail-call-btn"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition whitespace-nowrap"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+                  <span>{L('Appeler', 'Позвонить', 'Զանգահարել', 'დარეკვა')}</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  data-testid="supplier-detail-call-btn"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-50 cursor-not-allowed whitespace-nowrap"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" />
+                  <span>{L('Appeler', 'Позвонить', 'Զանգահարել', 'დარეკვა')}</span>
+                </button>
+              )}
+
+              {googleMapsUrl ? (
+                <a
+                  href={googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="supplier-detail-route-btn"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition whitespace-nowrap"
+                >
+                  <Navigation className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+                  <span>{L('Itinéraire', 'Маршрут', 'Երթուղի', 'მარშრუტი')}</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  data-testid="supplier-detail-route-btn"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-50 cursor-not-allowed whitespace-nowrap"
+                >
+                  <Navigation className="w-3.5 h-3.5 shrink-0" />
+                  <span>{L('Itinéraire', 'Маршрут', 'Երթուղի', 'მარშრუტი')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Desktop Quick Actions (>= 768px untouched) */}
+          <div className="hidden md:flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               data-testid="supplier-detail-back-btn"
@@ -308,8 +646,9 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                 <button
                   type="button"
                   data-testid="supplier-detail-confirm-delete-btn"
-                  onClick={() => void onDeleteSupplier(supplier.id)}
-                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-600 text-white hover:bg-red-500 transition cursor-pointer whitespace-nowrap"
+                  disabled={isDeletingSupplier}
+                  onClick={() => void handleConfirmDeleteSupplier()}
+                  className="h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-red-600 text-white hover:bg-red-500 transition cursor-pointer whitespace-nowrap disabled:opacity-60"
                 >
                   {L('Confirmer', 'Удалить', 'Հաստատել', 'წაშლა')}
                 </button>
@@ -450,9 +789,26 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2.5 text-xs">
             <div>
               <dt className="text-[11px] text-[var(--muted-foreground)]">{t('phone')}</dt>
-              <dd className="mt-0.5 font-semibold text-[var(--foreground)] tabular-nums flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" />
-                <span>{supplier.phone || '—'}</span>
+              <dd className="mt-0.5 font-semibold text-[var(--foreground)] tabular-nums">
+                {cleanTelPhone ? (
+                  <a
+                    href={`tel:${cleanTelPhone}`}
+                    data-testid="supplier-detail-mobile-phone-link"
+                    className="md:hidden inline-flex items-center gap-1.5 hover:text-[var(--primary)] break-all"
+                  >
+                    <Phone className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" />
+                    <span>{supplier.phone}</span>
+                  </a>
+                ) : (
+                  <span className="md:hidden inline-flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" />
+                    <span>{supplier.phone || '—'}</span>
+                  </span>
+                )}
+                <span className="hidden md:flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0" />
+                  <span>{supplier.phone || '—'}</span>
+                </span>
               </dd>
             </div>
 
@@ -489,13 +845,21 @@ export const SupplierDetailPage: React.FC<SupplierDetailPageProps> = ({
                 {t('supplierAddressLabel')}
               </dt>
               <dd className="mt-0.5 font-semibold text-[var(--foreground)]">
-                {[
-                  supplier.address,
-                  [supplier.postalCode, supplier.city].filter(Boolean).join(' '),
-                  supplier.country,
-                ]
-                  .filter(Boolean)
-                  .join(', ') || '—'}
+                {googleMapsUrl ? (
+                  <a
+                    href={googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="supplier-detail-mobile-address-link"
+                    className="md:hidden inline-flex items-start gap-1.5 hover:text-[var(--primary)] break-words"
+                  >
+                    <MapPin className="w-3.5 h-3.5 text-[var(--muted-foreground)] shrink-0 mt-0.5" />
+                    <span>{fullAddress}</span>
+                  </a>
+                ) : (
+                  <span className="md:hidden">{fullAddress || '—'}</span>
+                )}
+                <span className="hidden md:inline">{fullAddress || '—'}</span>
               </dd>
             </div>
 

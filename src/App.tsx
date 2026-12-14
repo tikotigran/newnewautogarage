@@ -25,6 +25,10 @@ import { DemoModeBanner } from './components/DemoModeBanner';
 import { QuickCreateAction, QuickCreateDropdown } from './components/QuickCreateDropdown';
 import { QuickVehiclePickerModal } from './components/QuickVehiclePickerModal';
 import { QuickVehicleExpenseModal } from './components/QuickVehicleExpenseModal';
+import {
+  QuickTaskReminderModal,
+  QuickTaskReminderMode,
+} from './components/QuickTaskReminderModal';
 import { HeaderNotifications } from './components/HeaderNotifications';
 import { HeaderLanguageDropdown } from './components/HeaderLanguageDropdown';
 import { BrandLogo } from './components/BrandLogo';
@@ -201,7 +205,7 @@ import {
 } from './services/auditAndBackupService';
 import { computeEntityFieldDiffs, filterAuditLogsByGarage } from './utils/exportBackup';
 import { createDemoCerfaVehicle } from './utils/cerfa15776';
-import { AlertCircle, ArrowLeft, BarChart3, Car, CheckCircle2, Contact, Eye, EyeOff, Loader2, Menu, Moon, ShieldAlert, Sun } from 'lucide-react';
+import { AlertCircle, ArrowLeft, BellRing, Car, CheckCircle2, Eye, EyeOff, ListChecks, Loader2, Menu, Moon, Receipt, ShieldAlert, Sun } from 'lucide-react';
 import { useI18n } from './i18n/I18nContext';
 import { pickLocalized } from './utils/i18nUtils';
 import { resolveMobileBottomNavItems, resolveMobileHeaderTitle } from './utils/mobileNavUtils';
@@ -212,6 +216,7 @@ import {
 } from './utils/inventoryUtils';
 import {
   getQuickCreateEligibleVehicles,
+  isViewingVehicleDetailView,
   QuickCreateVehicleAction,
   resolveQuickCreateVehicleAction,
 } from './utils/quickCreateUtils';
@@ -460,6 +465,8 @@ export default function App() {
   const [quickVehiclePickerAction, setQuickVehiclePickerAction] =
     useState<QuickCreateVehicleAction | null>(null);
   const [quickExpenseVehicleId, setQuickExpenseVehicleId] = useState<string | null>(null);
+  const [quickTaskReminderModalMode, setQuickTaskReminderModalMode] =
+    useState<QuickTaskReminderMode | null>(null);
   const [cancelSaleTarget, setCancelSaleTarget] = useState<{
     vehicle: Vehicle;
     targetStatus: VehicleStatus;
@@ -2853,10 +2860,15 @@ export default function App() {
     garageName: activeGarageTitle,
     lang,
   });
+  const activeMobileQuickModal: 'task' | 'reminder' | 'expense' | null =
+    quickTaskReminderModalMode ||
+    (quickExpenseVehicleId || quickVehiclePickerAction === 'expenses' ? 'expense' : null);
+
   const mobileBottomNavItems = resolveMobileBottomNavItems({
     activeView,
     editReturnView: editReturnTarget.view,
     mobileSidebarOpen: mobileSidebarOpen || mobileBottomMenuOpen,
+    activeQuickModal: activeMobileQuickModal,
     hasOpenedGarage: hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId),
     canSeeOwnerFinances: canViewOwnerFinances,
     featureFlags: effectiveFeatureFlags,
@@ -3649,17 +3661,19 @@ export default function App() {
         data-testid="mobile-bottom-nav"
         className="md:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-4 h-full max-w-md mx-auto px-1">
+        <div className="grid grid-cols-5 h-full max-w-md mx-auto px-0.5">
           {mobileBottomNavItems.map((item) => {
             const icon =
               item.id === 'inventory' ? (
-                <Car className="w-5 h-5 shrink-0" />
-              ) : item.id === 'contacts' ? (
-                <Contact className="w-5 h-5 shrink-0" />
-              ) : item.id === 'finances' ? (
-                <BarChart3 className="w-5 h-5 shrink-0" />
+                <Car className="w-[18px] h-[18px] shrink-0" />
+              ) : item.id === 'expenses' ? (
+                <Receipt className="w-[18px] h-[18px] shrink-0" />
+              ) : item.id === 'task' ? (
+                <ListChecks className="w-[18px] h-[18px] shrink-0" />
+              ) : item.id === 'reminder' ? (
+                <BellRing className="w-[18px] h-[18px] shrink-0" />
               ) : (
-                <Menu className="w-5 h-5 shrink-0" />
+                <Menu className="w-[18px] h-[18px] shrink-0" />
               );
 
             return (
@@ -3672,15 +3686,30 @@ export default function App() {
                   if (item.disabled) return;
                   if (item.target === 'menu') {
                     setMobileSidebarOpen(false);
+                    setQuickTaskReminderModalMode(null);
                     setMobileBottomMenuOpen((prev) => !prev);
                     return;
                   }
                   setMobileBottomMenuOpen(false);
                   setMobileSidebarOpen(false);
-                  handleSidebarNavigate(item.target);
+                  if (item.target === 'expenses') {
+                    setQuickTaskReminderModalMode(null);
+                    handleQuickCreateAction('expenses');
+                    return;
+                  }
+                  if (item.target === 'task') {
+                    setQuickTaskReminderModalMode('task');
+                    return;
+                  }
+                  if (item.target === 'reminder') {
+                    setQuickTaskReminderModalMode('reminder');
+                    return;
+                  }
+                  setQuickTaskReminderModalMode(null);
+                  handleSidebarNavigate('inventory');
                 }}
                 aria-current={item.active ? 'page' : undefined}
-                className={`relative flex flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors cursor-pointer ${
+                className={`relative min-w-0 flex flex-col items-center justify-center gap-1 px-0 text-[8.5px] min-[360px]:text-[9px] min-[390px]:text-[10px] font-semibold transition-colors cursor-pointer ${
                   item.disabled
                     ? 'opacity-40 cursor-not-allowed text-[var(--muted-foreground)]'
                     : item.active
@@ -3691,11 +3720,13 @@ export default function App() {
                 {item.active && (
                   <span
                     aria-hidden="true"
-                    className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[var(--primary)]"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-7 h-0.5 rounded-full bg-[var(--primary)]"
                   />
                 )}
                 {icon}
-                <span className="truncate max-w-full leading-tight">{item.label}</span>
+                <span className="whitespace-nowrap leading-none tracking-[-0.025em] min-[390px]:tracking-[-0.01em] max-w-full overflow-hidden text-ellipsis">
+                  {item.label}
+                </span>
               </button>
             );
           })}
@@ -3770,6 +3801,29 @@ export default function App() {
         onAddExpense={handleAddQuickExpense}
         onDeleteExpense={handleDeleteQuickExpense}
         onDeleteRepair={handleDeleteQuickRepair}
+      />
+
+      {/* Global Quick Task & Reminder Modal */}
+      <QuickTaskReminderModal
+        mode={quickTaskReminderModalMode}
+        vehicles={activeGarageId ? garageVehicles : vehicles}
+        initialVehicleId={
+          isViewingVehicleDetailView({
+            activeView,
+            selectedVehicle,
+            documentsAlignerMode,
+            isAdminMode,
+          }) && selectedVehicle
+            ? selectedVehicle.id
+            : null
+        }
+        userId={effectiveUserId}
+        activeGarageId={activeGarageId}
+        activeTeamSession={activeTeamSession}
+        onClose={() => setQuickTaskReminderModalMode(null)}
+        onSaved={(result) => {
+          showGlobalToast(result.message);
+        }}
       />
 
       {/* Buyer Info & Sale Closing Modal */}

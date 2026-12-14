@@ -3,6 +3,7 @@ import { AlertTriangle, RotateCcw, X, Loader2 } from 'lucide-react';
 import { Vehicle, VehicleStatus } from '../types/garage';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface CancelSaleConfirmModalProps {
   isOpen: boolean;
@@ -21,6 +22,8 @@ export const CancelSaleConfirmModal: React.FC<CancelSaleConfirmModalProps> = ({
 }) => {
   const { t, lang } = useI18n();
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useBodyScrollLock(isOpen && Boolean(vehicle));
 
   if (!isOpen || !vehicle) return null;
 
@@ -51,9 +54,10 @@ export const CancelSaleConfirmModal: React.FC<CancelSaleConfirmModalProps> = ({
       aria-modal="true"
       aria-labelledby="cancel-sale-modal-title"
       data-testid="cancel-sale-confirm-modal"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isSubmitting) onClose();
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.stopPropagation();
       }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div className="bg-[var(--card)] border border-[var(--ag-expense-color)]/35 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border)] flex items-center justify-between gap-3">

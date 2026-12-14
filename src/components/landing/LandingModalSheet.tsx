@@ -4,6 +4,7 @@ import {
   LandingLegalModalKind,
   validateLandingContactInput,
 } from '../../utils/landingUtils';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 interface LandingModalSheetProps {
   modalKind: LandingLegalModalKind | null;
@@ -25,6 +26,8 @@ export const LandingModalSheet: React.FC<LandingModalSheetProps> = ({
   const [message, setMessage] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
+
+  useBodyScrollLock(Boolean(modalKind));
 
   useEffect(() => {
     if (!modalKind) return;
@@ -73,7 +76,10 @@ export const LandingModalSheet: React.FC<LandingModalSheetProps> = ({
   return (
     <div
       className="fixed inset-0 z-50 bg-neutral-950/65 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.stopPropagation();
+      }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div
         role="dialog"

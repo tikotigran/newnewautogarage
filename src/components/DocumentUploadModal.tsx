@@ -34,6 +34,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { ThemedSelect } from './ThemedSelect';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export interface DocumentUploadPreset {
   category?: GarageDocumentCategory;
@@ -71,6 +72,8 @@ export const DocumentUploadModal: React.FC<DocumentUploadModalProps> = ({
 }) => {
   const { lang, t } = useI18n();
   const [isSaving, setIsSaving] = useState(false);
+
+  useBodyScrollLock(isOpen);
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);

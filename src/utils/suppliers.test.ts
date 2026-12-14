@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSupplierGoogleMapsUrl,
   buildSyncedExpenseFromPurchase,
   buildSyncedRepairTaskFromPurchase,
   buildVehiclePayloadFromPurchase,
@@ -8,6 +9,7 @@ import {
   computeSupplierSummaries,
   filterPurchasesByGarage,
   filterSuppliersByGarage,
+  formatSupplierFullAddress,
   getIdentityDocTypeLabel,
   getSupplierCivilityLabel,
   getSupplierInitials,
@@ -15,6 +17,7 @@ import {
   hasSupplierIdentityDetails,
   inferSupplierMode,
   parseMakeModelFromPurchaseDescription,
+  resolveRetainedSupplierSelection,
   shouldCreateVehicleForPurchase,
   shouldShowVehicleDocumentsForPurchase,
   shouldSyncExpenseForPurchase,
@@ -507,4 +510,45 @@ test('supplier detail helpers compute initials, identity labels, and linked VO v
   );
 });
 
+test('formatSupplierFullAddress and buildSupplierGoogleMapsUrl handle full and empty addresses', () => {
+  assert.equal(formatSupplierFullAddress(null), '');
+  assert.equal(
+    formatSupplierFullAddress({
+      address: '12 Rue de la Paix',
+      postalCode: '75002',
+      city: 'Paris',
+      country: 'France',
+    }),
+    '12 Rue de la Paix, 75002 Paris, France'
+  );
+  assert.equal(
+    buildSupplierGoogleMapsUrl({
+      address: '',
+      postalCode: '',
+      city: '',
+      country: 'France',
+    }),
+    ''
+  );
+  assert.equal(
+    buildSupplierGoogleMapsUrl({
+      address: '12 Rue de la Paix',
+      postalCode: '75002',
+      city: 'Paris',
+      country: 'France',
+    }),
+    'https://www.google.com/maps/search/?api=1&query=12%20Rue%20de%20la%20Paix%2C%2075002%20Paris%2C%20France'
+  );
+});
 
+test('resolveRetainedSupplierSelection never auto-selects the first supplier and clears deleted selections', () => {
+  const summaries = computeSupplierSummaries({
+    suppliers,
+    purchases: [],
+    vehicles: [],
+  });
+  assert.equal(resolveRetainedSupplierSelection(null, summaries), null);
+  assert.equal(resolveRetainedSupplierSelection('sup_private', summaries), 'sup_private');
+  assert.equal(resolveRetainedSupplierSelection('sup_deleted', summaries), null);
+  assert.equal(resolveRetainedSupplierSelection('sup_private', []), null);
+});

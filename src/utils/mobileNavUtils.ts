@@ -1,6 +1,5 @@
 import { FeatureFlagsConfig, TeamPermissions } from '../types/garage';
 import { Language, pickLocalized } from './i18nUtils';
-import { isContactsActiveView } from './sidebarNavUtils';
 
 export interface MobileHeaderTitleParams {
   activeView: string;
@@ -58,8 +57,19 @@ export function resolveMobileHeaderTitle(params: MobileHeaderTitleParams): strin
   }
 }
 
-export type MobileBottomNavTabId = 'inventory' | 'contacts' | 'finances' | 'menu';
-export type MobileBottomNavTarget = 'inventory' | 'clients' | 'analytics' | 'billing' | 'menu';
+export type MobileBottomNavTabId =
+  | 'inventory'
+  | 'expenses'
+  | 'task'
+  | 'reminder'
+  | 'menu';
+
+export type MobileBottomNavTarget =
+  | 'inventory'
+  | 'expenses'
+  | 'task'
+  | 'reminder'
+  | 'menu';
 
 export interface MobileBottomNavItemConfig {
   id: MobileBottomNavTabId;
@@ -73,66 +83,133 @@ export function resolveMobileBottomNavItems(params: {
   activeView: string;
   editReturnView?: string;
   mobileSidebarOpen: boolean;
+  activeQuickModal?: 'task' | 'reminder' | 'expense' | null;
   hasOpenedGarage: boolean;
   canSeeOwnerFinances: boolean;
   featureFlags: Pick<FeatureFlagsConfig, 'expenseAnalytics'>;
-  permissions: Pick<TeamPermissions, 'canCreateDocsAndWarranty'>;
+  permissions: Pick<
+    TeamPermissions,
+    | 'canAddVehicles'
+    | 'canEditAndSellVehicles'
+    | 'canCreateDocsAndWarranty'
+    | 'canUseChecklistAndReminders'
+  >;
   lang: Language;
 }): MobileBottomNavItemConfig[] {
   const {
     activeView,
     editReturnView,
     mobileSidebarOpen,
+    activeQuickModal = null,
     hasOpenedGarage,
     canSeeOwnerFinances,
-    featureFlags,
     permissions,
     lang,
   } = params;
   const L = (fr: string, ru: string, hy: string, ka: string) =>
     pickLocalized(lang, { fr, ru, hy, ka });
 
-  const normalizedView = activeView === 'edit_vehicle' && editReturnView ? editReturnView : activeView;
+  const normalizedView =
+    activeView === 'edit_vehicle' && editReturnView ? editReturnView : activeView;
 
-  const canOpenAnalytics = hasOpenedGarage && featureFlags.expenseAnalytics && canSeeOwnerFinances;
-  const canOpenBilling = hasOpenedGarage && permissions.canCreateDocsAndWarranty;
-  const financesTarget: MobileBottomNavTarget = canOpenAnalytics ? 'analytics' : 'billing';
-  const financesDisabled = !canOpenAnalytics && !canOpenBilling;
+  const canAddExpense =
+    hasOpenedGarage &&
+    (canSeeOwnerFinances ||
+      permissions.canUseChecklistAndReminders ||
+      permissions.canEditAndSellVehicles ||
+      permissions.canAddVehicles);
+
+  const canUseTasksAndReminders =
+    hasOpenedGarage && permissions.canUseChecklistAndReminders;
 
   return [
     {
       id: 'inventory',
       target: 'inventory',
-      label: L('Parc', 'Склад', 'Ավտոպարկ', 'საწყობი'),
+      label: L('Parc', 'Склад', 'Պահեստ', 'საწყობი'),
       active:
         !mobileSidebarOpen &&
+        !activeQuickModal &&
         hasOpenedGarage &&
         (normalizedView === 'desktop' || normalizedView === 'new_vehicle'),
       disabled: !hasOpenedGarage,
     },
     {
-      id: 'contacts',
-      target: 'clients',
-      label: L('Contacts', 'Контакты', 'Կոնտակտներ', 'კონტაქტები'),
-      active: !mobileSidebarOpen && hasOpenedGarage && isContactsActiveView(normalizedView),
-      disabled: !hasOpenedGarage,
+      id: 'expenses',
+      target: 'expenses',
+      label: L('+ Frais', '+ Расход', '+ Ծախս', '+ ხარջი'),
+      active: !mobileSidebarOpen && activeQuickModal === 'expense',
+      disabled: !canAddExpense,
     },
     {
-      id: 'finances',
-      target: financesTarget,
-      label: L('Finances', 'Финансы', 'Ֆինանսներ', 'ფინանսები'),
-      active:
-        !mobileSidebarOpen &&
-        hasOpenedGarage &&
-        (normalizedView === 'analytics' || normalizedView === 'billing'),
-      disabled: financesDisabled,
+      id: 'task',
+      target: 'task',
+      label: L('Tâche', 'Задача', 'Խնդիր', 'დავალება'),
+      active: !mobileSidebarOpen && activeQuickModal === 'task',
+      disabled: !canUseTasksAndReminders,
+    },
+    {
+      id: 'reminder',
+      target: 'reminder',
+      label: L('Rappel', 'Напоминание', 'Հիշեցում', 'შეხსენება'),
+      active: !mobileSidebarOpen && activeQuickModal === 'reminder',
+      disabled: !canUseTasksAndReminders,
     },
     {
       id: 'menu',
       target: 'menu',
-      label: L('Menu', 'Меню', 'Մենյու', 'მენიუ'),
+      label: L('Menu', 'Меню', 'Մենյու', 'მენიու'),
       active: mobileSidebarOpen,
       disabled: false,
     },
   ];
+}
+
+export interface QuickVehicleSelectOption {
+  value: string;
+  label: string;
+}
+
+export function formatQuickVehicleOptionLabel(vehicle: {
+  make?: string | null;
+  model?: string | null;
+  registrationNumber?: string | null;
+}): string {
+  const title = [vehicle.make, vehicle.model]
+    .map((p) => (p || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  const plate = (vehicle.registrationNumber || '').trim();
+  if (title && plate) return `${title} · ${plate}`;
+  if (title) return title;
+  if (plate) return plate;
+  return '—';
+}
+
+export function buildQuickVehicleSelectOptions(
+  vehicles: ReadonlyArray<{
+    id: string;
+    make?: string | null;
+    model?: string | null;
+    registrationNumber?: string | null;
+    status?: string | null;
+  }>,
+  unlinkedLabel: string
+): QuickVehicleSelectOption[] {
+  const active: QuickVehicleSelectOption[] = [];
+  const sold: QuickVehicleSelectOption[] = [];
+
+  for (const v of vehicles) {
+    const option: QuickVehicleSelectOption = {
+      value: v.id,
+      label: formatQuickVehicleOptionLabel(v),
+    };
+    if (v.status === 'sold') {
+      sold.push(option);
+    } else {
+      active.push(option);
+    }
+  }
+
+  return [{ value: '', label: unlinkedLabel }, ...active, ...sold];
 }

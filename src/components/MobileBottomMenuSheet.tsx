@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   Archive,
   Award,
+  BarChart3,
+  BellRing,
   BookOpenCheck,
   Car,
   ChevronDown,
@@ -9,6 +11,7 @@ import {
   ExternalLink,
   FileText,
   Handshake,
+  Receipt,
   Settings,
   ShieldCheck,
   Store,
@@ -24,6 +27,7 @@ import {
   resolveSidebarSectionVisibility,
 } from '../utils/sidebarNavUtils';
 import type { SidebarNavTarget } from './Sidebar';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface MobileBottomMenuSheetProps {
   open: boolean;
@@ -70,10 +74,10 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
     setDocsOpen(isDocsLegalActiveView(activeView));
   }, [open, activeView]);
 
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -91,7 +95,6 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
     document.addEventListener('keydown', onKeyDown);
     mq?.addEventListener?.('change', onBreakpointChange);
     return () => {
-      document.body.style.overflow = prevOverflow;
       document.removeEventListener('keydown', onKeyDown);
       mq?.removeEventListener?.('change', onBreakpointChange);
     };
@@ -190,6 +193,9 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
         : 'text-[var(--ag-sidebar-text)]/80 hover:text-[var(--ag-sidebar-text)] hover:bg-[var(--ag-sidebar-text)]/10 active:bg-[var(--ag-sidebar-text)]/15'
     }`;
 
+  const showAnalytics = hasOpenedGarage && featureFlags.expenseAnalytics && canSeeOwnerFinances;
+  const showBilling = hasOpenedGarage && permissions.canCreateDocsAndWarranty;
+  const showReminders = hasOpenedGarage && permissions.canUseChecklistAndReminders;
   const showExports = sectionVisibility.visibleGearMenuIds.includes('exports');
   const showAdmin = sectionVisibility.visibleGearMenuIds.includes('admin');
   const showSettings = sectionVisibility.visibleGearMenuIds.includes('settings');
@@ -203,7 +209,12 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
       {/* Dimmed Backdrop */}
       <div
         data-testid="mobile-bottom-menu-backdrop"
-        onClick={onClose}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }}
         aria-hidden="true"
         className="ag-backdrop-fade-in fixed inset-0 bg-black/60 backdrop-blur-[2px]"
       />
@@ -214,6 +225,7 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
         aria-modal="true"
         aria-label={menuTitle}
         data-testid="mobile-bottom-menu-sheet"
+        onClick={(e) => e.stopPropagation()}
         className="ag-sheet-slide-up relative z-10 w-full max-h-[84dvh] flex flex-col rounded-t-[20px] border-t border-[var(--ag-sidebar-border)] bg-[var(--ag-sidebar-bg)] text-[var(--ag-sidebar-text)] shadow-2xl"
       >
         {/* Handle + Header */}
@@ -281,6 +293,19 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
             </button>
           )}
 
+          {/* Финансы */}
+          {showAnalytics && (
+            <button
+              type="button"
+              data-testid="mobile-bottom-menu-item-analytics"
+              onClick={() => handleSelect('analytics')}
+              className={rowClass(activeView === 'analytics')}
+            >
+              <BarChart3 className="w-[18px] h-[18px] shrink-0" />
+              <span className="truncate flex-1">{t('navAnalyticsPnl')}</span>
+            </button>
+          )}
+
           {/* Контакты */}
           {sectionVisibility.showContactsGroup && (
             <div className="space-y-1">
@@ -329,6 +354,32 @@ export const MobileBottomMenuSheet: React.FC<MobileBottomMenuSheetProps> = ({
                 </div>
               )}
             </div>
+          )}
+
+          {/* Сметы и счета */}
+          {showBilling && (
+            <button
+              type="button"
+              data-testid="mobile-bottom-menu-item-billing"
+              onClick={() => handleSelect('billing')}
+              className={rowClass(activeView === 'billing')}
+            >
+              <Receipt className="w-[18px] h-[18px] shrink-0" />
+              <span className="truncate flex-1">{t('navBilling')}</span>
+            </button>
+          )}
+
+          {/* Напоминания и календарь */}
+          {showReminders && (
+            <button
+              type="button"
+              data-testid="mobile-bottom-menu-item-reminders"
+              onClick={() => handleSelect('reminders')}
+              className={rowClass(activeView === 'reminders')}
+            >
+              <BellRing className="w-[18px] h-[18px] shrink-0" />
+              <span className="truncate flex-1">{t('navReminders')}</span>
+            </button>
           )}
 
           {/* Документы и закон */}

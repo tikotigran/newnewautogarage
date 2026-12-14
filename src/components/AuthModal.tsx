@@ -46,6 +46,7 @@ import {
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { BrandLogo } from './BrandLogo';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -83,6 +84,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
   const [copiedHost, setCopiedHost] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  useBodyScrollLock(isOpen && variant !== 'page');
 
   useEffect(() => {
     setMode(initialMode);
@@ -635,9 +638,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.stopPropagation();
       }}
+      onClick={(e) => e.stopPropagation()}
     >
       {cardContent}
     </div>

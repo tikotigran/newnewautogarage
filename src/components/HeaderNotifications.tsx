@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Award,
@@ -31,6 +32,8 @@ import {
   countUnreadNotifications,
   WorkspaceNotificationItem,
 } from '../utils/headerUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { computeFloatingMenuCoords } from '../utils/overlayLockUtils';
 
 interface HeaderNotificationsProps {
   vehicles: Vehicle[];
@@ -90,15 +93,43 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
     return [];
   });
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [menuCoords, setMenuCoords] = useState<{ top: number; left: number }>({ top: 64, left: 12 });
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  useBodyScrollLock(isOpen || Boolean(selectedInquiry));
+
+  const updateMenuCoords = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const isMobileViewport = window.innerWidth < 768;
+    if (isMobileViewport) {
+      setMenuCoords({ top: 64, left: 12 });
+      return;
+    }
+    const menuWidth = menuRef.current?.offsetWidth || 384;
+    const menuHeight = menuRef.current?.offsetHeight || 360;
+    const next = computeFloatingMenuCoords({
+      triggerRect: rect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      menuWidth,
+      menuHeight,
+      align: 'right',
+      offset: 8,
+      margin: 12,
+    });
+    setMenuCoords({ top: next.top, left: next.left });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    updateMenuCoords();
+  }, [isOpen, updateMenuCoords]);
 
   useEffect(() => {
     if (!isOpen && !selectedInquiry) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (isOpen && containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (selectedInquiry) {
@@ -108,13 +139,13 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         }
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('resize', updateMenuCoords);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('resize', updateMenuCoords);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, selectedInquiry]);
+  }, [isOpen, selectedInquiry, updateMenuCoords]);
 
   const notifications = useMemo(
     () =>
@@ -271,8 +302,9 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
   const titleLabel = L('Notifications', 'Уведомления', 'Ծանուցումներ', 'შეტყობინებები');
 
   return (
-    <div ref={containerRef} className="relative shrink-0">
+    <div className="relative shrink-0">
       <button
+        ref={triggerRef}
         type="button"
         data-testid="header-notifications-btn"
         aria-label={titleLabel}
@@ -293,13 +325,35 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
         )}
       </button>
 
-      {isOpen && (
-        <div
-          role="dialog"
-          aria-label={titleLabel}
-          data-testid="header-notifications-menu"
-          className="fixed inset-x-3 top-16 md:absolute md:inset-x-auto md:right-0 md:top-auto md:mt-2 w-auto md:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden z-50"
-        >
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <div
+              data-testid="header-notifications-backdrop"
+              aria-hidden="true"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsOpen(false);
+              }}
+              className="fixed inset-0 z-[9990] bg-transparent"
+            />
+            <div
+              ref={menuRef}
+              role="dialog"
+              aria-label={titleLabel}
+              data-testid="header-notifications-menu"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              style={
+                typeof window !== 'undefined' && window.innerWidth >= 768
+                  ? { position: 'fixed', top: menuCoords.top, left: menuCoords.left }
+                  : undefined
+              }
+              className="fixed inset-x-3 top-16 md:inset-x-auto md:w-96 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-[var(--card)] border border-[var(--border)] shadow-2xl overflow-hidden z-[9991]"
+            >
           <div className="px-3.5 py-2.5 border-b border-[var(--border)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-xs font-bold text-[var(--foreground)] truncate">
@@ -401,8 +455,10 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
               })}
             </div>
           )}
-        </div>
-      )}
+            </div>
+          </>,
+          document.body
+        )}
 
       {selectedInquiry && (
         <div
@@ -410,7 +466,6 @@ export const HeaderNotifications: React.FC<HeaderNotificationsProps> = ({
           aria-modal="true"
           data-testid="public-inquiry-detail-modal"
           className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setSelectedInquiry(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}

@@ -973,4 +973,34 @@ export function getSupplierLinkedVehiclesData(params: {
   };
 }
 
+export function formatSupplierFullAddress(
+  supplier?: Pick<Supplier, 'address' | 'postalCode' | 'city' | 'country'> | null
+): string {
+  if (!supplier) return '';
+  const street = (supplier.address || '').trim();
+  const locality = [supplier.postalCode?.trim(), supplier.city?.trim()].filter(Boolean).join(' ');
+  return [street, locality, supplier.country?.trim()].filter(Boolean).join(', ');
+}
 
+export function buildSupplierGoogleMapsUrl(
+  supplier?: Pick<Supplier, 'address' | 'postalCode' | 'city' | 'country'> | null
+): string {
+  if (!supplier) return '';
+  const hasLocationDetails = Boolean(
+    supplier.address?.trim() || supplier.postalCode?.trim() || supplier.city?.trim()
+  );
+  if (!hasLocationDetails) return '';
+  const query = formatSupplierFullAddress(supplier);
+  if (!query) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+export function resolveRetainedSupplierSelection(
+  currentSelectedId: string | null,
+  summaries: ReadonlyArray<Pick<SupplierSummary, 'supplier'>>
+): string | null {
+  if (!currentSelectedId) return null;
+  return summaries.some((s) => s.supplier.id === currentSelectedId)
+    ? currentSelectedId
+    : null;
+}

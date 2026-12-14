@@ -66,6 +66,7 @@ import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { DEFAULT_BRAND_PRIMARY_COLOR } from '../utils/voStatusUtils';
 import { compressImageFileToDataUrl } from '../utils/documentFileHelpers';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {
   arePublicListingsEqualForSync,
   areShowroomSettingsEqual,
@@ -287,6 +288,8 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
   const [isSavingListing, setIsSavingListing] = useState(false);
   const [isUploadingListingPhotos, setIsUploadingListingPhotos] = useState(false);
   const listingPhotoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useBodyScrollLock(isGaragePickerOpen || listingEditor.isOpen);
   const bannerUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
 
@@ -2928,7 +2931,10 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           aria-modal="true"
           data-testid="showroom-garage-picker-modal"
           className="fixed inset-0 z-[95] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          onClick={() => !isPublishingFromGarage && setIsGaragePickerOpen(false)}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) e.stopPropagation();
+          }}
+          onClick={(e) => e.stopPropagation()}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -3517,7 +3523,10 @@ export const ShowroomManagerView: React.FC<ShowroomManagerViewProps> = ({
           aria-modal="true"
           data-testid="listing-editor-modal"
           className="fixed inset-0 z-[95] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          onClick={() => !isSavingListing && setListingEditor((prev) => ({ ...prev, isOpen: false }))}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) e.stopPropagation();
+          }}
+          onClick={(e) => e.stopPropagation()}
         >
           <div
             onClick={(e) => e.stopPropagation()}

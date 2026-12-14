@@ -9,6 +9,7 @@ import {
   QuickCreateVehicleAction,
 } from '../utils/quickCreateUtils';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface QuickVehiclePickerModalProps {
   isOpen: boolean;
@@ -82,6 +83,8 @@ export const QuickVehiclePickerModal: React.FC<QuickVehiclePickerModalProps> = (
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
+  useBodyScrollLock(isOpen && Boolean(action));
+
   useEffect(() => {
     if (!isOpen) return;
     setSearchQuery('');
@@ -142,7 +145,10 @@ export const QuickVehiclePickerModal: React.FC<QuickVehiclePickerModalProps> = (
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) e.stopPropagation();
+      }}
+      onClick={(e) => e.stopPropagation()}
     >
       <div
         role="dialog"

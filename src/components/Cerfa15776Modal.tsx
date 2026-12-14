@@ -60,6 +60,7 @@ import { ThemedSelect } from './ThemedSelect';
 import { pickLocalized } from '../utils/i18nUtils';
 import { useI18n } from '../i18n/I18nContext';
 import { getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 interface Cerfa15776ModalProps {
   isOpen: boolean;
@@ -98,6 +99,7 @@ export const Cerfa15776Modal: React.FC<Cerfa15776ModalProps> = ({
   const { lang } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const isPage = variant === 'page';
+  useBodyScrollLock(isOpen && !isPage);
   const initialTargetGarageId = resolveCerfaTargetGarageId(vehicle, activeGarageId);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);

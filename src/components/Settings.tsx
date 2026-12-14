@@ -105,6 +105,7 @@ import { SignaturePad } from './SignaturePad';
 import { ThemedSelect } from './ThemedSelect';
 import { LocaleDateInput } from './LocaleDateInput';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { formatFrenchDate } from '../utils/cerfa15776';
 import {
   DEFAULT_GARAGE_SETTINGS,
@@ -299,6 +300,8 @@ export const Settings: React.FC<SettingsProps> = ({
   const { lang, t } = useI18n();
   const L = <T,>(fr: T, ru: T, hy: T, ka: T) => pickLocalized(lang, { fr, ru, hy, ka });
   const intlLocale = getIntlLocale(lang);
+
+  useBodyScrollLock(isOpen && variant !== 'page');
 
   const [internalActiveTab, setInternalActiveTab] = useState<SettingsTab>('company');
   const rawActiveTab = controlledActiveTab ?? internalActiveTab;

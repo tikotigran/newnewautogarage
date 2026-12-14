@@ -546,3 +546,40 @@ export function formatBuyerIdentitySummaryFromBuyerOrClient(
     docIssuer: buyer?.identityDocIssuer?.trim() || client?.identityDocIssuer?.trim() || '',
   };
 }
+
+export function sanitizePhoneForTel(phone?: string | null): string {
+  if (!phone || typeof phone !== 'string') return '';
+  const trimmed = phone.trim();
+  if (!trimmed) return '';
+  const hasLeadingPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D+/g, '');
+  if (!digits) return '';
+  return hasLeadingPlus ? `+${digits}` : digits;
+}
+
+export function buildClientGoogleMapsUrl(
+  client?: Pick<
+    Client,
+    | 'address'
+    | 'postalCode'
+    | 'city'
+    | 'country'
+    | 'streetNumber'
+    | 'streetExtension'
+    | 'streetType'
+    | 'streetName'
+  > | null
+): string {
+  if (!client) return '';
+  const hasLocationDetails = Boolean(
+    client.address?.trim() ||
+      client.streetName?.trim() ||
+      client.postalCode?.trim() ||
+      client.city?.trim()
+  );
+  if (!hasLocationDetails) return '';
+  const query = formatClientFullAddress(client);
+  if (!query) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+

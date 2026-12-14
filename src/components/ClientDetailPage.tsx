@@ -12,6 +12,7 @@ import {
   IdCard,
   Mail,
   MapPin,
+  Navigation,
   Phone,
   Receipt,
   StickyNote,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { BillingDocument, Client, Vehicle } from '../types/garage';
 import {
+  buildClientGoogleMapsUrl,
   formatClientDisplayName,
   formatClientFullAddress,
   getClientBillingDocuments,
@@ -27,6 +29,7 @@ import {
   getClientPurchasedVehicles,
   getClientTypeLabel,
   hasClientIdentityDetails,
+  sanitizePhoneForTel,
 } from '../utils/clients';
 import {
   getIdentityDocTypeLabel,
@@ -113,6 +116,8 @@ export const ClientDetailPage: React.FC<ClientDetailPageProps> = ({
 
   const displayName = formatClientDisplayName(client, true) || client.name || '—';
   const fullAddress = formatClientFullAddress(client);
+  const cleanTelPhone = sanitizePhoneForTel(client.phone);
+  const googleMapsUrl = buildClientGoogleMapsUrl(client);
   const initials = getClientInitials(client);
   const hasIdentity = hasClientIdentityDetails(client);
 
@@ -251,10 +256,10 @@ export const ClientDetailPage: React.FC<ClientDetailPageProps> = ({
           type="button"
           data-testid="client-detail-back-top"
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/60 transition cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/60 transition cursor-pointer whitespace-nowrap min-w-0"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
-          <span>
+          <span className="truncate">
             {L(
               'Retour à la liste des clients',
               'Назад к списку клиентов',
@@ -263,7 +268,65 @@ export const ClientDetailPage: React.FC<ClientDetailPageProps> = ({
             )}
           </span>
         </button>
+
+        {/* Mobile-only Edit & Delete icon buttons (< 768px) */}
+        <div className="md:hidden inline-flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="client-detail-mobile-edit-btn"
+            onClick={() => onEditClient(client)}
+            aria-label={L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}
+            title={L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--ag-button-radius)] bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]/60 transition cursor-pointer"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="client-detail-mobile-delete-btn"
+            onClick={() => setConfirmDelete((prev) => !prev)}
+            aria-label={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
+            title={L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-[var(--ag-button-radius)] bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/20 transition cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
+
+      {confirmDelete && (
+        <div
+          data-testid="client-detail-mobile-delete-confirm"
+          className="md:hidden flex items-center justify-between gap-2 px-3 py-2 rounded-[var(--ag-card-radius)] bg-[var(--ag-expense-color)]/10 border border-[var(--ag-expense-color)]/30 text-xs"
+        >
+          <span className="font-semibold text-[var(--ag-expense-color)] truncate">
+            {L(
+              'Supprimer ce client ?',
+              'Удалить клиента?',
+              'Ջնջե՞լ հաճախորդին',
+              'წავშალოთ კლიენტი?'
+            )}
+          </span>
+          <div className="inline-flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              data-testid="client-detail-mobile-confirm-delete-btn"
+              disabled={isDeleting}
+              onClick={() => void handleConfirmDelete()}
+              className="h-7 px-2.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold bg-red-600 text-white hover:bg-red-500 transition cursor-pointer disabled:opacity-60"
+            >
+              {L('Confirmer', 'Удалить', 'Հաստատել', 'წაშლა')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(false)}
+              className="h-7 px-2.5 rounded-[var(--ag-button-radius)] text-[11px] font-semibold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] cursor-pointer"
+            >
+              {t('cancelBtn')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Header Card */}
       <section
@@ -351,14 +414,58 @@ export const ClientDetailPage: React.FC<ClientDetailPageProps> = ({
             </div>
           </div>
 
-          {/* Action Buttons */}
+          {/* Mobile Action Buttons: Call & Route (< 768px only) */}
           <div
-            className={
-              confirmDelete
-                ? 'flex flex-wrap items-center gap-2 w-full sm:w-auto lg:justify-end shrink-0'
-                : 'grid grid-cols-2 sm:flex sm:items-center lg:justify-end gap-2 w-full sm:w-auto shrink-0'
-            }
+            data-testid="client-detail-mobile-actions"
+            className="md:hidden grid grid-cols-2 gap-2.5 w-full"
           >
+            {cleanTelPhone ? (
+              <a
+                href={`tel:${cleanTelPhone}`}
+                data-testid="client-detail-call-btn"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm hover:opacity-95 transition whitespace-nowrap"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>{L('Appeler', 'Позвонить', 'Զանգահարել', 'დარეკვა')}</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                data-testid="client-detail-call-btn"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-50 cursor-not-allowed whitespace-nowrap"
+              >
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span>{L('Appeler', 'Позвонить', 'Զանգահարել', 'დარეკვა')}</span>
+              </button>
+            )}
+
+            {googleMapsUrl ? (
+              <a
+                href={googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="client-detail-route-btn"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)] hover:border-[var(--primary)]/50 transition whitespace-nowrap"
+              >
+                <Navigation className="w-3.5 h-3.5 shrink-0 text-[var(--primary)]" />
+                <span>{L('Itinéraire', 'Маршрут', 'Երթուղի', 'მარშრუტი')}</span>
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                data-testid="client-detail-route-btn"
+                className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] text-[var(--muted-foreground)] border border-[var(--border)] opacity-50 cursor-not-allowed whitespace-nowrap"
+              >
+                <Navigation className="w-3.5 h-3.5 shrink-0" />
+                <span>{L('Itinéraire', 'Маршрут', 'Երթուղի', 'მარშრუტი')}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Desktop Action Buttons (>= 768px unchanged) */}
+          <div className="hidden md:flex md:items-center lg:justify-end gap-2 w-auto shrink-0">
             <button
               type="button"
               data-testid="client-detail-edit-btn"
