@@ -643,6 +643,9 @@
         "id": { "type": "string", "description": "Billing document ID" },
         "userId": { "type": "string", "description": "Owner user UID" },
         "garageId": { "type": "string", "maxLength": 128, "description": "Scoped garage workspace ID" },
+        "emitterGarageId": { "type": "string", "maxLength": 128, "description": "Optional per-document emitter garage ID" },
+        "emitterProfileId": { "type": "string", "maxLength": 128, "description": "Optional per-document emitter business profile ID" },
+        "emitterSnapshot": { "type": "object", "description": "Snapshot of resolved emitter garage details stored on the document" },
         "docNumber": { "type": "string", "maxLength": 40, "description": "Sequential number or Brouillon" },
         "type": { "type": "string", "enum": ["devis", "facture", "odr"], "description": "Document type" },
         "status": {

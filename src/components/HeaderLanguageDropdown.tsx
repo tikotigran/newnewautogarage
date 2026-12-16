@@ -4,7 +4,6 @@ import { Check, ChevronDown, Globe } from 'lucide-react';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { getHeaderLanguageOption, HEADER_LANGUAGE_OPTIONS } from '../utils/headerUtils';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { computeFloatingMenuCoords } from '../utils/overlayLockUtils';
 
 export const HeaderLanguageDropdown: React.FC = () => {
@@ -13,8 +12,6 @@ export const HeaderLanguageDropdown: React.FC = () => {
   const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 56, left: 8 });
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
-
-  useBodyScrollLock(isOpen);
 
   const updateCoords = useCallback(() => {
     const el = triggerRef.current;
@@ -48,9 +45,11 @@ export const HeaderLanguageDropdown: React.FC = () => {
       }
     };
     window.addEventListener('resize', updateCoords);
+    window.addEventListener('scroll', updateCoords, { capture: true, passive: true });
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('resize', updateCoords);
+      window.removeEventListener('scroll', updateCoords, { capture: true });
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, updateCoords]);

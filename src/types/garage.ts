@@ -1142,10 +1142,28 @@ export interface BillingDocumentLine {
   totalTtc: number;
 }
 
+export interface BillingEmitterSnapshot {
+  garageId?: string;
+  profileId?: string;
+  name?: string;
+  street?: string;
+  postalCode?: string;
+  city?: string;
+  country?: string;
+  phone?: string;
+  email?: string;
+  siret?: string;
+  vatNumber?: string;
+  tvaMention?: string;
+}
+
 export interface BillingDocument {
   id: string;
   userId: string;
   garageId?: string;
+  emitterGarageId?: string;
+  emitterProfileId?: string;
+  emitterSnapshot?: BillingEmitterSnapshot;
   docNumber: string;
   type: BillingDocumentType;
   status: BillingDocumentStatus;

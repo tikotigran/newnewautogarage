@@ -3291,6 +3291,7 @@ export default function App() {
               vehicles={activeGarageId ? garageVehicles : vehicles}
               clients={garageClients}
               garageSettings={getGarageSettings(resolvedHeaderGarageId)}
+              garages={garages}
               userId={effectiveUserId}
               userEmail={
                 isEmployee

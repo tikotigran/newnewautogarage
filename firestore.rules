@@ -805,6 +805,23 @@ service cloud.firestore {
                data.totalTva is number && data.totalTva >= 0 &&
                data.totalTtc is number && data.totalTtc >= 0 &&
                optStr(data, 'garageId', 128) &&
+               optStr(data, 'emitterGarageId', 128) &&
+               optStr(data, 'emitterProfileId', 128) &&
+               (!('emitterSnapshot' in data) || (
+                 data.emitterSnapshot is map &&
+                 optStr(data.emitterSnapshot, 'garageId', 128) &&
+                 optStr(data.emitterSnapshot, 'profileId', 128) &&
+                 optStr(data.emitterSnapshot, 'name', 160) &&
+                 optStr(data.emitterSnapshot, 'street', 240) &&
+                 optStr(data.emitterSnapshot, 'postalCode', 20) &&
+                 optStr(data.emitterSnapshot, 'city', 100) &&
+                 optStr(data.emitterSnapshot, 'country', 80) &&
+                 optStr(data.emitterSnapshot, 'phone', 40) &&
+                 optStr(data.emitterSnapshot, 'email', 160) &&
+                 optStr(data.emitterSnapshot, 'siret', 40) &&
+                 optStr(data.emitterSnapshot, 'vatNumber', 60) &&
+                 optStr(data.emitterSnapshot, 'tvaMention', 200)
+               )) &&
                optStr(data, 'docNumber', 40) &&
                optStr(data, 'dueDate', 30) &&
                optStr(data, 'vehicleId', 128) &&

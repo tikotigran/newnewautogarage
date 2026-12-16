@@ -17,6 +17,7 @@ import {
   BillingDocumentLine,
   BillingDocumentStatus,
   BillingDocumentType,
+  BillingEmitterSnapshot,
   BillingLaborRateTier,
   Client,
   ClientType,
@@ -185,6 +186,9 @@ export interface SaveBillingDocumentInput {
   id?: string;
   userId: string;
   garageId?: string;
+  emitterGarageId?: string;
+  emitterProfileId?: string;
+  emitterSnapshot?: BillingEmitterSnapshot;
   docNumber?: string;
   type: BillingDocumentType;
   status: BillingDocumentStatus;
@@ -253,10 +257,33 @@ export async function saveBillingDocument(
     ? getLocalList<BillingDocument>(LOCAL_BILLING_DOCS_KEY).find((d) => d.id === id)
     : undefined;
 
+  const cleanEmitterSnapshot = input.emitterSnapshot
+    ? stripUndefined({
+        garageId: clampString(input.emitterSnapshot.garageId, 128),
+        profileId: clampString(input.emitterSnapshot.profileId, 128),
+        name: clampString(input.emitterSnapshot.name, 160),
+        street: clampString(input.emitterSnapshot.street, 240),
+        postalCode: clampString(input.emitterSnapshot.postalCode, 20),
+        city: clampString(input.emitterSnapshot.city, 100),
+        country: clampString(input.emitterSnapshot.country, 80),
+        phone: clampString(input.emitterSnapshot.phone, 40),
+        email: clampString(input.emitterSnapshot.email, 160),
+        siret: clampString(input.emitterSnapshot.siret, 40),
+        vatNumber: clampString(input.emitterSnapshot.vatNumber, 60),
+        tvaMention: clampString(input.emitterSnapshot.tvaMention, 200),
+      })
+    : undefined;
+
   const docRecord: BillingDocument = stripUndefined({
     id,
     userId: input.userId,
     garageId: clampString(input.garageId, 128) || DEFAULT_GARAGE_ID,
+    emitterGarageId: clampString(input.emitterGarageId, 128),
+    emitterProfileId: clampString(input.emitterProfileId, 128),
+    emitterSnapshot:
+      cleanEmitterSnapshot && Object.keys(cleanEmitterSnapshot).length > 0
+        ? cleanEmitterSnapshot
+        : undefined,
     docNumber: resolvedDocNumber.slice(0, 40),
     type: input.type,
     status: input.status,

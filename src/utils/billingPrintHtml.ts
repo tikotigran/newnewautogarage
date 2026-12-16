@@ -1,7 +1,7 @@
-import { BillingDocument, GarageSettings } from '../types/garage';
+import { BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro } from './finance';
-import { computeUnitTtcFromHt } from './billing';
+import { computeUnitTtcFromHt, resolveBillingEmitter } from './billing';
 
 function escapeHtml(value: string): string {
   return value
@@ -52,24 +52,24 @@ function isSafeImageDataUrl(dataUrl?: string): boolean {
 export function buildBillingPrintHtml(
   billingDoc: BillingDocument,
   garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS,
-  options: { autoPrint?: boolean } = {}
+  options: {
+    autoPrint?: boolean;
+    garages?: GarageWorkspace[];
+    settingsByGarageId?: Record<string, GarageSettings>;
+  } = {}
 ): string {
   const autoPrint = options.autoPrint !== false;
-  const pro = garageSettings.businessProfiles?.[0] || garageSettings.proProfile;
-  const sellerName = (pro?.name || garageSettings.name || 'AutoGarage Manager').trim();
-  const sellerStreet = [
-    pro?.streetNumber ?? garageSettings.streetNumber,
-    pro?.streetExtension ?? garageSettings.streetExtension,
-    pro?.streetType ?? garageSettings.streetType,
-    pro?.streetName ?? garageSettings.streetName,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const sellerCityLine = `${pro?.postalCode ?? garageSettings.postalCode ?? ''} ${pro?.city ?? garageSettings.city ?? ''}`.trim();
-  const sellerSiret = (pro?.siret || garageSettings.siret || '').trim();
-  const sellerVat = (pro?.vatNumber || garageSettings.vatNumber || '').trim();
-  const sellerPhone = (pro?.phone || garageSettings.phone || '').trim();
-  const sellerEmail = (pro?.email || garageSettings.email || '').trim();
+  const emitter = resolveBillingEmitter(billingDoc, garageSettings, {
+    garages: options.garages,
+    settingsByGarageId: options.settingsByGarageId,
+  });
+  const sellerName = emitter.name;
+  const sellerStreet = emitter.street;
+  const sellerCityLine = emitter.cityLine;
+  const sellerSiret = emitter.siret;
+  const sellerVat = emitter.vatNumber;
+  const sellerPhone = emitter.phone;
+  const sellerEmail = emitter.email;
 
   const docHeading =
     billingDoc.type === 'facture'
@@ -94,8 +94,8 @@ export function buildBillingPrintHtml(
       ? ((billingDoc.totalTva / nonSivHt) * 100).toFixed(1).replace('.', ',')
       : '0,0';
 
-  const logoHtml = isSafeImageDataUrl(garageSettings.logoDataUrl)
-    ? `<img src="${escapeHtml(garageSettings.logoDataUrl!.trim())}" alt="${escapeHtml(sellerName)}" class="logo" />`
+  const logoHtml = isSafeImageDataUrl(emitter.logoDataUrl)
+    ? `<img src="${escapeHtml(emitter.logoDataUrl!.trim())}" alt="${escapeHtml(sellerName)}" class="logo" />`
     : `<div class="monogram">${escapeHtml(sellerName.slice(0, 2).toUpperCase())}</div>`;
 
   const rowsHtml =
@@ -121,10 +121,10 @@ export function buildBillingPrintHtml(
           })
           .join('');
 
-  const signatureHtml = isSafeImageDataUrl(garageSettings.signatureDataUrl)
+  const signatureHtml = isSafeImageDataUrl(emitter.signatureDataUrl)
     ? `<div class="sig-box">
          <div class="section-label">CACHET / SIGNATURE</div>
-         <img src="${escapeHtml(garageSettings.signatureDataUrl!.trim())}" alt="Signature" class="sig-img" />
+         <img src="${escapeHtml(emitter.signatureDataUrl!.trim())}" alt="Signature" class="sig-img" />
        </div>`
     : '';
 
@@ -133,8 +133,8 @@ export function buildBillingPrintHtml(
     sellerSiret ? `SIRET ${sellerSiret}` : '',
     sellerVat
       ? `TVA ${sellerVat}`
-      : billingDoc.totalTva === 0 && garageSettings.tvaMention
-      ? garageSettings.tvaMention
+      : billingDoc.totalTva === 0 && emitter.tvaMention
+      ? emitter.tvaMention
       : '',
     'Document généré par AutoGarage Manager',
   ]
@@ -316,10 +316,15 @@ export function buildBillingPrintHtml(
         ${sellerPhone ? `<div class="muted-line">Tel : ${escapeHtml(sellerPhone)}</div>` : ''}
         ${sellerEmail ? `<div class="muted-line">${escapeHtml(sellerEmail)}</div>` : ''}
         ${
-          sellerSiret
-            ? `<div class="muted-line">SIRET : ${escapeHtml(sellerSiret)}${
-                sellerVat ? ` · TVA : ${escapeHtml(sellerVat)}` : ''
-              }</div>`
+          sellerSiret || sellerVat
+            ? `<div class="muted-line">${escapeHtml(
+                [
+                  sellerSiret ? `SIRET : ${sellerSiret}` : '',
+                  sellerVat ? `TVA : ${sellerVat}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              )}</div>`
             : ''
         }
       </div>

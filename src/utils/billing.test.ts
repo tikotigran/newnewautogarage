@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBillingCompanyProfileOptions,
+  buildBillingEmitterSnapshot,
   buildConvertedFactureDraft,
   computeBillingDocumentTotals,
   computeBillingLedgerKpis,
@@ -9,13 +11,18 @@ import {
   computeDueDate,
   computeUnitHtFromTtc,
   computeUnitTtcFromHt,
+  decodeBillingEmitterOptionKey,
   filterBillingDocuments,
   filterCatalogItems,
   generateNextBillingNumber,
   parseBillingDecimal,
+  resolveBillingEmitter,
+  resolveBillingEmitterForVehicle,
 } from './billing';
 import { buildBillingPrintHtml } from './billingPrintHtml';
-import { BillingCatalogItem, BillingDocument } from '../types/garage';
+import { buildBillingDocumentPdfBlob } from './billingPdf';
+import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
+import { BillingCatalogItem, BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 
 test('unit HT <-> TTC conversions round accurately', () => {
   assert.equal(computeUnitTtcFromHt(100, 20), 120);
@@ -410,4 +417,362 @@ test('buildBillingPrintHtml renders clean 9-column A4 HTML, escapes unsafe text,
   assert.ok(html.includes('window.print()'));
   assert.ok(html.includes('@media print'));
 });
+
+test('resolveBillingEmitter uses default/selected business profile, skips empty proProfile strings, and isolates per-document emitterGarageId', () => {
+  const activeSettings: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'garage_a',
+    name: 'Active Garage A',
+    siret: '11111111111111',
+    vatNumber: 'FR11111111111',
+    streetNumber: '1',
+    streetName: 'Rue Alpha',
+    postalCode: '75001',
+    city: 'Paris',
+    phone: '0101010101',
+    email: 'a@garage.fr',
+    logoDataUrl: 'data:image/png;base64,AAAA',
+    proProfile: {
+      name: '',
+      lastName: '',
+      firstName: '',
+      sex: '',
+      siret: '',
+      streetNumber: '',
+      streetExtension: '',
+      streetType: '',
+      streetName: '',
+      postalCode: '',
+      city: '',
+      country: '',
+      phone: '',
+      email: '',
+      legalForm: '',
+      tvaMention: '',
+      vatNumber: '',
+      iban: '',
+    },
+  };
+
+  const garageBSettings: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'garage_b',
+    name: 'Garage Lyon Sud',
+    siret: '99988877766655',
+    vatNumber: 'FR99988877766',
+    tvaMention: 'TVA 20% incluse',
+    streetNumber: '42',
+    streetType: 'Avenue',
+    streetName: 'Jean Jaurès',
+    postalCode: '69007',
+    city: 'Lyon',
+    phone: '0472000000',
+    email: 'lyon@atelier-sud.fr',
+    proProfile: {
+      name: '',
+      lastName: '',
+      firstName: '',
+      sex: '',
+      siret: '',
+      streetNumber: '',
+      streetExtension: '',
+      streetType: '',
+      streetName: '',
+      postalCode: '',
+      city: '',
+      country: '',
+      phone: '',
+      email: '',
+      legalForm: '',
+      tvaMention: '',
+      vatNumber: '',
+      iban: '',
+    },
+    businessProfiles: [
+      {
+        id: 'prof_secondary',
+        label: 'Atelier Secondaire',
+        isDefault: false,
+        name: 'Atelier Secondaire SAS',
+        lastName: '',
+        firstName: '',
+        sex: '',
+        siret: '22233344455566',
+        streetNumber: '5',
+        streetExtension: '',
+        streetType: 'Rue',
+        streetName: 'Victor Hugo',
+        postalCode: '69002',
+        city: 'Lyon',
+        country: 'France',
+        phone: '0472111111',
+        email: 'secondaire@atelier-sud.fr',
+        legalForm: 'SAS',
+        tvaMention: 'TVA 20%',
+        vatNumber: 'FR22233344455',
+        iban: '',
+      },
+      {
+        id: 'prof_default',
+        label: 'Principal',
+        isDefault: true,
+        name: '',
+        lastName: '',
+        firstName: '',
+        sex: '',
+        siret: '',
+        streetNumber: '',
+        streetExtension: '',
+        streetType: '',
+        streetName: '',
+        postalCode: '',
+        city: '',
+        country: '',
+        phone: '',
+        email: '',
+        legalForm: '',
+        tvaMention: '',
+        vatNumber: '',
+        iban: '',
+      },
+    ],
+  };
+
+  const garages: GarageWorkspace[] = [
+    {
+      id: 'garage_a',
+      userId: 'u1',
+      entityType: 'morale',
+      name: 'Active Garage A',
+      city: 'Paris',
+      siret: '11111111111111',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'garage_b',
+      userId: 'u1',
+      entityType: 'morale',
+      name: 'Garage Lyon Sud',
+      city: 'Lyon',
+      siret: '99988877766655',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+
+  // 1. Default profile with empty strings falls back cleanly to garageB flat settings without leaking garageA logo
+  const resolvedBDefault = resolveBillingEmitter(
+    { garageId: 'garage_a', emitterGarageId: 'garage_b' },
+    activeSettings,
+    { garages, settingsByGarageId: { garage_a: activeSettings, garage_b: garageBSettings } }
+  );
+  assert.equal(resolvedBDefault.name, 'Garage Lyon Sud');
+  assert.equal(resolvedBDefault.street, '42 Avenue Jean Jaurès');
+  assert.equal(resolvedBDefault.cityLine, '69007 Lyon');
+  assert.equal(resolvedBDefault.siret, '99988877766655');
+  assert.equal(resolvedBDefault.vatNumber, 'FR99988877766');
+  assert.equal(resolvedBDefault.phone, '0472000000');
+  assert.equal(resolvedBDefault.email, 'lyon@atelier-sud.fr');
+  assert.equal(resolvedBDefault.logoDataUrl, undefined);
+
+  // 2. Selecting specific emitterProfileId resolves that profile instead of [0] or default
+  const resolvedBSecondary = resolveBillingEmitter(
+    { garageId: 'garage_a', emitterGarageId: 'garage_b', emitterProfileId: 'prof_secondary' },
+    activeSettings,
+    { garages, settingsByGarageId: { garage_a: activeSettings, garage_b: garageBSettings } }
+  );
+  assert.equal(resolvedBSecondary.name, 'Atelier Secondaire SAS');
+  assert.equal(resolvedBSecondary.siret, '22233344455566');
+  assert.equal(resolvedBSecondary.email, 'secondaire@atelier-sud.fr');
+
+  // 3. Never injects hardcoded AutoGarage Manager / AMGARAGE when empty
+  const resolvedEmpty = resolveBillingEmitter(null, { ...DEFAULT_GARAGE_SETTINGS, name: '' });
+  assert.equal(resolvedEmpty.name, 'Garage');
+  assert.ok(!resolvedEmpty.name.includes('AutoGarage Manager'));
+  assert.ok(!resolvedEmpty.name.includes('AMGARAGE'));
+
+  // 4. Print HTML and PDF render selected emitter garage details even when workspace active garage differs
+  const doc: BillingDocument = {
+    id: 'f_emit_b',
+    userId: 'u1',
+    garageId: 'garage_a',
+    emitterGarageId: 'garage_b',
+    emitterProfileId: 'prof_default',
+    emitterSnapshot: buildBillingEmitterSnapshot(resolvedBDefault),
+    docNumber: '20260099',
+    type: 'facture',
+    status: 'issued',
+    issueDate: '2026-12-05',
+    clientType: 'individual',
+    clientName: 'Paul Durand',
+    lines: [],
+    partsHt: 0,
+    laborHt: 0,
+    forfaitsHt: 0,
+    sivTotal: 0,
+    totalHt: 0,
+    totalTva: 0,
+    totalTtc: 0,
+    createdAt: '2026-12-05T10:00:00Z',
+    updatedAt: '2026-12-05T10:00:00Z',
+  };
+
+  const printHtml = buildBillingPrintHtml(doc, activeSettings, {
+    garages,
+    settingsByGarageId: { garage_a: activeSettings, garage_b: garageBSettings },
+  });
+  assert.ok(printHtml.includes('Garage Lyon Sud'));
+  assert.ok(printHtml.includes('42 Avenue Jean Jaurès'));
+  assert.ok(printHtml.includes('69007 Lyon'));
+  assert.ok(printHtml.includes('99988877766655'));
+  assert.ok(printHtml.includes('FR99988877766'));
+  assert.ok(!printHtml.includes('Active Garage A'));
+
+  const { blob } = buildBillingDocumentPdfBlob(doc, activeSettings, {
+    garages,
+    settingsByGarageId: { garage_a: activeSettings, garage_b: garageBSettings },
+  });
+  assert.ok(blob.size > 500);
+
+  // 5. buildConvertedFactureDraft preserves per-document emitter choice and snapshot
+  const converted = buildConvertedFactureDraft(
+    { ...doc, id: 'd_emit_b', type: 'devis', status: 'accepted', docNumber: '20260098' },
+    [doc],
+    30
+  );
+  assert.equal(converted.emitterGarageId, 'garage_b');
+  assert.equal(converted.emitterProfileId, 'prof_default');
+  assert.equal(converted.emitterSnapshot?.name, 'Garage Lyon Sud');
+});
+
+test('buildBillingCompanyProfileOptions & resolveBillingEmitterForVehicle auto-match vehicle sellerProfileId and isolate secondary profiles', () => {
+  const settingsAlpha: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'g_alpha',
+    name: 'Garage Alpha Primary',
+    siret: '11111111111111',
+    vatNumber: 'FR11111111111',
+    streetNumber: '1',
+    streetName: 'Rue Alpha',
+    postalCode: '75001',
+    city: 'Paris',
+    businessProfiles: [
+      {
+        id: 'biz_main',
+        label: 'Principal',
+        isDefault: true,
+        name: 'Garage Alpha Primary',
+        siret: '11111111111111',
+        vatNumber: 'FR11111111111',
+        streetNumber: '1',
+        streetName: 'Rue Alpha',
+        postalCode: '75001',
+        city: 'Paris',
+        phone: '0101010101',
+        email: 'alpha@garage.fr',
+      },
+      {
+        id: 'biz_micro',
+        label: 'Auto Micro',
+        isDefault: false,
+        name: 'Alpha Micro Services',
+        siret: '22222222222222',
+        vatNumber: '', // intentionally no VAT number on micro profile
+        streetNumber: '9',
+        streetName: 'Rue Micro',
+        postalCode: '75002',
+        city: 'Paris',
+        phone: '0102020202',
+        email: 'micro@garage.fr',
+        tvaMention: 'TVA non applicable, art. 293 B du CGI',
+      },
+    ],
+  };
+
+  const settingsBeta: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'g_beta',
+    name: 'Beta Auto Lyon',
+    siret: '33333333333333',
+    businessProfiles: [
+      {
+        id: 'biz_beta',
+        label: 'Principal',
+        isDefault: true,
+        name: 'Beta Auto Lyon',
+        siret: '33333333333333',
+        vatNumber: 'FR33333333333',
+        streetNumber: '5',
+        streetName: 'Rue Beta',
+        postalCode: '69001',
+        city: 'Lyon',
+        phone: '0400000000',
+        email: 'beta@garage.fr',
+      },
+    ],
+  };
+
+  const garages: GarageWorkspace[] = [
+    { id: 'g_alpha', userId: 'u1', entityType: 'morale', name: 'Garage Alpha Primary', createdAt: '', updatedAt: '' },
+    { id: 'g_beta', userId: 'u1', entityType: 'morale', name: 'Beta Auto Lyon', createdAt: '', updatedAt: '' },
+  ];
+  const settingsByGarageId = { g_alpha: settingsAlpha, g_beta: settingsBeta };
+
+  // 1. Options include all company profiles in a single flat list
+  const opts = buildBillingCompanyProfileOptions({
+    activeGarageId: 'g_alpha',
+    fallbackSettings: settingsAlpha,
+    garages,
+    settingsByGarageId,
+    defaultTag: 'осн.',
+  });
+  assert.equal(opts.length, 3);
+  assert.deepEqual(decodeBillingEmitterOptionKey(opts[0].key), { garageId: 'g_alpha', profileId: 'biz_main' });
+  assert.deepEqual(decodeBillingEmitterOptionKey(opts[1].key), { garageId: 'g_alpha', profileId: 'biz_micro' });
+  assert.deepEqual(decodeBillingEmitterOptionKey(opts[2].key), { garageId: 'g_beta', profileId: 'biz_beta' });
+  assert.ok(opts[0].label.includes('осн.'));
+
+  // 2. Vehicle without sellerProfileId -> defaults to active garage primary company profile
+  const noVehicleMatch = resolveBillingEmitterForVehicle(null, {
+    activeGarageId: 'g_alpha',
+    fallbackSettings: settingsAlpha,
+    garages,
+    settingsByGarageId,
+  });
+  assert.deepEqual(noVehicleMatch, { garageId: 'g_alpha', profileId: 'biz_main' });
+
+  // 3. Vehicle added under biz_micro -> auto-selects biz_micro
+  const microVehicleMatch = resolveBillingEmitterForVehicle(
+    { garageId: 'g_alpha', sellerProfileId: 'biz_micro' },
+    { activeGarageId: 'g_alpha', fallbackSettings: settingsAlpha, garages, settingsByGarageId }
+  );
+  assert.deepEqual(microVehicleMatch, { garageId: 'g_alpha', profileId: 'biz_micro' });
+
+  // 4. Vehicle added under g_beta -> auto-selects g_beta::biz_beta
+  const betaVehicleMatch = resolveBillingEmitterForVehicle(
+    { garageId: 'g_beta', sellerProfileId: 'biz_beta' },
+    { activeGarageId: 'g_alpha', fallbackSettings: settingsAlpha, garages, settingsByGarageId }
+  );
+  assert.deepEqual(betaVehicleMatch, { garageId: 'g_beta', profileId: 'biz_beta' });
+
+  // 5. Vehicle added as personal (pers_1 not in businessProfiles) -> falls back to default company profile
+  const personalVehicleFallback = resolveBillingEmitterForVehicle(
+    { garageId: 'g_alpha', sellerProfileId: 'pers_1' },
+    { activeGarageId: 'g_alpha', fallbackSettings: settingsAlpha, garages, settingsByGarageId }
+  );
+  assert.deepEqual(personalVehicleFallback, { garageId: 'g_alpha', profileId: 'biz_main' });
+
+  // 6. Secondary business profile does NOT bleed primary VAT number from flat matchedSettings
+  const resolvedMicro = resolveBillingEmitter(
+    { garageId: 'g_alpha', emitterGarageId: 'g_alpha', emitterProfileId: 'biz_micro' },
+    settingsAlpha,
+    { garages, settingsByGarageId }
+  );
+  assert.equal(resolvedMicro.name, 'Alpha Micro Services');
+  assert.equal(resolvedMicro.siret, '22222222222222');
+  assert.equal(resolvedMicro.vatNumber, '');
+  assert.equal(resolvedMicro.tvaMention, 'TVA non applicable, art. 293 B du CGI');
+});
+
 

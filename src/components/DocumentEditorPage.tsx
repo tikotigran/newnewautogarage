@@ -33,15 +33,20 @@ import {
   Client,
   ClientType,
   GarageSettings,
+  GarageWorkspace,
   PurchasePaymentMethod,
   Vehicle,
 } from '../types/garage';
 import {
+  buildBillingCompanyProfileOptions,
+  buildBillingEmitterSnapshot,
   computeBillingDocumentTotals,
   computeBillingLineAmounts,
   computeDueDate,
   computeUnitHtFromTtc,
   computeUnitTtcFromHt,
+  decodeBillingEmitterOptionKey,
+  encodeBillingEmitterOptionKey,
   generateNextBillingNumber,
   getAllowedStatusesForBillingType,
   getBillingCatalogShortBadge,
@@ -53,9 +58,12 @@ import {
   getBillingTypeLabel,
   getDefaultStatusForBillingType,
   parseBillingDecimal,
+  resolveBillingEmitter,
+  resolveBillingEmitterForVehicle,
   resolveBillingLaborRates,
   resolveDefaultVatForSettings,
 } from '../utils/billing';
+import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import {
   convertBillingDocumentToFacture,
   saveBillingDocument,
@@ -78,6 +86,9 @@ interface DocumentEditorPageProps {
   vehicles: Vehicle[];
   clients: Client[];
   garageSettings: GarageSettings;
+  garages?: GarageWorkspace[];
+  settingsByGarageId?: Record<string, GarageSettings>;
+  onEnsureGarageSettings?: (garageId: string) => Promise<void> | void;
   userId: string;
   userEmail?: string | null;
   activeGarageId: string | null;
@@ -186,6 +197,9 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
   vehicles = [],
   clients,
   garageSettings,
+  garages = [],
+  settingsByGarageId,
+  onEnsureGarageSettings,
   userId,
   userEmail,
   activeGarageId,
@@ -256,8 +270,168 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       ? String(initialDoc.vehicleMileage)
       : ''
   );
-  const [selectedStockVehicleId, setSelectedStockVehicleId] = useState<string>('');
+  const [selectedStockVehicleId, setSelectedStockVehicleId] = useState<string>(
+    () => initialDoc?.vehicleId || ''
+  );
   const [showVehiclePanel, setShowVehiclePanel] = useState<boolean>(true);
+  const [showGaragePanel, setShowGaragePanel] = useState<boolean>(true);
+  const [showClientPanel, setShowClientPanel] = useState<boolean>(true);
+
+  // Per-document emitter company profile (never changes global activeGarageId/settings)
+  const hasExplicitSavedEmitter = Boolean(
+    initialDoc?.emitterProfileId?.trim() || initialDoc?.emitterGarageId?.trim()
+  );
+  const hasManualProfileOverrideRef = useRef<boolean>(hasExplicitSavedEmitter);
+
+  const initialVehicleMatch = initialDoc?.vehicleId
+    ? vehicles.find((v) => v.id === initialDoc.vehicleId)
+    : undefined;
+
+  const initialAutoEmitter = useMemo(
+    () =>
+      resolveBillingEmitterForVehicle(initialVehicleMatch, {
+        activeGarageId,
+        fallbackSettings: garageSettings,
+        garages,
+        settingsByGarageId,
+      }),
+    // Only used for initial state bootstrap
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const [emitterGarageId, setEmitterGarageId] = useState<string>(() => {
+    if (hasExplicitSavedEmitter) {
+      return (
+        initialDoc?.emitterGarageId?.trim() ||
+        initialDoc?.garageId?.trim() ||
+        activeGarageId?.trim() ||
+        garages[0]?.id ||
+        garageSettings.garageId ||
+        DEFAULT_GARAGE_ID
+      );
+    }
+    return initialAutoEmitter.garageId;
+  });
+
+  const [emitterProfileId, setEmitterProfileId] = useState<string>(() => {
+    if (hasExplicitSavedEmitter) {
+      return initialDoc?.emitterProfileId?.trim() || '';
+    }
+    return initialAutoEmitter.profileId;
+  });
+
+  const selectedStockVehicle = useMemo(
+    () =>
+      selectedStockVehicleId
+        ? vehicles.find((v) => v.id === selectedStockVehicleId)
+        : undefined,
+    [selectedStockVehicleId, vehicles]
+  );
+
+  // Keep default/vehicle-matched profile synced if cloud settings hydrate before user picks manually
+  useEffect(() => {
+    if (hasManualProfileOverrideRef.current || hasExplicitSavedEmitter) return;
+    const auto = resolveBillingEmitterForVehicle(selectedStockVehicle, {
+      activeGarageId,
+      fallbackSettings: garageSettings,
+      garages,
+      settingsByGarageId,
+    });
+    if (auto.garageId && auto.garageId !== emitterGarageId) {
+      setEmitterGarageId(auto.garageId);
+    }
+    if (auto.profileId !== emitterProfileId) {
+      setEmitterProfileId(auto.profileId);
+    }
+  }, [
+    activeGarageId,
+    emitterGarageId,
+    emitterProfileId,
+    garageSettings,
+    garages,
+    hasExplicitSavedEmitter,
+    selectedStockVehicle,
+    settingsByGarageId,
+  ]);
+
+  useEffect(() => {
+    if (emitterGarageId) {
+      void onEnsureGarageSettings?.(emitterGarageId);
+    }
+  }, [emitterGarageId, onEnsureGarageSettings]);
+
+  const emitterContextOptions = useMemo(
+    () => ({
+      garages,
+      settingsByGarageId,
+      overrideGarageId: emitterGarageId,
+      overrideProfileId: emitterProfileId || undefined,
+    }),
+    [garages, settingsByGarageId, emitterGarageId, emitterProfileId]
+  );
+
+  const resolvedEmitter = useMemo(
+    () =>
+      resolveBillingEmitter(
+        {
+          garageId: initialDoc?.garageId || activeGarageId || undefined,
+          emitterGarageId,
+          emitterProfileId: emitterProfileId || undefined,
+          emitterSnapshot: initialDoc?.emitterSnapshot,
+        },
+        garageSettings,
+        emitterContextOptions
+      ),
+    [
+      initialDoc?.garageId,
+      initialDoc?.emitterSnapshot,
+      activeGarageId,
+      emitterGarageId,
+      emitterProfileId,
+      garageSettings,
+      emitterContextOptions,
+    ]
+  );
+
+  const companyProfileOptions = useMemo(
+    () =>
+      buildBillingCompanyProfileOptions({
+        activeGarageId,
+        fallbackSettings: garageSettings,
+        garages,
+        settingsByGarageId,
+        defaultTag: L('par défaut', 'осн.', 'հիմն.', 'ძիր.'),
+      }),
+    [activeGarageId, garageSettings, garages, settingsByGarageId, lang]
+  );
+
+  const selectedCompanyProfileKey = useMemo(() => {
+    const exactKey = encodeBillingEmitterOptionKey(
+      emitterGarageId,
+      emitterProfileId || resolvedEmitter.profileId || ''
+    );
+    if (companyProfileOptions.some((o) => o.key === exactKey)) {
+      return exactKey;
+    }
+    const byGarage = companyProfileOptions.find((o) => o.garageId === emitterGarageId);
+    return byGarage?.key || exactKey;
+  }, [companyProfileOptions, emitterGarageId, emitterProfileId, resolvedEmitter.profileId]);
+
+  const emitterCompanyProfileSelectOptions = useMemo(() => {
+    const opts = companyProfileOptions.map((o) => ({
+      value: o.key,
+      label: o.label,
+    }));
+    if (selectedCompanyProfileKey && !opts.some((o) => o.value === selectedCompanyProfileKey)) {
+      const meta = [resolvedEmitter.siret, resolvedEmitter.city].filter(Boolean).join(' · ');
+      opts.unshift({
+        value: selectedCompanyProfileKey,
+        label: meta ? `${resolvedEmitter.name} · ${meta}` : resolvedEmitter.name,
+      });
+    }
+    return opts;
+  }, [companyProfileOptions, selectedCompanyProfileKey, resolvedEmitter.name, resolvedEmitter.siret, resolvedEmitter.city]);
 
   // Client state
   const [clientId, setClientId] = useState<string>(initialDoc?.clientId || '');
@@ -407,11 +581,33 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
     setVehiclePlate('');
     setVehicleVin('');
     setVehicleMileage('');
+    if (!hasManualProfileOverrideRef.current) {
+      const primary = resolveBillingEmitterForVehicle(null, {
+        activeGarageId,
+        fallbackSettings: garageSettings,
+        garages,
+        settingsByGarageId,
+      });
+      setEmitterGarageId(primary.garageId);
+      setEmitterProfileId(primary.profileId);
+    }
   };
 
   const handleSelectStockVehicle = (vehicleId: string) => {
     setSelectedStockVehicleId(vehicleId);
-    if (!vehicleId) return;
+    if (!vehicleId) {
+      if (!hasManualProfileOverrideRef.current) {
+        const primary = resolveBillingEmitterForVehicle(null, {
+          activeGarageId,
+          fallbackSettings: garageSettings,
+          garages,
+          settingsByGarageId,
+        });
+        setEmitterGarageId(primary.garageId);
+        setEmitterProfileId(primary.profileId);
+      }
+      return;
+    }
     const chosen = vehicles.find((v) => v.id === vehicleId);
     if (!chosen) return;
     setVehicleMake(chosen.make || '');
@@ -421,6 +617,18 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
     setVehicleMileage(
       chosen.mileage !== undefined && chosen.mileage !== null ? String(chosen.mileage) : ''
     );
+    hasManualProfileOverrideRef.current = false;
+    const autoProfile = resolveBillingEmitterForVehicle(chosen, {
+      activeGarageId,
+      fallbackSettings: garageSettings,
+      garages,
+      settingsByGarageId,
+    });
+    setEmitterGarageId(autoProfile.garageId);
+    setEmitterProfileId(autoProfile.profileId);
+    if (autoProfile.garageId) {
+      void onEnsureGarageSettings?.(autoProfile.garageId);
+    }
   };
 
   const handlePickExistingClient = (c: Client) => {
@@ -622,12 +830,16 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
     return {
       id: initialDoc?.id || 'preview',
       userId,
-      garageId: activeGarageId || initialDoc?.garageId,
+      garageId: initialDoc?.garageId || activeGarageId || emitterGarageId || DEFAULT_GARAGE_ID,
+      emitterGarageId: emitterGarageId || undefined,
+      emitterProfileId: resolvedEmitter.profileId || emitterProfileId || undefined,
+      emitterSnapshot: buildBillingEmitterSnapshot(resolvedEmitter),
       docNumber: previewDocNumber,
       type: effectiveType,
       status,
       issueDate,
       dueDate: dueDate || undefined,
+      vehicleId: selectedStockVehicleId || initialDoc?.vehicleId || undefined,
       vehicleLabel: vehicleLabel || undefined,
       vehicleMake: vehicleMake.trim() || undefined,
       vehicleModel: vehicleModel.trim() || undefined,
@@ -741,12 +953,16 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
         {
           id: mode === 'edit' ? initialDoc?.id : undefined,
           userId,
-          garageId: activeGarageId || initialDoc?.garageId,
+          garageId: initialDoc?.garageId || activeGarageId || emitterGarageId || DEFAULT_GARAGE_ID,
+          emitterGarageId: emitterGarageId || undefined,
+          emitterProfileId: resolvedEmitter.profileId || emitterProfileId || undefined,
+          emitterSnapshot: buildBillingEmitterSnapshot(resolvedEmitter),
           docNumber: docNumber.trim() || undefined,
           type: effectiveType,
           status: finalStatus,
           issueDate,
           dueDate: dueDate || undefined,
+          vehicleId: selectedStockVehicleId || initialDoc?.vehicleId || undefined,
           vehicleLabel: vehicleLabel || undefined,
           vehicleMake: vehicleMake.trim() || undefined,
           vehicleModel: vehicleModel.trim() || undefined,
@@ -965,11 +1181,147 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
 
       {/* Main 2-column Editor Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN: Vehicle + Client + Lines + Payment + Notes */}
+        {/* LEFT COLUMN: Emitter Garage + Vehicle + Client + Lines + Payment + Notes */}
         <div className="xl:col-span-8 space-y-4">
+          {/* 0. PROFIL ENTREPRISE ÉMETTEUR (scoped ONLY to this document) */}
+          <section
+            data-testid="billing-emitter-garage-section"
+            className="rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] overflow-hidden"
+          >
+            <div
+              className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${
+                showGaragePanel ? 'border-b border-[var(--border)]/70' : ''
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--foreground)] min-w-0">
+                <Building2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                <span>
+                  {L('Profil entreprise', 'Профиль компании', 'Ընկերության պրոֆիլ', 'კომպանիის პროფილი')}
+                </span>
+                <span
+                  data-testid="billing-emitter-garage-badge"
+                  className="ml-1 px-2 py-0.5 rounded-md bg-[var(--surface-muted)] text-[11px] font-semibold normal-case text-[var(--foreground)] truncate max-w-[280px]"
+                >
+                  {resolvedEmitter.name}
+                  {resolvedEmitter.city ? ` · ${resolvedEmitter.city}` : ''}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                data-testid="billing-toggle-garage-btn"
+                aria-expanded={showGaragePanel}
+                onClick={() => setShowGaragePanel((p) => !p)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] hover:underline cursor-pointer shrink-0"
+              >
+                <span>
+                  {showGaragePanel
+                    ? L('Masquer', 'Свернуть', 'Թաքցնել', 'დამალვა')
+                    : L('Afficher', 'Развернуть', 'Ցույց տալ', 'ჩვენება')}
+                </span>
+                {showGaragePanel ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            {showGaragePanel && (
+              <div className="p-4 space-y-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
+                    {L(
+                      'Profil entreprise',
+                      'Профиль компании',
+                      'Ընկերության պրոֆիլ',
+                      'კომպանիის პროფილი'
+                    )}
+                  </label>
+                  <ThemedSelect
+                    testId="billing-emitter-profile-select"
+                    ariaLabel={L(
+                      'Profil entreprise',
+                      'Профиль компании',
+                      'Ընկերության պրոֆիլ',
+                      'კომպանիის პროფილი'
+                    )}
+                    value={selectedCompanyProfileKey}
+                    onChange={(nextKey) => {
+                      hasManualProfileOverrideRef.current = true;
+                      const parsed = decodeBillingEmitterOptionKey(nextKey);
+                      setEmitterGarageId(parsed.garageId);
+                      setEmitterProfileId(parsed.profileId);
+                      if (parsed.garageId) {
+                        void onEnsureGarageSettings?.(parsed.garageId);
+                      }
+                    }}
+                    options={emitterCompanyProfileSelectOptions}
+                    triggerClassName="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-semibold text-[var(--foreground)]"
+                  />
+                </div>
+
+                {/* Resolved real company profile card */}
+                <div
+                  data-testid="billing-emitter-preview-summary"
+                  className="rounded-[var(--ag-button-radius)] border border-[var(--border)]/70 bg-[var(--surface-muted)]/35 px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {resolvedEmitter.logoDataUrl && (
+                      <img
+                        src={resolvedEmitter.logoDataUrl}
+                        alt={resolvedEmitter.name}
+                        className="h-8 w-auto max-w-[90px] object-contain rounded bg-white px-1 py-0.5 border border-[var(--border)]/50 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-bold text-[var(--foreground)] truncate">
+                        {resolvedEmitter.name}
+                      </div>
+                      <div className="text-[11px] text-[var(--muted-foreground)] truncate">
+                        {[
+                          resolvedEmitter.street,
+                          resolvedEmitter.cityLine,
+                          resolvedEmitter.phone,
+                          resolvedEmitter.email,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') ||
+                          L(
+                            'Complétez les coordonnées dans Paramètres',
+                            'Заполните реквизиты в Настройках гаража',
+                            'Լրացրեք տվյալները կարգավորումներում',
+                            'შეავსეთ რეკვიზიტები პარամეტրებში'
+                          )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="text-[11px] text-[var(--muted-foreground)] font-mono shrink-0">
+                    {[
+                      resolvedEmitter.siret ? `SIRET ${resolvedEmitter.siret}` : '',
+                      resolvedEmitter.vatNumber ? `TVA ${resolvedEmitter.vatNumber}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[var(--muted-foreground)]">
+                  {L(
+                    'Sélection appliquée uniquement à ce document — ne modifie pas votre profil ou garage actif global.',
+                    'Выбор применяется только к этому счёту и не меняет активный профиль компании в общих настройках.',
+                    'Ընտրությունը կիրառվում է միայն այս փաստաթղթի համար։',
+                    'არჩევანი მოქმედებს მხოლოდ ამ დოკუმენტზე.'
+                  )}
+                </p>
+              </div>
+            )}
+          </section>
+
           {/* 1. VÉHICULE */}
           <section className="rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] overflow-hidden">
-            <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-[var(--border)]/70">
+            <div className={`px-4 py-3 flex items-center justify-between gap-2 ${showVehiclePanel ? 'border-b border-[var(--border)]/70' : ''}`}>
               <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--foreground)]">
                 <Car className="w-4 h-4 text-[var(--primary)]" />
                 <span>{L('Véhicule', 'Автомобиль', 'Ավտոմեքենա', 'ავტომობილი')}</span>
@@ -995,6 +1347,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                 <button
                   type="button"
                   data-testid="billing-toggle-vehicle-btn"
+                  aria-expanded={showVehiclePanel}
                   onClick={() => setShowVehiclePanel((p) => !p)}
                   className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] hover:underline cursor-pointer"
                 >
@@ -1144,11 +1497,38 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
           </section>
 
           {/* 2. CLIENT */}
-          <section className="rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] p-4 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--foreground)]">
-                <User className="w-4 h-4 text-[var(--primary)]" />
+          <section
+            data-testid="billing-client-section"
+            className="rounded-[var(--ag-card-radius)] border border-[var(--border)] bg-[var(--card)] overflow-hidden"
+          >
+            <div
+              className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 ${
+                showClientPanel ? 'border-b border-[var(--border)]/70' : ''
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--foreground)] min-w-0">
+                <User className="w-4 h-4 text-[var(--primary)] shrink-0" />
                 <span>{L('Client', 'Клиент', 'Հաճախորդ', 'კლიენტი')}</span>
+                {resolvedClientName ? (
+                  <span
+                    data-testid="billing-client-summary-badge"
+                    className="ml-1 px-2 py-0.5 rounded-md bg-[var(--surface-muted)] text-[11px] font-semibold normal-case text-[var(--foreground)] truncate max-w-[260px]"
+                  >
+                    {resolvedClientName}
+                  </span>
+                ) : !showClientPanel ? (
+                  <span
+                    data-testid="billing-client-summary-hint"
+                    className="ml-1 text-[11px] font-medium normal-case text-[var(--muted-foreground)]"
+                  >
+                    {L(
+                      'Aucun client renseigné',
+                      'Клиент не указан',
+                      'Հաճախորդ նշված չէ',
+                      'კლიენტი მითითებული არ არის'
+                    )}
+                  </span>
+                ) : null}
                 {clientId && (
                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--ag-profit-color)]/15 text-[var(--ag-profit-color)] text-[10px] font-bold normal-case">
                     <Check className="w-2.5 h-2.5" />
@@ -1157,48 +1537,81 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/50 p-0.5">
+              <div className="flex items-center gap-2 shrink-0">
+                {(clientId ||
+                  clientLastName ||
+                  clientFirstName ||
+                  clientCompanyName ||
+                  clientSiret ||
+                  clientPhone ||
+                  clientEmail ||
+                  clientAddress ||
+                  clientPostalCode ||
+                  clientCity) && (
                   <button
                     type="button"
-                    data-testid="billing-client-type-individual"
-                    onClick={() => setClientType('individual')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[calc(var(--ag-button-radius)-2px)] text-xs font-semibold transition cursor-pointer ${
-                      clientType === 'individual'
-                        ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
-                        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                    }`}
+                    data-testid="billing-clear-client-btn"
+                    onClick={handleClearClient}
+                    className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] transition cursor-pointer"
                   >
-                    <User className="w-3.5 h-3.5" />
-                    <span>{L('Particulier', 'Физ. лицо', 'Անհատ', 'ფიზ. პირი')}</span>
+                    {L('Effacer', 'Очистить', 'Մաքրել', 'გასუფთავება')}
                   </button>
-                  <button
-                    type="button"
-                    data-testid="billing-client-type-company"
-                    onClick={() => setClientType('company')}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[calc(var(--ag-button-radius)-2px)] text-xs font-semibold transition cursor-pointer ${
-                      clientType === 'company'
-                        ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
-                        : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                    }`}
-                  >
-                    <Building2 className="w-3.5 h-3.5" />
-                    <span>{L('Pro', 'Юр. лицо (Pro)', 'Կազմակերպություն', 'იურ. პირი (Pro)')}</span>
-                  </button>
-                </div>
-
+                )}
                 <button
                   type="button"
-                  onClick={handleClearClient}
-                  title={L('Effacer le client', 'Очистить поля клиента', 'Մաքրել', 'გასუფთავება')}
-                  className="p-1.5 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 hover:bg-[var(--surface-muted)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+                  data-testid="billing-toggle-client-btn"
+                  aria-expanded={showClientPanel}
+                  onClick={() => setShowClientPanel((p) => !p)}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[var(--primary)] hover:underline cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <span>
+                    {showClientPanel
+                      ? L('Masquer', 'Свернуть', 'Թաքցնել', 'დამალვა')
+                      : L('Afficher', 'Развернуть', 'Ցույց տալ', 'ჩვენება')}
+                  </span>
+                  {showClientPanel ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {showClientPanel && (
+              <div className="p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/50 p-0.5">
+                    <button
+                      type="button"
+                      data-testid="billing-client-type-individual"
+                      onClick={() => setClientType('individual')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[calc(var(--ag-button-radius)-2px)] text-xs font-semibold transition cursor-pointer ${
+                        clientType === 'individual'
+                          ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      <User className="w-3.5 h-3.5" />
+                      <span>{L('Particulier', 'Физ. лицо', 'Անհատ', 'ფიზ. პირი')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="billing-client-type-company"
+                      onClick={() => setClientType('company')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-[calc(var(--ag-button-radius)-2px)] text-xs font-semibold transition cursor-pointer ${
+                        clientType === 'company'
+                          ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm'
+                          : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                      }`}
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>{L('Pro', 'Юр. лицо (Pro)', 'Կազմակերպություն', 'იურ. პირი (Pro)')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {clientType === 'company' ? (
                 <>
                   <div className="relative" ref={clientDropdownRef}>
@@ -1422,6 +1835,8 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                   )}
                 </span>
               </label>
+            )}
+              </div>
             )}
           </section>
 

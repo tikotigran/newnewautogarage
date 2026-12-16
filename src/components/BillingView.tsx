@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ArrowRightLeft,
@@ -28,6 +28,7 @@ import {
   BillingLaborRates,
   Client,
   GarageSettings,
+  GarageWorkspace,
   Vehicle,
 } from '../types/garage';
 import { auth } from '../services/firebase';
@@ -48,7 +49,11 @@ import {
   deleteBillingDocument,
   seedDemoBillingData,
 } from '../services/billingService';
-import { CreateClientInput } from '../services/garageService';
+import {
+  CreateClientInput,
+  fetchGarageSettingsFromCloud,
+  getGarageSettings,
+} from '../services/garageService';
 import { buildBillingDocumentPdfBlob } from '../utils/billingPdf';
 import { buildBillingPrintHtml } from '../utils/billingPrintHtml';
 import { formatEuro } from '../utils/finance';
@@ -69,6 +74,7 @@ interface BillingViewProps {
   vehicles: Vehicle[];
   clients: Client[];
   garageSettings: GarageSettings;
+  garages?: GarageWorkspace[];
   userId: string;
   userEmail?: string | null;
   activeGarageId: string | null;
@@ -112,6 +118,7 @@ export const BillingView: React.FC<BillingViewProps> = ({
   vehicles,
   clients,
   garageSettings,
+  garages = [],
   userId,
   userEmail,
   activeGarageId,
@@ -132,6 +139,91 @@ export const BillingView: React.FC<BillingViewProps> = ({
   const [editorMode, setEditorMode] = useState<'create' | 'edit'>('create');
   const [editorType, setEditorType] = useState<BillingDocumentType>('devis');
   const [editingDoc, setEditingDoc] = useState<BillingDocument | null>(null);
+
+  // Per-garage settings cache so any invoice emitter garage renders real data without switching global activeGarageId
+  const buildLocalSettingsMap = useCallback((): Record<string, GarageSettings> => {
+    const map: Record<string, GarageSettings> = {};
+    const ids = new Set<string>();
+    if (garageSettings?.garageId) ids.add(garageSettings.garageId);
+    if (activeGarageId) ids.add(activeGarageId);
+    for (const g of garages) {
+      if (g?.id) ids.add(g.id);
+    }
+    for (const doc of documents) {
+      if (doc?.garageId) ids.add(doc.garageId);
+      if (doc?.emitterGarageId) ids.add(doc.emitterGarageId);
+    }
+    ids.forEach((id) => {
+      map[id] = getGarageSettings(id);
+    });
+    if (garageSettings?.garageId) {
+      map[garageSettings.garageId] = garageSettings;
+    }
+    return map;
+  }, [activeGarageId, documents, garageSettings, garages]);
+
+  const [settingsByGarageId, setSettingsByGarageId] = useState<Record<string, GarageSettings>>(
+    () => buildLocalSettingsMap()
+  );
+  const fetchedCloudGaragesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setSettingsByGarageId((prev) => ({
+      ...prev,
+      ...buildLocalSettingsMap(),
+    }));
+  }, [buildLocalSettingsMap]);
+
+  useEffect(() => {
+    const onSettingsUpdated = () => {
+      setSettingsByGarageId((prev) => ({
+        ...prev,
+        ...buildLocalSettingsMap(),
+      }));
+    };
+    window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
+    return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
+  }, [buildLocalSettingsMap]);
+
+  useEffect(() => {
+    fetchedCloudGaragesRef.current.clear();
+  }, [userId]);
+
+  const ensureGarageSettingsLoaded = useCallback(
+    async (garageId: string) => {
+      const cleanId = garageId?.trim();
+      if (!cleanId) return;
+      const local = getGarageSettings(cleanId);
+      setSettingsByGarageId((prev) => ({ ...prev, [cleanId]: local }));
+
+      if (!auth.currentUser || !userId || fetchedCloudGaragesRef.current.has(cleanId)) {
+        return;
+      }
+      fetchedCloudGaragesRef.current.add(cleanId);
+      try {
+        const cloud = await fetchGarageSettingsFromCloud(userId, cleanId);
+        setSettingsByGarageId((prev) => ({ ...prev, [cleanId]: cloud }));
+      } catch {
+        fetchedCloudGaragesRef.current.delete(cleanId);
+      }
+    },
+    [userId]
+  );
+
+  useEffect(() => {
+    if (!auth.currentUser || !userId) return;
+    const ids = new Set<string>();
+    for (const g of garages) {
+      if (g?.id) ids.add(g.id);
+    }
+    for (const doc of documents) {
+      if (doc?.emitterGarageId) ids.add(doc.emitterGarageId);
+      if (doc?.garageId) ids.add(doc.garageId);
+    }
+    ids.forEach((id) => {
+      void ensureGarageSettingsLoaded(id);
+    });
+  }, [documents, ensureGarageSettingsLoaded, garages, userId]);
 
   // Period controls
   const [selectedYear, setSelectedYear] = useState<number | 'all'>(now.getFullYear());
@@ -213,6 +305,10 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   const handlePreviewPdf = (doc: BillingDocument) => {
     setPrintFallbackNotice(null);
+    const targetId = doc.emitterGarageId || doc.garageId;
+    if (targetId) {
+      void ensureGarageSettingsLoaded(targetId);
+    }
     setPreviewDoc(doc);
   };
 
@@ -223,7 +319,10 @@ export const BillingView: React.FC<BillingViewProps> = ({
 
   const handleDownloadPreviewPdf = () => {
     if (!previewDoc) return;
-    const { blob, fileName } = buildBillingDocumentPdfBlob(previewDoc, garageSettings);
+    const { blob, fileName } = buildBillingDocumentPdfBlob(previewDoc, garageSettings, {
+      garages,
+      settingsByGarageId,
+    });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -264,7 +363,11 @@ export const BillingView: React.FC<BillingViewProps> = ({
     // Inside sandboxed iframes (e.g. AI Studio preview), window.print() can be silently blocked
     // without firing beforeprint or blocking the thread. Fall back to a clean standalone _blank tab.
     if (!beforePrintTriggered || (insideIframe && elapsedMs < 35)) {
-      const printableHtml = buildBillingPrintHtml(previewDoc, garageSettings, { autoPrint: true });
+      const printableHtml = buildBillingPrintHtml(previewDoc, garageSettings, {
+        autoPrint: true,
+        garages,
+        settingsByGarageId,
+      });
       const htmlBlob = new Blob([printableHtml], { type: 'text/html;charset=utf-8' });
       const htmlUrl = URL.createObjectURL(htmlBlob);
 
@@ -438,6 +541,9 @@ export const BillingView: React.FC<BillingViewProps> = ({
           vehicles={vehicles}
           clients={clients}
           garageSettings={garageSettings}
+          garages={garages}
+          settingsByGarageId={settingsByGarageId}
+          onEnsureGarageSettings={ensureGarageSettingsLoaded}
           userId={userId}
           userEmail={userEmail}
           activeGarageId={activeGarageId}
@@ -1124,6 +1230,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
               <BillingPrintSheet
                 billingDoc={previewDoc}
                 garageSettings={garageSettings}
+                garages={garages}
+                settingsByGarageId={settingsByGarageId}
                 variant="preview"
               />
             </div>
@@ -1142,6 +1250,8 @@ export const BillingView: React.FC<BillingViewProps> = ({
             <BillingPrintSheet
               billingDoc={previewDoc}
               garageSettings={garageSettings}
+              garages={garages}
+              settingsByGarageId={settingsByGarageId}
               variant="print"
             />
           </div>,

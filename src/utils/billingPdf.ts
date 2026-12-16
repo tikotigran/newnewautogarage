@@ -1,8 +1,8 @@
 import jsPDF from 'jspdf';
-import { BillingDocument, GarageSettings } from '../types/garage';
+import { BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro, formatDate } from './finance';
-import { computeUnitTtcFromHt } from './billing';
+import { computeUnitTtcFromHt, resolveBillingEmitter } from './billing';
 
 function detectImageKind(dataUrl?: string): 'png' | 'jpg' | null {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
@@ -57,9 +57,14 @@ function formatMileagePdf(mileage: number): string {
 
 export function buildBillingDocumentPdfBlob(
   billingDoc: BillingDocument,
-  garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS
+  garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS,
+  options: {
+    garages?: GarageWorkspace[];
+    settingsByGarageId?: Record<string, GarageSettings>;
+  } = {}
 ): { blob: Blob; fileName: string } {
-  const doc = new jsPDF({
+  const JsPdfCtor = (jsPDF as unknown as { jsPDF?: typeof jsPDF }).jsPDF || jsPDF;
+  const doc = new JsPdfCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -78,24 +83,20 @@ export function buildBillingDocumentPdfBlob(
 
   const displayNum = billingDoc.docNumber?.trim() || '—';
 
-  const pro = garageSettings.businessProfiles?.[0] || garageSettings.proProfile;
-  const sellerName = (pro?.name || garageSettings.name || 'AutoGarage Manager').trim();
-  const sellerStreet = [
-    pro?.streetNumber ?? garageSettings.streetNumber,
-    pro?.streetExtension ?? garageSettings.streetExtension,
-    pro?.streetType ?? garageSettings.streetType,
-    pro?.streetName ?? garageSettings.streetName,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const sellerCity = `${pro?.postalCode ?? garageSettings.postalCode ?? ''} ${pro?.city ?? garageSettings.city ?? ''}`.trim();
-  const sellerSiret = (pro?.siret || garageSettings.siret || '').trim();
-  const sellerVat = (pro?.vatNumber || garageSettings.vatNumber || '').trim();
-  const sellerPhone = (pro?.phone || garageSettings.phone || '').trim();
-  const sellerEmail = (pro?.email || garageSettings.email || '').trim();
+  const emitter = resolveBillingEmitter(billingDoc, garageSettings, {
+    garages: options.garages,
+    settingsByGarageId: options.settingsByGarageId,
+  });
+  const sellerName = emitter.name;
+  const sellerStreet = emitter.street;
+  const sellerCity = emitter.cityLine;
+  const sellerSiret = emitter.siret;
+  const sellerVat = emitter.vatNumber;
+  const sellerPhone = emitter.phone;
+  const sellerEmail = emitter.email;
 
   // Top-left logo or monogram
-  const hasLogo = drawImageFit(doc, garageSettings.logoDataUrl, 16, 14, 38, 14, false);
+  const hasLogo = drawImageFit(doc, emitter.logoDataUrl, 16, 14, 38, 14, false);
   if (!hasLogo) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(16);
@@ -146,8 +147,14 @@ export function buildBillingDocumentPdfBlob(
     doc.text(sellerEmail, 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
-  if (sellerSiret) {
-    doc.text(`SIRET : ${sellerSiret}${sellerVat ? `  ·  TVA : ${sellerVat}` : ''}`, 16, leftY, { maxWidth: 110 });
+  if (sellerSiret || sellerVat) {
+    const fiscalLine = [
+      sellerSiret ? `SIRET : ${sellerSiret}` : '',
+      sellerVat ? `TVA : ${sellerVat}` : '',
+    ]
+      .filter(Boolean)
+      .join('  ·  ');
+    doc.text(fiscalLine, 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
 
@@ -399,8 +406,8 @@ export function buildBillingDocumentPdfBlob(
     doc.setTextColor(...mutedInk);
     doc.text(billingDoc.notes.slice(0, 240), 16, currentY + 4.5, { maxWidth: 115 });
   }
-  if (garageSettings.signatureDataUrl && currentY < 258) {
-    drawImageFit(doc, garageSettings.signatureDataUrl, 146, currentY, 48, 18, true);
+  if (emitter.signatureDataUrl && currentY < 258) {
+    drawImageFit(doc, emitter.signatureDataUrl, 146, currentY, 48, 18, true);
   }
 
   // Footer legal line
@@ -414,8 +421,8 @@ export function buildBillingDocumentPdfBlob(
     sellerSiret ? `SIRET ${sellerSiret}` : '',
     sellerVat
       ? `TVA ${sellerVat}`
-      : billingDoc.totalTva === 0 && garageSettings.tvaMention
-      ? garageSettings.tvaMention
+      : billingDoc.totalTva === 0 && emitter.tvaMention
+      ? emitter.tvaMention
       : '',
     'Document généré par AutoGarage Manager',
   ]

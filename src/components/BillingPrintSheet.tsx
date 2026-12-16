@@ -1,12 +1,14 @@
 import React from 'react';
-import { BillingDocument, GarageSettings } from '../types/garage';
+import { BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro } from '../utils/finance';
-import { computeUnitTtcFromHt } from '../utils/billing';
+import { computeUnitTtcFromHt, resolveBillingEmitter } from '../utils/billing';
 
 interface BillingPrintSheetProps {
   billingDoc: BillingDocument;
   garageSettings?: GarageSettings;
+  garages?: GarageWorkspace[];
+  settingsByGarageId?: Record<string, GarageSettings>;
   variant?: 'preview' | 'print';
 }
 
@@ -41,23 +43,21 @@ function getLineTypeDisplay(type: BillingDocument['lines'][number]['type']): {
 export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
   billingDoc,
   garageSettings = DEFAULT_GARAGE_SETTINGS,
+  garages,
+  settingsByGarageId,
   variant = 'preview',
 }) => {
-  const pro = garageSettings.businessProfiles?.[0] || garageSettings.proProfile;
-  const sellerName = (pro?.name || garageSettings.name || 'AutoGarage Manager').trim();
-  const sellerStreet = [
-    pro?.streetNumber ?? garageSettings.streetNumber,
-    pro?.streetExtension ?? garageSettings.streetExtension,
-    pro?.streetType ?? garageSettings.streetType,
-    pro?.streetName ?? garageSettings.streetName,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const sellerCityLine = `${pro?.postalCode ?? garageSettings.postalCode ?? ''} ${pro?.city ?? garageSettings.city ?? ''}`.trim();
-  const sellerSiret = (pro?.siret || garageSettings.siret || '').trim();
-  const sellerVat = (pro?.vatNumber || garageSettings.vatNumber || '').trim();
-  const sellerPhone = (pro?.phone || garageSettings.phone || '').trim();
-  const sellerEmail = (pro?.email || garageSettings.email || '').trim();
+  const emitter = resolveBillingEmitter(billingDoc, garageSettings, {
+    garages,
+    settingsByGarageId,
+  });
+  const sellerName = emitter.name;
+  const sellerStreet = emitter.street;
+  const sellerCityLine = emitter.cityLine;
+  const sellerSiret = emitter.siret;
+  const sellerVat = emitter.vatNumber;
+  const sellerPhone = emitter.phone;
+  const sellerEmail = emitter.email;
 
   const docHeading =
     billingDoc.type === 'facture'
@@ -94,9 +94,9 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
       {/* Top Header: Garage Logo & Info Left | Document Type, Number & Date Right */}
       <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pb-6 border-b border-slate-200">
         <div className="space-y-2.5 max-w-md">
-          {garageSettings.logoDataUrl ? (
+          {emitter.logoDataUrl ? (
             <img
-              src={garageSettings.logoDataUrl}
+              src={emitter.logoDataUrl}
               alt={sellerName}
               className="h-11 w-auto max-w-[180px] object-contain"
             />
@@ -114,10 +114,14 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
             {sellerCityLine && <div className="text-[11px] text-slate-500">{sellerCityLine}</div>}
             {sellerPhone && <div className="text-[11px] text-slate-500">Tel : {sellerPhone}</div>}
             {sellerEmail && <div className="text-[11px] text-slate-500">{sellerEmail}</div>}
-            {sellerSiret && (
+            {(sellerSiret || sellerVat) && (
               <div className="text-[11px] text-slate-500">
-                SIRET : {sellerSiret}
-                {sellerVat ? ` · TVA : ${sellerVat}` : ''}
+                {[
+                  sellerSiret ? `SIRET : ${sellerSiret}` : '',
+                  sellerVat ? `TVA : ${sellerVat}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </div>
             )}
           </div>
@@ -313,7 +317,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
       </div>
 
       {/* Notes & Signature */}
-      {(billingDoc.notes || garageSettings.signatureDataUrl) && (
+      {(billingDoc.notes || emitter.signatureDataUrl) && (
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
           <div className="text-[11px] text-slate-600">
             {billingDoc.notes && (
@@ -325,13 +329,13 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
               </>
             )}
           </div>
-          {garageSettings.signatureDataUrl && (
+          {emitter.signatureDataUrl && (
             <div className="sm:text-right">
               <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                 CACHET / SIGNATURE
               </div>
               <img
-                src={garageSettings.signatureDataUrl}
+                src={emitter.signatureDataUrl}
                 alt="Signature"
                 className="h-14 w-auto sm:ml-auto object-contain"
               />
@@ -347,8 +351,8 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
           sellerSiret ? `SIRET ${sellerSiret}` : '',
           sellerVat
             ? `TVA ${sellerVat}`
-            : billingDoc.totalTva === 0 && garageSettings.tvaMention
-            ? garageSettings.tvaMention
+            : billingDoc.totalTva === 0 && emitter.tvaMention
+            ? emitter.tvaMention
             : '',
           'Document généré par AutoGarage Manager',
         ]

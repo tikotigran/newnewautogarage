@@ -5,10 +5,14 @@ import {
   BillingDocumentLine,
   BillingDocumentStatus,
   BillingDocumentType,
+  BillingEmitterSnapshot,
   BillingLaborRates,
   BillingLineType,
   GarageSettings,
+  GarageWorkspace,
   PurchasePaymentMethod,
+  StatusProfileData,
+  Vehicle,
 } from '../types/garage';
 import { DEFAULT_GARAGE_ID } from './garageUtils';
 import { roundToTwo } from './finance';
@@ -237,6 +241,9 @@ export function buildConvertedFactureDraft(
   return {
     userId: sourceDoc.userId,
     garageId: sourceDoc.garageId || DEFAULT_GARAGE_ID,
+    emitterGarageId: sourceDoc.emitterGarageId,
+    emitterProfileId: sourceDoc.emitterProfileId,
+    emitterSnapshot: sourceDoc.emitterSnapshot,
     docNumber: nextNumber,
     type: 'facture',
     status: 'issued',
@@ -834,3 +841,473 @@ export function getMonthNames(lang: Language): string[] {
     'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
   ];
 }
+
+export interface BillingResolvedEmitter {
+  garageId?: string;
+  profileId?: string;
+  name: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  cityLine: string;
+  country: string;
+  phone: string;
+  email: string;
+  siret: string;
+  vatNumber: string;
+  tvaMention: string;
+  logoDataUrl?: string;
+  signatureDataUrl?: string;
+}
+
+export interface ResolveBillingEmitterOptions {
+  garages?: GarageWorkspace[];
+  settingsByGarageId?: Record<string, GarageSettings>;
+  overrideGarageId?: string;
+  overrideProfileId?: string;
+}
+
+function firstNonEmpty(...values: Array<string | undefined | null>): string {
+  for (const val of values) {
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.length > 0) return trimmed;
+    }
+  }
+  return '';
+}
+
+function buildStreetFromParts(
+  source?: Partial<StatusProfileData> | Partial<GarageSettings> | null
+): string {
+  if (!source) return '';
+  return [
+    source.streetNumber,
+    source.streetExtension,
+    source.streetType,
+    source.streetName,
+  ]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
+    .filter(Boolean)
+    .join(' ');
+}
+
+export function resolveBillingSettingsForDocument(
+  billingDoc: Pick<BillingDocument, 'garageId' | 'emitterGarageId' | 'emitterSnapshot'> | null | undefined,
+  fallbackSettings?: GarageSettings,
+  options?: ResolveBillingEmitterOptions
+): GarageSettings | undefined {
+  const targetGarageId = firstNonEmpty(
+    options?.overrideGarageId,
+    billingDoc?.emitterGarageId,
+    billingDoc?.garageId,
+    fallbackSettings?.garageId
+  );
+
+  if (targetGarageId && options?.settingsByGarageId?.[targetGarageId]) {
+    return options.settingsByGarageId[targetGarageId];
+  }
+  if (
+    targetGarageId &&
+    fallbackSettings?.garageId &&
+    fallbackSettings.garageId === targetGarageId
+  ) {
+    return fallbackSettings;
+  }
+
+  const hasDedicatedGarageContext = Boolean(
+    targetGarageId &&
+      ((options?.garages && options.garages.some((g) => g.id === targetGarageId)) ||
+        (billingDoc?.emitterSnapshot?.garageId &&
+          billingDoc.emitterSnapshot.garageId === targetGarageId))
+  );
+  if (hasDedicatedGarageContext) {
+    return undefined;
+  }
+
+  return fallbackSettings;
+}
+
+export function resolveBillingEmitter(
+  billingDoc: Pick<
+    BillingDocument,
+    'garageId' | 'emitterGarageId' | 'emitterProfileId' | 'emitterSnapshot'
+  > | null | undefined,
+  fallbackSettings?: GarageSettings,
+  options?: ResolveBillingEmitterOptions
+): BillingResolvedEmitter {
+  const targetGarageId = firstNonEmpty(
+    options?.overrideGarageId,
+    billingDoc?.emitterGarageId,
+    billingDoc?.garageId,
+    fallbackSettings?.garageId
+  );
+  const matchedSettings = resolveBillingSettingsForDocument(
+    billingDoc,
+    fallbackSettings,
+    options
+  );
+  const matchedWorkspace = targetGarageId
+    ? options?.garages?.find((g) => g.id === targetGarageId)
+    : undefined;
+
+  const businessPool =
+    (matchedSettings?.businessProfiles && matchedSettings.businessProfiles.length > 0
+      ? matchedSettings.businessProfiles
+      : matchedWorkspace?.businessProfiles) || [];
+
+  const requestedProfileId = firstNonEmpty(
+    options?.overrideProfileId,
+    billingDoc?.emitterProfileId
+  );
+  const selectedProfile =
+    (requestedProfileId
+      ? businessPool.find((p) => p.id === requestedProfileId)
+      : undefined) ||
+    businessPool.find((p) => p.isDefault) ||
+    businessPool[0];
+
+  // If a secondary (non-default) business profile defines its own company identity,
+  // do not bleed flat primary GarageSettings fields (such as primary SIRET/TVA/contact) into it.
+  const isolateSecondaryProfile = Boolean(
+    selectedProfile &&
+      !selectedProfile.isDefault &&
+      businessPool.length > 1 &&
+      firstNonEmpty(selectedProfile.name, selectedProfile.siret)
+  );
+
+  const proFallback = isolateSecondaryProfile
+    ? undefined
+    : matchedSettings?.proProfile || matchedWorkspace?.proProfile;
+  const pub = isolateSecondaryProfile ? undefined : matchedSettings?.publicShowroom;
+  const snap = billingDoc?.emitterSnapshot;
+  const snapMatchesGarage =
+    !targetGarageId || !snap?.garageId || snap.garageId === targetGarageId;
+  const snapMatchesProfile =
+    !selectedProfile?.id || !snap?.profileId || snap.profileId === selectedProfile.id;
+  const usableSnap = snapMatchesGarage && snapMatchesProfile ? snap : undefined;
+
+  const name = firstNonEmpty(
+    selectedProfile?.name,
+    usableSnap?.name,
+    proFallback?.name,
+    isolateSecondaryProfile ? undefined : matchedSettings?.name,
+    isolateSecondaryProfile ? undefined : matchedWorkspace?.name,
+    pub?.title
+  );
+
+  const street = firstNonEmpty(
+    buildStreetFromParts(selectedProfile),
+    usableSnap?.street,
+    buildStreetFromParts(proFallback),
+    isolateSecondaryProfile ? undefined : buildStreetFromParts(matchedSettings),
+    pub?.streetAddress
+  );
+
+  const postalCode = firstNonEmpty(
+    selectedProfile?.postalCode,
+    usableSnap?.postalCode,
+    proFallback?.postalCode,
+    isolateSecondaryProfile ? undefined : matchedSettings?.postalCode,
+    pub?.postalCode
+  );
+
+  const city = firstNonEmpty(
+    selectedProfile?.city,
+    usableSnap?.city,
+    proFallback?.city,
+    isolateSecondaryProfile ? undefined : matchedSettings?.city,
+    isolateSecondaryProfile ? undefined : matchedWorkspace?.city,
+    pub?.city
+  );
+
+  const country = firstNonEmpty(
+    selectedProfile?.country,
+    usableSnap?.country,
+    proFallback?.country,
+    isolateSecondaryProfile ? undefined : matchedSettings?.country
+  );
+
+  const phone = firstNonEmpty(
+    selectedProfile?.phone,
+    usableSnap?.phone,
+    proFallback?.phone,
+    isolateSecondaryProfile ? undefined : matchedSettings?.phone,
+    pub?.phone
+  );
+
+  const email = firstNonEmpty(
+    selectedProfile?.email,
+    usableSnap?.email,
+    proFallback?.email,
+    isolateSecondaryProfile ? undefined : matchedSettings?.email,
+    pub?.email
+  );
+
+  const siret = firstNonEmpty(
+    selectedProfile?.siret,
+    usableSnap?.siret,
+    proFallback?.siret,
+    isolateSecondaryProfile ? undefined : matchedSettings?.siret,
+    isolateSecondaryProfile ? undefined : matchedWorkspace?.siret,
+    pub?.siret
+  );
+
+  const vatNumber = firstNonEmpty(
+    selectedProfile?.vatNumber,
+    usableSnap?.vatNumber,
+    proFallback?.vatNumber,
+    isolateSecondaryProfile ? undefined : matchedSettings?.vatNumber
+  );
+
+  const tvaMention = firstNonEmpty(
+    selectedProfile?.tvaMention,
+    usableSnap?.tvaMention,
+    proFallback?.tvaMention,
+    isolateSecondaryProfile ? undefined : matchedSettings?.tvaMention
+  );
+
+  const logoDataUrl = firstNonEmpty(matchedSettings?.logoDataUrl) || undefined;
+  const signatureDataUrl = firstNonEmpty(matchedSettings?.signatureDataUrl) || undefined;
+
+  return {
+    garageId: targetGarageId || undefined,
+    profileId: selectedProfile?.id || requestedProfileId || undefined,
+    name: name || 'Garage',
+    street,
+    postalCode,
+    city,
+    cityLine: [postalCode, city].filter(Boolean).join(' ').trim(),
+    country,
+    phone,
+    email,
+    siret,
+    vatNumber,
+    tvaMention,
+    logoDataUrl,
+    signatureDataUrl,
+  };
+}
+
+export interface BillingCompanyProfileOption {
+  key: string;
+  garageId: string;
+  profileId: string;
+  name: string;
+  label: string;
+  isDefault: boolean;
+  siret?: string;
+  city?: string;
+}
+
+export function encodeBillingEmitterOptionKey(garageId: string, profileId: string): string {
+  return `${garageId}::${profileId}`;
+}
+
+export function decodeBillingEmitterOptionKey(key: string): {
+  garageId: string;
+  profileId: string;
+} {
+  const idx = key.indexOf('::');
+  if (idx === -1) {
+    return { garageId: key, profileId: '' };
+  }
+  return {
+    garageId: key.slice(0, idx),
+    profileId: key.slice(idx + 2),
+  };
+}
+
+function getBusinessPoolForGarage(
+  garageId: string,
+  options: {
+    fallbackSettings?: GarageSettings;
+    garages?: GarageWorkspace[];
+    settingsByGarageId?: Record<string, GarageSettings>;
+  }
+) {
+  const gs = options.settingsByGarageId?.[garageId];
+  const ws = options.garages?.find((g) => g.id === garageId);
+  if (gs?.businessProfiles && gs.businessProfiles.length > 0) {
+    return gs.businessProfiles;
+  }
+  if (
+    options.fallbackSettings &&
+    (options.fallbackSettings.garageId === garageId || (options.garages?.length || 0) <= 1) &&
+    options.fallbackSettings.businessProfiles &&
+    options.fallbackSettings.businessProfiles.length > 0
+  ) {
+    return options.fallbackSettings.businessProfiles;
+  }
+  if (ws?.businessProfiles && ws.businessProfiles.length > 0) {
+    return ws.businessProfiles;
+  }
+  return [];
+}
+
+export function buildBillingCompanyProfileOptions(options: {
+  activeGarageId?: string | null;
+  fallbackSettings?: GarageSettings;
+  garages?: GarageWorkspace[];
+  settingsByGarageId?: Record<string, GarageSettings>;
+  defaultTag?: string;
+}): BillingCompanyProfileOption[] {
+  const orderedGarageIds: string[] = [];
+  const pushId = (id?: string | null) => {
+    const clean = id?.trim();
+    if (clean && !orderedGarageIds.includes(clean)) {
+      orderedGarageIds.push(clean);
+    }
+  };
+
+  pushId(options.activeGarageId);
+  pushId(options.fallbackSettings?.garageId);
+  for (const g of options.garages || []) {
+    pushId(g?.id);
+  }
+  if (orderedGarageIds.length === 0) {
+    pushId(DEFAULT_GARAGE_ID);
+  }
+
+  const primaryGarageId = orderedGarageIds[0];
+  const out: BillingCompanyProfileOption[] = [];
+
+  for (const gId of orderedGarageIds) {
+    const gs =
+      options.settingsByGarageId?.[gId] ||
+      (gId === options.fallbackSettings?.garageId || (options.garages?.length || 0) <= 1
+        ? options.fallbackSettings
+        : undefined);
+    const ws = options.garages?.find((g) => g.id === gId);
+    const pool = getBusinessPoolForGarage(gId, options);
+
+    if (pool.length > 0) {
+      for (const prof of pool) {
+        const resolved = resolveBillingEmitter(
+          { garageId: gId, emitterGarageId: gId, emitterProfileId: prof.id },
+          gs || options.fallbackSettings,
+          {
+            garages: options.garages,
+            settingsByGarageId: options.settingsByGarageId,
+            overrideGarageId: gId,
+            overrideProfileId: prof.id,
+          }
+        );
+        const rawLabel = prof.label?.trim();
+        const displayName = resolved.name || rawLabel || ws?.name || gId;
+        const withAlias =
+          rawLabel &&
+          rawLabel.toLowerCase() !== displayName.toLowerCase() &&
+          rawLabel.toLowerCase() !== 'entreprise'
+            ? `${displayName} (${rawLabel})`
+            : displayName;
+        const isPrimaryDefault = Boolean(prof.isDefault && gId === primaryGarageId);
+        out.push({
+          key: encodeBillingEmitterOptionKey(gId, prof.id),
+          garageId: gId,
+          profileId: prof.id,
+          name: displayName,
+          label: withAlias,
+          isDefault: isPrimaryDefault,
+          siret: resolved.siret || undefined,
+          city: resolved.city || undefined,
+        });
+      }
+    } else {
+      const resolved = resolveBillingEmitter(
+        { garageId: gId, emitterGarageId: gId },
+        gs || options.fallbackSettings,
+        {
+          garages: options.garages,
+          settingsByGarageId: options.settingsByGarageId,
+          overrideGarageId: gId,
+        }
+      );
+      const displayName = resolved.name || ws?.name || gId;
+      out.push({
+        key: encodeBillingEmitterOptionKey(gId, ''),
+        garageId: gId,
+        profileId: '',
+        name: displayName,
+        label: displayName,
+        isDefault: gId === primaryGarageId,
+        siret: resolved.siret || undefined,
+        city: resolved.city || undefined,
+      });
+    }
+  }
+
+  const totalCount = out.length;
+  const defaultTag = options.defaultTag || 'Principal';
+  return out.map((item) => {
+    const meta = item.siret || item.city || '';
+    const defaultSuffix = item.isDefault && totalCount > 1 ? ` (${defaultTag})` : '';
+    const fullLabel = `${item.label}${defaultSuffix}${meta ? ` · ${meta}` : ''}`;
+    return {
+      ...item,
+      label: fullLabel,
+    };
+  });
+}
+
+export function resolveBillingEmitterForVehicle(
+  vehicle: Pick<Vehicle, 'garageId' | 'sellerProfileId' | 'buyerInfo'> | null | undefined,
+  options: {
+    activeGarageId?: string | null;
+    fallbackSettings?: GarageSettings;
+    garages?: GarageWorkspace[];
+    settingsByGarageId?: Record<string, GarageSettings>;
+  }
+): { garageId: string; profileId: string } {
+  const preferredGarageId = firstNonEmpty(
+    vehicle?.garageId,
+    options.activeGarageId,
+    options.fallbackSettings?.garageId,
+    options.garages?.[0]?.id,
+    DEFAULT_GARAGE_ID
+  );
+  const candidateProfileId = firstNonEmpty(
+    vehicle?.sellerProfileId,
+    vehicle?.buyerInfo?.sellerProfileId
+  );
+
+  if (candidateProfileId) {
+    const preferredPool = getBusinessPoolForGarage(preferredGarageId, options);
+    if (preferredPool.some((p) => p.id === candidateProfileId)) {
+      return { garageId: preferredGarageId, profileId: candidateProfileId };
+    }
+    for (const g of options.garages || []) {
+      const pool = getBusinessPoolForGarage(g.id, options);
+      if (pool.some((p) => p.id === candidateProfileId)) {
+        return { garageId: g.id, profileId: candidateProfileId };
+      }
+    }
+  }
+
+  const fallbackPool = getBusinessPoolForGarage(preferredGarageId, options);
+  const defaultProfile = fallbackPool.find((p) => p.isDefault) || fallbackPool[0];
+  return {
+    garageId: preferredGarageId,
+    profileId: defaultProfile?.id || '',
+  };
+}
+
+export function buildBillingEmitterSnapshot(
+  emitter: BillingResolvedEmitter
+): BillingEmitterSnapshot {
+  const out: BillingEmitterSnapshot = {};
+  if (emitter.garageId) out.garageId = emitter.garageId;
+  if (emitter.profileId) out.profileId = emitter.profileId;
+  if (emitter.name) out.name = emitter.name;
+  if (emitter.street) out.street = emitter.street;
+  if (emitter.postalCode) out.postalCode = emitter.postalCode;
+  if (emitter.city) out.city = emitter.city;
+  if (emitter.country) out.country = emitter.country;
+  if (emitter.phone) out.phone = emitter.phone;
+  if (emitter.email) out.email = emitter.email;
+  if (emitter.siret) out.siret = emitter.siret;
+  if (emitter.vatNumber) out.vatNumber = emitter.vatNumber;
+  if (emitter.tvaMention) out.tvaMention = emitter.tvaMention;
+  return out;
+}
+
