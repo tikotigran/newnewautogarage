@@ -669,7 +669,7 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
           <section className="bg-white border-b border-stone-200">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950 text-balance">
-                Nos véhicules d’occasion — {garage.title}
+                Nos véhicules d’occasion
               </h1>
               <p className="mt-1.5 text-sm text-slate-600 flex flex-wrap items-center gap-x-2.5 gap-y-1 tabular-nums">
                 <span className="font-semibold text-slate-900">
@@ -1648,7 +1648,9 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                       listing={item}
                       accentColor={accentColor}
                       garageName={garage?.title}
-                      garageCity={garage?.city || garage?.postalCode}
+                      garageLogoUrl={garage?.logoUrl}
+                      garageCity={garage?.city}
+                      garagePostalCode={garage?.postalCode}
                       imageFailed={Boolean(failedCards[listingId])}
                       onImageError={(id) =>
                         setFailedCards((prev) => ({ ...prev, [id]: true }))
@@ -1670,6 +1672,8 @@ export const PublicGarageVehiclesPage: React.FC<PublicGarageVehiclesPageProps> =
                       key={listingId}
                       listing={item}
                       accentColor={accentColor}
+                      garageName={garage?.title}
+                      garageCity={garage?.city || garage?.postalCode}
                       imageFailed={Boolean(failedCards[listingId])}
                       onImageError={(id) =>
                         setFailedCards((prev) => ({ ...prev, [id]: true }))
