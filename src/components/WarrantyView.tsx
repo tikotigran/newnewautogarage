@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Award,
@@ -26,6 +26,7 @@ import {
 import {
   ActiveTeamSession,
   GarageSettings,
+  GarageWorkspace,
   Vehicle,
   WarrantyRecord,
   WarrantySourceMode,
@@ -54,7 +55,9 @@ import {
   WARRANTY_DURATION_OPTIONS,
   WarrantyFormDraft,
   warrantyRecordToDraft,
+  WarrantySellerDetails,
 } from '../utils/warranty';
+import { fetchGarageSettingsFromCloud, getGarageSettings } from '../services/garageService';
 import { deleteWarrantyRecord, saveWarrantyRecord } from '../services/warrantyService';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { FORM_NO_AUTOFILL_PROPS } from '../utils/formAutofillUtils';
@@ -63,6 +66,7 @@ interface WarrantyViewProps {
   warranties: WarrantyRecord[];
   vehicles: Vehicle[];
   garageSettings: GarageSettings;
+  garages?: GarageWorkspace[];
   userId: string;
   activeGarageId?: string | null;
   activeTeamSession?: ActiveTeamSession | null;
@@ -76,6 +80,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
   warranties,
   vehicles,
   garageSettings,
+  garages = [],
   userId,
   activeGarageId = null,
   activeTeamSession = null,
@@ -99,7 +104,10 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [historySearch, setHistorySearch] = useState('');
-  const [printTarget, setPrintTarget] = useState<WarrantyPrintSheetData | null>(null);
+  const [printTarget, setPrintTarget] = useState<{
+    data: WarrantyPrintSheetData;
+    seller: WarrantySellerDetails;
+  } | null>(null);
   const [printFallbackNotice, setPrintFallbackNotice] = useState<{
     kind: 'opened' | 'blocked';
     htmlUrl: string;
@@ -129,9 +137,104 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     });
   }, [warranties, draft.id]);
 
+  const buildLocalSettingsMap = useCallback((): Record<string, GarageSettings> => {
+    const map: Record<string, GarageSettings> = {};
+    const ids = new Set<string>();
+    if (activeGarageId) ids.add(activeGarageId);
+    if (garageSettings?.garageId) ids.add(garageSettings.garageId);
+    ids.add(DEFAULT_GARAGE_ID);
+    for (const g of garages) {
+      if (g?.id) ids.add(g.id);
+    }
+    for (const v of vehicles) {
+      if (v?.garageId) ids.add(v.garageId);
+    }
+    for (const w of warranties) {
+      if (w?.garageId) ids.add(w.garageId);
+    }
+    ids.forEach((id) => {
+      map[id] = getGarageSettings(id);
+    });
+    if (garageSettings?.garageId) {
+      map[garageSettings.garageId] = garageSettings;
+    }
+    return map;
+  }, [activeGarageId, garageSettings, garages, vehicles, warranties]);
+
+  const [settingsByGarageId, setSettingsByGarageId] = useState<Record<string, GarageSettings>>(
+    () => buildLocalSettingsMap()
+  );
+  const fetchedCloudGaragesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    setSettingsByGarageId((prev) => ({
+      ...prev,
+      ...buildLocalSettingsMap(),
+    }));
+  }, [buildLocalSettingsMap]);
+
+  useEffect(() => {
+    const onSettingsUpdated = () => {
+      setSettingsByGarageId((prev) => ({
+        ...prev,
+        ...buildLocalSettingsMap(),
+      }));
+    };
+    window.addEventListener('autogarage_settings_updated', onSettingsUpdated);
+    return () => window.removeEventListener('autogarage_settings_updated', onSettingsUpdated);
+  }, [buildLocalSettingsMap]);
+
+  useEffect(() => {
+    fetchedCloudGaragesRef.current.clear();
+  }, [userId]);
+
+  const ensureGarageSettingsLoaded = useCallback(
+    async (garageId: string) => {
+      const cleanId = garageId?.trim();
+      if (!cleanId) return;
+      const local = getGarageSettings(cleanId);
+      setSettingsByGarageId((prev) => ({ ...prev, [cleanId]: local }));
+
+      if (!auth.currentUser || !userId || fetchedCloudGaragesRef.current.has(cleanId)) {
+        return;
+      }
+      fetchedCloudGaragesRef.current.add(cleanId);
+      try {
+        const cloud = await fetchGarageSettingsFromCloud(userId, cleanId);
+        setSettingsByGarageId((prev) => ({ ...prev, [cleanId]: cloud }));
+      } catch {
+        fetchedCloudGaragesRef.current.delete(cleanId);
+      }
+    },
+    [userId]
+  );
+
+  const selectedVehicle = useMemo(
+    () => vehicles.find((v) => v.id === draft.vehicleId) || null,
+    [vehicles, draft.vehicleId]
+  );
+
+  useEffect(() => {
+    if (selectedVehicle?.garageId) {
+      void ensureGarageSettingsLoaded(selectedVehicle.garageId);
+    }
+  }, [selectedVehicle?.garageId, ensureGarageSettingsLoaded]);
+
+  const resolveSellerForContext = useCallback(
+    (vehicle: Vehicle | null | undefined, garageId?: string | null): WarrantySellerDetails =>
+      resolveWarrantySellerDetails(garageSettings, {
+        activeGarageId,
+        garageId: garageId || vehicle?.garageId || activeGarageId,
+        vehicle,
+        garages,
+        settingsByGarageId,
+      }),
+    [garageSettings, activeGarageId, garages, settingsByGarageId]
+  );
+
   const sellerDetails = useMemo(
-    () => resolveWarrantySellerDetails(garageSettings),
-    [garageSettings]
+    () => resolveSellerForContext(selectedVehicle, selectedVehicle?.garageId || activeGarageId),
+    [resolveSellerForContext, selectedVehicle, activeGarageId]
   );
 
   const vehicleSelectOptions: ThemedSelectOption<string>[] = useMemo(() => {
@@ -162,11 +265,6 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
       }),
     ];
   }, [vehicles, lang]);
-
-  const selectedVehicle = useMemo(
-    () => vehicles.find((v) => v.id === draft.vehicleId) || null,
-    [vehicles, draft.vehicleId]
-  );
 
   const previewData: WarrantyPrintSheetData = useMemo(
     () => ({
@@ -425,9 +523,13 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     }
   };
 
-  const triggerCleanPrint = (data: WarrantyPrintSheetData) => {
+  const triggerCleanPrint = (
+    data: WarrantyPrintSheetData,
+    resolvedSeller?: WarrantySellerDetails
+  ) => {
+    const targetSeller = resolvedSeller || sellerDetails;
     setPrintFallbackNotice(null);
-    setPrintTarget(data);
+    setPrintTarget({ data, seller: targetSeller });
 
     window.setTimeout(() => {
       let beforePrintTriggered = false;
@@ -453,7 +555,10 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
       const elapsedMs = Date.now() - t0;
 
       if (!beforePrintTriggered || (insideIframe && elapsedMs < 35)) {
-        const printableHtml = buildWarrantyPrintHtml(data, garageSettings, { autoPrint: true });
+        const printableHtml = buildWarrantyPrintHtml(data, garageSettings, {
+          autoPrint: true,
+          sellerDetails: targetSeller,
+        });
         const htmlBlob = new Blob([printableHtml], { type: 'text/html;charset=utf-8' });
         const htmlUrl = URL.createObjectURL(htmlBlob);
 
@@ -658,7 +763,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
               <button
                 type="button"
                 data-testid="warranty-download-pdf-btn"
-                onClick={() => generateWarrantyPDF(previewData, garageSettings)}
+                onClick={() => generateWarrantyPDF(previewData, garageSettings, { sellerDetails })}
                 className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -821,7 +926,16 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => triggerCleanPrint(item)}
+                            onClick={() => {
+                              const linkedVehicle = item.vehicleId
+                                ? vehicles.find((v) => v.id === item.vehicleId) || null
+                                : null;
+                              const itemSeller = resolveSellerForContext(
+                                linkedVehicle,
+                                item.garageId || activeGarageId
+                              );
+                              triggerCleanPrint(item, itemSeller);
+                            }}
                             className="p-1.5 rounded-lg bg-[var(--ag-info-color)]/15 hover:bg-[var(--ag-info-color)]/25 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30 transition cursor-pointer"
                             title={L('Imprimer', 'Печать', 'Տպել', 'ბეჭდვა')}
                           >
@@ -830,7 +944,18 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
 
                           <button
                             type="button"
-                            onClick={() => generateWarrantyPDF(item, garageSettings)}
+                            onClick={() => {
+                              const linkedVehicle = item.vehicleId
+                                ? vehicles.find((v) => v.id === item.vehicleId) || null
+                                : null;
+                              const itemSeller = resolveSellerForContext(
+                                linkedVehicle,
+                                item.garageId || activeGarageId
+                              );
+                              generateWarrantyPDF(item, garageSettings, {
+                                sellerDetails: itemSeller,
+                              });
+                            }}
                             className="p-1.5 rounded-lg bg-[var(--warning)]/15 hover:bg-[var(--warning)]/25 text-[var(--warning)] border border-[var(--warning)]/30 transition cursor-pointer"
                             title={L('Télécharger PDF', 'Скачать PDF', 'Ներբեռնել PDF', 'PDF ჩამოტვირთვა')}
                           >
@@ -995,7 +1120,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 </span>
               </div>
               <div className="rounded-lg bg-[var(--background)]/70 border border-[var(--border)]/80 p-3 text-xs space-y-1">
-                <div className="font-bold text-[var(--foreground)]">{sellerDetails.name}</div>
+                <div className="font-bold text-[var(--foreground)]">
+                  {sellerDetails.name || '—'}
+                </div>
                 {(sellerDetails.street || sellerDetails.cityLine) && (
                   <div className="text-[var(--secondary-foreground)]">
                     {[sellerDetails.street, sellerDetails.cityLine].filter(Boolean).join(', ')}
@@ -1484,7 +1611,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => generateWarrantyPDF(previewData, garageSettings)}
+                    onClick={() => generateWarrantyPDF(previewData, garageSettings, { sellerDetails })}
                     className="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -1497,6 +1624,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                 <WarrantyPrintSheet
                   warranty={previewData}
                   garageSettings={garageSettings}
+                  sellerDetails={sellerDetails}
                   variant="preview"
                 />
               </div>
@@ -1514,8 +1642,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
             className="hidden print:block"
           >
             <WarrantyPrintSheet
-              warranty={printTarget}
+              warranty={printTarget.data}
               garageSettings={garageSettings}
+              sellerDetails={printTarget.seller}
               variant="print"
             />
           </div>,

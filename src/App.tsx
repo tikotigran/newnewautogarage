@@ -462,6 +462,7 @@ export default function App() {
     returnView: Exclude<ActiveAppView, 'settings' | 'clients'>;
   } | null>(null);
   const [clientsCreateRequest, setClientsCreateRequest] = useState<number | null>(null);
+  const [clientsListResetNonce, setClientsListResetNonce] = useState<number | null>(null);
   const [quickVehiclePickerAction, setQuickVehiclePickerAction] =
     useState<QuickCreateVehicleAction | null>(null);
   const [quickExpenseVehicleId, setQuickExpenseVehicleId] = useState<string | null>(null);
@@ -480,6 +481,7 @@ export default function App() {
   const [suppliersTabRequest, setSuppliersTabRequest] = useState<{
     tab: 'purchases' | 'suppliers' | 'channels';
     supplierId?: string;
+    openNewPurchase?: boolean;
     nonce: number;
   } | null>(null);
   const [exportsTabRequest, setExportsTabRequest] = useState<{
@@ -487,7 +489,7 @@ export default function App() {
     nonce: number;
   } | null>(null);
   const [vehicleDetailTabRequest, setVehicleDetailTabRequest] = useState<{
-    tab: 'overview' | 'repairs' | 'expenses' | 'documents';
+    tab: 'overview' | 'repairs' | 'reminders' | 'expenses' | 'documents';
     nonce: number;
   } | null>(null);
   const selectedGarageBrandPaletteId = useMemo(
@@ -1282,6 +1284,17 @@ export default function App() {
     };
     setSettingsVersion((n) => n + 1);
     await saveGarageSettings(next, effectiveUserId, resolvedHeaderGarageId);
+  };
+
+  const handleSelectGaragePalette = (paletteId: string) => {
+    if (isEmployee) return;
+    const current = getGarageSettings(resolvedHeaderGarageId);
+    const next = {
+      ...current,
+      selectedBrandPaletteId: paletteId,
+    };
+    setSettingsVersion((n) => n + 1);
+    void saveGarageSettings(next, effectiveUserId, resolvedHeaderGarageId);
   };
 
   // Subscribe to real-time vehicles (authenticated workspace or active guest demo)
@@ -2708,15 +2721,19 @@ export default function App() {
       effectiveFeatureFlags.suppliersModule &&
       canViewOwnerFinances
     ) {
+      setSuppliersTabRequest(null);
       handleSetActiveView('suppliers');
     } else if (target === 'clients') {
       setPendingSaleReturnContext(null);
+      setClientsCreateRequest(null);
+      setClientsListResetNonce(Date.now());
       handleSetActiveView('clients');
     } else if (target === 'billing' && teamPermissions.canCreateDocsAndWarranty) {
       handleSetActiveView('billing');
     } else if (target === 'warranty' && teamPermissions.canCreateDocsAndWarranty) {
       handleSetActiveView('warranty');
     } else if (target === 'reminders' && teamPermissions.canUseChecklistAndReminders) {
+      setReminderPrefill(null);
       handleSetActiveView('reminders');
     } else if (target === 'documents' && effectiveFeatureFlags.documentsModule) {
       setDocumentsAlignerMode(false);
@@ -2777,7 +2794,7 @@ export default function App() {
       if (!canViewOwnerFinances) return;
       if (effectiveFeatureFlags.suppliersModule) {
         setSelectedVehicle(null);
-        setSuppliersTabRequest({ tab: 'purchases', nonce });
+        setSuppliersTabRequest({ tab: 'purchases', openNewPurchase: true, nonce });
         handleSetActiveView('suppliers');
       } else if (teamPermissions.canAddVehicles) {
         setEditingVehicle(null);
@@ -2841,6 +2858,7 @@ export default function App() {
     if (action === 'clients') {
       setSelectedVehicle(null);
       setPendingSaleReturnContext(null);
+      setClientsListResetNonce(null);
       setClientsCreateRequest(nonce);
       handleSetActiveView('clients');
     }
@@ -2879,7 +2897,7 @@ export default function App() {
   return (
     <div
       data-layout-mode="sidebar"
-      className="min-h-screen bg-[var(--background)] text-[var(--foreground)] font-sans selection:bg-[var(--primary)] selection:text-[var(--primary-foreground)] flex"
+      className="h-screen overflow-hidden bg-[var(--background)] text-[var(--foreground)] font-sans selection:bg-[var(--primary)] selection:text-[var(--primary-foreground)] flex"
     >
       {/* Left Collapsible Sidebar & Mobile Drawer */}
       <Sidebar
@@ -2900,6 +2918,9 @@ export default function App() {
         isSuperAdmin={isSuperAdmin}
         theme={theme}
         onThemeChange={setTheme}
+        systemConfig={systemConfig}
+        selectedPaletteId={selectedGarageBrandPaletteId}
+        onSelectPalette={handleSelectGaragePalette}
         user={user}
         activeSessionEmail={
           isEmployee ? activeTeamSession?.employeeEmail || null : userProfile?.email || null
@@ -2922,11 +2943,11 @@ export default function App() {
       />
 
       {/* Workspace Column */}
-      <div className="flex-1 min-w-0 flex flex-col pt-14 md:pt-0">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col pt-14 md:pt-0">
         {/* Global Top Header Bar aligned with Sidebar header (h-14 on mobile, h-16 on md+) */}
         <header
           data-testid="workspace-top-header"
-          className="fixed top-0 inset-x-0 md:sticky md:inset-x-auto w-full z-40 md:z-30 h-14 md:h-16 shrink-0 border-b border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md"
+          className="fixed top-0 inset-x-0 md:relative md:inset-x-auto w-full z-40 md:z-30 h-14 md:h-16 shrink-0 border-b border-[var(--ag-header-border)] bg-[var(--ag-header-bg)]/95 text-[var(--ag-header-text)] backdrop-blur-md"
         >
           <div className="h-full max-w-6xl w-full mx-auto px-3 md:px-5 flex items-center justify-between gap-2 md:gap-3">
             <div className="flex items-center gap-2 md:gap-2.5 min-w-0 flex-1">
@@ -3035,48 +3056,55 @@ export default function App() {
               {!isEmployee && (
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={hideSensitivePrices}
                   data-testid="header-privacy-toggle-btn"
-                  aria-pressed={hideSensitivePrices}
                   aria-label={pickLocalized(lang, {
                     fr: hideSensitivePrices
-                      ? 'Mode présentation client activé (prix d’achat masqués)'
-                      : 'Masquer les prix d’achat',
+                      ? 'Mode présentation client activé (prix d’achat et marge masqués)'
+                      : 'Masquer les prix d’achat et la marge',
                     ru: hideSensitivePrices
-                      ? 'Режим показа клиенту включён (цены покупки скрыты)'
-                      : 'Скрыть закупочные цены',
+                      ? 'Скрывать закупочные цены и прибыль: включено'
+                      : 'Скрывать закупочные цены и прибыль: выключено',
                     hy: hideSensitivePrices
-                      ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
-                      : 'Թաքցնել գնման գները',
+                      ? 'Թաքցնել գնման գները և շահույթը՝ միացված է'
+                      : 'Թաքցնել գնման գները և շահույթը՝ անջատված է',
                     ka: hideSensitivePrices
-                      ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
-                      : 'შესყიდვის ფასების დამალვა',
+                      ? 'შესყიდვის ფასებისა და მოგების დამალვა: ჩართულია'
+                      : 'შესყიდვის ფასებისა და მოგების დამალვა: გამორთულია',
                   })}
                   title={pickLocalized(lang, {
-                    fr: hideSensitivePrices
-                      ? 'Mode présentation client activé (prix d’achat masqués)'
-                      : 'Masquer les prix d’achat',
-                    ru: hideSensitivePrices
-                      ? 'Режим показа клиенту включён (цены покупки скрыты)'
-                      : 'Скрыть закупочные цены',
-                    hy: hideSensitivePrices
-                      ? 'Հաճախորդին ցուցադրման ռեժիմը միացված է (գնման գները թաքցված են)'
-                      : 'Թաքցնել գնման գները',
-                    ka: hideSensitivePrices
-                      ? 'კლიენტის ჩვენების რეჟიმი ჩართულია (შესყიდვის ფასები დამალულია)'
-                      : 'შესყიდვის ფასების დამალვა',
+                    fr: 'Masquer les prix d’achat, frais et marge (mode présentation client). Cliquez sur un montant pour l’afficher temporairement.',
+                    ru: 'Скрывать закупочные цены, расходы и прибыль (режим показа клиенту). Нажмите на сумму, чтобы временно показать её.',
+                    hy: 'Թաքցնել գնման գները, ծախսերը և շահույթը (հաճախորդին ցուցադրման ռեժիմ)։',
+                    ka: 'შესყიდვის ფასების, ხარჯებისა და მოგების დამალვა (კლიენტის ჩვენების რეჟიმი).',
                   })}
                   onClick={() => void handleTogglePrivacyMode()}
-                  className={`hidden md:inline-flex items-center justify-center h-9 w-9 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
+                  className={`hidden md:inline-flex items-center gap-1.5 h-9 pl-2.5 pr-2 rounded-[var(--ag-button-radius)] border transition cursor-pointer shrink-0 ${
                     hideSensitivePrices
                       ? 'bg-[var(--primary)]/15 hover:bg-[var(--primary)]/25 border-[var(--primary)]/50 text-[var(--primary)]'
                       : 'bg-[var(--surface-muted)]/70 hover:bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
                   }`}
                 >
                   {hideSensitivePrices ? (
-                    <EyeOff className="w-4 h-4 text-[var(--primary)]" />
+                    <EyeOff className="w-4 h-4 text-[var(--primary)] shrink-0" />
                   ) : (
-                    <Eye className="w-4 h-4 text-[var(--primary)]" />
+                    <Eye className="w-4 h-4 text-[var(--primary)] shrink-0" />
                   )}
+                  <span
+                    aria-hidden="true"
+                    className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${
+                      hideSensitivePrices
+                        ? 'bg-[var(--primary)] border-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white shadow transition-transform ${
+                        hideSensitivePrices ? 'translate-x-3.5' : 'translate-x-0.5'
+                      }`}
+                    />
+                  </span>
                 </button>
               )}
 
@@ -3123,7 +3151,8 @@ export default function App() {
         )}
 
         {/* Main App Container */}
-        <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto p-3.5 pb-24 md:p-5 md:pb-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+        <main className="min-w-0 max-w-6xl w-full mx-auto p-3.5 pb-24 md:p-5 md:pb-5">
           {activeView === 'settings' && !isEmployee && (
             <div className="lg:hidden flex items-center justify-end gap-2 mb-4">
               <button
@@ -3239,6 +3268,7 @@ export default function App() {
               }}
               onSeedSuppliers={handleSeedSuppliers}
               requestedTab={suppliersTabRequest}
+              onConsumeRequestedTab={() => setSuppliersTabRequest(null)}
             />
           ) : hasOpenGarageWorkspace(effectiveFeatureFlags.multiGarage, activeGarageId) &&
             activeView === 'clients' ? (
@@ -3249,6 +3279,8 @@ export default function App() {
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
               requestedCreateNonce={clientsCreateRequest}
+              onConsumeCreateRequest={() => setClientsCreateRequest(null)}
+              resetToListNonce={clientsListResetNonce}
               pendingSaleReturnLabel={
                 pendingSaleReturnContext
                   ? `${pendingSaleReturnContext.vehicle.make} ${pendingSaleReturnContext.vehicle.model}`.trim()
@@ -3257,6 +3289,7 @@ export default function App() {
               onClientCreatedForSale={(createdClient) => {
                 const ctx = pendingSaleReturnContext;
                 setPendingSaleReturnContext(null);
+                setClientsCreateRequest(null);
                 if (ctx) {
                   setPreselectedSaleClientId(createdClient.id);
                   setBuyerModalInitialStep(3);
@@ -3268,6 +3301,7 @@ export default function App() {
               onCancelCreateForSale={() => {
                 const ctx = pendingSaleReturnContext;
                 setPendingSaleReturnContext(null);
+                setClientsCreateRequest(null);
                 if (ctx) {
                   setBuyerModalInitialStep(3);
                   setSellingVehicle(ctx.vehicle);
@@ -3323,6 +3357,7 @@ export default function App() {
               warranties={garageWarranties}
               vehicles={activeGarageId ? garageVehicles : vehicles}
               garageSettings={getGarageSettings(resolvedHeaderGarageId)}
+              garages={garages}
               userId={effectiveUserId}
               activeGarageId={activeGarageId}
               activeTeamSession={activeTeamSession}
@@ -3583,6 +3618,10 @@ export default function App() {
                 setReminderPrefill({ vehicle: v, nonce: Date.now() });
                 handleSetActiveView('reminders');
               }}
+              onCreateReminder={() => {
+                if (!teamPermissions.canUseChecklistAndReminders) return;
+                setQuickTaskReminderModalMode('reminder');
+              }}
               onDeleteVehicle={handleDeleteVehicle}
               userId={effectiveUserId}
               userEmail={
@@ -3594,6 +3633,7 @@ export default function App() {
               documents={garageDocuments}
               documentHistory={garageDocumentHistory}
               purchases={garagePurchases}
+              reminders={teamPermissions.canUseChecklistAndReminders ? garageReminders : []}
               vehicles={activeGarageId ? garageVehicles : vehicles}
               featureFlags={effectiveFeatureFlags}
               profileType={activeProfileType}
@@ -3654,6 +3694,7 @@ export default function App() {
             />
           )}
         </main>
+        </div>
       </div>
 
       {/* Fixed Mobile Bottom Navigation Bar (< 768px only) */}
@@ -3816,6 +3857,11 @@ export default function App() {
             isAdminMode,
           }) && selectedVehicle
             ? selectedVehicle.id
+            : activeView === 'edit_vehicle' &&
+              editingVehicle &&
+              !documentsAlignerMode &&
+              !isAdminMode
+            ? editingVehicle.id
             : null
         }
         userId={effectiveUserId}
@@ -3854,6 +3900,7 @@ export default function App() {
             activeView === 'settings' || activeView === 'clients' ? 'desktop' : activeView;
           setIsBuyerModalOpen(false);
           setPendingSaleReturnContext({ vehicle: veh, returnView: safeReturnView });
+          setClientsListResetNonce(null);
           setClientsCreateRequest(Date.now());
           handleSetActiveView('clients');
         }}

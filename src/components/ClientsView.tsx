@@ -42,6 +42,8 @@ interface ClientsViewProps {
   activeGarageId: string | null;
   onSelectVehicle: (vehicle: Vehicle) => void;
   requestedCreateNonce?: number | null;
+  onConsumeCreateRequest?: () => void;
+  resetToListNonce?: number | null;
   pendingSaleReturnLabel?: string;
   onClientCreatedForSale?: (client: Client) => void;
   onCancelCreateForSale?: () => void;
@@ -58,6 +60,8 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   activeGarageId,
   onSelectVehicle,
   requestedCreateNonce,
+  onConsumeCreateRequest,
+  resetToListNonce,
   pendingSaleReturnLabel,
   onClientCreatedForSale,
   onCancelCreateForSale,
@@ -85,8 +89,18 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       setOpenedClientId(null);
       setEditingClient(null);
       setIsFormOpen(true);
+      onConsumeCreateRequest?.();
     }
-  }, [requestedCreateNonce]);
+  }, [requestedCreateNonce, onConsumeCreateRequest]);
+
+  useEffect(() => {
+    if (resetToListNonce) {
+      setConfirmDeleteId(null);
+      setOpenedClientId(null);
+      setEditingClient(null);
+      setIsFormOpen(false);
+    }
+  }, [resetToListNonce]);
 
   const enrichedClients = useMemo(() => {
     const filtered = filterClients(clients, { searchQuery, typeFilter });

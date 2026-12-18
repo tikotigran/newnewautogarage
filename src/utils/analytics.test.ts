@@ -5,6 +5,7 @@ import {
   computeDealershipAnalytics,
   computeFleetExpenseAnalytics,
   formatCustomExpenseCategoryLabel,
+  formatVehicleDisplayName,
   isWithinTimeRange,
   mapGeneralExpenseCategory,
   resolveRepairExpenseDate,
@@ -1689,6 +1690,82 @@ test('computeFleetExpenseAnalytics and computeDealershipAnalytics include standa
   assert.equal(report.cashFlow.repairsOutflow, 750); // 450 synced repair + 300 standalone parts
   assert.equal(report.cashFlow.generalExpensesOutflow, 150); // 150 standalone other
   assert.equal(report.cashFlow.outflow, 12900); // 12000 + 450 + 300 + 150
+});
+
+test('formatVehicleDisplayName normalizes lowercase names while preserving acronyms and mixed-case tokens', () => {
+  assert.equal(formatVehicleDisplayName('peugeot', '208'), 'Peugeot 208');
+  assert.equal(formatVehicleDisplayName('renault', 'clio v'), 'Renault Clio V');
+  assert.equal(formatVehicleDisplayName('mercedes-benz', 'classe c'), 'Mercedes-Benz Classe C');
+  assert.equal(formatVehicleDisplayName('BMW', '118i'), 'BMW 118i');
+  assert.equal(formatVehicleDisplayName('peugeot', 'e-208 dCi'), 'Peugeot e-208 dCi');
+  assert.equal(formatVehicleDisplayName('audi', 'a3'), 'Audi A3');
+});
+
+test('stock age reconciles exactly with totalInvestedInStock, handles DD/MM/YYYY dates, and exposes agingOtherActiveOver30Count', () => {
+  const dmyForSale: Vehicle = {
+    ...mockVehicles[0],
+    id: 'v_dmy',
+    make: 'renault',
+    model: 'megane',
+    status: 'for_sale',
+    purchaseDate: '01/10/2026', // French DD/MM/YYYY -> 40 days before 2026-11-10
+    purchasePrice: 10000,
+    repairCostTotal: 500,
+    generalExpensesTotal: 200,
+    createdAt: '2026-11-09T10:00:00Z',
+  };
+  const whitespaceFallbackRepair: Vehicle = {
+    ...mockVehicles[0],
+    id: 'v_ws',
+    make: 'dacia',
+    model: 'duster',
+    status: 'repair',
+    purchaseDate: '   ', // blank whitespace must fall back to createdAt
+    purchasePrice: 8000,
+    repairCostTotal: 0,
+    generalExpensesTotal: 0,
+    createdAt: '2026-09-01T10:00:00Z', // 70 days before 2026-11-10
+  };
+  const exactly90ForSale: Vehicle = {
+    ...mockVehicles[0],
+    id: 'v_90',
+    status: 'for_sale',
+    purchaseDate: '2026-08-12', // 90 days -> bracket 61_90 and tier 'aging' (not 'critical')
+    purchasePrice: 6000,
+    repairCostTotal: 0,
+    generalExpensesTotal: 0,
+    createdAt: '2026-08-12T10:00:00Z',
+  };
+
+  const report = computeDealershipAnalytics({
+    vehicles: [dmyForSale, whitespaceFallbackRepair, exactly90ForSale],
+    repairs: [],
+    expenses: [],
+    timeRange: 'all',
+    taxRegime: 'none',
+    now: fixedNow,
+  });
+
+  const sumBracketCount = report.stockAgeDistribution.reduce((s, b) => s + b.vehicleCount, 0);
+  const sumBracketInvested = report.stockAgeDistribution.reduce((s, b) => s + b.totalInvested, 0);
+  assert.equal(sumBracketCount, report.inventory.activeCount);
+  assert.equal(sumBracketInvested, report.inventory.totalInvestedInStock);
+  assert.equal(report.averageDaysInStock, Math.round((40 + 70 + 90) / 3));
+
+  const dmyRow = report.agingUnsoldVehicles.find((r) => r.vehicleId === 'v_dmy');
+  assert.ok(dmyRow);
+  assert.equal(dmyRow.daysInStock, 40);
+  assert.equal(dmyRow.vehicleName, 'Renault Megane');
+  assert.equal(dmyRow.ageTier, 'watch');
+
+  const row90 = report.agingUnsoldVehicles.find((r) => r.vehicleId === 'v_90');
+  assert.ok(row90);
+  assert.equal(row90.daysInStock, 90);
+  assert.equal(row90.ageTier, 'aging');
+
+  // v_ws is in 'repair' (>30 days) so excluded from agingUnsoldVehicles but counted in agingOtherActiveOver30Count
+  assert.equal(report.agingUnsoldVehicles.length, 2);
+  assert.equal(report.agingOtherActiveOver30Count, 1);
 });
 
 

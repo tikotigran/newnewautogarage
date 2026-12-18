@@ -6,6 +6,7 @@ import {
   getWarrantyComponentDocLabel,
   resolveWarrantySellerDetails,
   sanitizeWarrantyDocNumber,
+  WarrantySellerDetails,
 } from '../utils/warranty';
 
 export interface WarrantyPrintSheetData {
@@ -30,15 +31,17 @@ export interface WarrantyPrintSheetData {
 interface WarrantyPrintSheetProps {
   warranty: WarrantyPrintSheetData;
   garageSettings?: GarageSettings;
+  sellerDetails?: WarrantySellerDetails;
   variant?: 'preview' | 'print';
 }
 
 export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
   warranty,
   garageSettings = DEFAULT_GARAGE_SETTINGS,
+  sellerDetails,
   variant = 'preview',
 }) => {
-  const seller = resolveWarrantySellerDetails(garageSettings);
+  const seller = sellerDetails || resolveWarrantySellerDetails(garageSettings);
   const displayNum = sanitizeWarrantyDocNumber(warranty.docNumber) || warranty.docNumber || '—';
 
   const parsedMileage =
@@ -68,13 +71,13 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
             <img
               src={seller.logoDataUrl}
               alt={seller.name}
-              className="h-11 w-auto max-w-[180px] object-contain"
+              className="h-16 w-auto max-w-[260px] object-contain"
             />
-          ) : (
+          ) : seller.name ? (
             <div className="inline-flex items-center justify-center px-3 py-1.5 rounded bg-slate-900 text-white font-black tracking-tight text-sm uppercase">
               {seller.name.slice(0, 2).toUpperCase()}
             </div>
-          )}
+          ) : null}
 
           <div className="pt-0.5 space-y-0.5">
             <div className="text-base font-extrabold uppercase tracking-tight text-slate-900">

@@ -5,9 +5,11 @@ import {
   buildWarrantyPrintHtml,
   computeWarrantyEndDate,
   generateNextWarrantyNumber,
+  resolveWarrantySellerDetails,
   sanitizeWarrantyDocNumber,
 } from './warranty';
-import { Vehicle } from '../types/garage';
+import { GarageSettings, GarageWorkspace, Vehicle } from '../types/garage';
+import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 
 test('computeWarrantyEndDate adds 3, 6, 12 months and clamps month-end dates properly', () => {
   assert.equal(computeWarrantyEndDate('2026-03-15', 3), '2026-06-15');
@@ -112,3 +114,209 @@ test('buildWarrantyPrintHtml outputs clean standalone A4 HTML with separate vehi
   assert.match(html, /CACHET ET SIGNATURE DU VENDEUR/);
   assert.match(html, /SIGNATURE DE L'ACHETEUR/);
 });
+
+test('resolveWarrantySellerDetails selects isDefault business profile over index 0 and never injects AutoGarage Manager', () => {
+  const settings: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'g_main',
+    logoDataUrl: 'data:image/png;base64,ACTIVE_LOGO',
+    businessProfiles: [
+      {
+        id: 'old_biz',
+        label: 'Ancienne société',
+        isDefault: false,
+        name: 'AMGarage',
+        streetNumber: '18',
+        streetType: 'Rue',
+        streetName: 'de la République',
+        postalCode: '75001',
+        city: 'Paris',
+        siret: '894 123 456 00012',
+        vatNumber: 'FR12894123456',
+        phone: '01 00 00 00 00',
+        email: 'old@example.com',
+      },
+      {
+        id: 'active_biz',
+        label: 'Principale',
+        isDefault: true,
+        name: 'AH Auto Rennes',
+        streetNumber: '4',
+        streetType: 'Rue',
+        streetName: 'Jean Mermoz',
+        postalCode: '35131',
+        city: 'Chartres-de-Bretagne',
+        siret: '95292976800010',
+        vatNumber: 'FR55952929768',
+        phone: '06 12 34 56 78',
+        email: 'contact@ah-auto.fr',
+      },
+    ],
+  };
+
+  const resolved = resolveWarrantySellerDetails(settings, { activeGarageId: 'g_main' });
+  assert.equal(resolved.profileId, 'active_biz');
+  assert.equal(resolved.name, 'AH Auto Rennes');
+  assert.equal(resolved.street, '4 Rue Jean Mermoz');
+  assert.equal(resolved.cityLine, '35131 Chartres-de-Bretagne');
+  assert.equal(resolved.siret, '95292976800010');
+  assert.equal(resolved.vat, 'FR55952929768');
+  assert.equal(resolved.phone, '06 12 34 56 78');
+  assert.equal(resolved.email, 'contact@ah-auto.fr');
+  assert.equal(resolved.logoDataUrl, 'data:image/png;base64,ACTIVE_LOGO');
+
+  const emptyResolved = resolveWarrantySellerDetails(DEFAULT_GARAGE_SETTINGS);
+  assert.equal(emptyResolved.name, '');
+  assert.ok(!emptyResolved.name.includes('AutoGarage Manager'));
+});
+
+test('resolveWarrantySellerDetails follows selected vehicle garageId and sellerProfileId without bleeding primary fields', () => {
+  const mainSettings: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'g_main',
+    name: 'AH Auto Rennes',
+    streetNumber: '4',
+    streetType: 'Rue',
+    streetName: 'Jean Mermoz',
+    postalCode: '35131',
+    city: 'Chartres-de-Bretagne',
+    siret: '95292976800010',
+    phone: '06 12 34 56 78',
+    email: 'contact@ah-auto.fr',
+    vatNumber: 'FR55952929768',
+    logoDataUrl: 'data:image/png;base64,MAIN_LOGO',
+    businessProfiles: [
+      {
+        id: 'biz_main',
+        label: 'Main',
+        isDefault: true,
+        name: 'AH Auto Rennes',
+        streetNumber: '4',
+        streetType: 'Rue',
+        streetName: 'Jean Mermoz',
+        postalCode: '35131',
+        city: 'Chartres-de-Bretagne',
+        siret: '95292976800010',
+        phone: '06 12 34 56 78',
+        email: 'contact@ah-auto.fr',
+        vatNumber: 'FR55952929768',
+      },
+      {
+        id: 'biz_secondary',
+        label: 'Filiale',
+        isDefault: false,
+        name: 'Bretagne Cars',
+        streetNumber: '',
+        streetName: '',
+        phone: '',
+        email: '',
+        siret: '11122233300044',
+        city: 'Nantes',
+        postalCode: '44000',
+      },
+    ],
+  };
+
+  const otherSettings: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    garageId: 'g_other',
+    logoDataUrl: 'data:image/png;base64,OTHER_LOGO',
+    businessProfiles: [
+      {
+        id: 'biz_other',
+        label: 'Other Garage',
+        isDefault: true,
+        name: 'Lyon Prestige Auto',
+        streetNumber: '12',
+        streetType: 'Avenue',
+        streetName: 'Foch',
+        postalCode: '69006',
+        city: 'Lyon',
+        siret: '44455566600077',
+        phone: '04 78 00 00 00',
+        email: 'lyon@prestige.fr',
+      },
+    ],
+  };
+
+  const garages: GarageWorkspace[] = [
+    {
+      id: 'g_main',
+      userId: 'u_1',
+      name: 'AH Auto Rennes',
+      entityType: 'morale',
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    },
+    {
+      id: 'g_other',
+      userId: 'u_1',
+      name: 'Lyon Prestige Auto',
+      entityType: 'morale',
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    },
+  ];
+  const settingsByGarageId = { g_main: mainSettings, g_other: otherSettings };
+
+  // 1. Vehicle linked to secondary profile on same garage must NOT inherit primary SIRET/phone/street/email/vat
+  const secondary = resolveWarrantySellerDetails(mainSettings, {
+    activeGarageId: 'g_main',
+    vehicle: { garageId: 'g_main', sellerProfileId: 'biz_secondary' },
+    garages,
+    settingsByGarageId,
+  });
+  assert.equal(secondary.name, 'Bretagne Cars');
+  assert.equal(secondary.siret, '11122233300044');
+  assert.equal(secondary.street, '');
+  assert.equal(secondary.phone, '');
+  assert.equal(secondary.email, '');
+  assert.equal(secondary.vat, '');
+  assert.equal(secondary.cityLine, '44000 Nantes');
+
+  // 2. Vehicle linked to a different garage uses that garage's company details AND logo
+  const other = resolveWarrantySellerDetails(mainSettings, {
+    activeGarageId: 'g_main',
+    vehicle: { garageId: 'g_other', sellerProfileId: 'biz_other' },
+    garages,
+    settingsByGarageId,
+  });
+  assert.equal(other.garageId, 'g_other');
+  assert.equal(other.name, 'Lyon Prestige Auto');
+  assert.equal(other.street, '12 Avenue Foch');
+  assert.equal(other.cityLine, '69006 Lyon');
+  assert.equal(other.siret, '44455566600077');
+  assert.equal(other.logoDataUrl, 'data:image/png;base64,OTHER_LOGO');
+
+  // 3. Vehicle with personal sellerProfileId falls back to default business profile of its garage
+  const personalFallback = resolveWarrantySellerDetails(mainSettings, {
+    activeGarageId: 'g_main',
+    vehicle: { garageId: 'g_main', sellerProfileId: 'pers_1' },
+    garages,
+    settingsByGarageId,
+  });
+  assert.equal(personalFallback.name, 'AH Auto Rennes');
+  assert.equal(personalFallback.siret, '95292976800010');
+
+  // 4. buildWarrantyPrintHtml uses pre-resolved sellerDetails verbatim
+  const html = buildWarrantyPrintHtml(
+    {
+      docNumber: '20260008',
+      vehicleMake: 'Audi',
+      vehicleModel: 'A3',
+      buyerName: 'Paul Durant',
+      startDate: '2026-06-01',
+      durationMonths: 6,
+      endDate: '2026-12-01',
+      mileageLimitKm: 10000,
+      coveredComponents: ['moteur'],
+    },
+    mainSettings,
+    { sellerDetails: other }
+  );
+  assert.match(html, /Lyon Prestige Auto/);
+  assert.match(html, /44455566600077/);
+  assert.match(html, /OTHER_LOGO/);
+  assert.ok(!html.includes('95292976800010'));
+});
+

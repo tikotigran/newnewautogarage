@@ -77,7 +77,13 @@ interface SuppliersViewProps {
   activeGarageId: string | null;
   onSelectVehicle: (vehicle: Vehicle) => void;
   onSeedSuppliers: () => Promise<void>;
-  requestedTab?: { tab: SuppliersTab; supplierId?: string; nonce: number } | null;
+  requestedTab?: {
+    tab: SuppliersTab;
+    supplierId?: string;
+    openNewPurchase?: boolean;
+    nonce: number;
+  } | null;
+  onConsumeRequestedTab?: () => void;
 }
 
 type SuppliersTab = 'purchases' | 'suppliers' | 'channels';
@@ -119,6 +125,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   onSelectVehicle,
   onSeedSuppliers,
   requestedTab,
+  onConsumeRequestedTab,
 }) => {
   const { lang, t } = useI18n();
 
@@ -128,17 +135,28 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
   useEffect(() => {
     if (requestedTab?.tab) {
       setActiveTab(requestedTab.tab);
-      setOpenedSupplierId(requestedTab.supplierId || null);
-      setSelectedSupplierId(requestedTab.supplierId || null);
       setIsSupplierFormOpen(false);
       setEditingSupplier(null);
-      setIsPurchaseFormOpen(false);
-      setEditingPurchase(null);
-      setPurchasePresetSupplierId(undefined);
-      setPurchaseDraft(null);
       setReturnToPurchaseForm(false);
+      if (requestedTab.openNewPurchase) {
+        setOpenedSupplierId(null);
+        setSelectedSupplierId(null);
+        setEditingPurchase(null);
+        setPurchasePresetSupplierId(undefined);
+        setPurchaseDraft(null);
+        setPurchaseDraftNonce((n) => n + 1);
+        setIsPurchaseFormOpen(true);
+      } else {
+        setOpenedSupplierId(requestedTab.supplierId || null);
+        setSelectedSupplierId(requestedTab.supplierId || null);
+        setIsPurchaseFormOpen(false);
+        setEditingPurchase(null);
+        setPurchasePresetSupplierId(undefined);
+        setPurchaseDraft(null);
+      }
+      onConsumeRequestedTab?.();
     }
-  }, [requestedTab]);
+  }, [requestedTab, onConsumeRequestedTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | SupplierType>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | PurchaseCategory>('all');

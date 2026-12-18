@@ -88,7 +88,7 @@ export function ThemedSelect<T extends string = string>({
       if (e.key === 'Escape') {
         e.preventDefault();
         setOpen(false);
-        triggerRef.current?.focus();
+        triggerRef.current?.focus({ preventScroll: true });
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
         setHighlightedIndex((prev) => (prev + 1) % Math.max(1, options.length));
@@ -106,7 +106,7 @@ export function ThemedSelect<T extends string = string>({
             onChange(chosen.value);
           }
           setOpen(false);
-          triggerRef.current?.focus();
+          triggerRef.current?.focus({ preventScroll: true });
         }
       }
     };
@@ -204,7 +204,7 @@ export function ThemedSelect<T extends string = string>({
                       if (stopPropagation) e.stopPropagation();
                       onChange(opt.value);
                       setOpen(false);
-                      triggerRef.current?.focus();
+                      triggerRef.current?.focus({ preventScroll: true });
                     }}
                     className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-xs text-left transition-colors whitespace-nowrap cursor-pointer ${
                       isSelected

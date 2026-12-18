@@ -29,6 +29,10 @@ import {
   Store,
   ChevronDown,
   Contact,
+  PenTool,
+  Sun,
+  Moon,
+  Check,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -38,9 +42,17 @@ import {
   GarageWorkspace,
   SubscriptionPlan,
   SubscriptionPlanId,
+  SystemThemeConfig,
   TeamPermissions,
 } from '../types/garage';
-import { DEFAULT_FEATURE_FLAGS, getPlanBadgeLabel } from '../utils/adminUtils';
+import {
+  DEFAULT_FEATURE_FLAGS,
+  getPlanBadgeLabel,
+  normalizeGarageBrandPaletteId,
+  resolveBrandPalettes,
+  resolveSystemThemeConfig,
+} from '../utils/adminUtils';
+import { getSystemThemeConfig } from '../services/adminService';
 import { hasOpenGarageWorkspace } from '../utils/garageUtils';
 import { DEFAULT_TEAM_PERMISSIONS, isEmployeeSession } from '../utils/teamAccess';
 import { useI18n } from '../i18n/I18nContext';
@@ -120,6 +132,9 @@ interface SidebarProps {
   canViewOwnerFinances?: boolean;
   publicShowroomUrl?: string | null;
   onOpenPublicShowroom?: () => void;
+  systemConfig?: SystemThemeConfig;
+  selectedPaletteId?: string;
+  onSelectPalette?: (paletteId: string, label: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -153,6 +168,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   canViewOwnerFinances,
   publicShowroomUrl = null,
   onOpenPublicShowroom,
+  systemConfig,
+  selectedPaletteId,
+  onSelectPalette,
 }) => {
   const { lang, t, getTextStyle } = useI18n();
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
@@ -579,12 +597,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {
             id: 'branding',
             label: pickLocalized(lang, {
-              fr: 'Couleurs, Marque & VO',
-              ru: 'Цвета, бренд и статусы VO',
-              hy: 'Գույներ, բրենդ և VO',
-              ka: 'ფერები, ბრենდი და VO',
+              fr: 'Marque & Documents',
+              ru: 'Бренд и документы',
+              hy: 'Բրենդ և փաստաթղթեր',
+              ka: 'ბრենდი და დოკუმენტები',
             }),
             icon: <Palette className="w-4 h-4 shrink-0" />,
+          },
+          {
+            id: 'stock_statuses',
+            label: pickLocalized(lang, {
+              fr: 'Statuts du stock',
+              ru: 'Статусы склада',
+              hy: 'Պահեստի կարգավիճակներ',
+              ka: 'საწყობის სტატუსები',
+            }),
+            icon: <ListFilter className="w-4 h-4 shrink-0" />,
+          },
+          {
+            id: 'documents_signature',
+            label: pickLocalized(lang, {
+              fr: 'Documents & Signature',
+              ru: 'Документы и подпись',
+              hy: 'Փաստաթղթեր և ստորագրություն',
+              ka: 'დოკუმენტები და ხელმოწერა',
+            }),
+            icon: <PenTool className="w-4 h-4 shrink-0" />,
           },
           {
             id: 'templates',
@@ -770,6 +808,167 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="px-2 py-1 flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
           <span className="w-2 h-2 rounded-full bg-[var(--success)] shrink-0" />
           <span className="truncate">{t('liveSync')}</span>
+        </div>
+
+        <div className="border-t border-[var(--border)] my-1.5" />
+
+        {/* Theme & Interface Palette Switcher */}
+        <div className="px-2 py-1.5 space-y-2 mb-0.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+              {pickLocalized(lang, {
+                fr: 'Thème',
+                ru: 'Тема',
+                hy: 'Թեմա',
+                ka: 'თემა',
+              })}
+            </span>
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+              <button
+                type="button"
+                data-testid={
+                  isMobileDrawer ? 'sidebar-mobile-theme-light-btn' : 'sidebar-theme-light-btn'
+                }
+                aria-label={pickLocalized(lang, {
+                  fr: 'Clair',
+                  ru: 'Светлая',
+                  hy: 'Լուսավոր',
+                  ka: 'ნათელი',
+                })}
+                title={pickLocalized(lang, {
+                  fr: 'Clair',
+                  ru: 'Светлая',
+                  hy: 'Լուսավոր',
+                  ka: 'ნათელი',
+                })}
+                onClick={() => onThemeChange('light')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                  theme === 'light'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                }`}
+              >
+                <Sun className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                data-testid={
+                  isMobileDrawer ? 'sidebar-mobile-theme-dark-btn' : 'sidebar-theme-dark-btn'
+                }
+                aria-label={pickLocalized(lang, {
+                  fr: 'Sombre',
+                  ru: 'Тёмная',
+                  hy: 'Մուգ',
+                  ka: 'მუქი',
+                })}
+                title={pickLocalized(lang, {
+                  fr: 'Sombre',
+                  ru: 'Тёмная',
+                  hy: 'Մուգ',
+                  ka: 'მუქი',
+                })}
+                onClick={() => onThemeChange('dark')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold transition cursor-pointer ${
+                  theme === 'dark'
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                    : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                }`}
+              >
+                <Moon className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          {!isEmployee && onSelectPalette && (() => {
+            const effectiveSystem = resolveSystemThemeConfig(
+              systemConfig || getSystemThemeConfig()
+            );
+            const availablePalettes = resolveBrandPalettes(effectiveSystem.brandPalettes);
+            const activePaletteId = normalizeGarageBrandPaletteId(
+              selectedPaletteId,
+              availablePalettes
+            );
+            const isDefault = !activePaletteId || activePaletteId === 'default';
+            return (
+              <div className="space-y-1">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+                  {pickLocalized(lang, {
+                    fr: 'Palette',
+                    ru: 'Палитра',
+                    hy: 'Գունապնակ',
+                    ka: 'პალიტრა',
+                  })}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    data-testid={
+                      isMobileDrawer
+                        ? 'sidebar-mobile-palette-default'
+                        : 'sidebar-palette-default'
+                    }
+                    title={pickLocalized(lang, {
+                      fr: 'Par défaut',
+                      ru: 'По умолчанию',
+                      hy: 'Լռելյայն',
+                      ka: 'ნაგულისხმევი',
+                    })}
+                    onClick={() =>
+                      onSelectPalette(
+                        '',
+                        pickLocalized(lang, {
+                          fr: 'Par défaut',
+                          ru: 'По умолчанию',
+                          hy: 'Լռելյայն',
+                          ka: 'ნაგულისხმევი',
+                        })
+                      )
+                    }
+                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition cursor-pointer ${
+                      isDefault
+                        ? 'border-[var(--primary)] scale-105'
+                        : 'border-[var(--border)] opacity-80 hover:opacity-100'
+                    }`}
+                    style={{ backgroundColor: effectiveSystem.primaryAccentColor }}
+                  >
+                    {isDefault && <Check className="w-3 h-3 text-white drop-shadow" />}
+                  </button>
+                  {availablePalettes.map((palette) => {
+                    const isSelected = activePaletteId === palette.id;
+                    const pLabel = pickLocalized(lang, {
+                      fr: palette.nameFr,
+                      ru: palette.nameRu,
+                      hy: palette.nameHy,
+                      ka: palette.nameKa,
+                    });
+                    return (
+                      <button
+                        key={palette.id}
+                        type="button"
+                        data-testid={
+                          isMobileDrawer
+                            ? `sidebar-mobile-palette-${palette.id}`
+                            : `sidebar-palette-${palette.id}`
+                        }
+                        title={pLabel}
+                        onClick={() => onSelectPalette(palette.id, pLabel)}
+                        className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition cursor-pointer ${
+                          isSelected
+                            ? 'border-[var(--foreground)] scale-105'
+                            : 'border-[var(--border)] opacity-80 hover:opacity-100'
+                        }`}
+                        style={{
+                          background: `linear-gradient(135deg, ${palette.lightPalette.primary} 50%, ${palette.darkPalette.sidebarBg} 50%)`,
+                        }}
+                      >
+                        {isSelected && <Check className="w-3 h-3 text-white drop-shadow" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="border-t border-[var(--border)] my-1.5" />

@@ -1,6 +1,8 @@
 import jsPDF from 'jspdf';
 import {
   GarageSettings,
+  GarageWorkspace,
+  StatusProfileData,
   Vehicle,
   WarrantyCoveredComponentId,
   WarrantyDurationMonths,
@@ -204,6 +206,8 @@ export function filterWarrantiesByGarage(
 }
 
 export interface WarrantySellerDetails {
+  garageId?: string;
+  profileId?: string;
   name: string;
   street: string;
   cityLine: string;
@@ -215,31 +219,217 @@ export interface WarrantySellerDetails {
   signatureDataUrl?: string;
 }
 
-export function resolveWarrantySellerDetails(
-  garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS
-): WarrantySellerDetails {
-  const pro = garageSettings.businessProfiles?.[0] || garageSettings.proProfile;
-  const name = (pro?.name || garageSettings.name || 'AutoGarage Manager').trim();
-  const street = [
-    pro?.streetNumber ?? garageSettings.streetNumber,
-    pro?.streetExtension ?? garageSettings.streetExtension,
-    pro?.streetType ?? garageSettings.streetType,
-    pro?.streetName ?? garageSettings.streetName,
+export interface WarrantySellerResolveOptions {
+  activeGarageId?: string | null;
+  garageId?: string | null;
+  sellerProfileId?: string | null;
+  vehicle?: Pick<Vehicle, 'garageId' | 'sellerProfileId' | 'buyerInfo'> | null;
+  garages?: GarageWorkspace[];
+  settingsByGarageId?: Record<string, GarageSettings>;
+}
+
+function firstNonEmpty(...values: Array<string | undefined | null>): string {
+  for (const val of values) {
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (trimmed.length > 0) return trimmed;
+    }
+  }
+  return '';
+}
+
+function buildStreetFromParts(
+  source?: Partial<StatusProfileData> | Partial<GarageSettings> | null
+): string {
+  if (!source) return '';
+  return [
+    source.streetNumber,
+    source.streetExtension,
+    source.streetType,
+    source.streetName,
   ]
+    .map((part) => (typeof part === 'string' ? part.trim() : ''))
     .filter(Boolean)
-    .join(' ')
-    .trim();
-  const cityLine = `${pro?.postalCode ?? garageSettings.postalCode ?? ''} ${pro?.city ?? garageSettings.city ?? ''}`.trim();
+    .join(' ');
+}
+
+function getWarrantyBusinessPoolForGarage(
+  garageId: string,
+  fallbackSettings: GarageSettings | undefined,
+  options?: WarrantySellerResolveOptions
+) {
+  const gs = options?.settingsByGarageId?.[garageId];
+  const ws = options?.garages?.find((g) => g.id === garageId);
+  if (gs?.businessProfiles && gs.businessProfiles.length > 0) {
+    return gs.businessProfiles;
+  }
+  if (
+    fallbackSettings &&
+    (fallbackSettings.garageId === garageId ||
+      (!fallbackSettings.garageId && (options?.garages?.length || 0) <= 1) ||
+      (options?.garages?.length || 0) <= 1) &&
+    fallbackSettings.businessProfiles &&
+    fallbackSettings.businessProfiles.length > 0
+  ) {
+    return fallbackSettings.businessProfiles;
+  }
+  if (ws?.businessProfiles && ws.businessProfiles.length > 0) {
+    return ws.businessProfiles;
+  }
+  return [];
+}
+
+function resolveWarrantySettingsForGarage(
+  targetGarageId: string,
+  fallbackSettings: GarageSettings | undefined,
+  options?: WarrantySellerResolveOptions
+): GarageSettings | undefined {
+  if (targetGarageId && options?.settingsByGarageId?.[targetGarageId]) {
+    return options.settingsByGarageId[targetGarageId];
+  }
+  if (
+    targetGarageId &&
+    fallbackSettings?.garageId &&
+    fallbackSettings.garageId === targetGarageId
+  ) {
+    return fallbackSettings;
+  }
+  const hasDedicatedGarageContext = Boolean(
+    targetGarageId && options?.garages?.some((g) => g.id === targetGarageId)
+  );
+  if (hasDedicatedGarageContext) {
+    return undefined;
+  }
+  return fallbackSettings;
+}
+
+export function resolveWarrantySellerDetails(
+  garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS,
+  options?: WarrantySellerResolveOptions
+): WarrantySellerDetails {
+  let targetGarageId = firstNonEmpty(
+    options?.garageId,
+    options?.vehicle?.garageId,
+    options?.activeGarageId,
+    garageSettings?.garageId,
+    options?.garages?.[0]?.id,
+    DEFAULT_GARAGE_ID
+  );
+
+  const candidateProfileId = firstNonEmpty(
+    options?.sellerProfileId,
+    options?.vehicle?.sellerProfileId,
+    options?.vehicle?.buyerInfo?.sellerProfileId
+  );
+
+  let businessPool = getWarrantyBusinessPoolForGarage(targetGarageId, garageSettings, options);
+  let selectedProfile = candidateProfileId
+    ? businessPool.find((p) => p.id === candidateProfileId)
+    : undefined;
+
+  // If the vehicle references a business profile that belongs to another garage workspace, switch to that garage.
+  if (candidateProfileId && !selectedProfile && options?.garages?.length) {
+    for (const g of options.garages) {
+      if (!g?.id || g.id === targetGarageId) continue;
+      const otherPool = getWarrantyBusinessPoolForGarage(g.id, garageSettings, options);
+      const found = otherPool.find((p) => p.id === candidateProfileId);
+      if (found) {
+        targetGarageId = g.id;
+        businessPool = otherPool;
+        selectedProfile = found;
+        break;
+      }
+    }
+  }
+
+  if (!selectedProfile) {
+    selectedProfile = businessPool.find((p) => p.isDefault) || businessPool[0];
+  }
+
+  const matchedSettings = resolveWarrantySettingsForGarage(
+    targetGarageId,
+    garageSettings,
+    options
+  );
+  const matchedWorkspace = targetGarageId
+    ? options?.garages?.find((g) => g.id === targetGarageId)
+    : undefined;
+
+  // Avoid bleeding primary flat GarageSettings fields into a distinct secondary business profile.
+  const isolateSecondaryProfile = Boolean(
+    selectedProfile &&
+      !selectedProfile.isDefault &&
+      businessPool.length > 1 &&
+      firstNonEmpty(selectedProfile.name, selectedProfile.siret)
+  );
+
+  const proFallback = isolateSecondaryProfile
+    ? undefined
+    : matchedSettings?.proProfile || matchedWorkspace?.proProfile;
+  const pub = isolateSecondaryProfile ? undefined : matchedSettings?.publicShowroom;
+
+  const name = firstNonEmpty(
+    selectedProfile?.name,
+    proFallback?.name,
+    isolateSecondaryProfile ? undefined : matchedSettings?.name,
+    isolateSecondaryProfile ? undefined : matchedWorkspace?.name,
+    pub?.title
+  );
+
+  const street = firstNonEmpty(
+    buildStreetFromParts(selectedProfile),
+    buildStreetFromParts(proFallback),
+    isolateSecondaryProfile ? undefined : buildStreetFromParts(matchedSettings),
+    pub?.streetAddress
+  );
+
+  const postalCode = firstNonEmpty(
+    selectedProfile?.postalCode,
+    proFallback?.postalCode,
+    isolateSecondaryProfile ? undefined : matchedSettings?.postalCode,
+    pub?.postalCode
+  );
+
+  const city = firstNonEmpty(
+    selectedProfile?.city,
+    proFallback?.city,
+    isolateSecondaryProfile ? undefined : matchedSettings?.city,
+    isolateSecondaryProfile ? undefined : matchedWorkspace?.city,
+    pub?.city
+  );
+
   return {
+    garageId: targetGarageId || undefined,
+    profileId: selectedProfile?.id || undefined,
     name,
     street,
-    cityLine,
-    phone: (pro?.phone || garageSettings.phone || '').trim(),
-    email: (pro?.email || garageSettings.email || '').trim(),
-    siret: (pro?.siret || garageSettings.siret || '').trim(),
-    vat: (pro?.vatNumber || garageSettings.vatNumber || '').trim(),
-    logoDataUrl: garageSettings.logoDataUrl,
-    signatureDataUrl: garageSettings.signatureDataUrl,
+    cityLine: [postalCode, city].filter(Boolean).join(' ').trim(),
+    phone: firstNonEmpty(
+      selectedProfile?.phone,
+      proFallback?.phone,
+      isolateSecondaryProfile ? undefined : matchedSettings?.phone,
+      pub?.phone
+    ),
+    email: firstNonEmpty(
+      selectedProfile?.email,
+      proFallback?.email,
+      isolateSecondaryProfile ? undefined : matchedSettings?.email,
+      pub?.email
+    ),
+    siret: firstNonEmpty(
+      selectedProfile?.siret,
+      proFallback?.siret,
+      isolateSecondaryProfile ? undefined : matchedSettings?.siret,
+      isolateSecondaryProfile ? undefined : matchedWorkspace?.siret,
+      pub?.siret
+    ),
+    vat: firstNonEmpty(
+      selectedProfile?.vatNumber,
+      proFallback?.vatNumber,
+      isolateSecondaryProfile ? undefined : matchedSettings?.vatNumber
+    ),
+    logoDataUrl: firstNonEmpty(matchedSettings?.logoDataUrl) || undefined,
+    signatureDataUrl: firstNonEmpty(matchedSettings?.signatureDataUrl) || undefined,
   };
 }
 
@@ -430,9 +620,9 @@ export interface WarrantyPrintableInput {
 export function buildWarrantyPrintHtml(
   warranty: WarrantyPrintableInput,
   garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS,
-  options: { autoPrint?: boolean } = {}
+  options: { autoPrint?: boolean; sellerDetails?: WarrantySellerDetails } = {}
 ): string {
-  const seller = resolveWarrantySellerDetails(garageSettings);
+  const seller = options.sellerDetails || resolveWarrantySellerDetails(garageSettings);
   const displayNum = sanitizeWarrantyDocNumber(warranty.docNumber) || warranty.docNumber || '—';
   const hasMileage =
     warranty.vehicleMileage !== undefined &&
@@ -448,10 +638,12 @@ export function buildWarrantyPrintHtml(
       : 'Kilométrage illimité';
 
   const logoHtml = seller.logoDataUrl
-    ? `<img src="${seller.logoDataUrl}" alt="${escapeHtml(seller.name)}" style="height:44px;width:auto;max-width:180px;object-fit:contain;" />`
-    : `<div style="display:inline-flex;align-items:center;justify-content:center;padding:6px 12px;border-radius:4px;background:#0f172a;color:#ffffff;font-weight:900;font-size:14px;text-transform:uppercase;letter-spacing:-0.02em;">${escapeHtml(
-        seller.name.slice(0, 2).toUpperCase()
-      )}</div>`;
+    ? `<img src="${seller.logoDataUrl}" alt="${escapeHtml(seller.name)}" style="height:64px;width:auto;max-width:260px;object-fit:contain;" />`
+    : seller.name
+      ? `<div style="display:inline-flex;align-items:center;justify-content:center;padding:6px 12px;border-radius:4px;background:#0f172a;color:#ffffff;font-weight:900;font-size:14px;text-transform:uppercase;letter-spacing:-0.02em;">${escapeHtml(
+          seller.name.slice(0, 2).toUpperCase()
+        )}</div>`
+      : '';
 
   const componentsHtml =
     warranty.coveredComponents && warranty.coveredComponents.length > 0
@@ -660,10 +852,11 @@ function pdfSafeText(text: string): string {
 
 export function generateWarrantyPDF(
   warranty: WarrantyPrintableInput,
-  garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS
+  garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS,
+  options: { sellerDetails?: WarrantySellerDetails } = {}
 ): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const seller = resolveWarrantySellerDetails(garageSettings);
+  const seller = options.sellerDetails || resolveWarrantySellerDetails(garageSettings);
   const displayNum = sanitizeWarrantyDocNumber(warranty.docNumber) || warranty.docNumber || '0001';
   const margin = 14;
   const pageWidth = 210;
@@ -672,17 +865,20 @@ export function generateWarrantyPDF(
 
   // Header left (logo + company info)
   let headerTextX = margin;
+  let logoBottomY = y;
   if (seller.logoDataUrl) {
     try {
       const kind = seller.logoDataUrl.startsWith('data:image/png') ? 'PNG' : 'JPEG';
       const props = doc.getImageProperties(seller.logoDataUrl);
-      const scale = Math.min(36 / Math.max(1, props.width), 14 / Math.max(1, props.height));
+      const scale = Math.min(46 / Math.max(1, props.width), 17.5 / Math.max(1, props.height));
       const w = props.width * scale;
       const h = props.height * scale;
       doc.addImage(seller.logoDataUrl, kind, margin, y, w, h);
       headerTextX = margin + w + 4;
+      logoBottomY = y + h;
     } catch {
       headerTextX = margin;
+      logoBottomY = y;
     }
   }
 
@@ -727,7 +923,7 @@ export function generateWarrantyPDF(
     { align: 'right' }
   );
 
-  y = Math.max(sellerY + 2, y + 26);
+  y = Math.max(sellerY + 2, logoBottomY + 3, y + 26);
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.5);
   doc.line(margin, y, pageWidth - margin, y);

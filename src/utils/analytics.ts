@@ -307,6 +307,7 @@ export interface DealershipAnalyticsReport {
   mostProfitableVehicles: ProfitableVehicleRow[];
   agingUnsoldVehicles: AgingVehicleRow[];
   slowMovingCount: number;
+  agingOtherActiveOver30Count?: number;
   averageDaysInStock: number | null;
   expenseBreakdown: FleetExpenseAnalytics;
 }
@@ -475,10 +476,63 @@ export function normalizeSaleChannel(rawChannel?: string): NormalizedSaleChannel
   return 'other';
 }
 
+export function formatVehicleDisplayName(make?: string, model?: string): string {
+  const formatSegment = (raw: string): string => {
+    const trimmed = raw.trim().replace(/\s+/g, ' ');
+    if (!trimmed) return '';
+    return trimmed
+      .split(' ')
+      .map((word) => {
+        if (!word) return word;
+        // Preserve mixed-case model tokens (e.g. dCi, PureTech, e-208, i20) and acronyms (e.g. BMW, GTI)
+        if (/^[a-z]-\d/i.test(word)) return word;
+        return word
+          .split('-')
+          .map((part) => {
+            if (!part) return part;
+            if (part !== part.toLowerCase()) return part;
+            if (!/^\p{Ll}/u.test(part)) return part;
+            // For lowercase alphanumeric tokens like "a3" or "c3", uppercase leading letter cleanly
+            return part.charAt(0).toUpperCase() + part.slice(1);
+          })
+          .join('-');
+      })
+      .join(' ');
+  };
+
+  const formattedMake = formatSegment(make || '');
+  const formattedModel = formatSegment(model || '');
+  return [formattedMake, formattedModel].filter(Boolean).join(' ');
+}
+
+function parseFrenchDmyToIso(raw: string): string | null {
+  const match = raw.match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) {
+    return null;
+  }
+  const dt = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 export function parseExpenseDateMs(dateStr?: string): number | null {
   if (!dateStr) return null;
   const trimmed = dateStr.trim();
   if (!trimmed) return null;
+  const dmyIso = parseFrenchDmyToIso(trimmed);
+  if (dmyIso) {
+    return Date.parse(`${dmyIso}T12:00:00Z`);
+  }
   // Support YYYY-MM-DD or full ISO strings
   const ms = Date.parse(trimmed.length === 10 ? `${trimmed}T12:00:00Z` : trimmed);
   return Number.isNaN(ms) ? null : ms;
@@ -494,9 +548,12 @@ function getUtcDayKey(date: Date): string {
 function extractDayKey(dateStr?: string): string | null {
   if (!dateStr) return null;
   const trimmed = dateStr.trim();
+  if (!trimmed) return null;
   if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
     return trimmed.slice(0, 10);
   }
+  const dmyIso = parseFrenchDmyToIso(trimmed);
+  if (dmyIso) return dmyIso;
   const ms = parseExpenseDateMs(trimmed);
   if (ms === null) return null;
   return getUtcDayKey(new Date(ms));
@@ -856,7 +913,7 @@ export function computeFleetExpenseAnalytics(params: {
         return {
           vehicleId,
           vehicleName: v
-            ? `${v.make} ${v.model}`
+            ? formatVehicleDisplayName(v.make, v.model)
             : standalonePur
             ? `${standalonePur.supplierName} — ${standalonePur.description}`
             : vehicleId,
@@ -905,9 +962,9 @@ function getDaysBetween(startDateStr?: string, endDateStr?: string): number | nu
 }
 
 function getAgingTier(days: number): AgingTier {
-  if (days >= 90) return 'critical';
-  if (days >= 60) return 'aging';
-  if (days >= 30) return 'watch';
+  if (days > 90) return 'critical';
+  if (days > 60) return 'aging';
+  if (days > 30) return 'watch';
   return 'fresh';
 }
 
@@ -1052,6 +1109,7 @@ export function computeDealershipAnalytics(params: {
 
   const activeDaysInStockSamples: number[] = [];
   const agingUnsoldVehicles: AgingVehicleRow[] = [];
+  let agingOtherActiveOver30Count = 0;
   const ageBracketBuckets: Record<StockAgeBracketId, { count: number; invested: number }> = {
     '0_30': { count: 0, invested: 0 },
     '31_60': { count: 0, invested: 0 },
@@ -1075,7 +1133,12 @@ export function computeDealershipAnalytics(params: {
       totalStockValue = roundToTwo(totalStockValue + totalInvested);
     }
 
-    const daysInStock = getDaysBetween(v.purchaseDate || v.createdAt, nowDayKey) ?? 0;
+    const effectiveStartDate = extractDayKey(v.purchaseDate)
+      ? v.purchaseDate
+      : extractDayKey(v.createdAt)
+      ? v.createdAt
+      : '';
+    const daysInStock = getDaysBetween(effectiveStartDate, nowDayKey) ?? 0;
     activeDaysInStockSamples.push(daysInStock);
 
     const bracketId: StockAgeBracketId =
@@ -1095,17 +1158,19 @@ export function computeDealershipAnalytics(params: {
     if (v.status === 'for_sale' && daysInStock > 30) {
       agingUnsoldVehicles.push({
         vehicleId: v.id,
-        vehicleName: `${v.make} ${v.model}`.trim(),
+        vehicleName: formatVehicleDisplayName(v.make, v.model),
         year: v.year,
         status: v.status,
         registrationNumber: v.registrationNumber,
-        purchaseDate: v.purchaseDate || '',
+        purchaseDate: effectiveStartDate || '',
         daysInStock,
         totalInvested,
         targetSalePrice: targetPrice,
         potentialProfit: targetPrice > 0 ? roundToTwo(targetPrice - totalInvested) : null,
         ageTier: getAgingTier(daysInStock),
       });
+    } else if (v.status !== 'for_sale' && daysInStock > 30) {
+      agingOtherActiveOver30Count += 1;
     }
   }
 
@@ -1266,7 +1331,12 @@ export function computeDealershipAnalytics(params: {
     totalSoldExpenses = roundToTwo(totalSoldExpenses + totalExpenses);
 
     const effectiveSaleDate = v.buyerInfo?.saleDate || v.updatedAt || v.purchaseDate || '';
-    const daysToSell = getDaysBetween(v.purchaseDate, effectiveSaleDate);
+    const effectivePurchaseDate = extractDayKey(v.purchaseDate)
+      ? v.purchaseDate
+      : extractDayKey(v.createdAt)
+      ? v.createdAt
+      : '';
+    const daysToSell = getDaysBetween(effectivePurchaseDate, effectiveSaleDate);
     if (daysToSell !== null) {
       daysToSellSamples.push(daysToSell);
     }
@@ -1297,7 +1367,7 @@ export function computeDealershipAnalytics(params: {
 
     mostProfitableVehicles.push({
       vehicleId: v.id,
-      vehicleName: `${v.make} ${v.model}`.trim(),
+      vehicleName: formatVehicleDisplayName(v.make, v.model),
       year: v.year,
       registrationNumber: v.registrationNumber,
       saleDate: effectiveSaleDate,
@@ -1672,6 +1742,7 @@ export function computeDealershipAnalytics(params: {
     mostProfitableVehicles,
     agingUnsoldVehicles,
     slowMovingCount,
+    agingOtherActiveOver30Count,
     averageDaysInStock,
     expenseBreakdown,
   };

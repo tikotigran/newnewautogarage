@@ -7,6 +7,8 @@ import {
   BarChart3,
   Calendar,
   Car,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Coins,
   Filter,
@@ -28,6 +30,7 @@ import {
   AnalyticsTimeRange,
   computeDealershipAnalytics,
   CustomDateRange,
+  formatVehicleDisplayName,
   NormalizedSaleChannelId,
   StockAgeBracketId,
 } from '../utils/analytics';
@@ -77,6 +80,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   });
   const [transactionFilter, setTransactionFilter] = useState<InventoryTransactionFilter>('all');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [showZeroCategories, setShowZeroCategories] = useState(false);
 
   const [fleetData, setFleetData] = useState<{
     repairs: RepairTask[];
@@ -237,7 +241,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   const resolveContributorName = (rawVehicleId: string, candidateName?: string) => {
     const veh = vehicleById.get(rawVehicleId);
     if (veh) {
-      return `${veh.make} ${veh.model}${veh.registrationNumber ? ` (${veh.registrationNumber})` : ''}`;
+      return `${formatVehicleDisplayName(veh.make, veh.model)}${veh.registrationNumber ? ` (${veh.registrationNumber})` : ''}`;
     }
     if (rawVehicleId.startsWith('__standalone_purchase__:')) {
       const pid = rawVehicleId.slice('__standalone_purchase__:'.length);
@@ -697,7 +701,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
           <div className="space-y-3">
             {report.stockAgeDistribution.map((bracket) => (
-              <div key={bracket.id} className="space-y-1">
+              <div
+                key={bracket.id}
+                className="space-y-1"
+                title={`${bracket.sharePercent.toFixed(1)}% ${L('véh.', 'авто', 'ավտո', 'მანք.')} · ${bracket.capitalSharePercent.toFixed(1)}% ${L('du capital', 'вложений', 'ներդրումների', 'ინვესტიციის')}`}
+              >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[var(--foreground)]">{getStockAgeLabel(bracket.id)}</span>
                   <span className="text-[var(--muted-foreground)]">
@@ -723,6 +731,28 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
                 </div>
               </div>
             ))}
+          </div>
+          <div className="pt-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+            <span>
+              {L('Total actif', 'Итого в стоке', 'Ընդամենը պահեստում', 'სულ მარაგში')}:{' '}
+              <strong className="text-[var(--foreground)]">
+                {report.inventory.activeCount} {L('véh.', 'авто', 'ավտո', 'მანք.')}
+              </strong>
+              {report.averageDaysInStock !== null && (
+                <>
+                  {' '}
+                  · {L('moy.', 'ср.', 'միջ.', 'საშ.')}{' '}
+                  <strong className="text-[var(--foreground)]">
+                    {report.averageDaysInStock} {L('j', 'дн.', 'օր', 'დღე')}
+                  </strong>
+                </>
+              )}
+            </span>
+            <strong className="text-[var(--foreground)]">
+              <SensitiveAmount hidden={hideSensitive}>
+                {formatEuro(report.inventory.totalInvestedInStock)}
+              </SensitiveAmount>
+            </strong>
           </div>
         </div>
       </div>
@@ -758,50 +788,105 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             )}
           </div>
 
-          {report.expenseBreakdown.categories.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
-              {t('analyticsNoExpensesPeriod')}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {report.expenseBreakdown.categories.map((cat) => {
-                const isSelected = selectedCategoryId === cat.id;
-                return (
+          {(() => {
+            const nonZeroCats = [...report.expenseBreakdown.categories]
+              .filter((c) => c.amount > 0 || c.id === selectedCategoryId)
+              .sort((a, b) => b.amount - a.amount);
+            const zeroCats = report.expenseBreakdown.categories.filter(
+              (c) => c.amount <= 0 && c.id !== selectedCategoryId
+            );
+            const visibleCats = showZeroCategories ? [...nonZeroCats, ...zeroCats] : nonZeroCats;
+
+            if (report.expenseBreakdown.categories.length === 0) {
+              return (
+                <div className="py-6 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
+                  {t('analyticsNoExpensesPeriod')}
+                </div>
+              );
+            }
+
+            return (
+              <div className="space-y-2.5">
+                {visibleCats.length === 0 ? (
+                  <div className="py-4 px-3 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
+                    {t('analyticsNoExpensesPeriod')}
+                  </div>
+                ) : (
+                  visibleCats.map((cat) => {
+                    const isSelected = selectedCategoryId === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() =>
+                          setSelectedCategoryId((prev) => (prev === cat.id ? 'all' : cat.id))
+                        }
+                        className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors ${
+                          isSelected
+                            ? 'bg-[var(--primary)]/12 border-[var(--primary)]'
+                            : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'
+                        } ${cat.amount <= 0 ? 'opacity-65' : ''}`}
+                      >
+                        <div className="flex items-center justify-between text-xs mb-1">
+                          <span className="font-semibold text-[var(--foreground)]">{getCategoryLabel(cat)}</span>
+                          <span className="font-bold text-[var(--foreground)]">
+                            <SensitiveAmount hidden={hideSensitive}>
+                              {formatEuro(cat.amount)}
+                            </SensitiveAmount>{' '}
+                            <span className="text-[var(--muted-foreground)] font-normal">({cat.percentage.toFixed(1)}%)</span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-[var(--surface-muted)] rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.min(100, cat.percentage)}%`,
+                              backgroundColor: cat.barColorHex,
+                            }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+
+                {zeroCats.length > 0 && (
                   <button
-                    key={cat.id}
                     type="button"
-                    onClick={() =>
-                      setSelectedCategoryId((prev) => (prev === cat.id ? 'all' : cat.id))
-                    }
-                    className={`w-full text-left p-3 rounded-xl border transition-colors ${
-                      isSelected
-                        ? 'bg-[var(--primary)]/12 border-[var(--primary)]'
-                        : 'bg-[var(--background)] border-[var(--border)] hover:border-[var(--primary)]'
-                    }`}
+                    data-testid="analytics-toggle-zero-categories"
+                    onClick={() => setShowZeroCategories((prev) => !prev)}
+                    className="w-full py-1.5 px-3 rounded-lg border border-dashed border-[var(--border)] hover:border-[var(--primary)]/60 text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <div className="flex items-center justify-between text-xs mb-1.5">
-                      <span className="font-semibold text-[var(--foreground)]">{getCategoryLabel(cat)}</span>
-                      <span className="font-bold text-[var(--foreground)]">
-                        <SensitiveAmount hidden={hideSensitive}>
-                          {formatEuro(cat.amount)}
-                        </SensitiveAmount>{' '}
-                        <span className="text-[var(--muted-foreground)] font-normal">({cat.percentage.toFixed(1)}%)</span>
-                      </span>
-                    </div>
-                    <div className="h-2 bg-[var(--surface-muted)] rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full"
-                        style={{
-                          width: `${Math.min(100, cat.percentage)}%`,
-                          backgroundColor: cat.barColorHex,
-                        }}
-                      />
-                    </div>
+                    {showZeroCategories ? (
+                      <>
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        <span>
+                          {L(
+                            `Masquer les catégories à 0 € (${zeroCats.length})`,
+                            `Скрыть категории с 0 € (${zeroCats.length})`,
+                            `Թաքցնել 0 € կատեգորիաները (${zeroCats.length})`,
+                            `0 € კატეგორიების დამალვა (${zeroCats.length})`
+                          )}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="w-3.5 h-3.5" />
+                        <span>
+                          {L(
+                            `Afficher les catégories à 0 € (${zeroCats.length})`,
+                            `Показать категории с 0 € (${zeroCats.length})`,
+                            `Ցուցադրել 0 € կատեգորիաները (${zeroCats.length})`,
+                            `0 € კატეგორიების ჩვენება (${zeroCats.length})`
+                          )}
+                        </span>
+                      </>
+                    )}
                   </button>
-                );
-              })}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Vehicle Expense Contributors */}
@@ -868,7 +953,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
           </div>
 
           {report.mostProfitableVehicles.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
+            <div className="py-4 px-3 text-center text-xs text-[var(--muted-foreground)] border border-dashed border-[var(--border)] rounded-xl">
               {t('analyticsNoSalesPeriod')}
             </div>
           ) : (
@@ -943,6 +1028,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               </h3>
               <p className="text-xs text-[var(--muted-foreground)]">
                 {t('analyticsAgingStockSubtitle').replace('{count}', String(report.slowMovingCount))}
+                {(report.agingOtherActiveOver30Count ?? 0) > 0 && (
+                  <span className="ml-1.5 opacity-80">
+                    {L(
+                      `(+${report.agingOtherActiveOver30Count} hors vente)`,
+                      `(+${report.agingOtherActiveOver30Count} в подготовке/ремонте)`,
+                      `(+${report.agingOtherActiveOver30Count} նախապատր./վերան.)`,
+                      `(+${report.agingOtherActiveOver30Count} მომზ./შეკეთ.)`
+                    )}
+                  </span>
+                )}
               </p>
             </div>
           </div>

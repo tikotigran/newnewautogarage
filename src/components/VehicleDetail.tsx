@@ -55,6 +55,7 @@ import {
   DocumentHistoryEvent,
   Purchase,
   PurchasePaymentMethod,
+  ReminderRecord,
   TeamPermissions,
 } from '../types/garage';
 import { auth } from '../services/firebase';
@@ -70,6 +71,16 @@ import {
   mergeVehicleCostRows,
   UnifiedVehicleCostRow,
 } from '../utils/quickListUtils';
+import {
+  deleteReminderRecord,
+  toggleReminderCompleted,
+} from '../services/remindersService';
+import {
+  getTodayIsoDate,
+  isReminderDueToday,
+  isReminderOverdue,
+  sortRemindersByDateTime,
+} from '../utils/reminders';
 import {
   filterAndLimitExpenseTemplates,
   getTemplateDisplayLabel,
@@ -164,6 +175,7 @@ interface VehicleDetailProps {
   onRequestCancelSale?: (vehicle: Vehicle, targetStatus?: VehicleStatus) => void;
   onOpenWarranty?: (vehicle: Vehicle) => void;
   onOpenReminder?: (vehicle: Vehicle) => void;
+  onCreateReminder?: (vehicle: Vehicle) => void;
   onDeleteVehicle: (vehicleId: string) => void;
   userId: string;
   userEmail?: string | null;
@@ -171,6 +183,7 @@ interface VehicleDetailProps {
   documents?: GarageDocument[];
   documentHistory?: DocumentHistoryEvent[];
   purchases?: Purchase[];
+  reminders?: ReminderRecord[];
   vehicles?: Vehicle[];
   featureFlags?: FeatureFlagsConfig;
   profileType?: AppUserProfileType;
@@ -179,7 +192,7 @@ interface VehicleDetailProps {
   teamPermissions?: TeamPermissions;
   canViewOwnerFinances?: boolean;
   requestedTab?: {
-    tab: 'overview' | 'repairs' | 'expenses' | 'documents';
+    tab: 'overview' | 'repairs' | 'reminders' | 'expenses' | 'documents';
     nonce: number;
   } | null;
 }
@@ -192,6 +205,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   onRequestCancelSale,
   onOpenWarranty,
   onOpenReminder,
+  onCreateReminder,
   onDeleteVehicle,
   userId,
   userEmail = null,
@@ -199,6 +213,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   documents = [],
   documentHistory = [],
   purchases = [],
+  reminders = [],
   vehicles: allVehicles = [],
   featureFlags = DEFAULT_FEATURE_FLAGS,
   profileType: propProfileType,
@@ -215,7 +230,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   const canDelete = !isEmployee || Boolean(teamPermissions.canDeleteVehicles);
   const canCreateDocsOrWarranty = !isEmployee || Boolean(teamPermissions.canCreateDocsAndWarranty);
   const canUseChecklistOrReminders = !isEmployee || Boolean(teamPermissions.canUseChecklistAndReminders);
-  const [activeTab, setActiveTab] = useState<'overview' | 'repairs' | 'expenses' | 'documents'>(
+  const [activeTab, setActiveTab] = useState<'overview' | 'repairs' | 'reminders' | 'expenses' | 'documents'>(
     () => requestedTab?.tab || 'overview'
   );
 
@@ -447,8 +462,43 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
     return () => unsubCats();
   }, []);
 
+  const todayIso = getTodayIsoDate();
+  const vehicleReminders = useMemo(
+    () => sortRemindersByDateTime(reminders.filter((r) => r.vehicleId === vehicle.id)),
+    [reminders, vehicle.id]
+  );
+
+  const handleToggleVehicleReminder = async (reminder: ReminderRecord) => {
+    if (!canUseChecklistOrReminders) return;
+    await toggleReminderCompleted(reminder, !reminder.completed);
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      const nowIso = new Date().toISOString();
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'reminder_upsert',
+        id: reminder.id,
+        payload: { ...reminder, completed: !reminder.completed, updatedAt: nowIso },
+        timestamp: nowIso,
+      });
+    }
+  };
+
+  const handleDeleteVehicleReminder = async (reminderId: string) => {
+    if (!canUseChecklistOrReminders) return;
+    await deleteReminderRecord(reminderId);
+    if (isEmployee && !auth.currentUser && activeTeamSession) {
+      recordEmployeePendingOp(activeTeamSession.ownerUid, {
+        kind: 'reminder_delete',
+        id: reminderId,
+        timestamp: new Date().toISOString(),
+      });
+    }
+  };
+
   useEffect(() => {
     if ((!featureFlags.repairChecklist || !canUseChecklistOrReminders) && activeTab === 'repairs') {
+      setActiveTab('overview');
+    }
+    if (!canUseChecklistOrReminders && activeTab === 'reminders') {
       setActiveTab('overview');
     }
   }, [featureFlags.repairChecklist, canUseChecklistOrReminders, activeTab]);
@@ -1534,6 +1584,31 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           >
             <ListCheck className="w-4 h-4" />
             <span>{t('tabRepairs', { count: repairs.length })}</span>
+          </button>
+        )}
+
+        {canUseChecklistOrReminders && (
+          <button
+            type="button"
+            data-testid="vehicle-tab-reminders"
+            onClick={() => setActiveTab('reminders')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap cursor-pointer ${
+              activeTab === 'reminders'
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
+                : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
+            }`}
+          >
+            <BellRing className="w-4 h-4" />
+            <span>{t('navReminders')}</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold tabular-nums ${
+                activeTab === 'reminders'
+                  ? 'bg-black/20 text-[var(--primary-foreground)]'
+                  : 'bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]'
+              }`}
+            >
+              {vehicleReminders.length}
+            </span>
           </button>
         )}
 
@@ -2909,6 +2984,216 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition"
               >
                 {t('addFirstTask')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: VEHICLE REMINDERS (REUSES EXISTING REMINDERS FORM & LOGIC) */}
+      {canUseChecklistOrReminders && activeTab === 'reminders' && (
+        <div data-testid="vehicle-reminders-panel" className="space-y-4">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)]">
+            <div>
+              <h2 className="text-lg font-bold text-[var(--foreground)] flex items-center gap-2">
+                <BellRing className="w-5 h-5 text-[var(--primary)]" />
+                <span>
+                  {pickLocalized(lang, {
+                    fr: `Rappels du véhicule (${vehicleReminders.length})`,
+                    ru: `Напоминания по автомобилю (${vehicleReminders.length})`,
+                    hy: `Ավտոմեքենայի հիշեցումներ (${vehicleReminders.length})`,
+                    ka: `ავტომობილის შეხსენებები (${vehicleReminders.length})`,
+                  })}
+                </span>
+              </h2>
+              <p className="text-xs text-[var(--muted-foreground)]">
+                {pickLocalized(lang, {
+                  fr: `Rappels planifiés pour ${vehicle.make} ${vehicle.model}${vehicle.registrationNumber ? ` (${vehicle.registrationNumber})` : ''}.`,
+                  ru: `Запланированные напоминания для ${vehicle.make} ${vehicle.model}${vehicle.registrationNumber ? ` (${vehicle.registrationNumber})` : ''}.`,
+                  hy: `Պլանավորված հիշեցումներ ${vehicle.make} ${vehicle.model}${vehicle.registrationNumber ? ` (${vehicle.registrationNumber})` : ''} համար։`,
+                  ka: `დაგეგმილი შეხსენებები ${vehicle.make} ${vehicle.model}${vehicle.registrationNumber ? ` (${vehicle.registrationNumber})` : ''}-ისთვის.`,
+                })}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenReminder && (
+                <button
+                  type="button"
+                  data-testid="vehicle-reminder-open-calendar-btn"
+                  onClick={() => onOpenReminder(vehicle)}
+                  className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>
+                    {pickLocalized(lang, {
+                      fr: 'Ouvrir le calendrier',
+                      ru: 'Открыть календарь',
+                      hy: 'Բացել օրացույցը',
+                      ka: 'კალენდრის გახსნა',
+                    })}
+                  </span>
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="vehicle-reminder-create-btn"
+                onClick={() =>
+                  onCreateReminder ? onCreateReminder(vehicle) : onOpenReminder?.(vehicle)
+                }
+                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5 cursor-pointer hover:opacity-95"
+              >
+                <Plus className="w-4 h-4" />
+                <span>
+                  {pickLocalized(lang, {
+                    fr: 'Nouveau rappel',
+                    ru: 'Новое напоминание',
+                    hy: 'Նոր հիշեցում',
+                    ka: 'ახალი შეხსენება',
+                  })}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {vehicleReminders.length > 0 ? (
+            <div className="space-y-2.5">
+              {vehicleReminders.map((reminder) => {
+                const overdue = isReminderOverdue(reminder, todayIso);
+                const dueToday = isReminderDueToday(reminder, todayIso);
+                return (
+                  <div
+                    key={reminder.id}
+                    data-testid={`vehicle-reminder-row-${reminder.id}`}
+                    className={`bg-[var(--card)] border rounded-[var(--ag-card-radius)] p-3.5 flex items-start justify-between gap-3 transition ${
+                      reminder.completed
+                        ? 'border-[var(--border)] opacity-70'
+                        : overdue
+                        ? 'border-[var(--ag-expense-color)]/50'
+                        : dueToday
+                        ? 'border-[var(--warning)]/50'
+                        : 'border-[var(--border)]'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      <button
+                        type="button"
+                        data-testid={`vehicle-reminder-toggle-${reminder.id}`}
+                        onClick={() => void handleToggleVehicleReminder(reminder)}
+                        aria-pressed={reminder.completed}
+                        className={`mt-0.5 inline-flex items-center justify-center w-6 h-6 rounded-lg border transition shrink-0 cursor-pointer ${
+                          reminder.completed
+                            ? 'bg-[var(--success)]/15 border-[var(--success)]/40 text-[var(--success)]'
+                            : 'bg-[var(--background)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
+                        }`}
+                      >
+                        {reminder.completed ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <Circle className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+
+                      <div className="min-w-0 space-y-1">
+                        <p
+                          className={`text-sm font-semibold break-words ${
+                            reminder.completed
+                              ? 'line-through text-[var(--muted-foreground)]'
+                              : 'text-[var(--foreground)]'
+                          }`}
+                        >
+                          {reminder.text}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--muted-foreground)] tabular-nums">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium ${
+                              overdue && !reminder.completed
+                                ? 'bg-[var(--ag-expense-color)]/15 text-[var(--ag-expense-color)]'
+                                : dueToday && !reminder.completed
+                                ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
+                                : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)]'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" />
+                            <span>
+                              {formatDate(reminder.date)}
+                              {reminder.time ? ` · ${reminder.time}` : ''}
+                            </span>
+                          </span>
+                          {overdue && !reminder.completed && (
+                            <span className="text-[11px] font-bold text-[var(--ag-expense-color)]">
+                              {pickLocalized(lang, {
+                                fr: 'En retard',
+                                ru: 'Просрочено',
+                                hy: 'Ժամկետանց',
+                                ka: 'ვადაგასული',
+                              })}
+                            </span>
+                          )}
+                          {dueToday && !reminder.completed && (
+                            <span className="text-[11px] font-bold text-[var(--warning)]">
+                              {pickLocalized(lang, {
+                                fr: "Aujourd'hui",
+                                ru: 'Сегодня',
+                                hy: 'Այսօր',
+                                ka: 'დღეს',
+                              })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid={`vehicle-reminder-delete-${reminder.id}`}
+                      onClick={() => void handleDeleteVehicleReminder(reminder.id)}
+                      className="p-1.5 text-[var(--muted-foreground)] hover:text-[var(--ag-expense-color)] rounded-lg hover:bg-[var(--surface-muted)] transition shrink-0 cursor-pointer"
+                      title={t('deleteTooltip')}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--surface-muted)] text-[var(--primary)] flex items-center justify-center mx-auto border border-[var(--border)]">
+                <BellRing className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-[var(--foreground)]">
+                {pickLocalized(lang, {
+                  fr: 'Aucun rappel pour ce véhicule',
+                  ru: 'По этому автомобилю пока нет напоминаний',
+                  hy: 'Այս ավտոմեքենայի համար հիշեցումներ դեռ չկան',
+                  ka: 'ამ ავტომობილისთვის შეხსენებები ჯერ არ არის',
+                })}
+              </h3>
+              <p className="text-xs text-[var(--muted-foreground)] max-w-md mx-auto">
+                {pickLocalized(lang, {
+                  fr: 'Créez un rappel avec une date — ce véhicule sera sélectionné automatiquement.',
+                  ru: 'Создайте напоминание с датой — этот автомобиль будет выбран автоматически.',
+                  hy: 'Ստեղծեք հիշեցում ամսաթվով՝ այս մեքենան կընտրվի ավտոմատ կերպով։',
+                  ka: 'შექმენით შეხსენება თარიღით — ეს ავტომობილი ავტომატურად შეირჩევა.',
+                })}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  onCreateReminder ? onCreateReminder(vehicle) : onOpenReminder?.(vehicle)
+                }
+                className="px-4 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 cursor-pointer hover:opacity-95"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>
+                  {pickLocalized(lang, {
+                    fr: 'Créer un rappel',
+                    ru: 'Создать напоминание',
+                    hy: 'Ստեղծել հիշեցում',
+                    ka: 'შეხსენების შექმნა',
+                  })}
+                </span>
               </button>
             </div>
           )}

@@ -197,13 +197,13 @@ const fr = {
   manageAllRepairs: 'Gérer la checklist ({count})',
 
   // Repairs Checklist Tab
-  repairChecklistTitle: 'Checklist tâches & rappels ({count})',
-  repairChecklistSubtitle: 'Liste simple de tâches et rappels (à faire, vérifier, préparer) sans montants et sans envoi automatique vers les dépenses.',
-  newRepairBtn: 'Ajouter une tâche',
-  addRepairOperation: 'Ajouter un élément à la checklist',
+  repairChecklistTitle: 'Checklist du véhicule ({count})',
+  repairChecklistSubtitle: 'Liste simple de tâches et vérifications pour ce véhicule (sans montants et sans envoi automatique vers les dépenses).',
+  newRepairBtn: 'Ajouter un point',
+  addRepairOperation: 'Ajouter un point à la checklist',
   closeForm: 'Fermer',
   presetsHelp: 'Modèles rapides (1 clic) :',
-  taskTitleLabel: 'Tâche / Rappel *',
+  taskTitleLabel: 'Tâche / Vérification *',
   taskTitlePlaceholder: 'ex. Vérifier niveau d’huile, préparer double des clés, contrôle feux...',
   partsCostLabel: 'Coût Pièces Détachées (€)',
   laborCostLabel: 'Coût Main d\'Œuvre / Prestataire (€)',
@@ -212,21 +212,21 @@ const fr = {
   taskInProgress: '⚙️ En cours',
   taskDone: '✅ Fait',
   taskNotesLabel: 'Note (optionnel)',
-  taskNotesPlaceholder: 'ex. Remarque ou rappel complémentaire...',
+  taskNotesPlaceholder: 'ex. Détail ou remarque complémentaire...',
   cancelBtn: 'Annuler',
   saveOperationBtn: 'Ajouter à la checklist',
 
   // Repairs Table
-  thTaskDesc: 'Tâche & Rappel',
+  thTaskDesc: 'Tâche / Vérification',
   thStatus: 'Statut',
   thPartsCost: 'Coût Pièces (€)',
   thLaborCost: 'Coût M.O (€)',
   thTotalTask: 'Total Tâche (€)',
   thActions: 'Actions',
   totalCumulativeRepairs: 'TOTAL CUMULÉ DES RÉPARATIONS ({count} tâches) :',
-  emptyRepairsTitle: 'Aucun élément dans la checklist',
-  emptyRepairsSubtitle: 'Ajoutez vos tâches et rappels de préparation ou de vérification pour ce véhicule.',
-  addFirstTask: '+ Ajouter une tâche',
+  emptyRepairsTitle: 'Aucune tâche dans la checklist',
+  emptyRepairsSubtitle: 'Ajoutez les tâches et vérifications à effectuer pour ce véhicule.',
+  addFirstTask: '+ Ajouter un point',
 
   // General Expenses Tab
   generalExpensesTitle: 'Dépenses du véhicule ({count})',
@@ -830,13 +830,13 @@ const ru: Record<TranslationKey, string> = {
   manageAllRepairs: 'Открыть чек-лист ({count})',
 
   // Repairs Checklist Tab
-  repairChecklistTitle: 'Чек-лист задач и напоминаний ({count})',
+  repairChecklistTitle: 'Чек-лист автомобиля ({count})',
   repairChecklistSubtitle: 'Простой список дел и проверок по автомобилю (без цен и без автоматической отправки в расходы)',
   newRepairBtn: 'Добавить пункт',
-  addRepairOperation: 'Добавить задачу или напоминание',
+  addRepairOperation: 'Добавить пункт в чек-лист',
   closeForm: 'Закрыть',
   presetsHelp: 'Популярные шаблоны работ (в 1 клик) :',
-  taskTitleLabel: 'Задача / Напоминание *',
+  taskTitleLabel: 'Задача / Проверка *',
   taskTitlePlaceholder: 'напр. Проверить уровень масла, подготовить комплект ключей, проверить лампочки...',
   partsCostLabel: 'Стоимость запчастей (€)',
   laborCostLabel: 'Стоимость работ / мастера (€)',
@@ -845,12 +845,12 @@ const ru: Record<TranslationKey, string> = {
   taskInProgress: '⚙️ В работе',
   taskDone: '✅ Выполнено',
   taskNotesLabel: 'Комментарий (опционально)',
-  taskNotesPlaceholder: 'напр. Детали или напоминание...',
+  taskNotesPlaceholder: 'напр. Детали или примечание...',
   cancelBtn: 'Отмена',
   saveOperationBtn: 'Добавить в чек-лист',
 
   // Repairs Table
-  thTaskDesc: 'Задача и напоминание',
+  thTaskDesc: 'Задача / Проверка',
   thStatus: 'Статус',
   thPartsCost: 'Запчасти (€)',
   thLaborCost: 'Работы (€)',
@@ -1461,13 +1461,13 @@ const hy: Record<TranslationKey, string> = {
   manageAllRepairs: 'Բացել չեք-լիստը ({count})',
 
   // Repairs Checklist Tab
-  repairChecklistTitle: 'Առաջադրանքների և հիշեցումների չեք-լիստ ({count})',
+  repairChecklistTitle: 'Ավտոմեքենայի չեք-լիստ ({count})',
   repairChecklistSubtitle: 'Ավտոմեքենայի պարզ գործերի ցուցակ՝ առանց գների և առանց ծախսեր ուղարկելու',
   newRepairBtn: 'Ավելացնել կետ',
-  addRepairOperation: 'Ավելացնել առաջադրանք կամ հիշեցում',
+  addRepairOperation: 'Ավելացնել կետ չեք-լիստում',
   closeForm: 'Փակել',
   presetsHelp: 'Արագ կաղապարներ (1 սեղմումով)՝',
-  taskTitleLabel: 'Առաջադրանք / Հիշեցում *',
+  taskTitleLabel: 'Առաջադրանք / Ստուգում *',
   taskTitlePlaceholder: 'օր. Ստուգել յուղի մակարդակը, պատրաստել բանալիները...',
   partsCostLabel: 'Պահեստամասերի արժեք (€)',
   laborCostLabel: 'Աշխատանքի / վարպետի արժեք (€)',
@@ -1481,7 +1481,7 @@ const hy: Record<TranslationKey, string> = {
   saveOperationBtn: 'Ավելացնել չեք-լիստում',
 
   // Repairs Table
-  thTaskDesc: 'Առաջադրանք և հիշեցում',
+  thTaskDesc: 'Առաջադրանք / Ստուգում',
   thStatus: 'Կարգավիճակ',
   thPartsCost: 'Պահեստամասեր (€)',
   thLaborCost: 'Աշխատանք (€)',
@@ -2092,13 +2092,13 @@ const ka: Record<TranslationKey, string> = {
   manageAllRepairs: 'ჩეკ-ლისტის გახსნა ({count})',
 
   // Repairs Checklist Tab
-  repairChecklistTitle: 'დავალებებისა და შეხსენებების ჩეკ-ლისტი ({count})',
+  repairChecklistTitle: 'ავტომობილის ჩეკ-ლისტი ({count})',
   repairChecklistSubtitle: 'მარტივი სია გასაკეთებელი და შესამოწმებელი საქმეებისთვის (ფასებისა და ხარჯებში გაგზავნის გარეშე)',
   newRepairBtn: 'პუნქტის დამატება',
-  addRepairOperation: 'დაამატეთ დავალება ან შეხსენება',
+  addRepairOperation: 'დაამატეთ პუნქტი ჩეკ-ლისტში',
   closeForm: 'დახურვა',
   presetsHelp: 'სწრაფი შაბლონები (1 დაწკაპუნებით):',
-  taskTitleLabel: 'დავალება / შეხსენება *',
+  taskTitleLabel: 'დავალება / შემოწმება *',
   taskTitlePlaceholder: 'მაგ. ზეთის დონის შემოწმება, გასაღებების მომზადება...',
   partsCostLabel: 'ნაწილების ღირებულება (€)',
   laborCostLabel: 'ხელობის ღირებულება (€)',
@@ -2112,7 +2112,7 @@ const ka: Record<TranslationKey, string> = {
   saveOperationBtn: 'ჩეკ-ლისტში დამატება',
 
   // Repairs Table
-  thTaskDesc: 'დავალება და შეხსენება',
+  thTaskDesc: 'დავალება / შემოწმება',
   thStatus: 'სტატუსი',
   thPartsCost: 'ნაწილები (€)',
   thLaborCost: 'ხელობა (€)',

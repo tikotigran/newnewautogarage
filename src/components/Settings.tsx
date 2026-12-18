@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Building2,
@@ -46,6 +47,8 @@ import {
   Check,
   Sun,
   Moon,
+  MoreVertical,
+  Info,
 } from 'lucide-react';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../services/firebase';
@@ -185,6 +188,8 @@ import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 export type SettingsTab =
   | 'company'
   | 'branding'
+  | 'stock_statuses'
+  | 'documents_signature'
   | 'accounting'
   | 'taxes_backup'
   | 'templates'
@@ -234,9 +239,20 @@ const STREET_TYPES = [
   'Square',
 ];
 
+const DOCUMENT_COLOR_PRESETS: { id: string; label: string; primary: string; secondary: string }[] = [
+  { id: 'classic-blue', label: 'Bleu', primary: '#294E7A', secondary: '#F0F7FF' },
+  { id: 'slate-pro', label: 'Ardoise', primary: '#1E293B', secondary: '#F1F5F9' },
+  { id: 'emerald', label: 'Émeraude', primary: '#0F766E', secondary: '#F0FDFA' },
+  { id: 'burgundy', label: 'Bordeaux', primary: '#9F1239', secondary: '#FFF1F2' },
+  { id: 'indigo', label: 'Indigo', primary: '#3730A3', secondary: '#EEF2FF' },
+  { id: 'amber', label: 'Cuivre', primary: '#92400E', secondary: '#FFFBEB' },
+];
+
 export type PrimarySettingsTab =
   | 'company'
   | 'branding'
+  | 'stock_statuses'
+  | 'documents_signature'
   | 'templates'
   | 'accounting'
   | 'taxes_backup'
@@ -246,6 +262,8 @@ export function resolveDisplayTab(tab: SettingsTab): PrimarySettingsTab | 'subsc
   if (tab === 'subscription') return 'subscription';
   if (tab === 'templates') return 'templates';
   if (tab === 'branding') return 'branding';
+  if (tab === 'stock_statuses') return 'stock_statuses';
+  if (tab === 'documents_signature') return 'documents_signature';
   if (tab === 'accounting') return 'accounting';
   if (tab === 'team') return 'team';
   if (
@@ -270,6 +288,120 @@ function triggerCsvDownload(csvBody: string, fileName: string): void {
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
+
+const SectionInfoTooltip: React.FC<{
+  text: string;
+  ariaLabel?: string;
+  testId?: string;
+}> = ({ text, ariaLabel, testId }) => {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number; placement: 'top' | 'bottom' }>({
+    top: 0,
+    left: 0,
+    placement: 'bottom',
+  });
+
+  const isOpen = hovered || pinned;
+
+  const updatePosition = () => {
+    const el = triggerRef.current;
+    if (!el || typeof window === 'undefined') return;
+    const rect = el.getBoundingClientRect();
+    const tooltipWidth = 264;
+    const estimatedHeight = tooltipRef.current?.offsetHeight || 68;
+    const margin = 12;
+    const gap = 8;
+
+    let left = rect.left + rect.width / 2 - 28;
+    left = Math.max(margin, Math.min(left, window.innerWidth - tooltipWidth - margin));
+
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    const placement: 'top' | 'bottom' =
+      spaceBelow < estimatedHeight + gap && rect.top > estimatedHeight + gap ? 'top' : 'bottom';
+    const top = placement === 'bottom' ? rect.bottom + gap : Math.max(margin, rect.top - estimatedHeight - gap);
+
+    setCoords({ top, left, placement });
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updatePosition();
+    const rafId = window.requestAnimationFrame(updatePosition);
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (triggerRef.current && triggerRef.current.contains(e.target as Node)) return;
+      setPinned(false);
+      setHovered(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinned(false);
+        setHovered(false);
+      }
+    };
+    const handleScrollOrResize = () => {
+      setPinned(false);
+      setHovered(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleScrollOrResize);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleScrollOrResize);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+    };
+  }, [isOpen]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid={testId}
+        aria-label={ariaLabel || text}
+        aria-expanded={isOpen}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (pinned) {
+            setPinned(false);
+            setHovered(false);
+          } else {
+            setPinned(true);
+          }
+        }}
+        className="w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 text-[var(--muted-foreground)] hover:text-[var(--foreground)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 transition-colors cursor-pointer"
+      >
+        <Info className="w-4 h-4" />
+      </button>
+      {isOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={tooltipRef}
+            role="tooltip"
+            style={{ top: coords.top, left: coords.left, width: 264 }}
+            className="fixed z-[9999] pointer-events-none px-3 py-2 rounded-xl bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-2xl text-[11px] leading-snug font-normal whitespace-normal break-words"
+          >
+            {text}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+};
 
 export const Settings: React.FC<SettingsProps> = ({
   isOpen,
@@ -356,9 +488,59 @@ export const Settings: React.FC<SettingsProps> = ({
   themeRef.current = theme;
 
   const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
+  const [isBusinessFormExpanded, setIsBusinessFormExpanded] = useState(false);
+  const [isDocumentColorsExpanded, setIsDocumentColorsExpanded] = useState(false);
+  const [isBusinessMenuOpen, setIsBusinessMenuOpen] = useState(false);
+  const businessMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isBusinessMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (businessMenuRef.current && !businessMenuRef.current.contains(event.target as Node)) {
+        setIsBusinessMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsBusinessMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isBusinessMenuOpen]);
+  const [selectedPersonalId, setSelectedPersonalId] = useState<string>('');
   const [editingPersonalDraft, setEditingPersonalDraft] = useState<SellerProfileEntry | null>(null);
   const [personalErrors, setPersonalErrors] = useState<Record<string, string>>({});
   const [isSavingPersonal, setIsSavingPersonal] = useState(false);
+  const [openPersonalMenuId, setOpenPersonalMenuId] = useState<string | null>(null);
+  const [confirmDeletePersonalId, setConfirmDeletePersonalId] = useState<string | null>(null);
+  const personalMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openPersonalMenuId) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (personalMenuRef.current && !personalMenuRef.current.contains(event.target as Node)) {
+        setOpenPersonalMenuId(null);
+        setConfirmDeletePersonalId(null);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenPersonalMenuId(null);
+        setConfirmDeletePersonalId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openPersonalMenuId]);
   const [newVoStatusLabel, setNewVoStatusLabel] = useState('');
   const [voStatusError, setVoStatusError] = useState<string | null>(null);
   const [voStatusNotice, setVoStatusNotice] = useState<string | null>(null);
@@ -624,6 +806,14 @@ export const Settings: React.FC<SettingsProps> = ({
       businessProfilesList[0] ||
       null,
     [businessProfilesList, selectedBusinessId]
+  );
+  const activePersonalProfile = useMemo(
+    () =>
+      personalProfilesList.find((p) => p.id === selectedPersonalId) ||
+      personalProfilesList.find((p) => p.isDefault) ||
+      personalProfilesList[0] ||
+      null,
+    [personalProfilesList, selectedPersonalId]
   );
   const taxConfig: FrenchTaxConfiguration = normalizeFrenchTaxConfig(settings);
   const resolvedVatPreview = calculateFrenchVat({
@@ -896,6 +1086,8 @@ export const Settings: React.FC<SettingsProps> = ({
     const next = syncSellerProfileArraysToSettings(settings, created.list, currentPers);
     setSettings(next);
     setSelectedBusinessId(created.saved.id);
+    setIsBusinessMenuOpen(false);
+    setIsBusinessFormExpanded(true);
     setErrors({});
   };
 
@@ -972,6 +1164,7 @@ export const Settings: React.FC<SettingsProps> = ({
         upserted.list
       );
       setSettings(next);
+      setSelectedPersonalId(upserted.saved.id);
       await saveGarageSettings(next, userId, targetGarageId);
       if (onSettingsSaved) onSettingsSaved(next);
       setEditingPersonalDraft(null);
@@ -1011,6 +1204,7 @@ export const Settings: React.FC<SettingsProps> = ({
       nextPers
     );
     setSettings(next);
+    setSelectedPersonalId(nextPers.find((p) => p.isDefault)?.id || nextPers[0]?.id || '');
     if (editingPersonalDraft?.id === id) setEditingPersonalDraft(null);
     await saveGarageSettings(next, userId, targetGarageId);
     if (onSettingsSaved) onSettingsSaved(next);
@@ -1178,6 +1372,7 @@ export const Settings: React.FC<SettingsProps> = ({
       });
       setErrors(validationErrors);
       if (Object.keys(validationErrors).length > 0) {
+        setIsBusinessFormExpanded(true);
         setStatusMessage({
           type: 'error',
           text: L(
@@ -1222,6 +1417,7 @@ export const Settings: React.FC<SettingsProps> = ({
       }
       setErrors(brandErrors);
       if (Object.keys(brandErrors).length > 0) {
+        setIsDocumentColorsExpanded(true);
         setStatusMessage({
           type: 'error',
           text: Object.values(brandErrors)[0],
@@ -1416,6 +1612,10 @@ export const Settings: React.FC<SettingsProps> = ({
       });
     }
     if (onSettingsSaved) onSettingsSaved(scopedUpdatedSettings);
+    if (displayTab === 'company') {
+      setIsBusinessFormExpanded(false);
+      setIsBusinessMenuOpen(false);
+    }
     setStatusMessage({
       type: 'success',
       text: L(
@@ -1736,12 +1936,32 @@ export const Settings: React.FC<SettingsProps> = ({
         {
           id: 'branding',
           label: L(
-            'Couleurs, Marque & Statuts VO',
-            'Цвета, бренд и статусы VO',
-            'Գույներ, բրենդ և VO կարգավիճակներ',
-            'ფერები, ბრենდი და VO სტატუსები'
+            'Marque & Documents',
+            'Бренд и документы',
+            'Բրենդ և փաստաթղթեր',
+            'ბრენდი და დოკუმენტები'
           ),
           icon: Palette,
+        },
+        {
+          id: 'stock_statuses',
+          label: L(
+            'Statuts du stock',
+            'Статусы склада',
+            'Պահեստի կարգավիճակներ',
+            'საწყობის სტატუსები'
+          ),
+          icon: ListFilter,
+        },
+        {
+          id: 'documents_signature',
+          label: L(
+            'Documents & Signature',
+            'Документы и подпись',
+            'Փաստաթղթեր և ստորագրություն',
+            'დოკუმენტები და ხელმოწერა'
+          ),
+          icon: PenTool,
         },
         {
           id: 'templates',
@@ -2435,9 +2655,9 @@ export const Settings: React.FC<SettingsProps> = ({
           data-testid="settings-panel-company"
           onSubmit={handleSaveSettings}
           {...FORM_NO_AUTOFILL_PROPS}
-          className="space-y-4"
+          className="space-y-3"
         >
-          <div>
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-[var(--foreground)]">
               {L(
                 "Coordonnées de l'entreprise & Banque",
@@ -2446,23 +2666,24 @@ export const Settings: React.FC<SettingsProps> = ({
                 'კომპანიის რეკვიზიტები და საბანკო ანგარიში'
               )}
             </h3>
-            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              {L(
+            <SectionInfoTooltip
+              testId="settings-company-info-tooltip"
+              text={L(
                 'Ces informations pré-remplissent automatiquement vos factures, documents Factur-X et formulaires Cerfa 15776*02.',
                 'Эти данные автоматически подставляются в счета-фактуры, Factur-X и бланки Cerfa 15776*02.',
                 'Այս տվյալները ավտոմատ կիրառվում են հաշիվներում, Factur-X և Cerfa 15776*02 ձևաթղթերում։',
                 'ეს მონაცემები ავტომატურად ივსება ინვოისებში, Factur-X-სა და Cerfa 15776*02 ფორმებში.'
               )}
-            </p>
+            />
           </div>
 
           {/* Section 1: Business Profile(s) */}
-          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <div className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Building2 className="w-4 h-4 text-[var(--primary)]" />
-                <div>
-                  <h4 className="text-sm font-bold text-[var(--foreground)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <Building2 className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h4 className="text-sm font-bold text-[var(--foreground)] leading-tight truncate">
                     {L(
                       'Profil professionnel (Micro-entreprise / Entreprise)',
                       'Профессиональный профиль (Компания / ИП)',
@@ -2470,18 +2691,19 @@ export const Settings: React.FC<SettingsProps> = ({
                       'ბიზნეს პროფილი (კომპანია / ი/მ)'
                     )}
                   </h4>
-                  <p className="text-[11px] text-[var(--muted-foreground)]">
-                    {L(
+                  <SectionInfoTooltip
+                    testId="settings-business-profile-info-tooltip"
+                    text={L(
                       'Utilisé pour les véhicules marqués « Activité pro » (SIRET, URSSAF et factures B2B/B2C).',
                       'Используется для авто с отметкой «Проф. деятельность» (SIRET, налоги URSSAF и счета).',
                       'Օգտագործվում է «Մասնագիտական» մեքենաների համար։',
                       'გამოიყენება «პროფ. საქმიანობა» ავტომობილებისთვის.'
                     )}
-                  </p>
+                  />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 {businessProfilesList.length > 0 && (
                   <ThemedSelect
                     testId="settings-business-profile-select"
@@ -2491,6 +2713,7 @@ export const Settings: React.FC<SettingsProps> = ({
                       setErrors({});
                       resetSiretLookupState();
                       lastAutoLookupSiretRef.current = '';
+                      setIsBusinessMenuOpen(false);
                       setSelectedBusinessId(val);
                     }}
                     options={businessProfilesList.map((b) => ({
@@ -2511,31 +2734,167 @@ export const Settings: React.FC<SettingsProps> = ({
                   <Plus className="w-3.5 h-3.5" />
                   <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება')}</span>
                 </button>
-                {activeBusinessProfile && !activeBusinessProfile.isDefault && (
-                  <button
-                    type="button"
-                    onClick={() => handleSetDefaultBusinessProfile(activeBusinessProfile.id)}
-                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-[var(--background)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Star className="w-3 h-3 text-[var(--primary)]" />
-                    <span>{L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
-                  </button>
-                )}
-                {activeBusinessProfile && businessProfilesList.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteBusinessProfile(activeBusinessProfile.id)}
-                    className="h-8 px-2.5 rounded-xl text-[11px] font-semibold bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 hover:bg-[var(--ag-expense-color)]/20 transition inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="settings-company-name" className={labelClass}>
+            {/* Compact Summary Card for Active Business Profile */}
+            {(() => {
+              const displayName =
+                getSellerProfileDisplayName(activeBusinessFields, 'micro') ||
+                L('Entreprise sans nom', 'Без названия', 'Անանուն ընկերություն', 'უსახელო კომპანია');
+              const streetLine = [
+                activeBusinessFields.streetNumber,
+                activeBusinessFields.streetExtension,
+                activeBusinessFields.streetType,
+                activeBusinessFields.streetName,
+              ]
+                .filter(Boolean)
+                .join(' ')
+                .trim();
+              const cityLine = [activeBusinessFields.postalCode, activeBusinessFields.city]
+                .filter(Boolean)
+                .join(' ')
+                .trim();
+              const fullAddress = [streetLine, cityLine].filter(Boolean).join(', ');
+              const cleanSiret = (activeBusinessFields.siret || '').trim();
+              const hasSummaryMeta = Boolean(cleanSiret || fullAddress);
+
+              return (
+                <div
+                  data-testid="settings-business-profile-summary-card"
+                  className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)]"
+                >
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <span className="text-sm font-semibold text-[var(--foreground)] truncate">
+                        {displayName}
+                      </span>
+                      {activeBusinessProfile?.isDefault && (
+                        <span
+                          data-testid="settings-business-profile-default-badge"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/25 shrink-0"
+                        >
+                          <Star className="w-2.5 h-2.5" />
+                          <span>{L('Principal', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {hasSummaryMeta ? (
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--muted-foreground)]">
+                        {cleanSiret && (
+                          <span className="font-mono tabular-nums">
+                            SIRET : {cleanSiret}
+                          </span>
+                        )}
+                        {fullAddress && (
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <MapPin className="w-3 h-3 shrink-0 opacity-75" />
+                            <span className="truncate">{fullAddress}</span>
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[11px] italic text-[var(--muted-foreground)]">
+                        {L(
+                          'Coordonnées non renseignées — ouvrez « ⋮ → Modifier » pour compléter.',
+                          'Реквизиты не заполнены — откройте «⋮ → Редактировать».',
+                          'Տվյալները դեռ լրացված չեն։',
+                          'რეკვიზიტები არ არის შევსებული.'
+                        )}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Three-dots action menu */}
+                  <div ref={businessMenuRef} className="relative shrink-0">
+                    <button
+                      type="button"
+                      data-testid="settings-business-profile-menu-btn"
+                      aria-haspopup="menu"
+                      aria-expanded={isBusinessMenuOpen}
+                      aria-label={L(
+                        'Actions du profil',
+                        'Действия с профилем',
+                        'Պրոֆիլի գործողություններ',
+                        'პროფილის მოქმედებები'
+                      )}
+                      onClick={() => setIsBusinessMenuOpen((prev) => !prev)}
+                      className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)] transition cursor-pointer"
+                    >
+                      <MoreVertical className="w-4 h-4" />
+                    </button>
+
+                    {isBusinessMenuOpen && (
+                      <div
+                        role="menu"
+                        data-testid="settings-business-profile-menu"
+                        className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-lg py-1 z-30"
+                      >
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="settings-business-profile-edit-btn"
+                          onClick={() => {
+                            setIsBusinessMenuOpen(false);
+                            setIsBusinessFormExpanded(true);
+                          }}
+                          className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] inline-flex items-center gap-2 transition cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                          <span>{L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}</span>
+                        </button>
+
+                        {activeBusinessProfile && !activeBusinessProfile.isDefault && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            data-testid="settings-business-profile-set-default-btn"
+                            onClick={() => {
+                              setIsBusinessMenuOpen(false);
+                              void handleSetDefaultBusinessProfile(activeBusinessProfile.id);
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] inline-flex items-center gap-2 transition cursor-pointer"
+                          >
+                            <Star className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                            <span>{L('Définir par défaut', 'Сделать основным', 'Դարձնել հիմնական', 'ძირითადად დაყენება')}</span>
+                          </button>
+                        )}
+
+                        {activeBusinessProfile && businessProfilesList.length > 1 && (
+                          <>
+                            <div className="my-1 border-t border-[var(--border)]" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              data-testid="settings-business-profile-delete-btn"
+                              onClick={() => {
+                                setIsBusinessMenuOpen(false);
+                                setIsBusinessFormExpanded(false);
+                                void handleDeleteBusinessProfile(activeBusinessProfile.id);
+                              }}
+                              className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 inline-flex items-center gap-2 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>{L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {isBusinessFormExpanded && (
+              <div
+                data-testid="settings-business-profile-form-fields"
+                className="pt-2.5 border-t border-[var(--border)] space-y-2.5"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="settings-company-name" className={labelClass}>
                   {L(
                     "Nom de l'entreprise / Garage *",
                     'Название компании / Автосалона *',
@@ -2658,7 +3017,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {/* Split Address Fields */}
-            <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
               <div className="col-span-1">
                 <label htmlFor="settings-street-num" className={labelClass}>
                   {L('N° de voie *', 'Дом № *', 'Շենք № *', 'ნომერი *')}
@@ -2734,7 +3093,7 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label htmlFor="settings-postal-code" className={labelClass}>
                   {L('Code postal *', 'Индекс *', 'Փոստային ինդեքս *', 'საფოსტო კოდი *')}
@@ -2788,7 +3147,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {/* Contact Phone & Email */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="settings-phone" className={labelClass}>
                   {L('Téléphone', 'Телефон', 'Հեռախոս', 'ტელეფონი')}
@@ -2828,7 +3187,7 @@ export const Settings: React.FC<SettingsProps> = ({
             </div>
 
             {/* VAT & Banking Details */}
-            <div className="pt-2 border-t border-[var(--border)] space-y-3">
+            <div className="pt-2 border-t border-[var(--border)] space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--foreground)]">
                 <Landmark className="w-4 h-4 text-[var(--primary)]" />
                 <span>
@@ -2841,7 +3200,7 @@ export const Settings: React.FC<SettingsProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label htmlFor="settings-vat-number" className={labelClass}>
                     {L(
@@ -2883,28 +3242,41 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
 
-            <div className="flex justify-end pt-1">
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="settings-collapse-company-btn"
+                onClick={() => {
+                  setErrors({});
+                  setIsBusinessFormExpanded(false);
+                }}
+                className="h-8 px-3.5 rounded-xl text-xs font-semibold bg-[var(--background)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition cursor-pointer"
+              >
+                {L('Réduire', 'Свернуть', 'Փակել', 'ჩაკეცვა')}
+              </button>
               <button
                 type="submit"
                 data-testid="settings-save-company-btn"
-                className="h-9 px-5 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                className="h-8 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 shadow-sm cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer l’entreprise', 'Сохранить компанию', 'Պահպանել ընկերությունը', 'კომპანიის შენახვა')}</span>
               </button>
             </div>
+              </div>
+            )}
           </div>
 
           {/* Section 2: Multiple Personal Profiles (Particulier) */}
           <div
             data-testid="settings-personal-profiles-section"
-            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
+            className="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[var(--ag-info-color)]" />
-                <div>
-                  <h4 className="text-sm font-bold text-[var(--foreground)]">
+              <div className="flex items-center gap-2 min-w-0">
+                <User className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h4 className="text-sm font-bold text-[var(--foreground)] leading-tight truncate">
                     {L(
                       'Profils Particuliers',
                       'Профили частных лиц (Particulier)',
@@ -2912,127 +3284,260 @@ export const Settings: React.FC<SettingsProps> = ({
                       'პირადი გამყიდველის პროფილები'
                     )}
                   </h4>
-                  <p className="text-[11px] text-[var(--muted-foreground)]">
-                    {L(
+                  <SectionInfoTooltip
+                    testId="settings-personal-profile-info-tooltip"
+                    text={L(
                       'Enregistrez plusieurs personnes physiques (ex. gérant, conjoint, frère) pour les sélectionner par véhicule et pré-remplir le Cerfa sans SIRET.',
                       'Добавляйте одного или нескольких частных продавцов (владелец, брат, супруга) для выбора на конкретном авто и заполнения Cerfa без SIRET.',
                       'Ավելացրեք մեկ կամ մի քանի անհատ վաճառողների՝ մեքենաներին կցելու համար։',
                       'დაამატეთ ერთი ან მეტი კერძო გამყიდველი ავტომობილებზე ასარჩევად.'
                     )}
-                  </p>
+                  />
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="settings-add-personal-profile-btn"
-                onClick={handleOpenNewPersonalDraft}
-                className="h-8 px-3 rounded-xl text-xs font-bold bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/40 hover:bg-[var(--ag-info-color)]/25 transition inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>
-                  {L(
-                    'Ajouter un profil particulier',
-                    'Добавить личный профиль',
-                    'Ավելացնել անհատական պրոֆիլ',
-                    'პირადი პროფილის დამატება'
-                  )}
-                </span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {personalProfilesList.length > 0 && (
+                  <ThemedSelect
+                    testId="settings-personal-profile-select"
+                    ariaLabel={L(
+                      'Choisir un profil particulier',
+                      'Выбрать личный профиль',
+                      'Ընտրել անհատական պրոֆիլ',
+                      'აირჩიეთ პირადი პროფილი'
+                    )}
+                    value={activePersonalProfile?.id || ''}
+                    onChange={(val) => {
+                      setPersonalErrors({});
+                      setOpenPersonalMenuId(null);
+                      setConfirmDeletePersonalId(null);
+                      setEditingPersonalDraft(null);
+                      setSelectedPersonalId(val);
+                    }}
+                    options={personalProfilesList.map((p) => ({
+                      value: p.id,
+                      label: `${getSellerProfileDisplayName(p, 'particulier') || L('Profil sans nom', 'Без имени', 'Անանուն', 'უსახელო')}${
+                        p.isDefault ? L(' (par défaut)', ' (осн.)', ' (հիմն.)', ' (ძირ.)') : ''
+                      }`,
+                    }))}
+                    triggerClassName="h-8 px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"
+                  />
+                )}
+                <button
+                  type="button"
+                  data-testid="settings-add-personal-profile-btn"
+                  onClick={() => {
+                    setOpenPersonalMenuId(null);
+                    setConfirmDeletePersonalId(null);
+                    handleOpenNewPersonalDraft();
+                  }}
+                  className="h-8 px-2.5 rounded-xl text-xs font-bold bg-[var(--primary)]/15 text-[var(--primary)] border border-[var(--primary)]/40 hover:bg-[var(--primary)]/25 transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{L('Ajouter', 'Добавить', 'Ավելացնել', 'დამატება')}</span>
+                </button>
+              </div>
             </div>
 
-            {personalProfilesList.length === 0 ? (
-              <div className="p-3.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-xs text-[var(--muted-foreground)]">
+            {!activePersonalProfile ? (
+              <div className="px-3 py-2.5 rounded-xl bg-[var(--background)] border border-dashed border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
                 {L(
-                  'Aucun profil particulier enregistré pour le moment. Cliquez sur « Ajouter un profil particulier ».',
-                  'Личные профили пока не добавлены. Нажмите «Добавить личный профиль».',
-                  'Անհատական պրոֆիլներ դեռ չկան։ Սեղմեք «Ավելացնել անհատական պրոֆիլ»։',
+                  'Aucun profil particulier enregistré pour le moment. Cliquez sur « Ajouter ».',
+                  'Личные профили пока не добавлены. Нажмите «Добавить».',
+                  'Անհատական պրոֆիլներ դեռ չկան։ Սեղմեք «Ավելացնել»։',
                   'პირადი პროფილები ჯერ არ არის დამატებული.'
                 )}
               </div>
             ) : (
-              <div className="space-y-2">
-                {personalProfilesList.map((entry) => {
-                  const fullAddress = [
-                    [entry.streetNumber, entry.streetExtension, entry.streetType, entry.streetName]
-                      .filter(Boolean)
-                      .join(' '),
-                    [entry.postalCode, entry.city, entry.country].filter(Boolean).join(' '),
-                  ]
+              (() => {
+                const entry = activePersonalProfile;
+                const fullAddress = [
+                  [entry.streetNumber, entry.streetExtension, entry.streetType, entry.streetName]
                     .filter(Boolean)
-                    .join(', ');
-                  return (
-                    <div
-                      key={entry.id}
-                      data-testid={`settings-personal-profile-card-${entry.id}`}
-                      className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-[var(--foreground)]">
-                            {getSellerProfileDisplayName(entry, 'particulier')}
+                    .join(' '),
+                  [entry.postalCode, entry.city, entry.country].filter(Boolean).join(' '),
+                ]
+                  .filter(Boolean)
+                  .join(', ');
+                const birthInfo = [
+                  entry.birthDate ? formatFrenchDate(entry.birthDate) : '',
+                  entry.birthPlace || '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                const isMenuOpen = openPersonalMenuId === entry.id;
+                const isConfirmingDelete = confirmDeletePersonalId === entry.id;
+                return (
+                  <div
+                    key={entry.id}
+                    data-testid={`settings-personal-profile-card-${entry.id}`}
+                    className={`relative px-3 py-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] flex items-center justify-between gap-2.5 ${
+                      isMenuOpen ? 'z-30' : ''
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="text-sm font-semibold text-[var(--foreground)] truncate">
+                          {getSellerProfileDisplayName(entry, 'particulier') ||
+                            L('Profil sans nom', 'Без имени', 'Անանուն', 'უსახელო')}
+                        </span>
+                        {entry.sex && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[10px] font-mono text-[var(--secondary-foreground)] shrink-0">
+                            {entry.sex}
                           </span>
-                          {entry.sex && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[10px] font-mono text-[var(--secondary-foreground)]">
-                              {entry.sex}
-                            </span>
-                          )}
-                          {(entry.birthDate || entry.birthPlace) && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[10px] text-[var(--secondary-foreground)]">
-                              {entry.birthDate ? formatFrenchDate(entry.birthDate) : ''}
-                              {entry.birthDate && entry.birthPlace ? ` · ${entry.birthPlace}` : entry.birthPlace || ''}
-                            </span>
-                          )}
-                          {entry.isDefault && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--ag-info-color)]/15 text-[var(--ag-info-color)] border border-[var(--ag-info-color)]/30 text-[10px] font-bold">
-                              {L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-[var(--muted-foreground)] truncate">
-                          {fullAddress ||
-                            L('Adresse non renseignée', 'Адрес не указан', 'Հասցեն նշված չէ', 'მისამართი მითითებული არ არის')}
-                          {entry.phone ? ` · ${entry.phone}` : ''}
-                          {entry.email ? ` · ${entry.email}` : ''}
-                        </p>
+                        )}
+                        {entry.isDefault && (
+                          <span
+                            data-testid="settings-personal-profile-default-badge"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-[var(--primary)]/12 text-[var(--primary)] border border-[var(--primary)]/25 shrink-0"
+                          >
+                            <Star className="w-2.5 h-2.5" />
+                            <span>{L('Principal', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {!entry.isDefault && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetDefaultPersonalProfile(entry.id)}
-                            className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--card)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Star className="w-3 h-3 text-[var(--ag-info-color)]" />
-                            <span>{L('Par défaut', 'Основной', 'Հիմնական', 'ძირითადი')}</span>
-                          </button>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--muted-foreground)]">
+                        {birthInfo && <span>{birthInfo}</span>}
+                        {fullAddress ? (
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <MapPin className="w-3 h-3 shrink-0 opacity-75" />
+                            <span className="truncate">{fullAddress}</span>
+                          </span>
+                        ) : (
+                          !birthInfo && (
+                            <span className="italic">
+                              {L(
+                                'Adresse non renseignée',
+                                'Адрес не указан',
+                                'Հասցեն նշված չէ',
+                                'მისამართი მითითებული არ არის'
+                              )}
+                            </span>
+                          )
                         )}
+                        {entry.phone && <span>{entry.phone}</span>}
+                        {entry.email && <span>{entry.email}</span>}
+                      </div>
+                    </div>
+
+                    <div
+                      ref={isMenuOpen ? personalMenuRef : undefined}
+                      className="relative shrink-0"
+                    >
                         <button
                           type="button"
-                          data-testid={`settings-edit-personal-${entry.id}`}
+                          data-testid={`settings-personal-profile-menu-btn-${entry.id}`}
+                          aria-haspopup="menu"
+                          aria-expanded={isMenuOpen}
+                          aria-label={L(
+                            'Actions du profil',
+                            'Действия с профилем',
+                            'Պրոֆիլի գործողություններ',
+                            'პროფილის მოქმედებები'
+                          )}
                           onClick={() => {
-                            setPersonalErrors({});
-                            setEditingPersonalDraft({ ...entry });
+                            if (isMenuOpen) {
+                              setOpenPersonalMenuId(null);
+                              setConfirmDeletePersonalId(null);
+                            } else {
+                              setIsBusinessMenuOpen(false);
+                              setConfirmDeletePersonalId(null);
+                              setOpenPersonalMenuId(entry.id);
+                            }
                           }}
-                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] hover:bg-[var(--surface-muted)] transition inline-flex items-center gap-1 cursor-pointer"
+                          className="w-8 h-8 rounded-lg inline-flex items-center justify-center text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--card)] border border-transparent hover:border-[var(--border)] transition cursor-pointer"
                         >
-                          <Edit3 className="w-3 h-3" />
-                          <span>{L('Modifier', 'Изменить', 'Խմբագրել', 'შეცვლა')}</span>
+                          <MoreVertical className="w-4 h-4" />
                         </button>
-                        <button
-                          type="button"
-                          data-testid={`settings-delete-personal-${entry.id}`}
-                          onClick={() => handleDeletePersonalProfile(entry.id)}
-                          className="h-7 px-2 rounded-lg text-[11px] font-semibold bg-[var(--ag-expense-color)]/10 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 hover:bg-[var(--ag-expense-color)]/20 transition inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
+
+                        {isMenuOpen && (
+                          <div
+                            role="menu"
+                            data-testid={`settings-personal-profile-menu-${entry.id}`}
+                            className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-lg py-1 z-40"
+                          >
+                            <button
+                              type="button"
+                              role="menuitem"
+                              data-testid={`settings-edit-personal-${entry.id}`}
+                              onClick={() => {
+                                setOpenPersonalMenuId(null);
+                                setConfirmDeletePersonalId(null);
+                                setPersonalErrors({});
+                                setEditingPersonalDraft({ ...entry });
+                              }}
+                              className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] inline-flex items-center gap-2 transition cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
+                              <span>{L('Modifier', 'Редактировать', 'Խմբագրել', 'რედაქტირება')}</span>
+                            </button>
+
+                            {!entry.isDefault && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-testid={`settings-set-default-personal-${entry.id}`}
+                                onClick={() => {
+                                  setOpenPersonalMenuId(null);
+                                  setConfirmDeletePersonalId(null);
+                                  void handleSetDefaultPersonalProfile(entry.id);
+                                }}
+                                className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--foreground)] hover:bg-[var(--background)] inline-flex items-center gap-2 transition cursor-pointer"
+                              >
+                                <Star className="w-3.5 h-3.5 text-[var(--ag-info-color)] shrink-0" />
+                                <span>{L('Définir par défaut', 'Сделать основным', 'Դարձնել հիմնական', 'ძირითადად დაყენება')}</span>
+                              </button>
+                            )}
+
+                            <div className="my-1 border-t border-[var(--border)]" />
+
+                            {isConfirmingDelete ? (
+                              <div className="px-2.5 py-1.5 space-y-1.5">
+                                <div className="text-[11px] font-semibold text-[var(--foreground)]">
+                                  {L('Supprimer ce profil ?', 'Удалить профиль?', 'Ջնջե՞լ պրոֆիլը', 'წაიშალოს პროფილი?')}
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    data-testid={`settings-cancel-delete-personal-${entry.id}`}
+                                    onClick={() => setConfirmDeletePersonalId(null)}
+                                    className="flex-1 h-7 px-2 rounded-lg text-[11px] font-medium bg-[var(--background)] text-[var(--secondary-foreground)] border border-[var(--border)] hover:text-[var(--foreground)] transition cursor-pointer"
+                                  >
+                                    {L('Annuler', 'Отмена', 'Չեղարկել', 'გაუქმება')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    data-testid={`settings-confirm-delete-personal-${entry.id}`}
+                                    onClick={() => {
+                                      setOpenPersonalMenuId(null);
+                                      setConfirmDeletePersonalId(null);
+                                      void handleDeletePersonalProfile(entry.id);
+                                    }}
+                                    className="flex-1 h-7 px-2 rounded-lg text-[11px] font-bold bg-[var(--ag-expense-color)] text-white hover:opacity-90 transition cursor-pointer"
+                                  >
+                                    {L('Supprimer', 'Да', 'Ջնջել', 'წაშლა')}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-testid={`settings-delete-personal-${entry.id}`}
+                                onClick={() => setConfirmDeletePersonalId(entry.id)}
+                                className="w-full px-3 py-2 text-left text-xs font-medium text-[var(--ag-expense-color)] hover:bg-[var(--ag-expense-color)]/10 inline-flex items-center gap-2 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>{L('Supprimer', 'Удалить', 'Ջնջել', 'წაშლა')}</span>
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
-                })}
-              </div>
+                })()
             )}
 
             {editingPersonalDraft && (
@@ -3334,505 +3839,362 @@ export const Settings: React.FC<SettingsProps> = ({
       )}
 
       {/* ============================================================
-          TAB 2: IDENTITÉ VISUELLE & SIGNATURE (Branding & Signature)
+          TAB 2: MARQUE & DOCUMENTS (Compact Logo, Colors & Preview)
       ============================================================ */}
       {displayTab === 'branding' && (
-        <div data-testid="settings-panel-branding" className="space-y-4">
-          <div>
+        <div data-testid="settings-panel-branding" className="space-y-3">
+          <div className="flex items-center gap-1.5">
             <h3 className="text-base font-bold text-[var(--foreground)]">
               {L(
-                'Identité visuelle & Signature numérique',
-                'Брендинг компании и цифровая подпись',
-                'Կազմակերպության բրենդինգ և թվային ստորագրություն',
-                'კომპანიის ბრենდინგი და ციფრული ხელმოწერა'
+                'Marque & Documents',
+                'Бренд и документы',
+                'Բրենդ և փաստաթղթեր',
+                'ბრենდი და დოკუმენტები'
               )}
             </h3>
-            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-              {L(
-                'Personnalisez l’en-tête de vos factures PDF et signez directement vos documents officiels.',
-                'Персонализируйте шапку PDF-счетов и добавьте подпись для счетов и бланков Cerfa.',
-                'Անհատականացրեք PDF հաշիվները և ավելացրեք Ձեր ստորագրությունը։',
-                'მოარგეთ PDF ინვოისები და დაამატეთ ხელმოწერა დოკუმენტებში.'
+            <SectionInfoTooltip
+              testId="settings-branding-info-tooltip"
+              text={L(
+                'Logo et couleurs appliqués automatiquement à vos factures, bons de commande et documents PDF.',
+                'Логотип и цвета автоматически применяются к счетам-фактурам, заказам и PDF-документам.',
+                'Լոգոն և գույները ավտոմատ կիրառվում են հաշիվներում և PDF փաստաթղթերում։',
+                'ლოგო და ფერები ავტომატურად გამოიყენება ინვოისებსა და PDF დოკუმენტებში.'
               )}
-            </p>
+            />
           </div>
 
-          {/* 0. Interface Color Palette Selection (Configured in SuperAdmin) */}
-          {(() => {
-            const effectiveSystem = resolveSystemThemeConfig(systemConfig || getSystemThemeConfig());
-            const availablePalettes = resolveBrandPalettes(effectiveSystem.brandPalettes);
-            const selectedPaletteId = normalizeGarageBrandPaletteId(
-              settings.selectedBrandPaletteId,
-              availablePalettes
-            );
-            const activeGlobalPalette =
-              availablePalettes.find((p) => p.id === effectiveSystem.activePresetId) ||
-              availablePalettes[0];
-
-            const handleSelectPalette = (paletteId: string, label: string) => {
-              void persistImmediatePatch(
-                { selectedBrandPaletteId: paletteId },
-                L(
-                  `Palette « ${label} » appliquée à votre espace.`,
-                  `Палитра «${label}» применена к вашему рабочему пространству.`,
-                  `«${label}» գունապնակը կիրառվեց Ձեր աշխատանքային տարածքում։`,
-                  `პალიტრა „${label}“ გამოყენებულია.`
-                )
-              );
-            };
-
-            return (
-              <div
-                data-testid="settings-interface-palettes-block"
-                className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-[var(--primary)]" />
-                    <div>
-                      <h4 className="text-sm font-bold text-[var(--foreground)]">
-                        {L(
-                          'Thème & Palette de l’interface',
-                          'Тема и палитра интерфейса (Light + Dark)',
-                          'Ինտերֆեյսի թեման և գունապնակը',
-                          'ინტერფეისის თემა და პალიტრა'
-                        )}
-                      </h4>
-                      <p className="text-[11px] text-[var(--muted-foreground)]">
-                        {L(
-                          'Choisissez une palette pour votre garage (applique automatiquement les modes Clair et Sombre).',
-                          'Выберите готовый шаблон дизайна — применяются сразу светлая и тёмная темы.',
-                          'Ընտրեք պատրաստի գունապնակ՝ միանգամից լուսավոր և մուգ ռեժիմների համար։',
-                          'აირჩიეთ დიზაინის პალიტრა — მოქმედებს როგორც ნათელ, ისე მუქ რეჟიმში.'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--background)] border border-[var(--border)]">
-                    <button
-                      type="button"
-                      data-testid="settings-theme-light-btn"
-                      onClick={() => {
-                        onThemeChange('light');
-                        void persistImmediatePatch({ theme: 'light' });
-                      }}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                        theme === 'light'
-                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                          : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
-                      }`}
-                    >
-                      <Sun className="w-3.5 h-3.5" />
-                      <span>{L('Clair', 'Светлая', 'Լուսավոր', 'ნათელი')}</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="settings-theme-dark-btn"
-                      onClick={() => {
-                        onThemeChange('dark');
-                        void persistImmediatePatch({ theme: 'dark' });
-                      }}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                        theme === 'dark'
-                          ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
-                          : 'text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
-                      }`}
-                    >
-                      <Moon className="w-3.5 h-3.5" />
-                      <span>{L('Sombre', 'Тёмная', 'Մուգ', 'მუქი')}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  <button
-                    type="button"
-                    data-testid="settings-palette-default"
-                    onClick={() =>
-                      handleSelectPalette(
-                        '',
-                        L('Par défaut', 'По умолчанию', 'Լռելյայն', 'ნაგულისხმევი')
-                      )
-                    }
-                    className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-left transition ${
-                      !selectedPaletteId || selectedPaletteId === 'default'
-                        ? 'border-[var(--primary)] bg-[var(--surface-muted)]'
-                        : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--muted-foreground)]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[var(--foreground)] truncate">
-                        {L(
-                          'Par défaut (plateforme)',
-                          'По умолчанию (глобальная)',
-                          'Լռելյայն (հարթակի)',
-                          'ნაგულისხმევი (გლობალური)'
-                        )}
-                      </div>
-                      <div className="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">
-                        {activeGlobalPalette
-                          ? L(
-                              activeGlobalPalette.nameFr,
-                              activeGlobalPalette.nameRu,
-                              activeGlobalPalette.nameHy,
-                              activeGlobalPalette.nameKa
-                            )
-                          : 'Standard'}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span
-                        className="w-4 h-4 rounded-full border border-[var(--border)]"
-                        style={{
-                          backgroundColor:
-                            effectiveSystem.lightPalette?.sidebarBg ||
-                            effectiveSystem.lightPalette?.background,
-                        }}
-                      />
-                      <span
-                        className="w-4 h-4 rounded-full border border-[var(--border)]"
-                        style={{ backgroundColor: effectiveSystem.primaryAccentColor }}
-                      />
-                      <span
-                        className="w-4 h-4 rounded-full border border-[var(--border)]"
-                        style={{
-                          backgroundColor:
-                            effectiveSystem.darkPalette?.sidebarBg ||
-                            effectiveSystem.darkPalette?.card,
-                        }}
-                      />
-                      {(!selectedPaletteId || selectedPaletteId === 'default') && (
-                        <Check className="w-3.5 h-3.5 text-[var(--primary)] ml-0.5" />
-                      )}
-                    </div>
-                  </button>
-
-                  {availablePalettes.map((palette) => {
-                    const isSelected = selectedPaletteId === palette.id;
-                    const label = L(
-                      palette.nameFr,
-                      palette.nameRu,
-                      palette.nameHy,
-                      palette.nameKa
-                    );
-                    return (
-                      <button
-                        key={palette.id}
-                        type="button"
-                        data-testid={`settings-palette-${palette.id}`}
-                        onClick={() => handleSelectPalette(palette.id, label)}
-                        className={`flex items-center justify-between gap-2.5 p-3 rounded-xl border text-left transition ${
-                          isSelected
-                            ? 'border-[var(--primary)] bg-[var(--surface-muted)]'
-                            : 'border-[var(--border)] bg-[var(--background)] hover:border-[var(--muted-foreground)]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[var(--foreground)] truncate">
-                            {label}
-                          </div>
-                          <div className="text-[10px] text-[var(--muted-foreground)] truncate mt-0.5">
-                            {L('Clair & Sombre', 'Light & Dark', 'Light & Dark', 'Light & Dark')}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
-                            style={{ backgroundColor: palette.lightPalette.sidebarBg }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
-                            style={{ backgroundColor: palette.lightPalette.primary }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
-                            style={{ backgroundColor: palette.darkPalette.sidebarBg }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-[var(--border)]"
-                            style={{ backgroundColor: palette.darkPalette.card }}
-                          />
-                          {isSelected && (
-                            <Check className="w-3.5 h-3.5 text-[var(--primary)] ml-0.5" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* 1. Logo Upload Card */}
-          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ImagePlus className="w-4 h-4 text-[var(--primary)]" />
-                <div>
-                  <h4 className="text-sm font-bold text-[var(--foreground)]">
+          <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
+            {/* Compact Logo Row */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <ImagePlus className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                  <h4 className="text-sm font-bold text-[var(--foreground)] truncate">
                     {L("Logo de l'entreprise", 'Логотип компании', 'Ընկերության լոգո', 'კომპანიის ლოგო')}
                   </h4>
-                  <p className="text-[11px] text-[var(--muted-foreground)]">
-                    {L(
+                  <SectionInfoTooltip
+                    testId="settings-logo-info-tooltip"
+                    text={L(
                       'Formats PNG, JPG ou WEBP — affiché en haut de vos factures et bilans PDF.',
                       'Форматы PNG, JPG или WEBP — отображается в шапке счетов-фактур и отчётов.',
                       'PNG, JPG կամ WEBP ձևաչափեր՝ հաշիվների վերնագրում։',
                       'PNG, JPG ან WEBP ფორმატები — აისახება ინვოისების თავსართში.'
                     )}
-                  </p>
-                </div>
-              </div>
-
-              <input
-                ref={logoInputRef}
-                type="file"
-                autoComplete="off"
-                accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
-                data-testid="settings-logo-input"
-                onChange={handleLogoUpload}
-                className="hidden"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-4">
-              {settings.logoDataUrl ? (
-                <div className="h-20 px-4 rounded-xl bg-white border border-[var(--border)] flex items-center justify-center shrink-0">
-                  <img
-                    src={settings.logoDataUrl}
-                    alt="Logo garage"
-                    data-testid="settings-logo-preview"
-                    className="max-h-16 max-w-[180px] object-contain"
                   />
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => logoInputRef.current?.click()}
-                  className="h-20 px-5 rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition flex flex-col items-center justify-center gap-1 cursor-pointer"
-                >
-                  <Upload className="w-4 h-4 text-[var(--primary)]" />
-                  <span className="text-[11px] font-medium">
-                    {L('Aucun logo importé', 'Логотип не загружен', 'Լոգո չկա', 'ლოგო არ არის')}
-                  </span>
-                </button>
-              )}
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  autoComplete="off"
+                  accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                  data-testid="settings-logo-input"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+              </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="settings-logo-upload-btn"
-                  disabled={isProcessingLogo}
-                  onClick={() => logoInputRef.current?.click()}
-                  className="h-9 px-3.5 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {settings.logoDataUrl ? (
-                    <RefreshCw className="w-3.5 h-3.5 text-[var(--primary)]" />
-                  ) : (
-                    <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
-                  )}
-                  <span>
-                    {isProcessingLogo
-                      ? L('Traitement...', 'Обработка...', 'Մշակում...', 'დამუშავება...')
-                      : settings.logoDataUrl
-                      ? L('Remplacer le logo', 'Заменить логотип', 'Փոխարինել լոգոն', 'ლოგოს შეცვლა')
-                      : L('Importer un logo', 'Загрузить логотип', 'Վերբեռնել լոգո', 'ლოგოს ატვირთვა')}
-                  </span>
-                </button>
-
-                {settings.logoDataUrl && (
+              <div className="flex flex-wrap items-center gap-3">
+                {settings.logoDataUrl ? (
+                  <div className="h-14 px-3 rounded-xl bg-white border border-[var(--border)] flex items-center justify-center shrink-0">
+                    <img
+                      src={settings.logoDataUrl}
+                      alt="Logo garage"
+                      data-testid="settings-logo-preview"
+                      className="max-h-11 max-w-[150px] object-contain"
+                    />
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    data-testid="settings-logo-remove-btn"
-                    onClick={handleRemoveLogo}
-                    className="h-9 px-3.5 rounded-xl text-xs font-semibold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 transition flex items-center gap-1.5 cursor-pointer"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="h-14 px-4 rounded-xl border border-dashed border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition flex items-center gap-2 cursor-pointer"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
+                    <Upload className="w-4 h-4 text-[var(--primary)]" />
+                    <span className="text-xs font-medium">
+                      {L('Aucun logo', 'Нет логотипа', 'Լոգո չկա', 'ლოგო არ არის')}
+                    </span>
                   </button>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="settings-logo-upload-btn"
+                    disabled={isProcessingLogo}
+                    onClick={() => logoInputRef.current?.click()}
+                    className="h-8 px-3 rounded-xl text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {settings.logoDataUrl ? (
+                      <RefreshCw className="w-3.5 h-3.5 text-[var(--primary)]" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5 text-[var(--primary)]" />
+                    )}
+                    <span>
+                      {isProcessingLogo
+                        ? L('Traitement...', 'Обработка...', 'Մշակում...', 'დამუშავება...')
+                        : settings.logoDataUrl
+                        ? L('Remplacer', 'Заменить', 'Փոխարինել', 'შეცვლა')
+                        : L('Importer un logo', 'Загрузить логотип', 'Վերբեռնել լոգո', 'ლოგოს ატვირთვა')}
+                    </span>
+                  </button>
+
+                  {settings.logoDataUrl && (
+                    <button
+                      type="button"
+                      data-testid="settings-logo-remove-btn"
+                      onClick={handleRemoveLogo}
+                      className="h-8 px-3 rounded-xl text-xs font-semibold bg-[var(--ag-expense-color)]/10 hover:bg-[var(--ag-expense-color)]/20 text-[var(--ag-expense-color)] border border-[var(--ag-expense-color)]/30 transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{L('Supprimer', 'Удалить', 'Հեռացնել', 'წაშლა')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* 2. Custom Colors Block («Пользовательские цвета») + Live Document Preview */}
-          <div
-            data-testid="settings-custom-colors-block"
-            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Palette className="w-4 h-4 text-[var(--primary)] shrink-0" />
-                <div>
-                  <h4 className="text-sm font-bold text-[var(--foreground)]">
+            <div className="border-t border-[var(--border)]" />
+
+            {/* Collapsible Color Presets & HEX Section */}
+            <div data-testid="settings-custom-colors-block" className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Palette className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                  <h4 className="text-sm font-bold text-[var(--foreground)] truncate">
                     {L(
-                      'Couleurs personnalisées',
-                      'Пользовательские цвета',
-                      'Անհատական գույներ',
-                      'მორგებული ფერები'
+                      'Couleurs des documents',
+                      'Цвета документов',
+                      'Փաստաթղթերի գույներ',
+                      'დოკუმენტების ფერები'
                     )}
                   </h4>
-                  <p className="text-[11px] text-[var(--muted-foreground)]">
-                    {L(
-                      'Ces couleurs sont utilisées dans vos documents (factures, bons de commande, etc.).',
-                      'Эти цвета используются в ваших документах (счетах-фактурах, заказах на покупку и т. д.).',
-                      'Այս գույները օգտագործվում են Ձեր փաստաթղթերում (հաշիվներ, գնման պատվերներ և այլն)։',
-                      'ეს ფერები გამოიყენება თქვენს დოკუმენტებში (ინვოისები, შესყიდვის ორდერები და ა.შ.).'
+                  <SectionInfoTooltip
+                    testId="settings-colors-info-tooltip"
+                    text={L(
+                      'Choisissez un préréglage ou saisissez un code HEX (#RRGGBB). L’aperçu se met à jour en direct.',
+                      'Выберите готовый пресет или введите HEX-код (#RRGGBB). Предпросмотр обновляется сразу.',
+                      'Ընտրեք պատրաստի տարբերակ կամ մուտքագրեք HEX կոդ (#RRGGBB)։',
+                      'აირჩიეთ პრესეტი ან შეიყვანეთ HEX კოდი (#RRGGBB).'
                     )}
-                  </p>
+                  />
                 </div>
+
+                <button
+                  type="button"
+                  data-testid="settings-colors-collapse-btn"
+                  aria-expanded={isDocumentColorsExpanded}
+                  onClick={() => setIsDocumentColorsExpanded((prev) => !prev)}
+                  className="h-7 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--surface-muted)] text-[11px] font-semibold text-[var(--foreground)] inline-flex items-center gap-2 transition cursor-pointer shrink-0"
+                >
+                  <span className="inline-flex items-center gap-1" aria-hidden="true">
+                    <span
+                      className="w-3 h-3 rounded-full border border-[var(--border)]"
+                      style={{ backgroundColor: safePrimaryHex }}
+                    />
+                    <span
+                      className="w-3 h-3 rounded-full border border-[var(--border)]"
+                      style={{ backgroundColor: safeSecondaryHex }}
+                    />
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isDocumentColorsExpanded
+                      ? L('Réduire', 'Свернуть', 'Փակել', 'ჩაკეცვა')
+                      : L('Personnaliser', 'Настроить', 'Կարգավորել', 'მორგება')}
+                  </span>
+                  {isDocumentColorsExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+                  )}
+                </button>
               </div>
 
-              <button
-                type="button"
-                data-testid="settings-brand-reset-btn"
-                onClick={() =>
-                  void persistImmediatePatch({
-                    brandPrimaryColor: DEFAULT_BRAND_PRIMARY_COLOR,
-                    brandSecondaryColor: DEFAULT_BRAND_SECONDARY_COLOR,
-                  })
-                }
-                className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
-              >
-                {L('Réinitialiser par défaut', 'Сбросить цвета', 'Վերականգնել', 'განულება')}
-              </button>
-            </div>
+              {isDocumentColorsExpanded && (
+                <div className="p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-3">
+                  {/* Curated Presets */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {DOCUMENT_COLOR_PRESETS.map((preset) => {
+                        const isActive =
+                          safePrimaryHex.toLowerCase() === preset.primary.toLowerCase() &&
+                          safeSecondaryHex.toLowerCase() === preset.secondary.toLowerCase();
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            data-testid={`settings-doc-preset-${preset.id}`}
+                            onClick={() => {
+                              setErrors((prev) => {
+                                const next = { ...prev };
+                                delete next.brandPrimaryColor;
+                                delete next.brandSecondaryColor;
+                                return next;
+                              });
+                              void persistImmediatePatch({
+                                brandPrimaryColor: preset.primary,
+                                brandSecondaryColor: preset.secondary,
+                              });
+                            }}
+                            className={`h-7 px-2 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                              isActive
+                                ? 'border-[var(--primary)] bg-[var(--surface-muted)] text-[var(--foreground)]'
+                                : 'border-[var(--border)] bg-[var(--card)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
+                            }`}
+                          >
+                            <span
+                              className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0"
+                              style={{ backgroundColor: preset.primary }}
+                            />
+                            <span>{preset.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="settings-brand-primary-hex" className={labelClass}>
-                  {L('Couleur principale', 'Основной цвет', 'Հիմնական գույն', 'ძირითადი ფერი')}
-                </label>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="w-9 h-9 rounded-xl border border-[var(--border)] shrink-0 shadow-inner"
-                    style={{ backgroundColor: safePrimaryHex }}
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="color"
-                    autoComplete="off"
-                    aria-label={L('Sélecteur couleur principale', 'Выбор основного цвета', 'Հիմնական գույնի ընտրիչ', 'ძირითადი ფერის არჩევა')}
-                    data-testid="settings-brand-primary-color"
-                    value={safePrimaryHex}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.brandPrimaryColor;
-                        return next;
-                      });
-                      void persistImmediatePatch({ brandPrimaryColor: val });
-                    }}
-                    className="w-10 h-9 rounded-xl bg-[var(--background)] border border-[var(--border)] p-1 cursor-pointer shrink-0"
-                  />
-                  <input
-                    id="settings-brand-primary-hex"
-                    data-testid="settings-brand-primary-hex"
-                    type="text"
-                    {...getNoAutofillProps('settings-brand-primary-hex', 'standard')}
-                    value={settings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.brandPrimaryColor;
-                        return next;
-                      });
-                      updateSettingsField({ brandPrimaryColor: val });
-                    }}
-                    onBlur={(e) => {
-                      if (validateHexColor(e.target.value)) {
+                    <button
+                      type="button"
+                      data-testid="settings-brand-reset-btn"
+                      onClick={() =>
                         void persistImmediatePatch({
-                          brandPrimaryColor: normalizeHexColor(
-                            e.target.value,
-                            DEFAULT_BRAND_PRIMARY_COLOR
-                          ),
-                        });
+                          brandPrimaryColor: DEFAULT_BRAND_PRIMARY_COLOR,
+                          brandSecondaryColor: DEFAULT_BRAND_SECONDARY_COLOR,
+                        })
                       }
-                    }}
-                    placeholder={DEFAULT_BRAND_PRIMARY_COLOR}
-                    className={`${inputClass} font-mono`}
-                  />
-                </div>
-                {errors.brandPrimaryColor && (
-                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.brandPrimaryColor}</p>
-                )}
-              </div>
+                      className="text-[11px] font-semibold text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
+                    >
+                      {L('Réinitialiser', 'Сбросить', 'Վերականգնել', 'განულება')}
+                    </button>
+                  </div>
 
-              <div>
-                <label htmlFor="settings-brand-secondary-hex" className={labelClass}>
-                  {L('Couleur secondaire', 'Вторичный цвет', 'Երկրորդային գույն', 'მეორადი ფერი')}
-                </label>
-                <div className="flex items-center gap-2">
-                  <div
-                    className="w-9 h-9 rounded-xl border border-[var(--border)] shrink-0 shadow-inner"
-                    style={{ backgroundColor: safeSecondaryHex }}
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="color"
-                    autoComplete="off"
-                    aria-label={L('Sélecteur couleur secondaire', 'Выбор вторичного цвета', 'Երկրորդային գույնի ընտրիչ', 'მეორადი ფერის არჩევა')}
-                    data-testid="settings-brand-secondary-color"
-                    value={safeSecondaryHex}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.brandSecondaryColor;
-                        return next;
-                      });
-                      void persistImmediatePatch({ brandSecondaryColor: val });
-                    }}
-                    className="w-10 h-9 rounded-xl bg-[var(--background)] border border-[var(--border)] p-1 cursor-pointer shrink-0"
-                  />
-                  <input
-                    id="settings-brand-secondary-hex"
-                    data-testid="settings-brand-secondary-hex"
-                    type="text"
-                    {...getNoAutofillProps('settings-brand-secondary-hex', 'standard')}
-                    value={settings.brandSecondaryColor || DEFAULT_BRAND_SECONDARY_COLOR}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setErrors((prev) => {
-                        const next = { ...prev };
-                        delete next.brandSecondaryColor;
-                        return next;
-                      });
-                      updateSettingsField({ brandSecondaryColor: val });
-                    }}
-                    onBlur={(e) => {
-                      if (validateHexColor(e.target.value)) {
-                        void persistImmediatePatch({
-                          brandSecondaryColor: normalizeHexColor(
-                            e.target.value,
-                            DEFAULT_BRAND_SECONDARY_COLOR
-                          ),
-                        });
-                      }
-                    }}
-                    placeholder={DEFAULT_BRAND_SECONDARY_COLOR}
-                    className={`${inputClass} font-mono`}
-                  />
-                </div>
-                {errors.brandSecondaryColor && (
-                  <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.brandSecondaryColor}</p>
-                )}
-              </div>
-            </div>
+                  {/* HEX Pickers */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="settings-brand-primary-hex" className={labelClass}>
+                        {L('Couleur principale', 'Основной цвет', 'Հիմնական գույն', 'ძირითადი ფერი')}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-8 h-9 rounded-xl border border-[var(--border)] shrink-0 shadow-inner"
+                          style={{ backgroundColor: safePrimaryHex }}
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="color"
+                          autoComplete="off"
+                          aria-label={L('Sélecteur couleur principale', 'Выбор основного цвета', 'Հիմնական գույնի ընտրիչ', 'ძირითადი ფერის არჩევა')}
+                          data-testid="settings-brand-primary-color"
+                          value={safePrimaryHex}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.brandPrimaryColor;
+                              return next;
+                            });
+                            void persistImmediatePatch({ brandPrimaryColor: val });
+                          }}
+                          className="w-10 h-9 rounded-xl bg-[var(--card)] border border-[var(--border)] p-1 cursor-pointer shrink-0"
+                        />
+                        <input
+                          id="settings-brand-primary-hex"
+                          data-testid="settings-brand-primary-hex"
+                          type="text"
+                          {...getNoAutofillProps('settings-brand-primary-hex', 'standard')}
+                          value={settings.brandPrimaryColor || DEFAULT_BRAND_PRIMARY_COLOR}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.brandPrimaryColor;
+                              return next;
+                            });
+                            updateSettingsField({ brandPrimaryColor: val });
+                          }}
+                          onBlur={(e) => {
+                            if (validateHexColor(e.target.value)) {
+                              void persistImmediatePatch({
+                                brandPrimaryColor: normalizeHexColor(
+                                  e.target.value,
+                                  DEFAULT_BRAND_PRIMARY_COLOR
+                                ),
+                              });
+                            }
+                          }}
+                          placeholder={DEFAULT_BRAND_PRIMARY_COLOR}
+                          className={`${inputClass} font-mono`}
+                        />
+                      </div>
+                      {errors.brandPrimaryColor && (
+                        <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.brandPrimaryColor}</p>
+                      )}
+                    </div>
 
-            <p className="text-[11px] text-[var(--muted-foreground)]">
-              {L(
-                "Saisissez un code hexadécimal (#RRGGBB). L'aperçu se met à jour en temps réel.",
-                'Введите HEX-код (#RRGGBB). Предпросмотр обновляется в режиме реального времени.',
-                'Մուտքագրեք հեքս կոդ (#RRGGBB)։ Նախադիտումը թարմացվում է իրական ժամանակում։',
-                'შეიყვანეთ HEX კოდი (#RRGGBB). წინასწარი ნახვა განახლდება რეალურ დროში.'
+                    <div>
+                      <label htmlFor="settings-brand-secondary-hex" className={labelClass}>
+                        {L('Couleur secondaire', 'Вторичный цвет', 'Երկրորդային գույն', 'მეორადი ფერი')}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-8 h-9 rounded-xl border border-[var(--border)] shrink-0 shadow-inner"
+                          style={{ backgroundColor: safeSecondaryHex }}
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="color"
+                          autoComplete="off"
+                          aria-label={L('Sélecteur couleur secondaire', 'Выбор вторичного цвета', 'Երկրորդային գույնի ընտրիչ', 'მეორადი ფერის არჩევა')}
+                          data-testid="settings-brand-secondary-color"
+                          value={safeSecondaryHex}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.brandSecondaryColor;
+                              return next;
+                            });
+                            void persistImmediatePatch({ brandSecondaryColor: val });
+                          }}
+                          className="w-10 h-9 rounded-xl bg-[var(--card)] border border-[var(--border)] p-1 cursor-pointer shrink-0"
+                        />
+                        <input
+                          id="settings-brand-secondary-hex"
+                          data-testid="settings-brand-secondary-hex"
+                          type="text"
+                          {...getNoAutofillProps('settings-brand-secondary-hex', 'standard')}
+                          value={settings.brandSecondaryColor || DEFAULT_BRAND_SECONDARY_COLOR}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setErrors((prev) => {
+                              const next = { ...prev };
+                              delete next.brandSecondaryColor;
+                              return next;
+                            });
+                            updateSettingsField({ brandSecondaryColor: val });
+                          }}
+                          onBlur={(e) => {
+                            if (validateHexColor(e.target.value)) {
+                              void persistImmediatePatch({
+                                brandSecondaryColor: normalizeHexColor(
+                                  e.target.value,
+                                  DEFAULT_BRAND_SECONDARY_COLOR
+                                ),
+                              });
+                            }
+                          }}
+                          placeholder={DEFAULT_BRAND_SECONDARY_COLOR}
+                          className={`${inputClass} font-mono`}
+                        />
+                      </div>
+                      {errors.brandSecondaryColor && (
+                        <p className="text-[11px] text-[var(--ag-expense-color)] mt-1">{errors.brandSecondaryColor}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
               )}
-            </p>
+            </div>
 
-            {/* Live Invoice & Purchase Order Header + Tint Preview */}
+            {/* Live Compact Document Preview */}
             <div
               data-testid="settings-brand-preview"
               className="rounded-xl overflow-hidden border border-[var(--border)] bg-white"
@@ -3842,20 +4204,20 @@ export const Settings: React.FC<SettingsProps> = ({
                   backgroundColor: safePrimaryHex,
                   color: isPrimaryLight ? '#0F172A' : '#FFFFFF',
                 }}
-                className="px-4 py-3 flex items-center justify-between gap-3"
+                className="px-3.5 py-2.5 flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <span
                     style={{
                       color: isPrimaryLight ? '#334155' : 'rgba(255, 255, 255, 0.78)',
                     }}
-                    className="block text-[10px] uppercase tracking-wider font-bold"
+                    className="block text-[9px] uppercase tracking-wider font-bold"
                   >
                     {L(
-                      'Aperçu en-tête facture / bon de commande',
-                      'Предпросмотр счёта-фактуры / заказа на покупку',
-                      'Հաշիվ-ապրանքագրի նախադիտում',
-                      'ინვოისის / ორდერის წინასწარი ნახვა'
+                      'Aperçu facture / bon de commande',
+                      'Предпросмотр счёта / заказа',
+                      'Հաշվի նախադիտում',
+                      'ინვოისის წინასწარი ნახვა'
                     )}
                   </span>
                   <span
@@ -3871,7 +4233,7 @@ export const Settings: React.FC<SettingsProps> = ({
                   <img
                     src={settings.logoDataUrl}
                     alt="Aperçu logo"
-                    className="h-9 w-auto max-w-[110px] object-contain bg-white/95 rounded px-1.5 py-0.5"
+                    className="h-8 w-auto max-w-[100px] object-contain bg-white/95 rounded px-1.5 py-0.5"
                   />
                 )}
               </div>
@@ -3880,16 +4242,16 @@ export const Settings: React.FC<SettingsProps> = ({
                   backgroundColor: safeSecondaryHex,
                   color: isSecondaryLight ? '#1E293B' : '#FFFFFF',
                 }}
-                className={`px-4 py-2.5 flex items-center justify-between gap-3 text-[11px] border-t ${
+                className={`px-3.5 py-2 flex items-center justify-between gap-3 text-[11px] border-t ${
                   isSecondaryLight ? 'border-slate-200' : 'border-white/15'
                 }`}
               >
-                <span className="font-semibold">
+                <span className="font-semibold truncate">
                   {L(
-                    'Bloc secondaire : Récapitulatif client & véhicule',
-                    'Вторичный блок: реквизиты клиента и автомобиля',
-                    'Երկրորդային բլոկ՝ հաճախորդ և մեքենա',
-                    'მეორადი ბლოკი: კლიენტი და ავტომობილი'
+                    'Client & véhicule',
+                    'Клиент и автомобиль',
+                    'Հաճախորդ և մեքենա',
+                    'კლიენტი და ავტომობილი'
                   )}
                 </span>
                 <span
@@ -3897,7 +4259,7 @@ export const Settings: React.FC<SettingsProps> = ({
                     backgroundColor: safePrimaryHex,
                     color: isPrimaryLight ? '#0F172A' : '#FFFFFF',
                   }}
-                  className="px-2 py-0.5 rounded text-[10px] font-bold"
+                  className="px-2 py-0.5 rounded text-[10px] font-bold shrink-0"
                 >
                   {safePrimaryHex.toUpperCase()} / {safeSecondaryHex.toUpperCase()}
                 </span>
@@ -3909,43 +4271,45 @@ export const Settings: React.FC<SettingsProps> = ({
                 type="button"
                 data-testid="settings-save-branding-btn"
                 onClick={() => handleSaveSettings()}
-                className="h-9 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 cursor-pointer"
+                className="h-8 px-4 rounded-xl text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>{L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}</span>
               </button>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* 3. VO Desk Statuses Block («Статусы вашего стола VO») */}
+      {/* ============================================================
+          TAB: STATUTS DU STOCK / СТАТУСЫ СКЛАДА
+      ============================================================ */}
+      {displayTab === 'stock_statuses' && (
+        <div data-testid="settings-panel-stock-statuses" className="space-y-3">
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-base font-bold text-[var(--foreground)]">
+              {L(
+                'Statuts du stock',
+                'Статусы склада',
+                'Պահեստի կարգավիճակներ',
+                'საწყობის სტატუსები'
+              )}
+            </h3>
+            <SectionInfoTooltip
+              testId="settings-stock-statuses-info-tooltip"
+              text={L(
+                'Personnalisez les onglets du tableau de bord (visibilité, ordre, ajout). Les statuts fixes ne peuvent pas être supprimés. Limite : 10 statuts.',
+                'Настройте вкладки на рабочем столе (видимость, порядок, добавление). Фиксированные статусы удалить нельзя. Лимит: 10 статусов.',
+                'Կարգավորեք վահանակի ներդիրները։ Հաստատուն կարգավիճակները հնարավոր չէ ջնջել։ Սահմանաչափ՝ 10։',
+                'მოარგეთ დაფის ჩანართები. ფიქსირებული სტატუსების წაშლა შეუძლებელია. ლიმიტი: 10 სტატუსი.'
+              )}
+            />
+          </div>
+
           <div
             data-testid="settings-vo-statuses-block"
             className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4"
           >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-start gap-2">
-                <ListFilter className="w-4 h-4 text-[var(--primary)] shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="text-sm font-bold text-[var(--foreground)]">
-                    {L(
-                      'Statuts de votre bureau VO',
-                      'Статусы вашего стола VO',
-                      'Ձեր VO գրասենյակի կարգավիճակները',
-                      'თქვენი VO მაგიდის სტატუსები'
-                    )}
-                  </h4>
-                  <p className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
-                    {L(
-                      'Personnalisez les onglets affichés sur votre tableau de bord (En vente, À livrer, etc.). Les statuts fixes ne peuvent pas être supprimés. Limite : 10 statuts par compte.',
-                      'Персонализируйте вкладки, отображаемые на вашей панели управления (В продаже, К доставке и т. д.). Фиксированные статусы удалить нельзя. Лимит: 10 статусов на аккаунт.',
-                      'Անհատականացրեք վահանակում ցուցադրվող ներդիրները։ Հաստատուն կարգավիճակները հնարավոր չէ ջնջել։ Սահմանաչափ՝ 10 կարգավիճակ։',
-                      'მოარგეთ დაფაზე ნაჩვენები ჩანართები. ფიქსირებული სტატუსების წაშლა შეუძლებელია. ლიმიტი: 10 სტატუსი.'
-                    )}
-                  </p>
-                </div>
-              </div>
-            </div>
-
             {voStatusError && (
               <div
                 role="alert"
@@ -4165,106 +4529,54 @@ export const Settings: React.FC<SettingsProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* 3.5 Client Showcase Privacy Mode Toggle */}
-          <div
-            data-testid="settings-privacy-mode-card"
-            className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)]"
-          >
-            <div className="flex items-start sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-2.5 min-w-0">
-                {settings.hideSensitivePrices ? (
-                  <EyeOff className="w-4 h-4 text-[var(--primary)] shrink-0 mt-0.5" />
-                ) : (
-                  <Eye className="w-4 h-4 text-[var(--muted-foreground)] shrink-0 mt-0.5" />
-                )}
-                <div className="min-w-0">
-                  <h4 className="text-sm font-bold text-[var(--foreground)]">
-                    {L(
-                      'Masquer les prix d’achat et la marge (mode présentation client)',
-                      'Скрывать закупочные цены и прибыль (режим показа клиенту)',
-                      'Թաքցնել գնման գները և շահույթը (հաճախորդին ցուցադրման ռեժիմ)',
-                      'შესყიდვის ფასებისა და მოგების დამალვა (კლიენტის ჩვენების რეჟიმი)'
-                    )}
-                  </h4>
-                  <p className="text-[11px] text-[var(--muted-foreground)] mt-1 leading-relaxed">
-                    {L(
-                      'Floute le prix d’achat, les frais, le coût de revient et la marge dans les fiches et listes de véhicules, tout en gardant le prix de vente visible. Cliquez sur un montant pour l’afficher temporairement.',
-                      'Размывает цену покупки, расходы, себестоимость и маржу в карточках и списках авто, оставляя видимой цену продажи. Нажмите на сумму, чтобы временно показать её.',
-                      'Լղոզում է գնման գինը, ծախսերը, ինքնարժեքը և մարժան մեքենաների քարտերում ու ցուցակներում՝ տեսանելի թողնելով վաճառքի գինը։ Սեղմեք գումարի վրա՝ այն ժամանակավորապես ցուցադրելու համար։',
-                      'ბუნდავს შესყიდვის ფასს, ხარჯებს, თვითღირებულებას და მარჟას ავტომობილების ბარათებსა და სიებში, ხოლო გაყიდვის ფასი ხილული რჩება. დააწკაპუნეთ თანხაზე მის დროებით საჩვენებლად.'
-                    )}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={Boolean(settings.hideSensitivePrices)}
-                aria-label={L(
-                  'Masquer les prix d’achat et la marge (mode présentation client)',
-                  'Скрывать закупочные цены и прибыль (режим показа клиенту)',
-                  'Թաքցնել գնման գները և շահույթը (հաճախորդին ցուցադրման ռեժիմ)',
-                  'შესყიდვის ფასებისა და მოგების დამალვა (კლიენტის ჩვენების რეჟიმი)'
-                )}
-                data-testid="settings-privacy-mode-toggle"
-                onClick={() => {
-                  const nextValue = !Boolean(settings.hideSensitivePrices);
-                  void persistImmediatePatch(
-                    { hideSensitivePrices: nextValue },
-                    nextValue
-                      ? L(
-                          'Mode présentation client activé : prix d’achat, frais et marges masqués.',
-                          'Режим показа клиенту включён: закупочные цены, расходы и прибыль скрыты.',
-                          'Հաճախորդին ցուցադրման ռեժիմը միացված է․ գնման գները և շահույթը թաքցված են։',
-                          'კლიენტის ჩვენების რეჟიმი ჩართულია: შესყიდვის ფასები და მოგება დამალულია.'
-                        )
-                      : L(
-                          'Mode présentation client désactivé : tous les montants sont visibles.',
-                          'Режим показа клиенту выключен: все суммы снова отображаются.',
-                          'Հաճախորդին ցուցադրման ռեժիմն անջատված է։',
-                          'კლიენტის ჩვენების რეჟიმი გამორთულია.'
-                        )
-                  );
-                }}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
-                  settings.hideSensitivePrices
-                    ? 'bg-[var(--primary)] border-[var(--primary)]'
-                    : 'bg-[var(--surface-muted)] border-[var(--border)]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                    settings.hideSensitivePrices ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
+      {/* ============================================================
+          TAB: DOCUMENTS & SIGNATURE / ДОКУМЕНТЫ И ПОДПИСЬ
+      ============================================================ */}
+      {displayTab === 'documents_signature' && (
+        <div data-testid="settings-panel-documents-signature" className="space-y-3">
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-base font-bold text-[var(--foreground)]">
+              {L(
+                'Documents & Signature',
+                'Документы и подпись',
+                'Փաստաթղթեր և ստորագրություն',
+                'დოკუმენტები და ხელმოწერა'
+              )}
+            </h3>
+            <SectionInfoTooltip
+              testId="settings-docs-signature-info-tooltip"
+              text={L(
+                'Signature apposée automatiquement sur vos factures et formulaires Cerfa 15776*02.',
+                'Подпись автоматически добавляется в счета-фактуры и формуляры Cerfa 15776*02.',
+                'Ստորագրությունը ավտոմատ կիրառվում է հաշիվներում և Cerfa 15776*02 ձևաթղթերում։',
+                'ხელმოწერა ავტომატურად ემატება ინვოისებსა და Cerfa 15776*02 ფორმებში.'
+              )}
+            />
           </div>
 
-          {/* 4. Owner Digital Signature Pad */}
           <div className="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
-            <div className="flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-[var(--primary)]" />
-              <div>
-                <h4 className="text-sm font-bold text-[var(--foreground)]">
-                  {L(
-                    'Signature numérique du gérant / vendeur',
-                    'Цифровая подпись владельца / продавца',
-                    'Վաճառողի թվային ստորագրություն',
-                    'მფლობელის ციფრული ხელმოწერა'
-                  )}
-                </h4>
-                <p className="text-[11px] text-[var(--muted-foreground)]">
-                  {L(
-                    'Signez dans le cadre ci-dessous. Votre signature est apposée automatiquement sur les factures et Cerfa 15776*02.',
-                    'Распишитесь в поле ниже. Подпись автоматически добавляется в счета-фактуры и формуляры Cerfa 15776*02.',
-                    'Ստորագրեք ստորև՝ հաշիվների և Cerfa ձևաթղթերի ավտոմատ լրացման համար։',
-                    'მოაწერეთ ხელი ქვემოთ ინვოისებსა და Cerfa 15776*02-ზე ავტომატური დასმისთვის.'
-                  )}
-                </p>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <PenTool className="w-4 h-4 text-[var(--primary)] shrink-0" />
+              <h4 className="text-sm font-bold text-[var(--foreground)]">
+                {L(
+                  'Signature numérique du gérant / vendeur',
+                  'Цифровая подпись владельца / продавца',
+                  'Վաճառողի թվային ստորագրություն',
+                  'მფლობელის ციფრული ხელმოწერა'
+                )}
+              </h4>
+              <SectionInfoTooltip
+                testId="settings-signature-pad-info-tooltip"
+                text={L(
+                  'Signez dans le cadre ci-dessous. Votre signature est apposée automatiquement sur les factures et Cerfa 15776*02.',
+                  'Распишитесь в поле ниже. Подпись автоматически добавляется в счета-фактуры и формуляры Cerfa 15776*02.',
+                  'Ստորագրեք ստորև՝ հաշիվների և Cerfa ձևաթղթերի ավտոմատ լրացման համար։',
+                  'მოაწერეთ ხელი ქვემოთ ინვოისებსა და Cerfa 15776*02-ზე ავტომატური დასმისთვის.'
+                )}
+              />
             </div>
 
             <SignaturePad
