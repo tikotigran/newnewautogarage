@@ -15,7 +15,7 @@ import {
   resolveClientForBuyerInfo,
 } from './clients';
 import { Language, pickLocalized } from './i18nUtils';
-import { getPaymentMethodLabel, inferSupplierMode } from './suppliers';
+import { getPaymentMethodLabel, getSupplierTypeLabel, inferSupplierMode } from './suppliers';
 import { formatBuyerFullAddress, resolveVehiclePurchaseStatus } from './vehicleFormUtils';
 
 export type PoliceBookOperationType = 'purchase' | 'consignment';
@@ -809,5 +809,48 @@ export function filterPoliceBookEntries(
     }
 
     return true;
+  });
+}
+
+export function filterSuppliersForPicker(
+  suppliers: readonly Supplier[],
+  query: string,
+  lang: Language = 'fr'
+): Supplier[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...suppliers];
+  const compactQ = q.replace(/\s+/g, '');
+
+  return suppliers.filter((s) => {
+    const typeLabels = [
+      s.type,
+      getSupplierTypeLabel(s.type, lang),
+      getSupplierTypeLabel(s.type, 'fr'),
+      getSupplierTypeLabel(s.type, 'ru'),
+    ];
+    const siret = (s.siret || '').trim();
+    const vat = (s.vatNumber || '').trim();
+    const haystack = [
+      s.name,
+      s.firstName,
+      s.lastName,
+      s.contactPerson,
+      ...typeLabels,
+      s.city,
+      s.postalCode,
+      s.address,
+      s.country,
+      siret,
+      siret.replace(/\s+/g, ''),
+      vat,
+      vat.replace(/\s+/g, ''),
+      s.phone,
+      s.email,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    return haystack.includes(q) || (compactQ.length >= 3 && haystack.replace(/\s+/g, '').includes(compactQ));
   });
 }

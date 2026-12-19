@@ -36,6 +36,7 @@ import {
 import { generateLivreDePolicePDF } from '../utils/pdfGenerator';
 import { SensitiveAmount } from './SensitiveAmount';
 import { ThemedSelect } from './ThemedSelect';
+import { PoliceBookSupplierPickerModal } from './PoliceBookSupplierPickerModal';
 
 interface PoliceBookViewProps {
   vehicles: Vehicle[];
@@ -45,8 +46,11 @@ interface PoliceBookViewProps {
   garageSettings: GarageSettings;
   profileType?: AppUserProfileType;
   hideSensitivePrices?: boolean;
+  userId?: string;
+  activeGarageId?: string | null;
   onOpenVehicle: (vehicle: Vehicle) => void;
   onOpenSupplier: (supplierId?: string) => void;
+  onLinkSupplier?: (vehicle: Vehicle, supplier: Supplier) => Promise<void> | void;
   onOpenSaleModal?: (vehicle: Vehicle) => void;
 }
 
@@ -58,8 +62,11 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
   garageSettings,
   profileType = 'micro_entrepreneur',
   hideSensitivePrices = false,
+  userId = '',
+  activeGarageId = null,
   onOpenVehicle,
   onOpenSupplier,
+  onLinkSupplier,
   onOpenSaleModal,
 }) => {
   const { lang } = useI18n();
@@ -69,6 +76,7 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
   const [yearFilter, setYearFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showPrivateExcluded, setShowPrivateExcluded] = useState<boolean>(false);
+  const [pickerVehicle, setPickerVehicle] = useState<Vehicle | null>(null);
 
   const policeBook = useMemo(
     () =>
@@ -514,10 +522,22 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
                 <button
                   type="button"
                   data-testid={`police-open-supplier-${entry.vehicle.id}`}
-                  onClick={() => onOpenSupplier(entry.supplier?.id)}
+                  onClick={() => {
+                    if (entry.supplier) {
+                      onOpenSupplier(entry.supplier.id);
+                    } else if (onLinkSupplier) {
+                      setPickerVehicle(entry.vehicle);
+                    } else {
+                      onOpenSupplier(undefined);
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--card)] hover:bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)] transition cursor-pointer"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 text-[var(--primary)]" />
+                  {entry.supplier ? (
+                    <ExternalLink className="w-3.5 h-3.5 text-[var(--primary)]" />
+                  ) : (
+                    <Building2 className="w-3.5 h-3.5 text-[var(--primary)]" />
+                  )}
                   <span>
                     {entry.supplier
                       ? L('Ouvrir vendeur', 'Открыть поставщика', 'Բացել մատակարարին', 'მომწოდებლის გახსნა')
@@ -874,6 +894,18 @@ export const PoliceBookView: React.FC<PoliceBookViewProps> = ({
             )}
           </p>
         </div>
+      )}
+
+      {onLinkSupplier && (
+        <PoliceBookSupplierPickerModal
+          isOpen={Boolean(pickerVehicle)}
+          vehicle={pickerVehicle}
+          suppliers={suppliers}
+          userId={userId}
+          activeGarageId={activeGarageId}
+          onSelectSupplier={onLinkSupplier}
+          onClose={() => setPickerVehicle(null)}
+        />
       )}
     </div>
   );

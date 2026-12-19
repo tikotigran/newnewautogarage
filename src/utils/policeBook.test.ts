@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildPoliceBookEntries,
   filterPoliceBookEntries,
+  filterSuppliersForPicker,
   getPoliceBookAvailableYears,
   resolveVehiclePurchaseBasis,
 } from './policeBook';
@@ -350,5 +351,82 @@ test('buildPoliceBookEntries resolves linked Client record and enriches buyer So
   assert.equal(entry.buyerAddress, '24 Rue Garibaldi, 69006 Lyon, France');
   assert.ok(entry.buyerIdentitySummary.includes('220169009876'));
   assert.equal(entry.isComplete, true);
+});
+
+test('filterSuppliersForPicker filters by name, company, type, city, and SIRET', () => {
+  const proSupplier = makeProSupplier({
+    id: 'sup-lyon',
+    name: 'Garage Lumière Auto',
+    type: 'dealership',
+    city: 'Lyon',
+    postalCode: '69003',
+    siret: '812 345 678 00019',
+  });
+  const privateSupplier: Supplier = {
+    id: 'sup-priv',
+    userId: 'u1',
+    name: 'DUPONT Jean',
+    firstName: 'Jean',
+    lastName: 'Dupont',
+    type: 'private_seller',
+    supplierMode: 'individual',
+    city: 'Marseille',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const list = [proSupplier, privateSupplier];
+
+  assert.equal(filterSuppliersForPicker(list, '', 'ru').length, 2);
+  assert.deepEqual(filterSuppliersForPicker(list, 'lumière', 'ru').map((s) => s.id), ['sup-lyon']);
+  assert.deepEqual(filterSuppliersForPicker(list, 'автосалон', 'ru').map((s) => s.id), ['sup-lyon']);
+  assert.deepEqual(filterSuppliersForPicker(list, 'marseille', 'ru').map((s) => s.id), ['sup-priv']);
+  assert.deepEqual(filterSuppliersForPicker(list, '812345678', 'ru').map((s) => s.id), ['sup-lyon']);
+  assert.deepEqual(filterSuppliersForPicker(list, 'dupont', 'fr').map((s) => s.id), ['sup-priv']);
+});
+
+test('linking a supplier updates section 1 seller/address and clears missing supplier warnings', () => {
+  const unlinkedVeh = makeVehicle({
+    id: 'veh-unlinked',
+    purchaseDate: '2026-04-01',
+    purchasePaymentMethod: 'bank_transfer',
+    supplierId: undefined,
+    supplierName: undefined,
+  });
+  const proSupplier = makeProSupplier({
+    id: 'sup-linked-now',
+    name: 'EuroAuto Pro SAS',
+    address: '5 Avenue Jean Jaurès',
+    postalCode: '69007',
+    city: 'Lyon',
+    country: 'France',
+    siret: '90011122200033',
+  });
+
+  const before = buildPoliceBookEntries({
+    vehicles: [unlinkedVeh],
+    suppliers: [proSupplier],
+    purchases: [],
+    lang: 'ru',
+  }).entries[0];
+  assert.equal(before.isComplete, false);
+  assert.equal(before.supplier, null);
+  assert.ok(before.missingFields.some((f) => f.target === 'supplier'));
+
+  const linkedVeh: Vehicle = {
+    ...unlinkedVeh,
+    supplierId: proSupplier.id,
+    supplierName: proSupplier.name,
+  };
+  const after = buildPoliceBookEntries({
+    vehicles: [linkedVeh],
+    suppliers: [proSupplier],
+    purchases: [],
+    lang: 'ru',
+  }).entries[0];
+  assert.equal(after.supplier?.id, proSupplier.id);
+  assert.equal(after.sellerDisplayName, 'EuroAuto Pro SAS');
+  assert.equal(after.sellerAddressFull, '5 Avenue Jean Jaurès, 69007 Lyon, France');
+  assert.equal(after.isComplete, true);
+  assert.equal(after.missingFields.length, 0);
 });
 

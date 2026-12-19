@@ -162,6 +162,7 @@ import {
   subscribeSuppliers,
   subscribePurchases,
   seedDemoSuppliersAndPurchases,
+  updatePurchase,
   deleteSupplier,
   deletePurchase,
 } from './services/supplierService';
@@ -169,6 +170,7 @@ import {
   filterSuppliersByGarage,
   filterPurchasesByGarage,
 } from './utils/suppliers';
+import { resolveLinkedVehiclePurchase } from './utils/policeBook';
 import { filterClientsByGarage } from './utils/clients';
 import {
   migrateLegacyWarrantiesAndReminders,
@@ -2078,6 +2080,53 @@ export default function App() {
     setIsBuyerModalOpen(true);
   };
 
+  // Link or create & link a supplier directly from Livre de police (1. Entrée / Achat)
+  const handleLinkSupplierFromPoliceBook = async (vehicle: Vehicle, supplier: Supplier) => {
+    await updateVehicle(vehicle.id, {
+      supplierId: supplier.id,
+      supplierName: supplier.name,
+    });
+
+    const linkedPurchase = resolveLinkedVehiclePurchase(vehicle, garagePurchases);
+    if (linkedPurchase) {
+      await updatePurchase(linkedPurchase.id, {
+        supplierId: supplier.id,
+        supplierName: supplier.name,
+        supplierType: supplier.type,
+      });
+    }
+
+    setSuppliers((prev) =>
+      prev.some((s) => s.id === supplier.id) ? prev : [supplier, ...prev]
+    );
+    setVehicles((prev) =>
+      prev.map((v) =>
+        v.id === vehicle.id
+          ? { ...v, supplierId: supplier.id, supplierName: supplier.name }
+          : v
+      )
+    );
+    if (linkedPurchase) {
+      setPurchases((prev) =>
+        prev.map((p) =>
+          p.id === linkedPurchase.id
+            ? {
+                ...p,
+                supplierId: supplier.id,
+                supplierName: supplier.name,
+                supplierType: supplier.type,
+              }
+            : p
+        )
+      );
+    }
+    setSelectedVehicle((prev) =>
+      prev && prev.id === vehicle.id
+        ? { ...prev, supplierId: supplier.id, supplierName: supplier.name }
+        : prev
+    );
+  };
+
   // Confirm sale (always preserves or freezes an immutable TransactionTaxSnapshot)
   const handleConfirmSale = async (
     vehicleId: string,
@@ -3449,6 +3498,8 @@ export default function App() {
               garageSettings={getGarageSettings(activeGarageId || undefined)}
               profileType={activeProfileType}
               hideSensitivePrices={hideSensitivePrices}
+              userId={effectiveUserId}
+              activeGarageId={activeGarageId}
               onOpenVehicle={(v) => {
                 setPendingSelectedVehicleId(null);
                 setSelectedVehicle(v);
@@ -3463,6 +3514,7 @@ export default function App() {
                 });
                 handleSetActiveView('suppliers');
               }}
+              onLinkSupplier={handleLinkSupplierFromPoliceBook}
               onOpenSaleModal={(v) => {
                 handleOpenSellModal(v);
               }}

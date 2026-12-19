@@ -1559,99 +1559,96 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
       {/* Navigation Sub-Tabs */}
       <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-2">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap ${
-            activeTab === 'overview'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <Layers className="w-4 h-4" />
-          <span>{t('tabOverview')}</span>
-        </button>
+        {(() => {
+          const stripCountSuffix = (label: string) => label.replace(/\s*\(\s*\d*\s*\)\s*$/, '').trim();
+          const repairsLabel = stripCountSuffix(t('tabRepairs', { count: '' }));
+          const expensesLabel = stripCountSuffix(t('tabExpenses', { count: '' }));
+          const expensesCount = mergeVehicleCostRows(vehicle.id, visibleExpenses, visibleRepairs).length;
 
-        {featureFlags.repairChecklist && canUseChecklistOrReminders && (
-          <button
-            type="button"
-            data-testid="vehicle-tab-repairs"
-            onClick={() => setActiveTab('repairs')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap ${
-              activeTab === 'repairs'
+          const tabClassName = (isActive: boolean) =>
+            `inline-flex items-center justify-center gap-2 h-9 px-3.5 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold leading-none transition whitespace-nowrap cursor-pointer ${
+              isActive
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
                 : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-            }`}
-          >
-            <ListCheck className="w-4 h-4" />
-            <span>{t('tabRepairs', { count: repairs.length })}</span>
-          </button>
-        )}
+            }`;
 
-        {canUseChecklistOrReminders && (
-          <button
-            type="button"
-            data-testid="vehicle-tab-reminders"
-            onClick={() => setActiveTab('reminders')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === 'reminders'
-                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-                : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-            }`}
-          >
-            <BellRing className="w-4 h-4" />
-            <span>{t('navReminders')}</span>
+          const renderCountBadge = (count: number, isActive: boolean) => (
             <span
-              className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold tabular-nums ${
-                activeTab === 'reminders'
-                  ? 'bg-black/20 text-[var(--primary-foreground)]'
-                  : 'bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]'
+              className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full border text-[11px] leading-none tabular-nums shrink-0 ${
+                isActive
+                  ? count > 0
+                    ? 'bg-black/20 text-[var(--primary-foreground)] border-transparent font-bold'
+                    : 'bg-black/10 text-[var(--primary-foreground)]/65 border-transparent font-medium'
+                  : count > 0
+                  ? 'bg-[var(--surface-muted)] text-[var(--foreground)] border-[var(--border)] font-bold'
+                  : 'bg-[var(--surface-muted)]/60 text-[var(--muted-foreground)]/65 border-[var(--border)]/60 font-medium'
               }`}
             >
-              {vehicleReminders.length}
+              {count}
             </span>
-          </button>
-        )}
+          );
 
-        <button
-          type="button"
-          data-testid="vehicle-tab-expenses"
-          onClick={() => setActiveTab('expenses')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap ${
-            activeTab === 'expenses'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <Receipt className="w-4 h-4" />
-          <span>
-            {t('tabExpenses', {
-              count: mergeVehicleCostRows(vehicle.id, visibleExpenses, visibleRepairs).length,
-            })}
-          </span>
-        </button>
+          return (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                className={tabClassName(activeTab === 'overview')}
+              >
+                <Layers className="w-4 h-4 shrink-0" />
+                <span>{t('tabOverview')}</span>
+              </button>
 
-        <button
-          type="button"
-          data-testid="vehicle-tab-documents"
-          onClick={() => setActiveTab('documents')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-[var(--ag-button-radius)] text-xs sm:text-sm font-bold transition whitespace-nowrap ${
-            activeTab === 'documents'
-              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm'
-              : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)]'
-          }`}
-        >
-          <FileText className="w-4 h-4" />
-          <span>{t('tabDocuments')}</span>
-          <span
-            className={`px-1.5 py-0.5 rounded-md text-[11px] font-extrabold tabular-nums ${
-              activeTab === 'documents'
-                ? 'bg-black/20 text-[var(--primary-foreground)]'
-                : 'bg-[var(--surface-muted)] text-[var(--foreground)] border border-[var(--border)]'
-            }`}
-          >
-            {vehicleDocuments.length}
-          </span>
-        </button>
+              {featureFlags.repairChecklist && canUseChecklistOrReminders && (
+                <button
+                  type="button"
+                  data-testid="vehicle-tab-repairs"
+                  onClick={() => setActiveTab('repairs')}
+                  className={tabClassName(activeTab === 'repairs')}
+                >
+                  <ListCheck className="w-4 h-4 shrink-0" />
+                  <span>{repairsLabel}</span>
+                  {renderCountBadge(repairs.length, activeTab === 'repairs')}
+                </button>
+              )}
+
+              {canUseChecklistOrReminders && (
+                <button
+                  type="button"
+                  data-testid="vehicle-tab-reminders"
+                  onClick={() => setActiveTab('reminders')}
+                  className={tabClassName(activeTab === 'reminders')}
+                >
+                  <BellRing className="w-4 h-4 shrink-0" />
+                  <span>{t('navReminders')}</span>
+                  {renderCountBadge(vehicleReminders.length, activeTab === 'reminders')}
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-testid="vehicle-tab-expenses"
+                onClick={() => setActiveTab('expenses')}
+                className={tabClassName(activeTab === 'expenses')}
+              >
+                <Receipt className="w-4 h-4 shrink-0" />
+                <span>{expensesLabel}</span>
+                {renderCountBadge(expensesCount, activeTab === 'expenses')}
+              </button>
+
+              <button
+                type="button"
+                data-testid="vehicle-tab-documents"
+                onClick={() => setActiveTab('documents')}
+                className={tabClassName(activeTab === 'documents')}
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>{t('tabDocuments')}</span>
+                {renderCountBadge(vehicleDocuments.length, activeTab === 'documents')}
+              </button>
+            </>
+          );
+        })()}
       </div>
 
       {/* TAB 1: OVERVIEW & PHOTOS */}
