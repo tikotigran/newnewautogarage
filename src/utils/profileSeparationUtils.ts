@@ -481,6 +481,27 @@ export interface ResolvedSellerProfileResult {
   isPersonal: boolean;
 }
 
+function applySellerOverride(
+  base: StatusProfileData,
+  override?: Partial<StatusProfileData> | null
+): StatusProfileData {
+  if (!override) return base;
+  return {
+    ...base,
+    ...(override.name !== undefined ? { name: override.name } : {}),
+    ...(override.lastName !== undefined ? { lastName: override.lastName } : {}),
+    ...(override.firstName !== undefined ? { firstName: override.firstName } : {}),
+    ...(override.sex !== undefined ? { sex: override.sex } : {}),
+    ...(override.siret !== undefined ? { siret: override.siret } : {}),
+    ...(override.streetNumber !== undefined ? { streetNumber: override.streetNumber } : {}),
+    ...(override.streetExtension !== undefined ? { streetExtension: override.streetExtension } : {}),
+    ...(override.streetType !== undefined ? { streetType: override.streetType } : {}),
+    ...(override.streetName !== undefined ? { streetName: override.streetName } : {}),
+    ...(override.postalCode !== undefined ? { postalCode: override.postalCode } : {}),
+    ...(override.city !== undefined ? { city: override.city } : {}),
+  };
+}
+
 export function resolveSellerProfileForVehicle(params: {
   vehicle?: Pick<Vehicle, 'purchaseStatus' | 'sellerProfileId' | 'buyerInfo'> | null;
   garageSettings?: Partial<GarageSettings> | null;
@@ -488,14 +509,18 @@ export function resolveSellerProfileForVehicle(params: {
   overrideProfileId?: string;
 }): ResolvedSellerProfileResult {
   const { vehicle, garageSettings, overrideMode, overrideProfileId } = params;
+  const savedMode: VehiclePurchaseStatus | undefined =
+    vehicle?.purchaseStatus === 'particulier' || vehicle?.purchaseStatus === 'micro'
+      ? vehicle.purchaseStatus
+      : vehicle?.buyerInfo?.sellerProfileType === 'particulier'
+      ? 'particulier'
+      : vehicle?.buyerInfo?.sellerProfileType === 'micro_entrepreneur'
+      ? 'micro'
+      : undefined;
   const mode: VehiclePurchaseStatus = overrideMode
     ? overrideMode
-    : vehicle?.purchaseStatus === 'particulier' || vehicle?.purchaseStatus === 'micro'
-    ? vehicle.purchaseStatus
-    : vehicle?.buyerInfo?.sellerProfileType === 'particulier'
-    ? 'particulier'
-    : vehicle?.buyerInfo?.sellerProfileType === 'micro_entrepreneur'
-    ? 'micro'
+    : savedMode
+    ? savedMode
     : resolveUserProfileType(garageSettings) === 'particulier'
     ? 'particulier'
     : 'micro';
@@ -504,10 +529,15 @@ export function resolveSellerProfileForVehicle(params: {
   const pool = isPersonal
     ? ensurePersonalProfiles(garageSettings)
     : ensureBusinessProfiles(garageSettings);
-  const candidateId =
-    overrideProfileId?.trim() ||
-    vehicle?.sellerProfileId?.trim() ||
-    vehicle?.buyerInfo?.sellerProfileId?.trim();
+  const savedProfileId =
+    vehicle?.sellerProfileId?.trim() || vehicle?.buyerInfo?.sellerProfileId?.trim() || '';
+  const candidateId = overrideProfileId?.trim() || savedProfileId;
+
+  const isSameMode = !overrideMode || !savedMode || overrideMode === savedMode;
+  const isSameProfile =
+    !overrideProfileId?.trim() || !savedProfileId || overrideProfileId.trim() === savedProfileId;
+  const effectiveOverride =
+    isSameMode && isSameProfile ? vehicle?.buyerInfo?.sellerOverride : undefined;
 
   const matched =
     (candidateId ? pool.find((item) => item.id === candidateId) : undefined) ||
@@ -515,9 +545,9 @@ export function resolveSellerProfileForVehicle(params: {
     pool[0];
 
   if (matched) {
-    const clean = pickStatusProfileFields(
-      matched,
-      isPersonal ? 'particulier' : 'micro_entrepreneur'
+    const clean = applySellerOverride(
+      pickStatusProfileFields(matched, isPersonal ? 'particulier' : 'micro_entrepreneur'),
+      effectiveOverride
     );
     return {
       mode,
@@ -532,7 +562,10 @@ export function resolveSellerProfileForVehicle(params: {
     garageSettings,
     isPersonal ? 'particulier' : 'micro_entrepreneur'
   );
-  const fallbackProfile = isPersonal ? particulierProfile : proProfile;
+  const fallbackProfile = applySellerOverride(
+    isPersonal ? particulierProfile : proProfile,
+    effectiveOverride
+  );
   return {
     mode,
     profileId: undefined,

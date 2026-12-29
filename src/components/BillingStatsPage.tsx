@@ -17,6 +17,7 @@ import {
   getMonthNames,
 } from '../utils/billing';
 import { formatEuro } from '../utils/finance';
+import { formatBillingNumber } from '../utils/billing';
 import { useI18n } from '../i18n/I18nContext';
 import { pickLocalized } from '../utils/i18nUtils';
 import { SensitiveAmount } from './SensitiveAmount';
@@ -216,7 +217,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
             {L('Conversion Devis', 'Конверсия смет', 'Կոնվերսիա', 'კონვერსია')}
           </div>
           <div className="mt-1 text-lg font-black text-[var(--primary)] tabular-nums">
-            {stats.conversionRatePercent.toFixed(1)} %
+            {formatBillingNumber(stats.conversionRatePercent, 1)} %
           </div>
         </div>
 
@@ -292,7 +293,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
               </div>
               <div className="mt-1 text-sm font-extrabold text-[var(--ag-profit-color)] tabular-nums">
                 <SensitiveAmount hidden={hideSensitivePrices}>
-                  {stats.knownCostMargin.marginPercent.toFixed(1)} %
+                  {formatBillingNumber(stats.knownCostMargin.marginPercent, 1)} %
                 </SensitiveAmount>
               </div>
             </div>
@@ -340,7 +341,7 @@ export const BillingStatsPage: React.FC<BillingStatsPageProps> = ({
                     <span className="font-semibold text-[var(--foreground)] truncate">{row.label}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 tabular-nums">
-                    <span className="text-[var(--muted-foreground)]">{pct.toFixed(1)}%</span>
+                    <span className="text-[var(--muted-foreground)]">{formatBillingNumber(pct, 1)}%</span>
                     <span className="font-bold text-[var(--foreground)] w-20 text-right">
                       {formatEuro(row.amount)}
                     </span>

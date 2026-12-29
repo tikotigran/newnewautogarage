@@ -9,7 +9,7 @@ import {
   Vehicle,
 } from '../types/garage';
 import type { CreateClientInput } from '../services/garageService';
-import { normalizeSplitAddressParts } from './cerfa15776';
+import { matchCanonicalStreetType, normalizeSplitAddressParts } from './cerfa15776';
 import { frenchDateToIso } from './frenchCompanyLookup';
 import { DEFAULT_GARAGE_ID } from './garageUtils';
 import { Language, pickLocalized } from './i18nUtils';
@@ -417,7 +417,7 @@ export function mapClientToBuyerFields(client: Client): MappedClientBuyerFields 
     birthPlace: isCompany ? '' : (client.birthPlace || '').trim(),
     streetNumber: split.streetNumber,
     streetExtension: split.streetExtension,
-    streetType: split.streetType,
+    streetType: matchCanonicalStreetType(split.streetType),
     streetName: split.streetName,
     postalCode: (client.postalCode || '').trim(),
     city: (client.city || '').trim(),

@@ -430,3 +430,46 @@ test('linking a supplier updates section 1 seller/address and clears missing sup
   assert.equal(after.missingFields.length, 0);
 });
 
+test('buildPoliceBookEntries respects excludedFromPoliceBook toggle on Pro vehicles', () => {
+  const proSupplier = makeProSupplier();
+  const includedVeh = makeVehicle({
+    id: 'veh-pro-toggle',
+    purchaseStatus: 'micro',
+    supplierId: proSupplier.id,
+  });
+  const excludedVeh = makeVehicle({
+    id: 'veh-pro-toggle',
+    purchaseStatus: 'micro',
+    supplierId: proSupplier.id,
+    excludedFromPoliceBook: true,
+  });
+
+  const whenIncluded = buildPoliceBookEntries({
+    vehicles: [includedVeh],
+    suppliers: [proSupplier],
+    purchases: [],
+    lang: 'ru',
+  });
+  assert.equal(whenIncluded.entries.length, 1);
+  assert.equal(whenIncluded.excludedPrivateCount, 0);
+
+  const whenExcluded = buildPoliceBookEntries({
+    vehicles: [excludedVeh],
+    suppliers: [proSupplier],
+    purchases: [],
+    lang: 'ru',
+  });
+  assert.equal(whenExcluded.entries.length, 0);
+  assert.equal(whenExcluded.excludedPrivateCount, 0);
+
+  const whenRestored = buildPoliceBookEntries({
+    vehicles: [{ ...excludedVeh, excludedFromPoliceBook: false }],
+    suppliers: [proSupplier],
+    purchases: [],
+    lang: 'ru',
+  });
+  assert.equal(whenRestored.entries.length, 1);
+  assert.equal(whenRestored.excludedPrivateCount, 0);
+});
+
+

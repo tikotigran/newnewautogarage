@@ -78,6 +78,43 @@ export interface Cerfa15776FormData {
   buyer: Cerfa15776BuyerStep;
 }
 
+export const CERFA_STREET_TYPES = [
+  'Rue',
+  'Avenue',
+  'Boulevard',
+  'Impasse',
+  'Allée',
+  'Chemin',
+  'Place',
+  'Route',
+  'Cours',
+  'Square',
+  'Passage',
+  'Voie',
+  'Quai',
+  'Résidence',
+] as const;
+
+function normalizeStreetTypeKey(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Normalizes a raw street type string (e.g. "rue", "allee", "RESIDENCE")
+ * to its canonical Cerfa dropdown label ("Rue", "Allée", "Résidence").
+ */
+export function matchCanonicalStreetType(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const key = normalizeStreetTypeKey(trimmed);
+  const found = CERFA_STREET_TYPES.find((item) => normalizeStreetTypeKey(item) === key);
+  return found || trimmed;
+}
+
 /**
  * Splits a street string like "Rue de l'Industrie" into { streetType: "Rue", streetName: "de l'Industrie" }
  */
@@ -267,7 +304,8 @@ export function buildCerfaSellerFromProfile(
   garageSettings: GarageSettings = DEFAULT_GARAGE_SETTINGS,
   targetMode: AppUserProfileType = 'micro_entrepreneur',
   baseSeller?: Partial<Cerfa15776SellerStep>,
-  explicitProfileId?: string
+  explicitProfileId?: string,
+  sellerOverride?: Partial<StatusProfileData>
 ): Cerfa15776SellerStep {
   const isParticulier = targetMode === 'particulier';
   const hasExplicitMultiProfiles = isParticulier
@@ -315,6 +353,27 @@ export function buildCerfaSellerFromProfile(
     sourceSlot = isExplicitParticulierOnly
       ? { ...EMPTY_PRO_PROFILE }
       : pickStatusProfileFields(garageSettings, 'micro_entrepreneur');
+  }
+
+  if (sellerOverride) {
+    sourceSlot = {
+      ...sourceSlot,
+      ...(sellerOverride.name !== undefined ? { name: sellerOverride.name } : {}),
+      ...(sellerOverride.lastName !== undefined ? { lastName: sellerOverride.lastName } : {}),
+      ...(sellerOverride.firstName !== undefined ? { firstName: sellerOverride.firstName } : {}),
+      ...(sellerOverride.sex !== undefined ? { sex: sellerOverride.sex } : {}),
+      ...(sellerOverride.siret !== undefined ? { siret: sellerOverride.siret } : {}),
+      ...(sellerOverride.streetNumber !== undefined
+        ? { streetNumber: sellerOverride.streetNumber }
+        : {}),
+      ...(sellerOverride.streetExtension !== undefined
+        ? { streetExtension: sellerOverride.streetExtension }
+        : {}),
+      ...(sellerOverride.streetType !== undefined ? { streetType: sellerOverride.streetType } : {}),
+      ...(sellerOverride.streetName !== undefined ? { streetName: sellerOverride.streetName } : {}),
+      ...(sellerOverride.postalCode !== undefined ? { postalCode: sellerOverride.postalCode } : {}),
+      ...(sellerOverride.city !== undefined ? { city: sellerOverride.city } : {}),
+    };
   }
 
   const sellerAddress = normalizeSplitAddressParts({
@@ -448,7 +507,8 @@ export function buildInitialCerfaData(
       saleTime,
       signingDate: saleDate,
     },
-    resolvedSellerProfileId
+    resolvedSellerProfileId,
+    vehicle.buyerInfo?.sellerOverride
   );
 
   let buyerStep: Cerfa15776BuyerStep;

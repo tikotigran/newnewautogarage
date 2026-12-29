@@ -1378,3 +1378,50 @@ export function toPdfSafeText(text: string): string {
   }
   return out;
 }
+
+export function resolveDisplayedLaborRateHt(
+  billingDoc: Pick<BillingDocument, 'lines' | 'laborHt' | 'appliedLaborRateHt'>
+): number | null {
+  if (!(Number(billingDoc.laborHt) > 0)) return null;
+
+  const uniqueRates = new Set<number>();
+  for (const line of billingDoc.lines || []) {
+    if (line.type !== 'labor') continue;
+    const rawQty = parseBillingDecimal(line.qty);
+    const qty =
+      rawQty === 0 && line.hours !== undefined && line.hours !== null
+        ? parseBillingDecimal(line.hours)
+        : rawQty;
+    const unitRate = roundToTwo(parseBillingDecimal(line.unitPriceHt));
+    if (qty > 0 && unitRate > 0) {
+      uniqueRates.add(unitRate);
+    }
+  }
+
+  if (uniqueRates.size === 1) {
+    return Array.from(uniqueRates)[0];
+  }
+  if (uniqueRates.size > 1) {
+    return null;
+  }
+
+  const fallback = roundToTwo(parseBillingDecimal(billingDoc.appliedLaborRateHt));
+  return fallback > 0 ? fallback : null;
+}
+
+export function formatBillingNumber(value: number, decimals: number = 2): string {
+  const safe = Number.isFinite(Number(value)) ? Number(value) : 0;
+  return safe.toFixed(decimals).replace('.', ',');
+}
+
+export function formatBillingLaborTotalLabel(
+  billingDoc: Pick<BillingDocument, 'lines' | 'laborHt' | 'appliedLaborRateHt'>
+): string {
+  const rate = resolveDisplayedLaborRateHt(billingDoc);
+  if (rate === null) return 'Total MO HT';
+  const formatted = Number.isInteger(rate)
+    ? String(rate)
+    : formatBillingNumber(rate, 2).replace(/0+$/, '').replace(/,$/, '');
+  return `Total MO HT (${formatted}€/h)`;
+}
+

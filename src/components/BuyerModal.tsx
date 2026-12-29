@@ -24,6 +24,7 @@ import {
   BuyerInfo,
   GarageSettings,
   PurchasePaymentMethod,
+  StatusProfileData,
   SupplierIdentityDocType,
   VatRegime,
 } from '../types/garage';
@@ -37,6 +38,7 @@ import {
 } from '../utils/clients';
 import { getPaymentMethodLabel, PAYMENT_METHODS } from '../utils/suppliers';
 import { getIdentityDocTypeLabel } from '../utils/policeBook';
+import { CERFA_STREET_TYPES, matchCanonicalStreetType } from '../utils/cerfa15776';
 import { formatEuro } from '../utils/finance';
 import {
   buildTransactionTaxSnapshot,
@@ -103,23 +105,6 @@ type BuyerFieldErrorKey =
   | 'streetName'
   | 'postalCode'
   | 'city';
-
-const STREET_TYPES = [
-  'Rue',
-  'Avenue',
-  'Boulevard',
-  'Impasse',
-  'Allée',
-  'Chemin',
-  'Place',
-  'Route',
-  'Cours',
-  'Square',
-  'Passage',
-  'Voie',
-  'Quai',
-  'Résidence',
-];
 
 export const BuyerModal: React.FC<BuyerModalProps> = ({
   isOpen,
@@ -229,6 +214,113 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       : vehicle?.buyerInfo?.vatRatePercent ?? effectiveTaxConfig.vatRatePercent ?? 20
   );
 
+  // Step 2: Editable seller fields (hydrated from selected profile, saved as buyerInfo.sellerOverride)
+  const buildInitialSellerDraft = (
+    targetMode: AppUserProfileType,
+    targetProfileId: string | undefined,
+    settings: GarageSettings,
+    existingOverride?: Partial<StatusProfileData>
+  ) => {
+    const resolved = resolveSellerProfileForVehicle({
+      garageSettings: settings,
+      overrideMode: targetMode === 'particulier' ? 'particulier' : 'micro',
+      overrideProfileId: targetProfileId,
+    }).profile;
+    const merged: StatusProfileData = existingOverride
+      ? {
+          ...resolved,
+          ...(existingOverride.name !== undefined ? { name: existingOverride.name } : {}),
+          ...(existingOverride.lastName !== undefined
+            ? { lastName: existingOverride.lastName }
+            : {}),
+          ...(existingOverride.firstName !== undefined
+            ? { firstName: existingOverride.firstName }
+            : {}),
+          ...(existingOverride.sex !== undefined ? { sex: existingOverride.sex } : {}),
+          ...(existingOverride.siret !== undefined ? { siret: existingOverride.siret } : {}),
+          ...(existingOverride.streetNumber !== undefined
+            ? { streetNumber: existingOverride.streetNumber }
+            : {}),
+          ...(existingOverride.streetExtension !== undefined
+            ? { streetExtension: existingOverride.streetExtension }
+            : {}),
+          ...(existingOverride.streetType !== undefined
+            ? { streetType: existingOverride.streetType }
+            : {}),
+          ...(existingOverride.streetName !== undefined
+            ? { streetName: existingOverride.streetName }
+            : {}),
+          ...(existingOverride.postalCode !== undefined
+            ? { postalCode: existingOverride.postalCode }
+            : {}),
+          ...(existingOverride.city !== undefined ? { city: existingOverride.city } : {}),
+        }
+      : resolved;
+    const addr = normalizeSplitAddressParts({
+      streetNumber: merged.streetNumber,
+      streetExtension: merged.streetExtension,
+      streetType: merged.streetType,
+      streetName: merged.streetName,
+    });
+    return {
+      sex: (merged.sex === 'M' || merged.sex === 'F' ? merged.sex : '') as 'M' | 'F' | '',
+      lastName: merged.lastName || '',
+      firstName: merged.firstName || '',
+      companyName:
+        targetMode === 'particulier'
+          ? ''
+          : (merged.name || '').trim() ||
+            [merged.lastName, merged.firstName].filter(Boolean).join(' ').trim(),
+      siret: targetMode === 'particulier' ? '' : merged.siret || '',
+      streetNumber: addr.streetNumber,
+      streetExtension: addr.streetExtension,
+      streetType: matchCanonicalStreetType(addr.streetType),
+      streetName: addr.streetName,
+      postalCode: merged.postalCode || '',
+      city: merged.city || '',
+    };
+  };
+
+  const initialSellerDraft = buildInitialSellerDraft(
+    sellerProfileType,
+    sellerProfileId,
+    resolvedSettings,
+    vehicle?.status === 'sold' ? vehicle?.buyerInfo?.sellerOverride : undefined
+  );
+  const [sellerSex, setSellerSex] = useState<'M' | 'F' | ''>(initialSellerDraft.sex);
+  const [sellerLastName, setSellerLastName] = useState(initialSellerDraft.lastName);
+  const [sellerFirstName, setSellerFirstName] = useState(initialSellerDraft.firstName);
+  const [sellerCompanyName, setSellerCompanyName] = useState(initialSellerDraft.companyName);
+  const [sellerSiret, setSellerSiret] = useState(initialSellerDraft.siret);
+  const [sellerStreetNumber, setSellerStreetNumber] = useState(initialSellerDraft.streetNumber);
+  const [sellerStreetExtension, setSellerStreetExtension] = useState(
+    initialSellerDraft.streetExtension
+  );
+  const [sellerStreetType, setSellerStreetType] = useState(initialSellerDraft.streetType);
+  const [sellerStreetName, setSellerStreetName] = useState(initialSellerDraft.streetName);
+  const [sellerPostalCode, setSellerPostalCode] = useState(initialSellerDraft.postalCode);
+  const [sellerCity, setSellerCity] = useState(initialSellerDraft.city);
+
+  const loadSellerFieldsFromProfile = (
+    targetMode: AppUserProfileType,
+    targetProfileId: string | undefined,
+    settings: GarageSettings,
+    existingOverride?: Partial<StatusProfileData>
+  ) => {
+    const draft = buildInitialSellerDraft(targetMode, targetProfileId, settings, existingOverride);
+    setSellerSex(draft.sex);
+    setSellerLastName(draft.lastName);
+    setSellerFirstName(draft.firstName);
+    setSellerCompanyName(draft.companyName);
+    setSellerSiret(draft.siret);
+    setSellerStreetNumber(draft.streetNumber);
+    setSellerStreetExtension(draft.streetExtension);
+    setSellerStreetType(draft.streetType);
+    setSellerStreetName(draft.streetName);
+    setSellerPostalCode(draft.postalCode);
+    setSellerCity(draft.city);
+  };
+
   // Step 1: Vehicle technical details (Cerfa 15776*02 LE VÉHICULE)
   const [make, setMake] = useState(initialWizard.make);
   const [typeVariantVersion, setTypeVariantVersion] = useState(initialWizard.typeVariantVersion);
@@ -324,15 +416,26 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
       const latestSettings = propGarageSettings || getGarageSettings(vehicle.garageId);
       const resetState = buildSaleWizardInitialState(vehicle);
       const nextSellerProfile = resolveInitialSellerProfile(vehicle, latestSettings);
+      const nextSellerProfileId =
+        vehicle.sellerProfileId ||
+        vehicle.buyerInfo?.sellerProfileId ||
+        resolveDefaultSellerProfileId(
+          nextSellerProfile === 'particulier' ? 'particulier' : 'micro',
+          latestSettings
+        );
       setStep(initialStep || 1);
       setSellerProfileType(nextSellerProfile);
-      setSellerProfileId(
-        vehicle.sellerProfileId ||
-          vehicle.buyerInfo?.sellerProfileId ||
-          resolveDefaultSellerProfileId(
-            nextSellerProfile === 'particulier' ? 'particulier' : 'micro',
-            latestSettings
-          )
+      setSellerProfileId(nextSellerProfileId);
+      const savedMatchesMode =
+        !vehicle.buyerInfo?.sellerProfileType ||
+        vehicle.buyerInfo.sellerProfileType === nextSellerProfile;
+      loadSellerFieldsFromProfile(
+        nextSellerProfile,
+        nextSellerProfileId,
+        latestSettings,
+        vehicle.status === 'sold' && savedMatchesMode
+          ? vehicle.buyerInfo?.sellerOverride
+          : undefined
       );
       const resetSettings = resolveEffectiveSettingsForDeal({
         vehicle: {
@@ -713,11 +816,36 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         }
       }
 
+      const sellerOverride: Partial<StatusProfileData> = isParticulierSeller
+        ? {
+            sex: sellerSex,
+            lastName: sellerLastName.trim(),
+            firstName: sellerFirstName.trim(),
+            name: [sellerLastName.trim(), sellerFirstName.trim()].filter(Boolean).join(' '),
+            streetNumber: sellerStreetNumber.trim(),
+            streetExtension: sellerStreetExtension.trim(),
+            streetType: matchCanonicalStreetType(sellerStreetType.trim()),
+            streetName: sellerStreetName.trim(),
+            postalCode: sellerPostalCode.trim(),
+            city: sellerCity.trim(),
+          }
+        : {
+            name: sellerCompanyName.trim(),
+            siret: sellerSiret.trim(),
+            streetNumber: sellerStreetNumber.trim(),
+            streetExtension: sellerStreetExtension.trim(),
+            streetType: matchCanonicalStreetType(sellerStreetType.trim()),
+            streetName: sellerStreetName.trim(),
+            postalCode: sellerPostalCode.trim(),
+            city: sellerCity.trim(),
+          };
+
       const buyerData: BuyerInfo = {
         clientId: finalClientId,
         isCompany,
         sellerProfileType,
         sellerProfileId,
+        sellerOverride,
         sex: isCompany ? undefined : buyerSex || undefined,
         fullName: fullName.trim(),
         siret: isCompany ? siret.trim() || undefined : undefined,
@@ -804,25 +932,6 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
     overrideMode: isParticulierSeller ? 'particulier' : 'micro',
     overrideProfileId: sellerProfileId,
   });
-
-  const sellerDisplayName =
-    resolvedSellerInfo.displayName ||
-    (isParticulierSeller
-      ? L('Vendeur particulier', 'Частное лицо', 'Անհատ վաճառող', 'კერძო გამყიდველი')
-      : L('Garage / Entreprise', 'Гараж / ИП', 'Ավտոսրահ / ԱՁ', 'გარაჟი / ი/მ'));
-
-  const sellerSplitAddress = normalizeSplitAddressParts({
-    streetNumber: resolvedSellerInfo.profile.streetNumber,
-    streetExtension: resolvedSellerInfo.profile.streetExtension,
-    streetType: resolvedSellerInfo.profile.streetType,
-    streetName: resolvedSellerInfo.profile.streetName,
-  });
-
-  const sellerFullNameFormatted =
-    [resolvedSellerInfo.profile.lastName, resolvedSellerInfo.profile.firstName]
-      .filter(Boolean)
-      .join(', ')
-      .toUpperCase() || sellerDisplayName.toUpperCase();
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1408,8 +1517,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         data-testid="buyer-modal-seller-micro"
                         aria-pressed={sellerProfileType === 'micro_entrepreneur'}
                         onClick={() => {
+                          const nextId = resolveDefaultSellerProfileId('micro', resolvedSettings);
                           setSellerProfileType('micro_entrepreneur');
-                          setSellerProfileId(resolveDefaultSellerProfileId('micro', resolvedSettings));
+                          setSellerProfileId(nextId);
+                          loadSellerFieldsFromProfile('micro_entrepreneur', nextId, resolvedSettings);
                           if (proDealCfg.businessTaxRegime !== 'micro' && proDealCfg.businessTaxRegime !== 'none') {
                             setDealVatRegime(proDealCfg.vatRegime || 'tva_marge');
                             setDealVatRate(proDealCfg.vatRatePercent ?? 20);
@@ -1437,8 +1548,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         data-testid="buyer-modal-seller-particulier"
                         aria-pressed={sellerProfileType === 'particulier'}
                         onClick={() => {
+                          const nextId = resolveDefaultSellerProfileId('particulier', resolvedSettings);
                           setSellerProfileType('particulier');
-                          setSellerProfileId(resolveDefaultSellerProfileId('particulier', resolvedSettings));
+                          setSellerProfileId(nextId);
+                          loadSellerFieldsFromProfile('particulier', nextId, resolvedSettings);
                           setDealVatRegime('franchise_base');
                           setDealVatRate(0);
                         }}
@@ -1513,17 +1626,20 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                     garageSettings={resolvedSettings}
                     userId={vehicle.userId}
                     garageId={vehicle.garageId}
-                    onSelectProfileId={setSellerProfileId}
+                    onSelectProfileId={(nextId) => {
+                      setSellerProfileId(nextId);
+                      loadSellerFieldsFromProfile(sellerProfileType, nextId, resolvedSettings);
+                    }}
                     onSettingsUpdated={setLocalSettings}
                     testIdPrefix="buyer-modal-seller-profile"
                   />
                 </div>
               </div>
 
-              {/* Garage / Seller Credentials Recap from Settings (Cerfa 15776*02 — no phone/email) */}
+              {/* Editable Seller Credentials (hydrated from selected profile, saved with deal) */}
               <div
                 data-testid="sale-step2-seller-recap"
-                className="p-3.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-2.5 text-xs"
+                className="p-3.5 rounded-2xl bg-[var(--background)] border border-[var(--border)] space-y-3 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold uppercase tracking-wider text-[var(--primary)] text-[11px]">
@@ -1542,81 +1658,223 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {isParticulierSeller ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-[var(--secondary-foreground)]">
-                    <div>
-                      <span className="text-[10px] text-[var(--muted-foreground)] block">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                    <div className="sm:col-span-3">
+                      <span className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1">
                         {L('Sexe', 'Пол (Sexe)', 'Սեռ (Sexe)', 'სქესი (Sexe)')}
                       </span>
-                      <span data-testid="sale-step2-seller-sex" className="font-bold text-[var(--foreground)]">
-                        {resolvedSellerInfo.profile.sex || '—'}
-                      </span>
+                      <div
+                        data-testid="sale-step2-seller-sex"
+                        className="grid grid-cols-2 gap-1.5"
+                        role="group"
+                        aria-label={L('Sexe du vendeur', 'Пол продавца', 'Վաճառողի սեռ', 'გამყიდველის სქესი')}
+                      >
+                        {(['M', 'F'] as const).map((sexVal) => (
+                          <button
+                            key={sexVal}
+                            type="button"
+                            data-testid={`sale-step2-seller-sex-${sexVal.toLowerCase()}`}
+                            aria-pressed={sellerSex === sexVal}
+                            onClick={() => setSellerSex((prev) => (prev === sexVal ? '' : sexVal))}
+                            className={`h-[34px] rounded-xl border text-xs font-bold transition cursor-pointer ${
+                              sellerSex === sexVal
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                                : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]/50'
+                            }`}
+                          >
+                            {sexVal}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div className="sm:col-span-2">
-                      <span className="text-[10px] text-[var(--muted-foreground)] block">
-                        {L('NOM, PRÉNOM', 'ФАМИЛИЯ, ИМЯ (NOM, PRÉNOM)', 'ԱԶԳԱՆՈՒՆ, ԱՆՈՒՆ', 'გვარი, სახელი')}
-                      </span>
-                      <span data-testid="sale-step2-seller-name" className="font-semibold text-[var(--foreground)]">
-                        {sellerFullNameFormatted}
-                      </span>
+                    <div className="sm:col-span-5">
+                      <label
+                        htmlFor="sale-step2-seller-lastname"
+                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                      >
+                        {L('Nom', 'Фамилия', 'Ազգանուն', 'გვარი')}
+                      </label>
+                      <input
+                        id="sale-step2-seller-lastname"
+                        data-testid="sale-step2-seller-lastname"
+                        type="text"
+                        {...getNoAutofillProps('sale-step2-seller-lastname', 'sensitive')}
+                        value={sellerLastName}
+                        onChange={(e) => setSellerLastName(e.target.value)}
+                        placeholder={resolvedSellerInfo.profile.lastName || 'DUPONT'}
+                        className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label
+                        htmlFor="sale-step2-seller-firstname"
+                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                      >
+                        {L('Prénom', 'Имя', 'Անուն', 'სახელი')}
+                      </label>
+                      <input
+                        id="sale-step2-seller-firstname"
+                        data-testid="sale-step2-seller-firstname"
+                        type="text"
+                        {...getNoAutofillProps('sale-step2-seller-firstname', 'sensitive')}
+                        value={sellerFirstName}
+                        onChange={(e) => setSellerFirstName(e.target.value)}
+                        placeholder={resolvedSellerInfo.profile.firstName || 'Jean'}
+                        className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      />
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[var(--secondary-foreground)]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                     <div>
-                      <span className="text-[10px] text-[var(--muted-foreground)] block">
+                      <label
+                        htmlFor="sale-step2-seller-name"
+                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                      >
                         {L('RAISON SOCIALE', 'НАЗВАНИЕ КОМПАНИИ (RAISON SOCIALE)', 'ԿԱԶՄԱԿԵՐՊՈՒԹՅԱՆ ԱՆՎԱՆՈՒՄ', 'კომპანიის დასახელება')}
-                      </span>
-                      <span data-testid="sale-step2-seller-name" className="font-semibold text-[var(--foreground)]">
-                        {sellerDisplayName}
-                      </span>
+                      </label>
+                      <input
+                        id="sale-step2-seller-name"
+                        data-testid="sale-step2-seller-name"
+                        type="text"
+                        {...getNoAutofillProps('sale-step2-seller-name', 'sensitive')}
+                        value={sellerCompanyName}
+                        onChange={(e) => setSellerCompanyName(e.target.value)}
+                        placeholder={resolvedSellerInfo.displayName || 'Garage / Entreprise'}
+                        className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      />
                     </div>
                     <div>
-                      <span className="text-[10px] text-[var(--muted-foreground)] block">N° SIRET</span>
-                      <span data-testid="sale-step2-seller-siret" className="font-mono text-[var(--foreground)]">
-                        {resolvedSellerInfo.profile.siret || L('Non renseigné', 'Не указан', 'Նշված չէ', 'არ არის მითითებული')}
-                      </span>
+                      <label
+                        htmlFor="sale-step2-seller-siret"
+                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                      >
+                        N° SIRET
+                      </label>
+                      <input
+                        id="sale-step2-seller-siret"
+                        data-testid="sale-step2-seller-siret"
+                        type="text"
+                        {...getNoAutofillProps('sale-step2-seller-siret', 'sensitive')}
+                        value={sellerSiret}
+                        onChange={(e) => setSellerSiret(e.target.value)}
+                        placeholder="912 345 678 00019"
+                        className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-mono text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      />
                     </div>
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-[var(--border)] grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[var(--secondary-foreground)]">
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {L('N° de la voie', 'Номер дома (N°)', 'Տան համար', 'ქუჩის №')}
-                    </span>
-                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetNumber || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {L('Extension (bis, ter, .)', 'Корпус (bis, ter, .)', 'Կցորդ (bis, ter, .)', 'დამატ. (bis, ter, .)')}
-                    </span>
-                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetExtension || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
-                    </span>
-                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetType || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {L('Nom de la voie', 'Улица', 'Փողոց', 'ქუჩა')}
-                    </span>
-                    <span className="text-[var(--foreground)] font-medium">{sellerSplitAddress.streetName || '—'}</span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
-                      {L('Code postal', 'Почтовый индекс', 'Փոստային ինդեքս', 'საფოსტო ინდექსი')}
-                    </span>
-                    <span className="font-mono text-[var(--foreground)] font-medium">
-                      {resolvedSellerInfo.profile.postalCode || '—'}
-                    </span>
+                <div className="pt-2 border-t border-[var(--border)] grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="sale-step2-seller-street-number"
+                      className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                    >
+                      {L('N° de la voie', 'Номер дома', 'Տան №', 'ქუჩის №')}
+                    </label>
+                    <input
+                      id="sale-step2-seller-street-number"
+                      data-testid="sale-step2-seller-street-number"
+                      type="text"
+                      {...getNoAutofillProps('sale-step2-seller-street-number', 'sensitive')}
+                      value={sellerStreetNumber}
+                      onChange={(e) => setSellerStreetNumber(e.target.value)}
+                      placeholder="14"
+                      className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
                   </div>
                   <div className="sm:col-span-3">
-                    <span className="text-[10px] text-[var(--muted-foreground)] block">
+                    <label
+                      htmlFor="sale-step2-seller-street-extension"
+                      className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                    >
+                      {L('Extension', 'Корпус', 'Կցորդ', 'დამატ.')}
+                    </label>
+                    <input
+                      id="sale-step2-seller-street-extension"
+                      data-testid="sale-step2-seller-street-extension"
+                      type="text"
+                      {...getNoAutofillProps('sale-step2-seller-street-extension', 'sensitive')}
+                      value={sellerStreetExtension}
+                      onChange={(e) => setSellerStreetExtension(e.target.value)}
+                      placeholder="bis"
+                      className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label
+                      htmlFor="sale-step2-seller-street-type"
+                      className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                    >
+                      {L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
+                    </label>
+                    <ThemedSelect
+                      id="sale-step2-seller-street-type"
+                      testId="sale-step2-seller-street-type"
+                      ariaLabel={L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
+                      value={sellerStreetType}
+                      onChange={setSellerStreetType}
+                      options={[
+                        { value: '', label: L('— Choisir —', '— Выбрать —', '— Ընտրել —', '— არჩევა —') },
+                        ...CERFA_STREET_TYPES.map((st) => ({ value: st, label: st })),
+                      ]}
+                      triggerClassName="w-full h-[34px] px-2 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
+                  <div className="col-span-2 sm:col-span-4">
+                    <label
+                      htmlFor="sale-step2-seller-street-name"
+                      className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                    >
+                      {L('Nom de la voie', 'Улица', 'Փողոց', 'ქუჩა')}
+                    </label>
+                    <input
+                      id="sale-step2-seller-street-name"
+                      data-testid="sale-step2-seller-street-name"
+                      type="text"
+                      {...getNoAutofillProps('sale-step2-seller-street-name', 'sensitive')}
+                      value={sellerStreetName}
+                      onChange={(e) => setSellerStreetName(e.target.value)}
+                      placeholder={L('ex. des Lilas', 'напр. Сиреневая', 'օր.՝ Աբովյան', 'მაგ. რუსთაველის')}
+                      className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
+                    <label
+                      htmlFor="sale-step2-seller-postal-code"
+                      className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                    >
+                      {L('Code postal', 'Почтовый индекс', 'Փոստային ինդեքս', 'საფოსტო ინდექსი')}
+                    </label>
+                    <input
+                      id="sale-step2-seller-postal-code"
+                      data-testid="sale-step2-seller-postal-code"
+                      type="text"
+                      {...getNoAutofillProps('sale-step2-seller-postal-code', 'sensitive')}
+                      value={sellerPostalCode}
+                      onChange={(e) => setSellerPostalCode(e.target.value)}
+                      placeholder="35131"
+                      className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-mono text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
+                  </div>
+                  <div className="sm:col-span-8">
+                    <label
+                      htmlFor="sale-step2-seller-city"
+                      className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                    >
                       {L('Commune', 'Город (Commune)', 'Քաղաք (Commune)', 'ქალაქი (Commune)')}
-                    </span>
-                    <span className="text-[var(--foreground)] font-medium">{resolvedSellerInfo.profile.city || '—'}</span>
+                    </label>
+                    <input
+                      id="sale-step2-seller-city"
+                      data-testid="sale-step2-seller-city"
+                      type="text"
+                      {...getNoAutofillProps('sale-step2-seller-city', 'sensitive')}
+                      value={sellerCity}
+                      onChange={(e) => setSellerCity(e.target.value)}
+                      placeholder="Rennes"
+                      className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                    />
                   </div>
                 </div>
               </div>
@@ -2092,7 +2350,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       onChange={setStreetType}
                       options={[
                         { value: '', label: L('— Choisir —', '— Выбрать —', '— Ընտրել —', '— არჩევა —') },
-                        ...STREET_TYPES.map((st) => ({ value: st, label: st })),
+                        ...CERFA_STREET_TYPES.map((st) => ({ value: st, label: st })),
                       ]}
                       triggerClassName="w-full h-[38px] px-2.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
@@ -2243,7 +2501,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
 
                   <div>
                     <label htmlFor="buyer-payment-method" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                      {L('Mode de règlement (Livre de police)', 'Способ оплаты (Livre de police)', 'Վճարման եղանակ (Livre de police)', 'გადახდის მეთოდი (Livre de police)')}
+                      {isParticulierSeller
+                        ? L('Mode de règlement', 'Способ оплаты', 'Վճարման եղանակ', 'გადახდის მეთოდი')
+                        : L('Mode de règlement (Livre de police)', 'Способ оплаты (Livre de police)', 'Վճարման եղանակ (Livre de police)', 'გადახდის მეთოდი (Livre de police)')}
                     </label>
                     <select
                       id="buyer-payment-method"
@@ -2263,83 +2523,88 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </div>
                 </div>
 
-                {/* Optional Buyer Identity Document for Livre de police */}
-                <div className="mt-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5">
-                  <span className="block text-[11px] font-bold text-[var(--secondary-foreground)]">
-                    {L(
-                      "Pièce d'identité de l'acquéreur (optionnel — Livre de police)",
-                      'Удостоверение личности покупателя (опционально — для Livre de police)',
-                      'Գնորդի անձը հաստատող փաստաթուղթ (ոչ պարտադիր — Livre de police)',
-                      'მყიდველის პირადობის მოწმობა (არასავალდებულო — Livre de police)'
-                    )}
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label htmlFor="buyer-id-doc-type" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                        {L('Nature du document', 'Тип документа', 'Փաստաթղթի տեսակ', 'დოკუმენტის ტიპი')}
-                      </label>
-                      <select
-                        id="buyer-id-doc-type"
-                        data-testid="buyer-id-doc-type"
-                        {...SELECT_NO_AUTOFILL_PROPS}
-                        value={buyerIdDocType}
-                        onChange={(e) => setBuyerIdDocType(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                      >
-                        <option value="">{L('— Non renseigné —', '— Не указан —', '— Նշված չէ —', '— არ არის მითითებული —')}</option>
-                        {(['cni', 'passport', 'driving_license', 'residence_permit', 'other'] as SupplierIdentityDocType[]).map((dt) => (
-                          <option key={dt} value={dt}>
-                            {getIdentityDocTypeLabel(dt, lang)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="buyer-id-doc-number" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                        {L('Numéro de pièce', 'Номер документа', 'Փաստաթղթի համար', 'დოკუმენტის ნომერი')}
-                      </label>
-                      <input
-                        id="buyer-id-doc-number"
-                        data-testid="buyer-id-doc-number"
-                        type="text"
-                        {...getNoAutofillProps('buyer-id-doc-number', 'sensitive')}
-                        value={buyerIdDocNumber}
-                        onChange={(e) => setBuyerIdDocNumber(e.target.value)}
-                        placeholder="ex. 200469..."
-                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="buyer-id-doc-date" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                        {L('Date de délivrance', 'Дата выдачи', 'Տրման ամսաթիվ', 'გაცემის თარიღი')}
-                      </label>
-                      <input
-                        id="buyer-id-doc-date"
-                        data-testid="buyer-id-doc-date"
-                        type="date"
-                        {...getNoAutofillProps('buyer-id-doc-date', 'sensitive')}
-                        value={buyerIdDocIssueDate}
-                        onChange={(e) => setBuyerIdDocIssueDate(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="buyer-id-doc-issuer" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
-                        {L('Autorité de délivrance', 'Кем выдан', 'Ում կողմից է տրված', 'გამცემი ორგანო')}
-                      </label>
-                      <input
-                        id="buyer-id-doc-issuer"
-                        data-testid="buyer-id-doc-issuer"
-                        type="text"
-                        {...getNoAutofillProps('buyer-id-doc-issuer', 'sensitive')}
-                        value={buyerIdDocIssuer}
-                        onChange={(e) => setBuyerIdDocIssuer(e.target.value)}
-                        placeholder={L('ex. Préfecture du Rhône', 'напр. Préfecture...', 'օր.՝ Préfecture...', 'მაგ. Préfecture...')}
-                        className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
-                      />
+                {/* Optional Buyer Identity Document for Livre de police (Pro / Micro-entrepreneur only) */}
+                {!isParticulierSeller && (
+                  <div
+                    data-testid="buyer-id-doc-section"
+                    className="mt-3 p-3 rounded-xl bg-[var(--background)] border border-[var(--border)] space-y-2.5"
+                  >
+                    <span className="block text-[11px] font-bold text-[var(--secondary-foreground)]">
+                      {L(
+                        "Pièce d'identité de l'acquéreur (optionnel — Livre de police)",
+                        'Удостоверение личности покупателя (опционально — для Livre de police)',
+                        'Գնորդի անձը հաստատող փաստաթուղթ (ոչ պարտադիր — Livre de police)',
+                        'მყიდველის პირადობის მოწმობა (არასავალდებულო — Livre de police)'
+                      )}
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label htmlFor="buyer-id-doc-type" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+                          {L('Nature du document', 'Тип документа', 'Փաստաթղթի տեսակ', 'დოკუმენტის ტიპი')}
+                        </label>
+                        <select
+                          id="buyer-id-doc-type"
+                          data-testid="buyer-id-doc-type"
+                          {...SELECT_NO_AUTOFILL_PROPS}
+                          value={buyerIdDocType}
+                          onChange={(e) => setBuyerIdDocType(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        >
+                          <option value="">{L('— Non renseigné —', '— Не указан —', '— Նշված չէ —', '— არ არის მითითებული —')}</option>
+                          {(['cni', 'passport', 'driving_license', 'residence_permit', 'other'] as SupplierIdentityDocType[]).map((dt) => (
+                            <option key={dt} value={dt}>
+                              {getIdentityDocTypeLabel(dt, lang)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="buyer-id-doc-number" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+                          {L('Numéro de pièce', 'Номер документа', 'Փաստաթղթի համար', 'დოკუმენტის ნომერი')}
+                        </label>
+                        <input
+                          id="buyer-id-doc-number"
+                          data-testid="buyer-id-doc-number"
+                          type="text"
+                          {...getNoAutofillProps('buyer-id-doc-number', 'sensitive')}
+                          value={buyerIdDocNumber}
+                          onChange={(e) => setBuyerIdDocNumber(e.target.value)}
+                          placeholder="ex. 200469..."
+                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="buyer-id-doc-date" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+                          {L('Date de délivrance', 'Дата выдачи', 'Տրման ամսաթիվ', 'გაცემის თარიღი')}
+                        </label>
+                        <input
+                          id="buyer-id-doc-date"
+                          data-testid="buyer-id-doc-date"
+                          type="date"
+                          {...getNoAutofillProps('buyer-id-doc-date', 'sensitive')}
+                          value={buyerIdDocIssueDate}
+                          onChange={(e) => setBuyerIdDocIssueDate(e.target.value)}
+                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="buyer-id-doc-issuer" className="block text-[11px] text-[var(--muted-foreground)] mb-1">
+                          {L('Autorité de délivrance', 'Кем выдан', 'Ում կողմից է տրված', 'გამცემი ორგანო')}
+                        </label>
+                        <input
+                          id="buyer-id-doc-issuer"
+                          data-testid="buyer-id-doc-issuer"
+                          type="text"
+                          {...getNoAutofillProps('buyer-id-doc-issuer', 'sensitive')}
+                          value={buyerIdDocIssuer}
+                          onChange={(e) => setBuyerIdDocIssuer(e.target.value)}
+                          placeholder={L('ex. Préfecture du Rhône', 'напр. Préfecture...', 'օր.՝ Préfecture...', 'მაგ. Préfecture...')}
+                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* Auto-save new manual buyer to Clients DB */}
                 {!selectedClientId && onAddClient && (
@@ -2367,20 +2632,23 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 )}
               </div>
 
-              {/* Document Auto-Generation & Fiscal Immutability Notice */}
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[var(--primary)]/10 to-[var(--ag-info-color)]/10 border border-[var(--primary)]/25 text-xs flex items-start gap-2.5">
-                <Sparkles className="w-5 h-5 shrink-0 text-[var(--primary)] mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold text-[var(--primary)]">{t('autoGenNoticeTitle')}</p>
-                  <p className="text-[var(--secondary-foreground)] text-[11px]">
-                    {L(
-                      'Dès validation, les 2 boutons « Télécharger / Imprimer la Facture » et « Télécharger / Imprimer le Cerfa 15776 » seront instantanément disponibles dans le dossier du véhicule.',
-                      'После подтверждения в карточке авто сразу станут доступны кнопки «Скачать / распечатать счёт (Facture)» и «Скачать / распечатать Cerfa 15776».',
-                      'Հաստատումից անմիջապես հետո ավտոմեքենայի քարտում հասանելի կդառնան «Ներբեռնել / տպել հաշիվ-ապրանքագիրը» և «Ներբեռնել / տպել Cerfa 15776» կոճակները։',
-                      'დადასტურებისთანავე ავტომობილის ბარათში მომენტალურად ხელმისაწვდომი გახდება ღილაკები «ინვოისის ჩამოტვირთვა / ბეჭდვა» და «Cerfa 15776 ჩამოტვირთვა / ბეჭდვა».'
-                    )}
-                  </p>
-                  {!isParticulierSeller && (
+              {/* Document Auto-Generation & Fiscal Immutability Notice (Pro / Micro-entrepreneur only) */}
+              {!isParticulierSeller && (
+                <div
+                  data-testid="buyer-auto-gen-notice"
+                  className="p-3.5 rounded-2xl bg-gradient-to-r from-[var(--primary)]/10 to-[var(--ag-info-color)]/10 border border-[var(--primary)]/25 text-xs flex items-start gap-2.5"
+                >
+                  <Sparkles className="w-5 h-5 shrink-0 text-[var(--primary)] mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-bold text-[var(--primary)]">{t('autoGenNoticeTitle')}</p>
+                    <p className="text-[var(--secondary-foreground)] text-[11px]">
+                      {L(
+                        'Dès validation, les 2 boutons « Télécharger / Imprimer la Facture » et « Télécharger / Imprimer le Cerfa 15776 » seront instantanément disponibles dans le dossier du véhicule.',
+                        'После подтверждения в карточке авто сразу станут доступны кнопки «Скачать / распечатать счёт (Facture)» и «Скачать / распечатать Cerfa 15776».',
+                        'Հաստատումից անմիջապես հետո ավտոմեքենայի քարտում հասանելի կդառնան «Ներբեռնել / տպել հաշիվ-ապրանքագիրը» և «Ներբեռնել / տպել Cerfa 15776» կոճակները։',
+                        'დადასტურებისთანავე ავტომობილის ბარათში მომენტალურად ხელმისაწვდომი გახდება ღილაკები «ინვოისის ჩამოტვირთვა / ბეჭდვა» და «Cerfa 15776 ჩამოტვირთვა / ბეჭდვა».'
+                      )}
+                    </p>
                     <p className="text-[var(--muted-foreground)] text-[10px]">
                       {pickLocalized(lang, {
                         fr: FRENCH_TAX_DEFAULTS.DISCLAIMER_FR,
@@ -2389,9 +2657,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         ka: FRENCH_TAX_DEFAULTS.DISCLAIMER_KA,
                       })}
                     </p>
-                  )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

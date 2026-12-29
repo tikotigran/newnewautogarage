@@ -47,6 +47,7 @@ import {
   computeUnitTtcFromHt,
   decodeBillingEmitterOptionKey,
   encodeBillingEmitterOptionKey,
+  formatBillingNumber,
   generateNextBillingNumber,
   getAllowedStatusesForBillingType,
   getBillingCatalogShortBadge,
@@ -62,6 +63,7 @@ import {
   resolveBillingEmitterForVehicle,
   resolveBillingLaborRates,
   resolveDefaultVatForSettings,
+  resolveDisplayedLaborRateHt,
 } from '../utils/billing';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import {
@@ -108,6 +110,7 @@ interface DecimalInputProps {
   onChangeValue: (val: number) => void;
   min?: number;
   max?: number;
+  decimals?: number;
   suffix?: string;
   placeholder?: string;
   testId?: string;
@@ -120,6 +123,7 @@ const DecimalInput: React.FC<DecimalInputProps> = ({
   onChangeValue,
   min = 0,
   max,
+  decimals,
   suffix,
   placeholder,
   testId,
@@ -135,11 +139,16 @@ const DecimalInput: React.FC<DecimalInputProps> = ({
     return v;
   };
 
-  const displayValue = isFocused
-    ? draft
-    : Number.isFinite(value)
-    ? String(value)
-    : '0';
+  const formatDisplay = (n: number): string => {
+    if (!Number.isFinite(n)) {
+      return decimals !== undefined ? formatBillingNumber(0, decimals) : '0';
+    }
+    return decimals !== undefined
+      ? formatBillingNumber(n, decimals)
+      : String(n).replace('.', ',');
+  };
+
+  const displayValue = isFocused ? draft : formatDisplay(value);
 
   const inputEl = (
     <input
@@ -151,7 +160,7 @@ const DecimalInput: React.FC<DecimalInputProps> = ({
       value={displayValue}
       onFocus={() => {
         setIsFocused(true);
-        setDraft(Number.isFinite(value) ? String(value) : '');
+        setDraft(Number.isFinite(value) ? formatDisplay(value) : '');
       }}
       onChange={(e) => {
         const raw = e.target.value;
@@ -679,7 +688,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
 
   const handleSaveRates = async () => {
     if (!onSaveLaborRates) return;
-    const numeric = Math.max(0, roundToTwo(Number(appliedLaborRateHt) || 0));
+    const numeric = Math.max(0, roundToTwo(parseBillingDecimal(appliedLaborRateHt)));
     const nextRates: BillingLaborRates = {
       ...laborRates,
       [selectedLaborTier.toLowerCase()]: numeric,
@@ -690,8 +699,8 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       await onSaveLaborRates(nextRates);
       onToast?.(
         L(
-          `Tarif ${selectedLaborTier} (${numeric.toFixed(2)} € HT) enregistré`,
-          `Тариф ${selectedLaborTier} (${numeric.toFixed(2)} € HT) сохранён`,
+          `Tarif ${selectedLaborTier} (${formatBillingNumber(numeric, 2)} € HT) enregistré`,
+          `Тариф ${selectedLaborTier} (${formatBillingNumber(numeric, 2)} € HT) сохранён`,
           `Սակագինը ${selectedLaborTier} պահպանվեց`,
           `ტარიფი ${selectedLaborTier} შენახულია`
         )
@@ -781,7 +790,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
   const addLaborTierLine = (tier: BillingLaborRateTier) => {
     const rate =
       tier === selectedLaborTier
-        ? Math.max(0, Number(appliedLaborRateHt) || laborRates[tier.toLowerCase() as 't1' | 't2' | 't3'])
+        ? Math.max(0, parseBillingDecimal(appliedLaborRateHt) || laborRates[tier.toLowerCase() as 't1' | 't2' | 't3'])
         : laborRates[tier.toLowerCase() as 't1' | 't2' | 't3'];
     addLine('labor', {
       ref: `MO-${tier}`,
@@ -855,7 +864,12 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       clientCity: clientCity.trim() || undefined,
       clientCountry: clientCountry.trim() || undefined,
       selectedLaborTier,
-      appliedLaborRateHt: Number(appliedLaborRateHt) || 0,
+      appliedLaborRateHt:
+        resolveDisplayedLaborRateHt({
+          lines: sanitizedLines,
+          laborHt: computed.laborHt,
+          appliedLaborRateHt: parseBillingDecimal(appliedLaborRateHt),
+        }) ?? parseBillingDecimal(appliedLaborRateHt),
       lines: sanitizedLines,
       partsHt: computed.partsHt,
       laborHt: computed.laborHt,
@@ -978,7 +992,12 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
           clientCity: clientCity.trim() || undefined,
           clientCountry: clientCountry.trim() || undefined,
           selectedLaborTier,
-          appliedLaborRateHt: Number(appliedLaborRateHt) || 0,
+          appliedLaborRateHt:
+            resolveDisplayedLaborRateHt({
+              lines: activeLines,
+              laborHt: computeBillingDocumentTotals(activeLines).laborHt,
+              appliedLaborRateHt: parseBillingDecimal(appliedLaborRateHt),
+            }) ?? parseBillingDecimal(appliedLaborRateHt),
           lines: activeLines,
           paymentMethod,
           paymentReference: paymentReference.trim() || undefined,
@@ -1872,7 +1891,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                   <tr className="border-b border-[var(--border)] text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
                     <th className="py-2 pr-1.5 w-[78px]">{L('Type', 'Тип', 'Տեսակ', 'ტიპი')}</th>
                     <th className="py-2 pr-1.5 w-[68px]">{L('Réf', 'Арт.', 'Կոդ', 'კოდი')}</th>
-                    <th className="py-2 pr-1.5 min-w-[165px]">{L('Désignation', 'Наименование', 'Անվանում', 'დასახელება')}</th>
+                    <th className="py-2 pr-1.5 min-w-[165px]">{L('Description', 'Наименование', 'Անվանում', 'დასახელება')}</th>
                     <th className="py-2 pr-1.5 w-16 text-right">{L('Qté', 'Кол-во', 'Քանակ', 'რაოდ.')}</th>
                     <th className="py-2 pr-1.5 w-[70px] text-right">{L('PU HT', 'Цена HT', 'Գին HT', 'ფასი HT')}</th>
                     <th className="py-2 pr-1.5 w-[70px] text-right">{L('PU TTC', 'Цена TTC', 'Գին TTC', 'ფასი TTC')}</th>
@@ -1930,10 +1949,11 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                             ariaLabel={
                               isLabor
                                 ? L('Quantité (heures)', 'Количество (часы)', 'Քանակ (ժամ)', 'რაოდენობა (სთ)')
-                                : L('Quantité', 'Количество', 'Քանակ', 'რაოდենობა')
+                                : L('Quantité', 'Количество', 'Քանակ', 'რაოდენობა')
                             }
                             value={line.qty}
-                            placeholder={isLabor ? '1,5' : '1'}
+                            decimals={2}
+                            placeholder={isLabor ? '1,50' : '1,00'}
                             onChangeValue={(q) =>
                               updateLine(line.id, { qty: q, hours: undefined })
                             }
@@ -1945,6 +1965,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                             testId={`billing-line-puht-${index}`}
                             ariaLabel={L('PU HT', 'Цена HT', 'Գին HT', 'ფასი HT')}
                             value={line.unitPriceHt}
+                            decimals={2}
                             onChangeValue={(val) =>
                               updateLine(line.id, { unitPriceHt: val })
                             }
@@ -1956,6 +1977,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                             testId={`billing-line-puttc-${index}`}
                             ariaLabel={L('PU TTC', 'Цена TTC', 'Գին TTC', 'ფასი TTC')}
                             value={unitTtc}
+                            decimals={2}
                             onChangeValue={(val) =>
                               updateLine(line.id, { _unitTtcOverride: val })
                             }
@@ -2321,7 +2343,9 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
                     }`}
                   >
                     <div className="text-xs font-bold">{tier}</div>
-                    <div className="text-[11px] font-semibold tabular-nums">{rateVal}€</div>
+                    <div className="text-[11px] font-semibold tabular-nums">
+                      {formatBillingNumber(rateVal, Number.isInteger(rateVal) ? 0 : 2)}€
+                    </div>
                   </button>
                 );
               })}
@@ -2331,12 +2355,11 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
               <label className="block text-[11px] font-bold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">
                 {L('Taux appliqué (EUR/h HT)', 'Применяемая ставка (€/ч HT)', 'Կիրառվող դրույք (€/ժ HT)', 'გამოყენებული ტარიფი (€/სთ HT)')}
               </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={appliedLaborRateHt}
-                onChange={(e) => setAppliedLaborRateHt(e.target.value)}
+              <DecimalInput
+                value={parseBillingDecimal(appliedLaborRateHt)}
+                decimals={2}
+                onChangeValue={(val) => setAppliedLaborRateHt(String(val))}
+                ariaLabel={L('Taux appliqué (EUR/h HT)', 'Применяемая ставка (€/ч HT)', 'Կիրառվող դրույք (€/ժ HT)', 'გამოყენებული ტარიფი (€/სთ HT)')}
                 className="w-full h-9 px-3 rounded-[var(--ag-button-radius)] border border-[var(--border)] bg-[var(--surface-muted)]/40 text-xs font-semibold tabular-nums text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
               />
             </div>

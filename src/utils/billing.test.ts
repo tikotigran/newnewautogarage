@@ -14,11 +14,14 @@ import {
   decodeBillingEmitterOptionKey,
   filterBillingDocuments,
   filterCatalogItems,
+  formatBillingLaborTotalLabel,
+  formatBillingNumber,
   generateNextBillingNumber,
   normalizeBillingLineDesignation,
   parseBillingDecimal,
   resolveBillingEmitter,
   resolveBillingEmitterForVehicle,
+  resolveDisplayedLaborRateHt,
   toPdfSafeText,
 } from './billing';
 import { buildBillingPrintHtml } from './billingPrintHtml';
@@ -377,6 +380,8 @@ test('buildBillingPrintHtml renders clean 7-column A4 HTML without TYPE/REM% or 
     issueDate: '2026-12-04',
     clientType: 'individual',
     clientName: 'Jean <script>alert(1)</script> Dupont',
+    clientPhone: '+33782444441',
+    clientEmail: 'secret.client@example.com',
     vehicleMake: 'Citroën',
     vehicleModel: 'C4',
     vehiclePlate: 'FS-624-VV',
@@ -415,7 +420,11 @@ test('buildBillingPrintHtml renders clean 7-column A4 HTML without TYPE/REM% or 
   assert.ok(html.includes('N° 20260015'));
   assert.ok(html.includes('Jean &lt;script&gt;alert(1)&lt;/script&gt; Dupont'));
   assert.ok(!html.includes('<script>alert(1)</script>'));
+  assert.ok(html.includes('+33782444441'));
+  assert.ok(!html.includes('secret.client@example.com'));
   assert.ok(html.includes('209 000'));
+  assert.ok(html.includes('<th>DESCRIPTION</th>'));
+  assert.ok(!html.includes('<th>DÉSIGNATION</th>'));
   assert.ok(html.includes('<th class="num">PU TTC</th>'));
   assert.ok(!html.includes('<th>TYPE</th>'));
   assert.ok(!html.includes('<th class="num">REM%</th>'));
@@ -796,5 +805,109 @@ test('buildBillingCompanyProfileOptions & resolveBillingEmitterForVehicle auto-m
   assert.equal(resolvedMicro.vatNumber, '');
   assert.equal(resolvedMicro.tvaMention, 'TVA non applicable, art. 293 B du CGI');
 });
+
+test('resolveDisplayedLaborRateHt and formatBillingLaborTotalLabel follow edited MO line rate instead of stale appliedLaborRateHt', () => {
+  const editedRateDoc: BillingDocument = {
+    id: 'f_mo_45',
+    userId: 'u1',
+    docNumber: '20250138',
+    type: 'facture',
+    status: 'issued',
+    issueDate: '2025-04-18',
+    clientType: 'individual',
+    clientName: 'TIGRAN SERGOYAN',
+    appliedLaborRateHt: 55,
+    lines: [
+      computeBillingLineAmounts({
+        id: 'l_mo',
+        type: 'labor',
+        ref: 'MO-T1',
+        designation: "Main d'oeuvre atelier (T1)",
+        qty: 4,
+        unitPriceHt: 45,
+        vatRate: 20,
+        discountPercent: 0,
+      }),
+    ],
+    partsHt: 216.67,
+    laborHt: 180,
+    forfaitsHt: 0,
+    sivTotal: 0,
+    totalHt: 396.67,
+    totalTva: 79.33,
+    totalTtc: 476,
+    createdAt: '2025-04-18T10:00:00Z',
+    updatedAt: '2025-04-18T10:00:00Z',
+  };
+
+  assert.equal(resolveDisplayedLaborRateHt(editedRateDoc), 45);
+  assert.equal(formatBillingLaborTotalLabel(editedRateDoc), 'Total MO HT (45€/h)');
+
+  const html = buildBillingPrintHtml(editedRateDoc);
+  assert.ok(html.includes('Total MO HT (45€/h)'));
+  assert.ok(!html.includes('Total MO HT (55€/h)'));
+
+  // Decimal hourly rate formats with comma
+  const decimalRateDoc = {
+    ...editedRateDoc,
+    lines: [
+      computeBillingLineAmounts({
+        id: 'l_mo',
+        type: 'labor',
+        designation: "Main d'oeuvre atelier (T1)",
+        qty: 2,
+        unitPriceHt: 47.5,
+        vatRate: 20,
+        discountPercent: 0,
+      }),
+    ],
+    laborHt: 95,
+  };
+  assert.equal(formatBillingLaborTotalLabel(decimalRateDoc), 'Total MO HT (47,5€/h)');
+
+  // Multiple labor lines with different hourly rates omit a single misleading rate
+  const mixedRatesDoc = {
+    ...editedRateDoc,
+    lines: [
+      computeBillingLineAmounts({
+        id: 'l_mo1',
+        type: 'labor',
+        designation: 'MO T1',
+        qty: 2,
+        unitPriceHt: 45,
+        vatRate: 20,
+        discountPercent: 0,
+      }),
+      computeBillingLineAmounts({
+        id: 'l_mo2',
+        type: 'labor',
+        designation: 'MO T2',
+        qty: 1,
+        unitPriceHt: 65,
+        vatRate: 20,
+        discountPercent: 0,
+      }),
+    ],
+    laborHt: 155,
+  };
+  assert.equal(resolveDisplayedLaborRateHt(mixedRatesDoc), null);
+  assert.equal(formatBillingLaborTotalLabel(mixedRatesDoc), 'Total MO HT');
+
+  // Zero labor hides rate
+  assert.equal(
+    formatBillingLaborTotalLabel({ lines: [], laborHt: 0, appliedLaborRateHt: 55 }),
+    'Total MO HT'
+  );
+});
+
+test('formatBillingNumber formats quantities, prices, and percentages with unified comma separator', () => {
+  assert.equal(formatBillingNumber(154.17, 2), '154,17');
+  assert.equal(formatBillingNumber(1, 2), '1,00');
+  assert.equal(formatBillingNumber(43.33, 2), '43,33');
+  assert.equal(formatBillingNumber(9.17, 2), '9,17');
+  assert.equal(formatBillingNumber(20, 1), '20,0');
+  assert.equal(formatBillingNumber(Number.NaN, 2), '0,00');
+});
+
 
 

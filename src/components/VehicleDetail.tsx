@@ -37,12 +37,20 @@ import {
   X,
   Award,
   MoreVertical,
+  Camera,
+  ChevronLeft,
+  Maximize2,
+  Loader2,
+  HelpCircle,
+  Globe,
+  EyeOff,
+  Save,
+  StickyNote,
 } from 'lucide-react';
 import {
   ActiveTeamSession,
   AppUserProfileType,
   Vehicle,
-  VehiclePurchaseStatus,
   VehicleStatus,
   RepairTask,
   GeneralExpense,
@@ -135,7 +143,6 @@ import {
   resolveEffectiveSettingsForDeal,
   resolveUserProfileType,
 } from '../utils/frenchTaxEngine';
-import { VehiclePhotoPlaceholder } from './VehiclePhotoPlaceholder';
 import {
   computeMissingDocumentReminders,
   DOCUMENT_CATEGORIES,
@@ -144,7 +151,7 @@ import {
   getDocumentCategoryCounts,
   getDocumentCategoryLabel,
 } from '../utils/documents';
-import { triggerDocumentDownload } from '../utils/documentFileHelpers';
+import { compressImageFileToDataUrl, triggerDocumentDownload } from '../utils/documentFileHelpers';
 import { deleteGarageDocument } from '../services/documentService';
 import { DocumentCard } from './DocumentCard';
 import { DocumentUploadModal, DocumentUploadPreset } from './DocumentUploadModal';
@@ -153,11 +160,11 @@ import { LocaleDateInput } from './LocaleDateInput';
 import {
   buildCerfaSpecsUpdatePayload,
   buildSoldRevertUpdate,
+  estimatePhotosPayloadBytes,
   findDuplicateActiveVehicleByPlate,
   formatDuplicatePlateWarning,
-  resolveDefaultSellerProfileId,
+  MAX_VEHICLE_PHOTOS_BYTES,
   resolveInitialHasRegistrationCertificate,
-  resolveVehiclePurchaseStatus,
   validateCerfaSpecsForm,
 } from '../utils/vehicleFormUtils';
 import {
@@ -166,6 +173,8 @@ import {
   resolveVehicleStatusBadge,
 } from '../utils/voStatusUtils';
 import { SensitiveAmount } from './SensitiveAmount';
+import { buildPublicCarPath } from '../utils/publicShowroomUtils';
+import { resolveVehiclePurchaseBasis } from '../utils/policeBook';
 
 interface VehicleDetailProps {
   vehicle: Vehicle;
@@ -246,8 +255,186 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
   const [isLoadingSubdata, setIsLoadingSubdata] = useState(true);
   const [showCerfaWizard, setShowCerfaWizard] = useState(false);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState(false);
+  const [isDeletingPhoto, setIsDeletingPhoto] = useState(false);
+  const [pendingDeletePhotoIndex, setPendingDeletePhotoIndex] = useState<number | null>(null);
+  const [isPhotoLightboxOpen, setIsPhotoLightboxOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const [internalNotesDraft, setInternalNotesDraft] = useState(vehicle.internalNotes || '');
+  const [isSavingInternalNotes, setIsSavingInternalNotes] = useState(false);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const moreActionsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setInternalNotesDraft(vehicle.internalNotes || '');
+  }, [vehicle.id, vehicle.internalNotes]);
+
+  const handleSaveInternalNotes = async () => {
+    if (!canEditAndSell || isSavingInternalNotes) return;
+    const trimmed = internalNotesDraft.trim().slice(0, 2000);
+    setIsSavingInternalNotes(true);
+    try {
+      await updateVehicle(vehicle.id, { internalNotes: trimmed });
+      setInternalNotesDraft(trimmed);
+      onValidationToast?.(
+        pickLocalized(lang, {
+          fr: 'Notes internes enregistrées.',
+          ru: 'Внутренние заметки сохранены.',
+          hy: 'Ներքին նշումները պահպանվեցին։',
+          ka: 'შიდა შენიშვნები შენახულია.',
+        })
+      );
+    } catch (err) {
+      console.error('Save internal notes error:', err);
+      onValidationToast?.(
+        pickLocalized(lang, {
+          fr: 'Impossible d’enregistrer les notes.',
+          ru: 'Не удалось сохранить заметки.',
+          hy: 'Հնարավոր չեղավ պահպանել նշումները։',
+          ka: 'შენიშვნების შენახვა ვერ მოხერხდა.',
+        })
+      );
+    } finally {
+      setIsSavingInternalNotes(false);
+    }
+  };
+
+  useEffect(() => {
+    const count = vehicle.photos?.length || 0;
+    if (count === 0) {
+      if (activePhotoIndex !== 0) setActivePhotoIndex(0);
+      if (isPhotoLightboxOpen) setIsPhotoLightboxOpen(false);
+      if (pendingDeletePhotoIndex !== null) setPendingDeletePhotoIndex(null);
+    } else {
+      if (activePhotoIndex >= count) setActivePhotoIndex(count - 1);
+      if (pendingDeletePhotoIndex !== null && pendingDeletePhotoIndex >= count) {
+        setPendingDeletePhotoIndex(null);
+      }
+    }
+  }, [vehicle.photos, activePhotoIndex, isPhotoLightboxOpen, pendingDeletePhotoIndex]);
+
+  useEffect(() => {
+    if (!isPhotoLightboxOpen) return;
+    const count = vehicle.photos?.length || 0;
+    const handleLightboxKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsPhotoLightboxOpen(false);
+      } else if (count > 1 && e.key === 'ArrowLeft') {
+        setActivePhotoIndex((prev) => (prev - 1 + count) % count);
+      } else if (count > 1 && e.key === 'ArrowRight') {
+        setActivePhotoIndex((prev) => (prev + 1) % count);
+      }
+    };
+    window.addEventListener('keydown', handleLightboxKey);
+    return () => window.removeEventListener('keydown', handleLightboxKey);
+  }, [isPhotoLightboxOpen, vehicle.photos]);
+
+  const handleUploadVehiclePhotos = async (files: FileList | null) => {
+    if (!canEditAndSell || !files || files.length === 0) return;
+    setIsUploadingPhotos(true);
+    try {
+      const incomingUrls: string[] = [];
+      for (const file of Array.from(files)) {
+        if (!file.type.startsWith('image/')) continue;
+        const compressed = await compressImageFileToDataUrl(file);
+        incomingUrls.push(compressed.dataUrl);
+      }
+      if (incomingUrls.length === 0) return;
+
+      const currentPhotos = vehicle.photos || [];
+      const nextList = [...currentPhotos];
+      let rejectedForLimit = false;
+      for (const url of incomingUrls) {
+        const candidate = [...nextList, url];
+        if (estimatePhotosPayloadBytes(candidate) <= MAX_VEHICLE_PHOTOS_BYTES) {
+          nextList.push(url);
+        } else {
+          rejectedForLimit = true;
+        }
+      }
+
+      if (nextList.length > currentPhotos.length) {
+        await updateVehicle(vehicle.id, { photos: nextList });
+        setActivePhotoIndex(currentPhotos.length);
+        onValidationToast?.(
+          pickLocalized(lang, {
+            fr: 'Photos ajoutées avec succès.',
+            ru: 'Фотографии успешно добавлены.',
+            hy: 'Լուսանկարները հաջողությամբ ավելացվեցին։',
+            ka: 'ფოტოები წარმატებით დაემატა.',
+          })
+        );
+      }
+      if (rejectedForLimit) {
+        onValidationToast?.(
+          pickLocalized(lang, {
+            fr: 'Taille totale des photos trop élevée. Essayez avec moins d’images.',
+            ru: 'Общий размер фотографий слишком большой. Загрузите меньше изображений.',
+            hy: 'Լուսանկարների ընդհանուր չափը չափազանց մեծ է։',
+            ka: 'ფოტოების საერთო ზომა ძალიან დიდია.',
+          })
+        );
+      }
+    } catch (err) {
+      console.error('Vehicle photo upload error:', err);
+      onValidationToast?.(
+        pickLocalized(lang, {
+          fr: 'Impossible d’ajouter les photos.',
+          ru: 'Не удалось загрузить фотографии.',
+          hy: 'Հնարավոր չեղավ վերբեռնել լուսանկարները։',
+          ka: 'ფოტოების ატვირთვა ვერ მოხერხდა.',
+        })
+      );
+    } finally {
+      setIsUploadingPhotos(false);
+      if (photoInputRef.current) {
+        photoInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleDeleteVehiclePhoto = async (targetIndex: number) => {
+    if (!canEditAndSell || isDeletingPhoto) return;
+    const currentPhotos = vehicle.photos || [];
+    if (targetIndex < 0 || targetIndex >= currentPhotos.length) {
+      setPendingDeletePhotoIndex(null);
+      return;
+    }
+    const nextList = currentPhotos.filter((_, idx) => idx !== targetIndex);
+    setIsDeletingPhoto(true);
+    try {
+      await updateVehicle(vehicle.id, { photos: nextList });
+      setPendingDeletePhotoIndex(null);
+      if (nextList.length === 0) {
+        setActivePhotoIndex(0);
+        setIsPhotoLightboxOpen(false);
+      } else if (activePhotoIndex >= nextList.length) {
+        setActivePhotoIndex(nextList.length - 1);
+      } else if (targetIndex < activePhotoIndex) {
+        setActivePhotoIndex((prev) => Math.max(0, prev - 1));
+      }
+      onValidationToast?.(
+        pickLocalized(lang, {
+          fr: 'Photo supprimée.',
+          ru: 'Фотография удалена.',
+          hy: 'Լուսանկարը հեռացվեց։',
+          ka: 'ფოტო წაიშალა.',
+        })
+      );
+    } catch (err) {
+      console.error('Vehicle photo delete error:', err);
+      onValidationToast?.(
+        pickLocalized(lang, {
+          fr: 'Impossible de supprimer la photo.',
+          ru: 'Не удалось удалить фотографию.',
+          hy: 'Հնարավոր չեղավ հեռացնել լուսանկարը։',
+          ka: 'ფოტოს წაშლა ვერ მოხერხდა.',
+        })
+      );
+    } finally {
+      setIsDeletingPhoto(false);
+    }
+  };
 
   useEffect(() => {
     if (!moreActionsOpen) return;
@@ -946,6 +1133,73 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
             </span>
           )}
 
+          {/* Public Showroom Publication Status & Quick Open Link */}
+          {(() => {
+            const isPublishedLive = Boolean(vehicle.publishedToPublic) && !isSold;
+            const showroomSlug = garageSettings.publicShowroom?.slug?.trim() || '';
+            const publicCarHref = isPublishedLive
+              ? showroomSlug
+                ? buildPublicCarPath('showroom', showroomSlug, vehicle.id)
+                : buildPublicCarPath('marketplace', '', vehicle.id)
+              : null;
+            return (
+              <div className="order-1 md:order-1 inline-flex items-center gap-1.5 shrink-0">
+                <span
+                  data-testid="vehicle-showroom-status-badge"
+                  className={`h-9 inline-flex items-center gap-1.5 px-2.5 rounded-[var(--ag-button-radius)] text-[11px] font-bold border whitespace-nowrap ${
+                    isPublishedLive
+                      ? 'bg-[var(--success)]/12 text-[var(--success)] border-[var(--success)]/30'
+                      : 'bg-[var(--surface-muted)] text-[var(--muted-foreground)] border-[var(--border)]'
+                  }`}
+                >
+                  {isPublishedLive ? (
+                    <Globe className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {isPublishedLive
+                      ? pickLocalized(lang, {
+                          fr: 'En vitrine',
+                          ru: 'На витрине',
+                          hy: 'Ցուցափեղկում',
+                          ka: 'ვიტრინაზე',
+                        })
+                      : pickLocalized(lang, {
+                          fr: 'Masquée',
+                          ru: 'Скрыта',
+                          hy: 'Թաքցված է',
+                          ka: 'დამალულია',
+                        })}
+                  </span>
+                </span>
+                {publicCarHref && (
+                  <a
+                    href={publicCarHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="vehicle-open-showroom-btn"
+                    title={pickLocalized(lang, {
+                      fr: 'Ouvrir sur la vitrine',
+                      ru: 'Открыть на витрине',
+                      hy: 'Բացել ցուցափեղկում',
+                      ka: 'ვიტრინაზე გახსნა',
+                    })}
+                    aria-label={pickLocalized(lang, {
+                      fr: 'Ouvrir sur la vitrine',
+                      ru: 'Открыть на витрине',
+                      hy: 'Բացել ցուցափեղկում',
+                      ka: 'ვიტრინაზე გახსნა',
+                    })}
+                    className="h-9 w-9 inline-flex items-center justify-center rounded-[var(--ag-button-radius)] bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--primary)] border border-[var(--border)] transition shrink-0"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                )}
+              </div>
+            );
+          })()}
+
           {!isSold ? (
             canEditAndSell && (
               <button
@@ -1098,7 +1352,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
           data-testid="vehicle-financial-dashboard"
           className="bg-[var(--ag-detail-bg)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm"
         >
-          <div className="text-xs font-bold uppercase tracking-wider text-[var(--ag-detail-heading)] mb-3 flex flex-col items-start gap-1.5 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-2">
+          <div className="text-xs font-bold uppercase tracking-wider text-[var(--ag-detail-heading)] mb-3 flex items-center gap-1.5">
             <span
               className="flex items-center gap-1.5 normal-case tracking-normal text-sm md:text-xs md:uppercase md:tracking-wider"
               style={getTextStyle('pnlBannerTitle')}
@@ -1114,8 +1368,14 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               </span>
               <span className="hidden md:inline">{t('pnlBannerTitle')}</span>
             </span>
-            <span className="text-[11px] leading-snug font-mono text-[var(--muted-foreground)] font-normal normal-case tracking-normal md:uppercase md:tracking-wider">
-              {t('pnlBannerFormula')}
+            <span
+              role="img"
+              tabIndex={0}
+              title={t('pnlBannerFormula')}
+              aria-label={t('pnlBannerFormula')}
+              className="inline-flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-help transition focus:outline-none focus:text-[var(--primary)]"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
             </span>
           </div>
 
@@ -1536,24 +1796,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 )}
               </div>
             </div>
-          ) : (
-            <div
-              data-testid="sale-report-pending"
-              className="mt-4 bg-[var(--ag-receipt-bg)] border border-dashed border-[var(--border)] rounded-[var(--ag-card-radius)] px-3.5 py-3 md:px-4 flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2.5 md:gap-3 text-xs"
-            >
-              <div className="flex items-start md:items-center gap-2.5 text-[var(--muted-foreground)] min-w-0">
-                <Receipt className="w-4 h-4 shrink-0 text-[var(--primary)] mt-0.5 md:mt-0" />
-                <span className="leading-snug">{t('saleReportPendingNotice')}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenSellModal(vehicle)}
-                className="w-full md:w-auto justify-center px-3 py-2 md:py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] text-[var(--primary-foreground)] transition whitespace-nowrap shrink-0 inline-flex items-center"
-              >
-                {t('recordSaleBtn')}
-              </button>
-            </div>
-          )}
+          ) : null}
         </div>
       )}
 
@@ -1780,6 +2023,7 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   label: t('formulaNumberLabel'),
                   value: vehicle.formulaNumber || '—',
                   mono: true,
+                  nowrap: true,
                 },
                 {
                   label: t('certificateDateLabel'),
@@ -1802,64 +2046,8 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
 
         return (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Left Column: Compact Photo Gallery & Two-Column Spec Table */}
+          {/* Left Column: Technical Specifications & Carte Grise */}
           <div className="lg:col-span-2 space-y-4">
-            {/* Compact Photo Gallery (240px-256px) & Horizontal Thumbnail Strip */}
-            <div
-              data-testid="vehicle-photo-gallery"
-              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] overflow-hidden shadow-sm"
-            >
-              <div className="relative h-[240px] sm:h-[256px] w-full bg-[var(--background)]">
-                {photos.length > 0 ? (
-                  <>
-                    <img
-                      src={photos[safePhotoIndex]}
-                      alt={`${vehicle.make} ${vehicle.model}`}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                    {photos.length > 1 && (
-                      <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-sm text-[11px] font-semibold text-white tabular-nums border border-white/10">
-                        {safePhotoIndex + 1} / {photos.length}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <VehiclePhotoPlaceholder variant="detail" />
-                )}
-              </div>
-
-              {/* Sleek Horizontal Thumbnail Strip */}
-              {photos.length > 1 && (
-                <div className="px-3 py-2 bg-[var(--surface-muted)]/60 border-t border-[var(--border)] flex items-center gap-2 overflow-x-auto">
-                  {photos.map((p, idx) => {
-                    const isSelected = idx === safePhotoIndex;
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setActivePhotoIndex(idx)}
-                        aria-label={`${vehicle.make} ${vehicle.model} ${idx + 1}`}
-                        aria-pressed={isSelected}
-                        className={`relative w-16 h-11 rounded-lg overflow-hidden shrink-0 border transition ${
-                          isSelected
-                            ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30 opacity-100'
-                            : 'border-[var(--border)] opacity-75 hover:opacity-100 hover:border-[var(--primary)]/60'
-                        }`}
-                      >
-                        <img
-                          src={p}
-                          alt={`${vehicle.make} ${vehicle.model} ${idx + 1}`}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             {/* Technical Specifications & Carte Grise Summary Card */}
             <div
               data-testid="vehicle-tech-specs-card"
@@ -2334,6 +2522,65 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                         </div>
                       ))}
                     </dl>
+                    {canSeeOwnerFinances && (
+                      <div className="py-2 flex items-center justify-between gap-3 text-sm border-t border-[var(--border)]/40">
+                        <label
+                          htmlFor="vehicle-detail-purchase-payment"
+                          className="text-[var(--muted-foreground)] shrink-0"
+                        >
+                          {pickLocalized(lang, {
+                            fr: "Mode de règlement à l'achat",
+                            ru: 'Способ оплаты при покупке',
+                            hy: 'Գնման վճարման եղանակ',
+                            ka: 'შესყიდვის გადახდის მეთოდი',
+                          })}
+                        </label>
+                        {canEditAndSell ? (
+                          <div className="min-w-0 max-w-[200px] w-full">
+                            <ThemedSelect<PurchasePaymentMethod | ''>
+                              id="vehicle-detail-purchase-payment"
+                              testId="vehicle-detail-purchase-payment"
+                              ariaLabel={pickLocalized(lang, {
+                                fr: "Mode de règlement à l'achat",
+                                ru: 'Способ оплаты при покупке',
+                                hy: 'Գնման վճարման եղանակ',
+                                ka: 'შესყიდვის გადახდის მეთოდი',
+                              })}
+                              value={vehicle.purchasePaymentMethod || ''}
+                              onChange={(nextMethod) => {
+                                if (nextMethod) {
+                                  void updateVehicle(vehicle.id, {
+                                    purchasePaymentMethod: nextMethod,
+                                  });
+                                }
+                              }}
+                              options={[
+                                {
+                                  value: '',
+                                  label: pickLocalized(lang, {
+                                    fr: '— Non précisé —',
+                                    ru: '— Не указан —',
+                                    hy: '— Նշված չէ —',
+                                    ka: '— არ არის მითითებული —',
+                                  }),
+                                },
+                                ...PAYMENT_METHODS.map((pm) => ({
+                                  value: pm.id,
+                                  label: getPaymentMethodLabel(pm.id, lang),
+                                })),
+                              ]}
+                              triggerClassName="w-full px-2.5 py-1 bg-[var(--background)] border border-[var(--border)] rounded-lg text-xs font-medium text-[var(--foreground)]"
+                            />
+                          </div>
+                        ) : (
+                          <span className="font-medium text-[var(--foreground)] text-right truncate">
+                            {vehicle.purchasePaymentMethod
+                              ? getPaymentMethodLabel(vehicle.purchasePaymentMethod, lang)
+                              : '—'}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* Right Group: Регистрация и Carte Grise */}
@@ -2345,7 +2592,11 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                       {cerfaSpecs.map((item) => (
                         <div
                           key={item.label}
-                          className="py-2 flex items-baseline justify-between gap-4 text-sm"
+                          className={`py-2 flex ${
+                            item.nowrap
+                              ? 'flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5'
+                              : 'items-baseline justify-between gap-4'
+                          } text-sm`}
                         >
                           <dt className="text-[var(--muted-foreground)] shrink-0">
                             {item.label}
@@ -2354,12 +2605,18 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                             className={`text-right ${
                               item.mono ? 'font-mono text-xs sm:text-sm' : ''
                             } ${item.tabular ? 'tabular-nums' : ''} ${
+                              item.nowrap
+                                ? 'whitespace-nowrap ml-auto'
+                                : ''
+                            } ${
                               item.tone === 'plate'
                                 ? 'font-bold text-[var(--ag-info-color)]'
                                 : item.tone === 'accent'
                                 ? 'font-bold text-[var(--primary)] break-all'
                                 : item.tone === 'muted'
                                 ? 'text-[var(--muted-foreground)]'
+                                : item.nowrap
+                                ? 'font-medium text-[var(--foreground)]'
                                 : 'font-medium text-[var(--foreground)] break-all'
                             }`}
                           >
@@ -2372,10 +2629,379 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Admin-only Internal Notes (never published to public showroom) */}
+            <div
+              data-testid="vehicle-internal-notes-card"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                  <StickyNote className="w-4 h-4 text-[var(--primary)] shrink-0" />
+                  <span>
+                    {pickLocalized(lang, {
+                      fr: 'Notes internes',
+                      ru: 'Внутренние заметки',
+                      hy: 'Ներքին նշումներ',
+                      ka: 'შიდა შენიშვნები',
+                    })}
+                  </span>
+                </h3>
+              </div>
+
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={internalNotesDraft}
+                disabled={!canEditAndSell || isSavingInternalNotes}
+                onChange={(e) => setInternalNotesDraft(e.target.value)}
+                data-testid="vehicle-internal-notes-textarea"
+                placeholder={pickLocalized(lang, {
+                  fr: 'Notes sur ce véhicule...',
+                  ru: 'Заметки по автомобилю...',
+                  hy: 'Նշումներ ավտոմեքենայի մասին...',
+                  ka: 'შენიშვნები ავტომობილზე...',
+                })}
+                className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/50 px-3 py-2 text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 focus:border-[var(--primary)] resize-y disabled:opacity-70"
+              />
+
+              {canEditAndSell && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--muted-foreground)] tabular-nums">
+                    {internalNotesDraft.length} / 2000
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      isSavingInternalNotes ||
+                      internalNotesDraft.trim() === (vehicle.internalNotes || '').trim()
+                    }
+                    onClick={() => void handleSaveInternalNotes()}
+                    data-testid="vehicle-internal-notes-save-btn"
+                    className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isSavingInternalNotes ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {pickLocalized(lang, {
+                        fr: 'Enregistrer',
+                        ru: 'Сохранить',
+                        hy: 'Պահպանել',
+                        ka: 'შენახვა',
+                      })}
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Right Column: Buyer Info & Quick Checklist Status */}
+          {/* Right Column: Compact Photo Card, Buyer Info & Quick Checklist Status */}
           <div className="space-y-4">
+            {/* Compact Vehicle Photo Card */}
+            <div
+              data-testid="vehicle-photo-gallery"
+              className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3 shadow-sm space-y-2.5"
+            >
+              {canEditAndSell && (
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => void handleUploadVehiclePhotos(e.target.files)}
+                />
+              )}
+
+              {photos.length > 0 ? (
+                <>
+                  <div className="relative aspect-[16/10] w-full rounded-lg overflow-hidden bg-[var(--surface-muted)] group">
+                    <button
+                      type="button"
+                      onClick={() => setIsPhotoLightboxOpen(true)}
+                      aria-label={pickLocalized(lang, {
+                        fr: 'Agrandir la photo',
+                        ru: 'Открыть фото на весь экран',
+                        hy: 'Բացել լուսանկարը լիէկրան',
+                        ka: 'ფოტოს სრულ ეკრანზე გახსნა',
+                      })}
+                      className="w-full h-full block cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                    >
+                      <img
+                        src={photos[safePhotoIndex]}
+                        alt={`${vehicle.make} ${vehicle.model}`}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
+                      />
+                    </button>
+
+                    {canEditAndSell && (
+                      <button
+                        type="button"
+                        disabled={isDeletingPhoto}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingDeletePhotoIndex(safePhotoIndex);
+                        }}
+                        data-testid="vehicle-photo-delete-btn"
+                        aria-label={pickLocalized(lang, {
+                          fr: 'Supprimer la photo',
+                          ru: 'Удалить фото',
+                          hy: 'Հեռացնել լուսանկարը',
+                          ka: 'ფოტოს წაშლა',
+                        })}
+                        title={pickLocalized(lang, {
+                          fr: 'Supprimer la photo',
+                          ru: 'Удалить фото',
+                          hy: 'Հեռացնել լուսանկարը',
+                          ka: 'ფოტოს წაშლა',
+                        })}
+                        className="absolute top-2 left-2 p-1.5 rounded-lg bg-black/60 hover:bg-red-600/90 text-white backdrop-blur-sm transition cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setIsPhotoLightboxOpen(true)}
+                      aria-label={pickLocalized(lang, {
+                        fr: 'Plein écran',
+                        ru: 'На весь экран',
+                        hy: 'Լիէկրան',
+                        ka: 'სრული ეკრანი',
+                      })}
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm transition cursor-pointer"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    {photos.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPendingDeletePhotoIndex(null);
+                            setActivePhotoIndex((prev) => (prev - 1 + photos.length) % photos.length);
+                          }}
+                          aria-label={pickLocalized(lang, {
+                            fr: 'Photo précédente',
+                            ru: 'Предыдущее фото',
+                            hy: 'Նախորդ լուսանկարը',
+                            ka: 'წინა ფოტო',
+                          })}
+                          className="absolute left-2 top-1/2 -translate-y-1/2 p-1 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm transition cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPendingDeletePhotoIndex(null);
+                            setActivePhotoIndex((prev) => (prev + 1) % photos.length);
+                          }}
+                          aria-label={pickLocalized(lang, {
+                            fr: 'Photo suivante',
+                            ru: 'Следующее фото',
+                            hy: 'Հաջորդ լուսանկարը',
+                            ka: 'შემდეგი ფოტო',
+                          })}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-sm transition cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                        <div className="pointer-events-none absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-sm text-[11px] font-semibold text-white tabular-nums border border-white/10">
+                          {safePhotoIndex + 1} / {photos.length}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {canEditAndSell && pendingDeletePhotoIndex !== null && (
+                    <div
+                      data-testid="vehicle-photo-delete-confirm"
+                      className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-red-500/30 bg-red-500/10 text-xs"
+                    >
+                      <span className="font-medium text-[var(--foreground)] truncate">
+                        {pickLocalized(lang, {
+                          fr: `Supprimer la photo ${pendingDeletePhotoIndex + 1} ?`,
+                          ru: `Удалить фото ${pendingDeletePhotoIndex + 1}?`,
+                          hy: `Հեռացնե՞լ լուսանկար ${pendingDeletePhotoIndex + 1}-ը։`,
+                          ka: `წავშალოთ ფოტო ${pendingDeletePhotoIndex + 1}?`,
+                        })}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isDeletingPhoto}
+                          onClick={() => void handleDeleteVehiclePhoto(pendingDeletePhotoIndex)}
+                          data-testid="vehicle-photo-delete-confirm-yes"
+                          className="px-2 py-1 rounded-md text-[11px] font-bold bg-red-600 hover:bg-red-700 text-white transition flex items-center gap-1 disabled:opacity-60 cursor-pointer"
+                        >
+                          {isDeletingPhoto && <Loader2 className="w-3 h-3 animate-spin" />}
+                          <span>
+                            {pickLocalized(lang, {
+                              fr: 'Supprimer',
+                              ru: 'Удалить',
+                              hy: 'Հեռացնել',
+                              ka: 'წაშლა',
+                            })}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isDeletingPhoto}
+                          onClick={() => setPendingDeletePhotoIndex(null)}
+                          className="px-2 py-1 rounded-md text-[11px] font-semibold border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--surface-muted)] text-[var(--foreground)] transition cursor-pointer"
+                        >
+                          {pickLocalized(lang, {
+                            fr: 'Annuler',
+                            ru: 'Отмена',
+                            hy: 'Չեղարկել',
+                            ka: 'გაუქმება',
+                          })}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {photos.length > 1 && (
+                    <div className="flex items-center gap-2 overflow-x-auto pt-1.5 pr-1.5 pb-0.5">
+                      {photos.map((p, idx) => {
+                        const isSelected = idx === safePhotoIndex;
+                        return (
+                          <div key={idx} className="relative shrink-0 group/thumb">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPendingDeletePhotoIndex(null);
+                                setActivePhotoIndex(idx);
+                              }}
+                              aria-label={`${vehicle.make} ${vehicle.model} ${idx + 1}`}
+                              aria-pressed={isSelected}
+                              className={`relative block w-12 h-9 rounded-md overflow-hidden border transition cursor-pointer ${
+                                isSelected
+                                  ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/30 opacity-100'
+                                  : 'border-[var(--border)] opacity-70 hover:opacity-100 hover:border-[var(--primary)]/60'
+                              }`}
+                            >
+                              <img
+                                src={p}
+                                alt={`${vehicle.make} ${vehicle.model} ${idx + 1}`}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                            </button>
+                            {canEditAndSell && (
+                              <button
+                                type="button"
+                                disabled={isDeletingPhoto}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActivePhotoIndex(idx);
+                                  setPendingDeletePhotoIndex(idx);
+                                }}
+                                aria-label={pickLocalized(lang, {
+                                  fr: `Supprimer la photo ${idx + 1}`,
+                                  ru: `Удалить фото ${idx + 1}`,
+                                  hy: `Հեռացնել լուսանկար ${idx + 1}-ը`,
+                                  ka: `ფოტო ${idx + 1}-ის წაშლა`,
+                                })}
+                                className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-black/75 hover:bg-red-600 text-white flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-50"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {canEditAndSell && (
+                    <button
+                      type="button"
+                      disabled={isUploadingPhotos}
+                      onClick={() => photoInputRef.current?.click()}
+                      data-testid="vehicle-photo-add-btn"
+                      className="w-full py-1.5 px-3 rounded-[var(--ag-button-radius)] text-xs font-semibold bg-[var(--surface-muted)] hover:opacity-90 text-[var(--foreground)] border border-[var(--border)] transition flex items-center justify-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                    >
+                      {isUploadingPhotos ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--primary)]" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5 text-[var(--primary)]" />
+                      )}
+                      <span>
+                        {isUploadingPhotos
+                          ? pickLocalized(lang, {
+                              fr: 'Chargement...',
+                              ru: 'Загрузка...',
+                              hy: 'Վերբեռնում...',
+                              ka: 'იტვირთება...',
+                            })
+                          : pickLocalized(lang, {
+                              fr: 'Ajouter des photos',
+                              ru: 'Добавить фото',
+                              hy: 'Ավելացնել լուսանկար',
+                              ka: 'ფოტოს დამატება',
+                            })}
+                      </span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="h-[100px] w-full rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 flex flex-col items-center justify-center gap-2 text-center">
+                  <div className="flex items-center gap-2 text-xs font-medium text-[var(--muted-foreground)]">
+                    <Camera className="w-4 h-4 shrink-0" />
+                    <span>
+                      {pickLocalized(lang, {
+                        fr: 'Aucune photo ajoutée',
+                        ru: 'Фото не добавлено',
+                        hy: 'Լուսանկար չի ավելացվել',
+                        ka: 'ფოტო არ არის დამატებული',
+                      })}
+                    </span>
+                  </div>
+                  {canEditAndSell && (
+                    <button
+                      type="button"
+                      disabled={isUploadingPhotos}
+                      onClick={() => photoInputRef.current?.click()}
+                      data-testid="vehicle-photo-upload-btn"
+                      className="px-3 py-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] transition flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
+                    >
+                      {isUploadingPhotos ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isUploadingPhotos
+                          ? pickLocalized(lang, {
+                              fr: 'Chargement...',
+                              ru: 'Загрузка...',
+                              hy: 'Վերբեռնում...',
+                              ka: 'იტვირთება...',
+                            })
+                          : pickLocalized(lang, {
+                              fr: 'Ajouter une photo',
+                              ru: 'Загрузить фото',
+                              hy: 'Վերբեռնել լուսանկար',
+                              ka: 'ფოტოს ატვირთვა',
+                            })}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Buyer Card if Sold or Prompt to Sell */}
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-[var(--ag-card-padding)] shadow-sm space-y-4">
               <h3 className="text-base font-bold text-[var(--foreground)] flex items-center justify-between gap-2">
@@ -2452,30 +3078,18 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
               )}
             </div>
 
-            {/* Unified Purchase Regime (Pro / Particulier — synced with ЧАСТ. badge & Livre de police) & Payment Method */}
+            {/* Compact Livre de police card (Pro vehicles only; completely hidden for Particulier) */}
             {canSeeOwnerFinances && (() => {
-              const currentPurchaseStatus: VehiclePurchaseStatus = resolveVehiclePurchaseStatus(
-                vehicle,
-                activeProfileType
-              );
-              const isPrivateMode = currentPurchaseStatus === 'particulier';
-              const handleSwitchPurchaseStatus = (nextStatus: VehiclePurchaseStatus) => {
-                if (currentPurchaseStatus === nextStatus) return;
-                const nextProfileId = resolveDefaultSellerProfileId(nextStatus, garageSettings);
-                const nextSellerProfileType: AppUserProfileType =
-                  nextStatus === 'particulier' ? 'particulier' : 'micro_entrepreneur';
+              const isPrivateMode =
+                resolveVehiclePurchaseBasis(vehicle, activeProfileType) === 'private';
+              if (isPrivateMode) {
+                return null;
+              }
+              const isInPoliceBook = vehicle.excludedFromPoliceBook !== true;
+              const handleTogglePoliceBook = () => {
+                if (!canEditAndSell) return;
                 void updateVehicle(vehicle.id, {
-                  purchaseStatus: nextStatus,
-                  ...(nextProfileId ? { sellerProfileId: nextProfileId } : {}),
-                  ...(vehicle.buyerInfo
-                    ? {
-                        buyerInfo: {
-                          ...vehicle.buyerInfo,
-                          sellerProfileType: nextSellerProfileType,
-                          ...(nextProfileId ? { sellerProfileId: nextProfileId } : {}),
-                        },
-                      }
-                    : {}),
+                  excludedFromPoliceBook: isInPoliceBook,
                 });
               };
 
@@ -2485,114 +3099,81 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
                   className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 shadow-sm space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-[var(--foreground)] flex items-center gap-2 min-w-0">
                       <BookOpenCheck className="w-4 h-4 text-[var(--primary)] shrink-0" />
-                      <span>
-                        {pickLocalized(lang, {
-                          fr: "Régime d'achat (Livre de police)",
-                          ru: 'Режим учёта и Livre de police',
-                          hy: 'Գնման ձևակերպում (Livre de police)',
-                          ka: 'შესყიდვის რეჟიმი (Livre de police)',
-                        })}
-                      </span>
+                      <span className="truncate">Livre de police</span>
                     </h3>
+                    <span
+                      data-testid="vehicle-police-book-status-badge"
+                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold border whitespace-nowrap shrink-0 ${
+                        isInPoliceBook
+                          ? 'bg-[var(--success)]/12 text-[var(--success)] border-[var(--success)]/30'
+                          : 'bg-[var(--warning)]/12 text-[var(--warning)] border-[var(--warning)]/30'
+                      }`}
+                    >
+                      {isInPoliceBook
+                        ? pickLocalized(lang, {
+                            fr: 'Inscrit',
+                            ru: 'Внесено',
+                            hy: 'Գրանցված է',
+                            ka: 'შეტანილია',
+                          })
+                        : pickLocalized(lang, {
+                            fr: 'Non inscrit',
+                            ru: 'Не внесено',
+                            hy: 'Գրանցված չէ',
+                            ka: 'არ არის შეტანილი',
+                          })}
+                    </span>
                   </div>
 
-                  <div
-                    role="group"
-                    aria-label={pickLocalized(lang, {
-                      fr: "Régime d'achat",
-                      ru: 'Режим учёта',
-                      hy: 'Գնման ձևակերպում',
-                      ka: 'შესყიდვის რეჟიმი',
-                    })}
-                    className="grid grid-cols-1 gap-1.5"
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isInPoliceBook}
+                    disabled={!canEditAndSell}
+                    data-testid="vehicle-police-book-toggle"
+                    onClick={handleTogglePoliceBook}
+                    className={`w-full px-3 py-2 rounded-xl border text-xs font-semibold transition flex items-center justify-between gap-2 ${
+                      canEditAndSell
+                        ? 'cursor-pointer hover:opacity-90'
+                        : 'opacity-60 cursor-not-allowed'
+                    } ${
+                      isInPoliceBook
+                        ? 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--foreground)]'
+                        : 'bg-[var(--primary)]/10 border-[var(--primary)]/40 text-[var(--primary)]'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      data-testid="vehicle-detail-basis-company"
-                      aria-pressed={!isPrivateMode}
-                      onClick={() => handleSwitchPurchaseStatus('micro')}
-                      className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
-                        !isPrivateMode
-                          ? 'bg-[var(--primary)]/12 border-[var(--primary)] text-[var(--foreground)]'
-                          : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
+                    <span>
+                      {isInPoliceBook
+                        ? pickLocalized(lang, {
+                            fr: 'Retirer du registre',
+                            ru: 'Убрать из журнала',
+                            hy: 'Հեռացնել գրանցամատյանից',
+                            ka: 'რეესტრიდან ამოღება',
+                          })
+                        : pickLocalized(lang, {
+                            fr: 'Inscrire au registre',
+                            ru: 'Внести в журнал',
+                            hy: 'Գրանցել գրանցամատյանում',
+                            ka: 'რეესტრში შეტანა',
+                          })}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        isInPoliceBook
+                          ? 'bg-[var(--success)]'
+                          : 'bg-[var(--border)]'
                       }`}
                     >
-                      {pickLocalized(lang, {
-                        fr: 'Société / Pro (inscrit au Livre de police)',
-                        ru: 'На фирму (ФИРМА / Pro — вносится в Livre de police)',
-                        hy: 'Ընկերության անունով (Pro — Livre de police)',
-                        ka: 'კომპანიაზე (Pro — შედის Livre de police-ში)',
-                      })}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="vehicle-detail-basis-private"
-                      aria-pressed={isPrivateMode}
-                      onClick={() => handleSwitchPurchaseStatus('particulier')}
-                      className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition cursor-pointer ${
-                        isPrivateMode
-                          ? 'bg-[var(--warning)]/15 border-[var(--warning)]/60 text-[var(--foreground)]'
-                          : 'bg-[var(--surface-muted)] border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'
-                      }`}
-                    >
-                      {pickLocalized(lang, {
-                        fr: 'Particulier / Perso (exclu du Livre de police)',
-                        ru: 'Как частное лицо (ЧАСТ. — не вносится в Livre de police)',
-                        hy: 'Անձնական (Particulier — դուրս է գրանցամատյանից)',
-                        ka: 'კერძო პირი (Particulier — არ შედის რეესტრში)',
-                      })}
-                    </button>
-                  </div>
-
-                  {!isPrivateMode && (
-                    <div className="pt-2 border-t border-[var(--border)]">
-                      <label
-                        htmlFor="vehicle-detail-purchase-payment"
-                        className="block text-[11px] font-semibold text-[var(--muted-foreground)] mb-1"
-                      >
-                        {pickLocalized(lang, {
-                          fr: "Mode de règlement à l'achat",
-                          ru: 'Способ оплаты при покупке',
-                          hy: 'Գնման վճարման եղանակ',
-                          ka: 'შესყიდვის გადახდის მეთოდი',
-                        })}
-                      </label>
-                      <ThemedSelect<PurchasePaymentMethod | ''>
-                        id="vehicle-detail-purchase-payment"
-                        testId="vehicle-detail-purchase-payment"
-                        ariaLabel={pickLocalized(lang, {
-                          fr: "Mode de règlement à l'achat",
-                          ru: 'Способ оплаты при покупке',
-                          hy: 'Գնման վճարման եղանակ',
-                          ka: 'შესყიდვის გადახდის მეთოდი',
-                        })}
-                        value={vehicle.purchasePaymentMethod || ''}
-                        onChange={(nextMethod) => {
-                          if (nextMethod) {
-                            void updateVehicle(vehicle.id, { purchasePaymentMethod: nextMethod });
-                          }
-                        }}
-                        options={[
-                          {
-                            value: '',
-                            label: pickLocalized(lang, {
-                              fr: '— Non précisé —',
-                              ru: '— Не указан —',
-                              hy: '— Նշված չէ —',
-                              ka: '— არ არის მითითებული —',
-                            }),
-                          },
-                          ...PAYMENT_METHODS.map((pm) => ({
-                            value: pm.id,
-                            label: getPaymentMethodLabel(pm.id, lang),
-                          })),
-                        ]}
-                        triggerClassName="w-full px-3 py-1.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs font-medium text-[var(--foreground)]"
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                          isInPoliceBook ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                        }`}
                       />
-                    </div>
-                  )}
+                    </span>
+                  </button>
                 </div>
               );
             })()}
@@ -4066,6 +4647,156 @@ export const VehicleDetail: React.FC<VehicleDetailProps> = ({
         activeGarageId={activeGarageId}
         onValidationToast={onValidationToast}
       />
+
+      {/* Fullscreen Vehicle Photo Lightbox */}
+      {isPhotoLightboxOpen && (vehicle.photos?.length || 0) > 0 && (() => {
+        const lightboxPhotos = vehicle.photos || [];
+        const safeIdx = activePhotoIndex < lightboxPhotos.length ? activePhotoIndex : 0;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${vehicle.make} ${vehicle.model}`}
+            data-testid="vehicle-photo-lightbox"
+            onClick={() => setIsPhotoLightboxOpen(false)}
+            className="fixed inset-0 z-[120] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="absolute top-4 right-4 flex items-center gap-2">
+              {canEditAndSell && (
+                <button
+                  type="button"
+                  disabled={isDeletingPhoto}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingDeletePhotoIndex(safeIdx);
+                  }}
+                  aria-label={pickLocalized(lang, {
+                    fr: 'Supprimer la photo',
+                    ru: 'Удалить фото',
+                    hy: 'Հեռացնել լուսանկարը',
+                    ka: 'ფოტოს წაშლა',
+                  })}
+                  className="p-2 rounded-full bg-white/10 hover:bg-red-600/90 text-white transition cursor-pointer disabled:opacity-50"
+                >
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingDeletePhotoIndex(null);
+                  setIsPhotoLightboxOpen(false);
+                }}
+                aria-label={pickLocalized(lang, {
+                  fr: 'Fermer',
+                  ru: 'Закрыть',
+                  hy: 'Փակել',
+                  ka: 'დახურვა',
+                })}
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {lightboxPhotos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingDeletePhotoIndex(null);
+                    setActivePhotoIndex((prev) => (prev - 1 + lightboxPhotos.length) % lightboxPhotos.length);
+                  }}
+                  aria-label={pickLocalized(lang, {
+                    fr: 'Photo précédente',
+                    ru: 'Предыдущее фото',
+                    hy: 'Նախորդ լուսանկարը',
+                    ka: 'წინა ფოტო',
+                  })}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingDeletePhotoIndex(null);
+                    setActivePhotoIndex((prev) => (prev + 1) % lightboxPhotos.length);
+                  }}
+                  aria-label={pickLocalized(lang, {
+                    fr: 'Photo suivante',
+                    ru: 'Следующее фото',
+                    hy: 'Հաջորդ լուսանկարը',
+                    ka: 'შემდეგი ფოტო',
+                  })}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                >
+                  <ChevronRight className="w-6 h-6" />
+                </button>
+              </>
+            )}
+
+            <img
+              src={lightboxPhotos[safeIdx]}
+              alt={`${vehicle.make} ${vehicle.model} ${safeIdx + 1}`}
+              referrerPolicy="no-referrer"
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
+            />
+
+            {canEditAndSell && pendingDeletePhotoIndex === safeIdx ? (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 px-4 py-2 rounded-full bg-black/85 border border-white/20 text-white text-xs shadow-xl"
+              >
+                <span className="font-medium">
+                  {pickLocalized(lang, {
+                    fr: 'Supprimer cette photo ?',
+                    ru: 'Удалить это фото?',
+                    hy: 'Հեռացնե՞լ այս լուսանկարը։',
+                    ka: 'წავშალოთ ეს ფოტო?',
+                  })}
+                </span>
+                <button
+                  type="button"
+                  disabled={isDeletingPhoto}
+                  onClick={() => void handleDeleteVehiclePhoto(safeIdx)}
+                  className="px-3 py-1 rounded-full bg-red-600 hover:bg-red-700 font-bold text-white transition flex items-center gap-1 disabled:opacity-60 cursor-pointer"
+                >
+                  {isDeletingPhoto && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>
+                    {pickLocalized(lang, {
+                      fr: 'Supprimer',
+                      ru: 'Удалить',
+                      hy: 'Հեռացնել',
+                      ka: 'წაშლა',
+                    })}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingPhoto}
+                  onClick={() => setPendingDeletePhotoIndex(null)}
+                  className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 font-semibold text-white transition cursor-pointer"
+                >
+                  {pickLocalized(lang, {
+                    fr: 'Annuler',
+                    ru: 'Отмена',
+                    hy: 'Չեղարկել',
+                    ka: 'გაუქმება',
+                  })}
+                </button>
+              </div>
+            ) : lightboxPhotos.length > 1 ? (
+              <div className="absolute bottom-5 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/70 text-xs font-semibold text-white tabular-nums border border-white/15">
+                {safeIdx + 1} / {lightboxPhotos.length}
+              </div>
+            ) : null}
+          </div>
+        );
+      })()}
     </div>
   );
 };

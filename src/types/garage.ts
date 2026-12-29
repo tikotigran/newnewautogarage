@@ -274,6 +274,7 @@ export interface BuyerInfo {
   isCompany?: boolean;
   sellerProfileType?: AppUserProfileType;
   sellerProfileId?: string;
+  sellerOverride?: Partial<StatusProfileData>;
   siret?: string;
   sex?: 'M' | 'F' | '';
   birthDate?: string;      // Né(e) le ... for Cerfa 15776
@@ -332,6 +333,7 @@ export interface Vehicle {
   status: VehicleStatus;
   purchaseStatus?: VehiclePurchaseStatus;
   purchaseBasis?: VehiclePurchaseBasis;
+  excludedFromPoliceBook?: boolean;
   purchasePaymentMethod?: PurchasePaymentMethod;
   sellerProfileId?: string;
   photos: string[];
@@ -368,6 +370,7 @@ export interface Vehicle {
   completedRepairs?: string[];
   equipments?: string[];
   warrantyMonths?: number;
+  internalNotes?: string;
   isDemo?: boolean;
   createdAt: string;
   updatedAt: string;

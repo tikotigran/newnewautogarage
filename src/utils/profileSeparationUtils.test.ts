@@ -296,3 +296,97 @@ test('multi-profile CRUD supports multiple Business and Personal profiles withou
   assert.equal(afterDelete[0].isDefault, true);
 });
 
+test('resolveSellerProfileForVehicle applies buyerInfo.sellerOverride only when mode and profile match', () => {
+  const settings: GarageSettings = {
+    name: 'Auto Garage Pro',
+    siret: '11122233300011',
+    streetNumber: '1',
+    streetType: 'Rue',
+    streetName: 'du Garage',
+    postalCode: '69001',
+    city: 'Lyon',
+    phone: '0600000000',
+    email: 'pro@garage.fr',
+    defaultMarginPercent: 15,
+    taxRegime: 'micro',
+    businessProfiles: [
+      {
+        id: 'biz-1',
+        name: 'Auto Garage Pro',
+        siret: '11122233300011',
+        streetNumber: '1',
+        streetType: 'Rue',
+        streetName: 'du Garage',
+        postalCode: '69001',
+        city: 'Lyon',
+        phone: '0600000000',
+        email: 'pro@garage.fr',
+        isDefault: true,
+      },
+      {
+        id: 'biz-2',
+        name: 'Second Auto SAS',
+        siret: '44455566600022',
+        streetNumber: '10',
+        streetType: 'Avenue',
+        streetName: 'Jean Jaurès',
+        postalCode: '35000',
+        city: 'Rennes',
+        phone: '0611111111',
+        email: 'second@auto.fr',
+      },
+    ],
+  };
+
+  const soldVehicle = {
+    purchaseStatus: 'micro' as const,
+    sellerProfileId: 'biz-1',
+    buyerInfo: {
+      fullName: 'Buyer One',
+      address: '5 Rue Test',
+      salePrice: 5000,
+      saleDate: '2026-04-01',
+      sellerProfileType: 'micro_entrepreneur' as const,
+      sellerProfileId: 'biz-1',
+      sellerOverride: {
+        name: 'Auto Garage Corrigé',
+        streetNumber: '7',
+        streetExtension: 'bis',
+        streetType: 'Place',
+        streetName: 'de la Gare',
+        postalCode: '69002',
+        city: 'Villeurbanne',
+      },
+    },
+  };
+
+  const resolvedWithOverride = resolveSellerProfileForVehicle({
+    vehicle: soldVehicle,
+    garageSettings: settings,
+  });
+  assert.equal(resolvedWithOverride.profile.name, 'Auto Garage Corrigé');
+  assert.equal(resolvedWithOverride.profile.streetNumber, '7');
+  assert.equal(resolvedWithOverride.profile.streetExtension, 'bis');
+  assert.equal(resolvedWithOverride.profile.streetType, 'Place');
+  assert.equal(resolvedWithOverride.profile.streetName, 'de la Gare');
+  assert.equal(resolvedWithOverride.profile.postalCode, '69002');
+  assert.equal(resolvedWithOverride.profile.city, 'Villeurbanne');
+  assert.equal(resolvedWithOverride.profile.phone, '0600000000');
+
+  const resolvedDifferentProfile = resolveSellerProfileForVehicle({
+    vehicle: soldVehicle,
+    garageSettings: settings,
+    overrideProfileId: 'biz-2',
+  });
+  assert.equal(resolvedDifferentProfile.profile.name, 'Second Auto SAS');
+  assert.equal(resolvedDifferentProfile.profile.city, 'Rennes');
+
+  const resolvedDifferentMode = resolveSellerProfileForVehicle({
+    vehicle: soldVehicle,
+    garageSettings: settings,
+    overrideMode: 'particulier',
+  });
+  assert.notEqual(resolvedDifferentMode.profile.name, 'Auto Garage Corrigé');
+});
+
+

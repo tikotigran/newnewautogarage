@@ -4,6 +4,8 @@ import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro } from '../utils/finance';
 import {
   computeUnitTtcFromHt,
+  formatBillingLaborTotalLabel,
+  formatBillingNumber,
   normalizeBillingLineDesignation,
   resolveBillingEmitter,
 } from '../utils/billing';
@@ -24,7 +26,7 @@ function formatFrDate(dateStr?: string): string {
 }
 
 function formatFrNumber(num: number): string {
-  return Number(num || 0).toFixed(2).replace('.', ',');
+  return formatBillingNumber(num, 2);
 }
 
 export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
@@ -69,7 +71,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
   const nonSivHt = Math.max(0, billingDoc.totalHt - billingDoc.sivTotal);
   const effectiveVatPct =
     nonSivHt > 0 && billingDoc.totalTva > 0
-      ? ((billingDoc.totalTva / nonSivHt) * 100).toFixed(1).replace('.', ',')
+      ? formatBillingNumber((billingDoc.totalTva / nonSivHt) * 100, 1)
       : null;
 
   return (
@@ -97,12 +99,12 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
             <div className="text-base font-extrabold uppercase tracking-tight text-slate-900">
               {sellerName}
             </div>
-            {sellerStreet && <div className="text-[11px] text-slate-500">{sellerStreet}</div>}
-            {sellerCityLine && <div className="text-[11px] text-slate-500">{sellerCityLine}</div>}
-            {sellerPhone && <div className="text-[11px] text-slate-500">Tel : {sellerPhone}</div>}
-            {sellerEmail && <div className="text-[11px] text-slate-500">{sellerEmail}</div>}
+            {sellerStreet && <div className="text-[11px] text-slate-700">{sellerStreet}</div>}
+            {sellerCityLine && <div className="text-[11px] text-slate-700">{sellerCityLine}</div>}
+            {sellerPhone && <div className="text-[11px] text-slate-700">Tel : {sellerPhone}</div>}
+            {sellerEmail && <div className="text-[11px] text-slate-700">{sellerEmail}</div>}
             {sellerSiret && (
-              <div className="text-[11px] text-slate-500">SIRET : {sellerSiret}</div>
+              <div className="text-[11px] text-slate-700">SIRET : {sellerSiret}</div>
             )}
           </div>
         </div>
@@ -114,7 +116,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
           <div className="text-sm font-bold text-slate-900">
             N° <span className="font-mono">{displayNum}</span>
           </div>
-          <div className="text-xs font-medium text-slate-600">
+          <div className="text-xs font-medium text-slate-700">
             {formatFrDate(billingDoc.issueDate)}
           </div>
         </div>
@@ -123,36 +125,34 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
       {/* CLIENT & VEHICULE two side-by-side blocks */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 py-6">
         <div className="space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            CLIENT
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600" aria-hidden="true">
+            &nbsp;
           </div>
           <div className="text-sm font-extrabold uppercase text-slate-900">
             {billingDoc.clientName || 'Client'}
           </div>
           {billingDoc.clientAddress && (
-            <div className="text-[11px] text-slate-500">{billingDoc.clientAddress}</div>
+            <div className="text-[11px] text-slate-700">{billingDoc.clientAddress}</div>
           )}
           {clientCityLine && (
-            <div className="text-[11px] text-slate-500">{clientCityLine}</div>
+            <div className="text-[11px] text-slate-700">{clientCityLine}</div>
           )}
           {billingDoc.clientSiret && (
-            <div className="text-[11px] text-slate-500">SIRET : {billingDoc.clientSiret}</div>
+            <div className="text-[11px] text-slate-700">SIRET : {billingDoc.clientSiret}</div>
           )}
-          {(billingDoc.clientPhone || billingDoc.clientEmail) && (
-            <div className="text-[11px] text-slate-500">
-              {[billingDoc.clientPhone, billingDoc.clientEmail].filter(Boolean).join(' · ')}
-            </div>
+          {billingDoc.clientPhone && (
+            <div className="text-[11px] text-slate-700">{billingDoc.clientPhone}</div>
           )}
         </div>
 
         <div className="space-y-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
             VEHICULE
           </div>
           <div className="text-sm font-extrabold uppercase text-slate-900">
             {vehicleTitle}
           </div>
-          <div className="text-[11px] text-slate-500 space-y-0.5">
+          <div className="text-[11px] text-slate-700 space-y-0.5">
             {billingDoc.vehiclePlate && (
               <div>
                 Immat : <strong className="font-semibold text-slate-700">{billingDoc.vehiclePlate}</strong>
@@ -181,7 +181,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
           <thead>
             <tr className="bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">
               <th className="py-2.5 px-2">RÉF</th>
-              <th className="py-2.5 px-2">DÉSIGNATION</th>
+              <th className="py-2.5 px-2">DESCRIPTION</th>
               <th className="py-2.5 px-2 text-right">QTÉ</th>
               <th className="py-2.5 px-2 text-right">PU HT</th>
               <th className="py-2.5 px-2 text-right">PU TTC</th>
@@ -192,7 +192,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
           <tbody className="divide-y divide-slate-200 text-[11px]">
             {lines.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-5 text-center text-slate-400 italic">
+                <td colSpan={7} className="py-5 text-center text-slate-600 italic">
                   Aucune ligne enregistrée
                 </td>
               </tr>
@@ -202,25 +202,25 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
                 const displayDesc = normalizeBillingLineDesignation(line.designation);
                 return (
                   <tr key={line.id}>
-                    <td className="py-2.5 px-2 font-mono text-slate-500 whitespace-nowrap">
+                    <td className="py-2.5 px-2 font-mono text-slate-700 whitespace-nowrap">
                       {line.ref || ''}
                     </td>
-                    <td className="py-2.5 px-2 text-slate-800 font-medium min-w-[150px]">
+                    <td className="py-2.5 px-2 text-slate-900 font-medium min-w-[150px]">
                       {displayDesc}
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">
                       {formatFrNumber(line.qty)}
                     </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">
                       {formatFrNumber(line.unitPriceHt)}
                     </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">
                       {formatFrNumber(unitTtc)}
                     </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-800 font-medium whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-900 font-medium whitespace-nowrap">
                       {formatEuro(line.totalHt)}
                     </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums text-blue-600 font-bold whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-900 font-bold whitespace-nowrap">
                       {formatEuro(line.totalTtc)}
                     </td>
                   </tr>
@@ -234,54 +234,49 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
       {/* Bottom Right Totals */}
       <div className="flex justify-end pt-6">
         <div className="w-full max-w-xs space-y-1.5 text-xs">
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>Total pieces HT</span>
-            <span className="tabular-nums font-medium text-slate-800">
+            <span className="tabular-nums font-medium text-slate-900">
               {formatEuro(billingDoc.partsHt)}
             </span>
           </div>
-          <div className="flex justify-between text-slate-500">
-            <span>
-              Total MO HT
-              {billingDoc.laborHt > 0 && billingDoc.appliedLaborRateHt
-                ? ` (${billingDoc.appliedLaborRateHt}€/h)`
-                : ''}
-            </span>
-            <span className="tabular-nums font-medium text-slate-800">
+          <div className="flex justify-between text-slate-700">
+            <span>{formatBillingLaborTotalLabel(billingDoc)}</span>
+            <span className="tabular-nums font-medium text-slate-900">
               {formatEuro(billingDoc.laborHt)}
             </span>
           </div>
           {billingDoc.forfaitsHt > 0 && (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>Total forfaits HT</span>
-              <span className="tabular-nums font-medium text-slate-800">
+              <span className="tabular-nums font-medium text-slate-900">
                 {formatEuro(billingDoc.forfaitsHt)}
               </span>
             </div>
           )}
           {billingDoc.sivTotal > 0 && (
-            <div className="flex justify-between text-slate-500">
+            <div className="flex justify-between text-slate-700">
               <span>Taxe carte grise (0% TVA)</span>
-              <span className="tabular-nums font-medium text-slate-800">
+              <span className="tabular-nums font-medium text-slate-900">
                 {formatEuro(billingDoc.sivTotal)}
               </span>
             </div>
           )}
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>Total HT</span>
-            <span className="tabular-nums font-medium text-slate-800">
+            <span className="tabular-nums font-medium text-slate-900">
               {formatEuro(billingDoc.totalHt)}
             </span>
           </div>
-          <div className="flex justify-between text-slate-500">
+          <div className="flex justify-between text-slate-700">
             <span>TVA {effectiveVatPct ? `${effectiveVatPct}%` : '0,0%'}</span>
-            <span className="tabular-nums font-medium text-slate-800">
+            <span className="tabular-nums font-medium text-slate-900">
               {formatEuro(billingDoc.totalTva)}
             </span>
           </div>
           <div className="flex justify-between items-baseline pt-2.5 mt-1 border-t border-slate-900">
             <span className="text-sm font-extrabold text-slate-900">Total TTC</span>
-            <span className="text-base font-extrabold tabular-nums text-blue-600">
+            <span className="text-base font-extrabold tabular-nums text-slate-900">
               {formatEuro(billingDoc.totalTtc)}
             </span>
           </div>
@@ -291,10 +286,10 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
       {/* Notes & Signature */}
       {(billingDoc.notes || emitter.signatureDataUrl) && (
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-          <div className="text-[11px] text-slate-600">
+          <div className="text-[11px] text-slate-700">
             {billingDoc.notes && (
               <>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
                   NOTES
                 </div>
                 <p className="whitespace-pre-wrap">{billingDoc.notes}</p>
@@ -303,7 +298,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
           </div>
           {emitter.signatureDataUrl && (
             <div className="sm:text-right">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-1">
                 CACHET / SIGNATURE
               </div>
               <img
@@ -317,7 +312,7 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
       )}
 
       {/* Footer Legal Mention */}
-      <div className="mt-10 pt-4 border-t border-slate-200 text-center text-[10px] text-slate-400">
+      <div className="mt-10 pt-4 border-t border-slate-200 text-center text-[10px] text-slate-600">
         {[
           sellerName,
           sellerSiret ? `SIRET ${sellerSiret}` : '',

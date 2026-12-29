@@ -32,7 +32,11 @@ import {
   resolveCompanyVatNumber,
   searchFrenchCompanies,
 } from '../utils/frenchCompanyLookup';
-import { normalizeSplitAddressParts } from '../utils/cerfa15776';
+import {
+  CERFA_STREET_TYPES,
+  matchCanonicalStreetType,
+  normalizeSplitAddressParts,
+} from '../utils/cerfa15776';
 import { FORM_NO_AUTOFILL_PROPS, getNoAutofillProps } from '../utils/formAutofillUtils';
 import { DEFAULT_GARAGE_ID } from '../utils/garageUtils';
 import { pickLocalized } from '../utils/i18nUtils';
@@ -121,7 +125,19 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
   const [hasSearchedCompany, setHasSearchedCompany] = useState(false);
 
   // Common address & contacts
-  const [address, setAddress] = useState(editingClient?.address || '');
+  const initialSplitAddress = normalizeSplitAddressParts({
+    streetNumber: editingClient?.streetNumber,
+    streetExtension: editingClient?.streetExtension,
+    streetType: editingClient?.streetType,
+    streetName: editingClient?.streetName,
+    rawAddress: editingClient?.address,
+  });
+  const [streetNumber, setStreetNumber] = useState(initialSplitAddress.streetNumber);
+  const [streetExtension, setStreetExtension] = useState(initialSplitAddress.streetExtension);
+  const [streetType, setStreetType] = useState(
+    matchCanonicalStreetType(initialSplitAddress.streetType)
+  );
+  const [streetName, setStreetName] = useState(initialSplitAddress.streetName);
   const [postalCode, setPostalCode] = useState(editingClient?.postalCode || '');
   const [city, setCity] = useState(editingClient?.city || '');
   const [country, setCountry] = useState(editingClient?.country || 'France');
@@ -177,7 +193,17 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
     setRepLastName(editingClient?.repLastName || '');
     setRepFirstName(editingClient?.repFirstName || '');
     setRepRole(editingClient?.repRole || editingClient?.contactPerson || '');
-    setAddress(editingClient?.address || '');
+    const nextSplit = normalizeSplitAddressParts({
+      streetNumber: editingClient?.streetNumber,
+      streetExtension: editingClient?.streetExtension,
+      streetType: editingClient?.streetType,
+      streetName: editingClient?.streetName,
+      rawAddress: editingClient?.address,
+    });
+    setStreetNumber(nextSplit.streetNumber);
+    setStreetExtension(nextSplit.streetExtension);
+    setStreetType(matchCanonicalStreetType(nextSplit.streetType));
+    setStreetName(nextSplit.streetName);
     setPostalCode(editingClient?.postalCode || '');
     setCity(editingClient?.city || '');
     setCountry(editingClient?.country || 'France');
@@ -230,7 +256,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
     if (item.siret) setSiret(item.siret);
     const resolvedVat = resolveCompanyVatNumber(item);
     if (resolvedVat) setVatNumber(resolvedVat);
-    if (item.address) setAddress(item.address);
+    if (item.address) {
+      const apiSplit = normalizeSplitAddressParts({ rawAddress: item.address });
+      setStreetNumber(apiSplit.streetNumber);
+      setStreetExtension(apiSplit.streetExtension);
+      setStreetType(matchCanonicalStreetType(apiSplit.streetType));
+      setStreetName(apiSplit.streetName);
+    }
     if (item.postalCode) setPostalCode(item.postalCode);
     if (item.city) setCity(item.city);
     setCountry('France');
@@ -334,8 +366,20 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
     }
 
     const splitParts = normalizeSplitAddressParts({
-      rawAddress: address.trim(),
+      streetNumber: streetNumber.trim(),
+      streetExtension: streetExtension.trim(),
+      streetType: streetType.trim(),
+      streetName: streetName.trim(),
     });
+    const canonicalStreetType = matchCanonicalStreetType(splitParts.streetType);
+    const composedAddress = [
+      splitParts.streetNumber,
+      splitParts.streetExtension,
+      canonicalStreetType,
+      splitParts.streetName,
+    ]
+      .filter(Boolean)
+      .join(' ');
     const resolvedRepContact = [repFirstName.trim(), repLastName.trim()]
       .filter(Boolean)
       .join(' ');
@@ -367,13 +411,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
           contactPerson: clientType === 'company' ? resolvedRepContact : '',
           phone: phone.trim(),
           email: email.trim(),
-          address: address.trim(),
+          address: composedAddress,
           postalCode: postalCode.trim(),
           city: city.trim(),
           country: resolvedCountry,
           streetNumber: splitParts.streetNumber,
           streetExtension: splitParts.streetExtension,
-          streetType: splitParts.streetType,
+          streetType: canonicalStreetType,
           streetName: splitParts.streetName,
           notes: notes.trim(),
         };
@@ -412,13 +456,13 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
             clientType === 'company' ? resolvedRepContact || undefined : undefined,
           phone: phone.trim() || undefined,
           email: email.trim() || undefined,
-          address: address.trim() || undefined,
+          address: composedAddress || undefined,
           postalCode: postalCode.trim() || undefined,
           city: city.trim() || undefined,
           country: resolvedCountry,
           streetNumber: splitParts.streetNumber || undefined,
           streetExtension: splitParts.streetExtension || undefined,
-          streetType: splitParts.streetType || undefined,
+          streetType: canonicalStreetType || undefined,
           streetName: splitParts.streetName || undefined,
           notes: notes.trim() || undefined,
         });
@@ -1100,19 +1144,92 @@ export const ClientFormPage: React.FC<ClientFormPageProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1">
-                    {L('Adresse (rue)', 'Адрес (улица, дом)', 'Հասցե (փողոց)', 'მისამართი (ქუჩა)')}
-                  </label>
-                  <input
-                    type="text"
-                    data-testid="client-address-input"
-                    {...getNoAutofillProps('client-address', 'sensitive')}
-                    value={address}
-                    onChange={(e) => setAddress(e.target.value)}
-                    placeholder="14 bis Rue des Lilas"
-                    className="w-full px-3 py-2 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-                  />
+                <div className="sm:col-span-2 grid grid-cols-2 sm:grid-cols-12 gap-2.5 items-end">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor="client-street-number-input"
+                      className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1"
+                    >
+                      {L('N°', '№ дома', 'Տան №', '№')}
+                    </label>
+                    <input
+                      id="client-street-number-input"
+                      type="text"
+                      data-testid="client-street-number-input"
+                      {...getNoAutofillProps('client-street-number', 'sensitive')}
+                      value={streetNumber}
+                      onChange={(e) => setStreetNumber(e.target.value)}
+                      placeholder="14"
+                      className="w-full h-[38px] px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label
+                      htmlFor="client-street-extension-input"
+                      className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1"
+                    >
+                      {L('Extension', 'Корпус', 'Կցորդ', 'დამატ.')}
+                    </label>
+                    <input
+                      id="client-street-extension-input"
+                      type="text"
+                      data-testid="client-street-extension-input"
+                      {...getNoAutofillProps('client-street-extension', 'sensitive')}
+                      value={streetExtension}
+                      onChange={(e) => setStreetExtension(e.target.value)}
+                      placeholder="bis"
+                      className="w-full h-[38px] px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label
+                      htmlFor="client-street-type-select"
+                      className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1"
+                    >
+                      {L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
+                    </label>
+                    <ThemedSelect
+                      id="client-street-type-select"
+                      testId="client-street-type-select"
+                      ariaLabel={L('Type de voie', 'Тип улицы', 'Փողոցի տիպ', 'ქუჩის ტიპი')}
+                      value={streetType}
+                      onChange={setStreetType}
+                      options={[
+                        {
+                          value: '',
+                          label: L('— Choisir —', '— Выбрать —', '— Ընտրել —', '— არჩევა —'),
+                        },
+                        ...CERFA_STREET_TYPES.map((st) => ({ value: st, label: st })),
+                      ]}
+                      triggerClassName="w-full h-[38px] px-2.5 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs font-semibold text-[var(--foreground)]"
+                    />
+                  </div>
+
+                  <div className="col-span-2 sm:col-span-4">
+                    <label
+                      htmlFor="client-street-name-input"
+                      className="block text-xs font-bold text-[var(--secondary-foreground)] mb-1"
+                    >
+                      {L('Nom de la voie', 'Улица', 'Փողոցի անվանում', 'ქუჩის დასახელება')}
+                    </label>
+                    <input
+                      id="client-street-name-input"
+                      type="text"
+                      data-testid="client-address-input"
+                      {...getNoAutofillProps('client-street-name', 'sensitive')}
+                      value={streetName}
+                      onChange={(e) => setStreetName(e.target.value)}
+                      placeholder={L(
+                        'ex. des Lilas',
+                        'напр. Сиреневая',
+                        'օր.՝ Աբովյան',
+                        'მაგ. რუსთაველის'
+                      )}
+                      className="w-full h-[38px] px-3 rounded-xl bg-[var(--background)] border border-[var(--border)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
+                    />
+                  </div>
                 </div>
 
                 <div>

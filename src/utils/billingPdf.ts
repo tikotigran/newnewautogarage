@@ -4,6 +4,8 @@ import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro, formatDate } from './finance';
 import {
   computeUnitTtcFromHt,
+  formatBillingLaborTotalLabel,
+  formatBillingNumber,
   normalizeBillingLineDesignation,
   resolveBillingEmitter,
   toPdfSafeText,
@@ -45,7 +47,7 @@ function drawImageFit(
 }
 
 function fmtNum(n: number): string {
-  return Number(n || 0).toFixed(2).replace('.', ',');
+  return formatBillingNumber(n, 2);
 }
 
 function pdfSafe(text: string): string {
@@ -77,7 +79,7 @@ export function buildBillingDocumentPdfBlob(
 
   const accentBlue: [number, number, number] = [37, 99, 235];
   const darkInk: [number, number, number] = [15, 23, 42];
-  const mutedInk: [number, number, number] = [100, 116, 139];
+  const mutedInk: [number, number, number] = [51, 65, 85];
 
   const docTitle =
     billingDoc.type === 'facture'
@@ -167,8 +169,7 @@ export function buildBillingDocumentPdfBlob(
   const infoStartY = currentY;
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
-  doc.setTextColor(148, 163, 184);
-  doc.text('CLIENT', 16, infoStartY);
+  doc.setTextColor(71, 85, 105);
   doc.text('VEHICULE', 110, infoStartY);
 
   doc.setFont('helvetica', 'bold');
@@ -199,8 +200,8 @@ export function buildBillingDocumentPdfBlob(
     doc.text(pdfSafe(`SIRET : ${billingDoc.clientSiret}`), 16, cy, { maxWidth: 88 });
     cy += 4.2;
   }
-  if (billingDoc.clientPhone || billingDoc.clientEmail) {
-    doc.text(pdfSafe([billingDoc.clientPhone, billingDoc.clientEmail].filter(Boolean).join(' · ')), 16, cy, {
+  if (billingDoc.clientPhone) {
+    doc.text(pdfSafe(billingDoc.clientPhone), 16, cy, {
       maxWidth: 88,
     });
     cy += 4.2;
@@ -230,7 +231,7 @@ export function buildBillingDocumentPdfBlob(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.8);
     doc.text('RÉF', 18, y + 5);
-    doc.text('DÉSIGNATION', 36, y + 5);
+    doc.text('DESCRIPTION', 36, y + 5);
     doc.text('QTÉ', 112, y + 5, { align: 'right' });
     doc.text('PU HT', 130, y + 5, { align: 'right' });
     doc.text('PU TTC', 148, y + 5, { align: 'right' });
@@ -288,7 +289,7 @@ export function buildBillingDocumentPdfBlob(
       doc.text(formatEuroPdf(line.totalHt), 170, currentY + 5.2, { align: 'right' });
 
       doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...accentBlue);
+      doc.setTextColor(...darkInk);
       doc.text(formatEuroPdf(line.totalTtc), 192, currentY + 5.2, { align: 'right' });
 
       currentY += rowH;
@@ -314,10 +315,7 @@ export function buildBillingDocumentPdfBlob(
   currentY += 5.2;
 
   doc.setTextColor(...mutedInk);
-  const moRateLabel =
-    billingDoc.laborHt > 0 && billingDoc.appliedLaborRateHt
-      ? `Total MO HT (${billingDoc.appliedLaborRateHt}€/h)`
-      : 'Total MO HT';
+  const moRateLabel = formatBillingLaborTotalLabel(billingDoc);
   doc.text(moRateLabel, labelX, currentY);
   doc.setTextColor(...darkInk);
   doc.text(formatEuroPdf(billingDoc.laborHt), valX, currentY, { align: 'right' });
@@ -348,7 +346,7 @@ export function buildBillingDocumentPdfBlob(
   const nonSivHt = Math.max(0, billingDoc.totalHt - billingDoc.sivTotal);
   const vatPctLabel =
     nonSivHt > 0 && billingDoc.totalTva > 0
-      ? `TVA ${((billingDoc.totalTva / nonSivHt) * 100).toFixed(1).replace('.', ',')}%`
+      ? `TVA ${formatBillingNumber((billingDoc.totalTva / nonSivHt) * 100, 1)}%`
       : 'TVA 0,0%';
   doc.setTextColor(...mutedInk);
   doc.text(vatPctLabel, labelX, currentY);
@@ -364,7 +362,7 @@ export function buildBillingDocumentPdfBlob(
   doc.setFontSize(11);
   doc.setTextColor(...darkInk);
   doc.text('Total TTC', labelX, currentY);
-  doc.setTextColor(...accentBlue);
+  doc.setTextColor(...darkInk);
   doc.text(formatEuroPdf(billingDoc.totalTtc), valX, currentY, { align: 'right' });
   currentY += 10;
 
@@ -372,7 +370,7 @@ export function buildBillingDocumentPdfBlob(
   if (billingDoc.notes && currentY < 260) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
-    doc.setTextColor(148, 163, 184);
+    doc.setTextColor(71, 85, 105);
     doc.text('NOTES', 16, currentY);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
@@ -388,7 +386,7 @@ export function buildBillingDocumentPdfBlob(
   doc.line(16, 281, 194, 281);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.2);
-  doc.setTextColor(148, 163, 184);
+  doc.setTextColor(71, 85, 105);
   const footerLine = [
     sellerName,
     sellerSiret ? `SIRET ${sellerSiret}` : '',

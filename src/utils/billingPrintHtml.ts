@@ -3,6 +3,8 @@ import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro } from './finance';
 import {
   computeUnitTtcFromHt,
+  formatBillingLaborTotalLabel,
+  formatBillingNumber,
   normalizeBillingLineDesignation,
   resolveBillingEmitter,
 } from './billing';
@@ -24,7 +26,7 @@ function formatFrDate(dateStr?: string): string {
 }
 
 function formatFrNumber(num: number): string {
-  return Number(num || 0).toFixed(2).replace('.', ',');
+  return formatBillingNumber(num, 2);
 }
 
 function formatMileagePlain(mileage: number): string {
@@ -78,7 +80,7 @@ export function buildBillingPrintHtml(
   const nonSivHt = Math.max(0, billingDoc.totalHt - billingDoc.sivTotal);
   const effectiveVatPct =
     nonSivHt > 0 && billingDoc.totalTva > 0
-      ? ((billingDoc.totalTva / nonSivHt) * 100).toFixed(1).replace('.', ',')
+      ? formatBillingNumber((billingDoc.totalTva / nonSivHt) * 100, 1)
       : '0,0';
 
   const logoHtml = isSafeImageDataUrl(emitter.logoDataUrl)
@@ -200,11 +202,11 @@ export function buildBillingPrintHtml(
       margin-bottom: 8px;
     }
     .seller-name { font-size: 16px; font-weight: 800; text-transform: uppercase; color: #0f172a; margin-bottom: 3px; }
-    .muted-line { font-size: 11px; color: #64748b; }
+    .muted-line { font-size: 11px; color: #334155; }
     .doc-meta { text-align: right; flex-shrink: 0; }
     .doc-title { font-size: 20px; font-weight: 800; text-transform: uppercase; color: #2563eb; }
     .doc-num { font-size: 14px; font-weight: 700; color: #0f172a; margin-top: 4px; }
-    .doc-date { font-size: 12px; color: #475569; margin-top: 2px; }
+    .doc-date { font-size: 12px; color: #334155; margin-top: 2px; }
     .parties {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -216,7 +218,7 @@ export function buildBillingPrintHtml(
       font-weight: 700;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #94a3b8;
+      color: #475569;
       margin-bottom: 4px;
     }
     .party-title { font-size: 14px; font-weight: 800; text-transform: uppercase; color: #0f172a; margin-bottom: 3px; }
@@ -234,16 +236,17 @@ export function buildBillingPrintHtml(
     th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     tbody tr { border-bottom: 1px solid #e2e8f0; }
     td { padding: 9px 7px; font-size: 11px; vertical-align: middle; }
-    td.col-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #64748b; white-space: nowrap; }
-    td.col-desc { color: #1e293b; font-weight: 500; }
-    td.muted { color: #64748b; }
-    td.strong { font-weight: 600; color: #1e293b; }
-    td.ttc { font-weight: 700; color: #2563eb; }
-    .empty-row { text-align: center; color: #94a3b8; font-style: italic; padding: 18px; }
+    td.num { color: #334155; }
+    td.col-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #334155; white-space: nowrap; }
+    td.col-desc { color: #0f172a; font-weight: 500; }
+    td.muted { color: #334155; }
+    td.strong { font-weight: 600; color: #0f172a; }
+    td.ttc { font-weight: 700; color: #0f172a; }
+    .empty-row { text-align: center; color: #475569; font-style: italic; padding: 18px; }
     .totals-wrap { display: flex; justify-content: flex-end; padding-top: 22px; }
     .totals { width: 100%; max-width: 290px; }
-    .tot-row { display: flex; justify-content: space-between; font-size: 12px; color: #64748b; margin-bottom: 5px; }
-    .tot-row span:last-child { color: #1e293b; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .tot-row { display: flex; justify-content: space-between; font-size: 12px; color: #334155; margin-bottom: 5px; }
+    .tot-row span:last-child { color: #0f172a; font-weight: 600; font-variant-numeric: tabular-nums; }
     .tot-final {
       display: flex;
       justify-content: space-between;
@@ -255,9 +258,9 @@ export function buildBillingPrintHtml(
       font-weight: 800;
       color: #0f172a;
     }
-    .tot-final span:last-child { font-size: 16px; color: #2563eb; font-variant-numeric: tabular-nums; }
+    .tot-final span:last-child { font-size: 16px; color: #0f172a; font-variant-numeric: tabular-nums; }
     .extra-row { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; margin-top: 20px; }
-    .notes-box { font-size: 11px; color: #475569; white-space: pre-wrap; max-width: 480px; }
+    .notes-box { font-size: 11px; color: #334155; white-space: pre-wrap; max-width: 480px; }
     .sig-box { text-align: right; margin-left: auto; }
     .sig-img { max-height: 56px; object-fit: contain; }
     .footer {
@@ -266,7 +269,7 @@ export function buildBillingPrintHtml(
       border-top: 1px solid #e2e8f0;
       text-align: center;
       font-size: 10px;
-      color: #94a3b8;
+      color: #475569;
     }
     @media print {
       body { background: #ffffff; padding: 0; }
@@ -310,18 +313,12 @@ export function buildBillingPrintHtml(
 
     <div class="parties">
       <div>
-        <div class="section-label">CLIENT</div>
+        <div class="section-label" aria-hidden="true">&nbsp;</div>
         <div class="party-title">${escapeHtml(billingDoc.clientName || 'Client')}</div>
         ${billingDoc.clientAddress ? `<div class="muted-line">${escapeHtml(billingDoc.clientAddress)}</div>` : ''}
         ${clientCityLine ? `<div class="muted-line">${escapeHtml(clientCityLine)}</div>` : ''}
         ${billingDoc.clientSiret ? `<div class="muted-line">SIRET : ${escapeHtml(billingDoc.clientSiret)}</div>` : ''}
-        ${
-          billingDoc.clientPhone || billingDoc.clientEmail
-            ? `<div class="muted-line">${escapeHtml(
-                [billingDoc.clientPhone, billingDoc.clientEmail].filter(Boolean).join(' · ')
-              )}</div>`
-            : ''
-        }
+        ${billingDoc.clientPhone ? `<div class="muted-line">${escapeHtml(billingDoc.clientPhone)}</div>` : ''}
       </div>
       <div>
         <div class="section-label">VEHICULE</div>
@@ -336,7 +333,7 @@ export function buildBillingPrintHtml(
       <thead>
         <tr>
           <th>RÉF</th>
-          <th>DÉSIGNATION</th>
+          <th>DESCRIPTION</th>
           <th class="num">QTÉ</th>
           <th class="num">PU HT</th>
           <th class="num">PU TTC</th>
@@ -352,11 +349,7 @@ export function buildBillingPrintHtml(
     <div class="totals-wrap">
       <div class="totals">
         <div class="tot-row"><span>Total pieces HT</span><span>${escapeHtml(formatEuro(billingDoc.partsHt))}</span></div>
-        <div class="tot-row"><span>Total MO HT${
-          billingDoc.laborHt > 0 && billingDoc.appliedLaborRateHt
-            ? ` (${escapeHtml(String(billingDoc.appliedLaborRateHt))}€/h)`
-            : ''
-        }</span><span>${escapeHtml(formatEuro(billingDoc.laborHt))}</span></div>
+        <div class="tot-row"><span>${escapeHtml(formatBillingLaborTotalLabel(billingDoc))}</span><span>${escapeHtml(formatEuro(billingDoc.laborHt))}</span></div>
         ${
           billingDoc.forfaitsHt > 0
             ? `<div class="tot-row"><span>Total forfaits HT</span><span>${escapeHtml(formatEuro(billingDoc.forfaitsHt))}</span></div>`

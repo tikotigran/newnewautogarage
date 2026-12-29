@@ -708,7 +708,7 @@ export function buildPoliceBookEntries(params: {
   for (const v of vehicles) {
     if (resolveVehiclePurchaseBasis(v, profileType) === 'private') {
       privateVehicles.push(v);
-    } else {
+    } else if (v.excludedFromPoliceBook !== true) {
       companyVehicles.push(v);
     }
   }

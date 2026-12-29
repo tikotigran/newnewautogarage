@@ -399,3 +399,32 @@ test('sanitizePhoneForTel and buildClientGoogleMapsUrl format tel links and Goog
   assert.equal(buildClientGoogleMapsUrl(onlyCountry), '');
 });
 
+test('mapClientToBuyerFields preserves saved streetType and falls back to canonicalized parsing for legacy clients', () => {
+  const savedClient = makeClient({
+    streetNumber: '22',
+    streetExtension: 'ter',
+    streetType: 'Boulevard',
+    streetName: 'Gambetta',
+    address: '22 ter Boulevard Gambetta',
+  });
+  const mappedSaved = mapClientToBuyerFields(savedClient);
+  assert.equal(mappedSaved.streetNumber, '22');
+  assert.equal(mappedSaved.streetExtension, 'ter');
+  assert.equal(mappedSaved.streetType, 'Boulevard');
+  assert.equal(mappedSaved.streetName, 'Gambetta');
+
+  const legacyClientLower = makeClient({
+    streetNumber: undefined,
+    streetExtension: undefined,
+    streetType: undefined,
+    streetName: undefined,
+    address: '9 bis allee des Chênes',
+  });
+  const mappedLegacy = mapClientToBuyerFields(legacyClientLower);
+  assert.equal(mappedLegacy.streetNumber, '9');
+  assert.equal(mappedLegacy.streetExtension, 'bis');
+  assert.equal(mappedLegacy.streetType, 'Allée');
+  assert.equal(mappedLegacy.streetName, 'des Chênes');
+});
+
+
