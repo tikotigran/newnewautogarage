@@ -1,7 +1,11 @@
 import { BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro } from './finance';
-import { computeUnitTtcFromHt, resolveBillingEmitter } from './billing';
+import {
+  computeUnitTtcFromHt,
+  normalizeBillingLineDesignation,
+  resolveBillingEmitter,
+} from './billing';
 
 function escapeHtml(value: string): string {
   return value
@@ -25,23 +29,6 @@ function formatFrNumber(num: number): string {
 
 function formatMileagePlain(mileage: number): string {
   return String(Math.round(Number(mileage) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-}
-
-function getLineTypeMeta(type: BillingDocument['lines'][number]['type']): {
-  label: string;
-  color: string;
-} {
-  switch (type) {
-    case 'labor':
-      return { label: 'MO', color: '#2563eb' };
-    case 'forfait':
-      return { label: 'FORFAIT', color: '#7c3aed' };
-    case 'tax_siv':
-      return { label: 'TAXE CG', color: '#d97706' };
-    case 'piece':
-    default:
-      return { label: 'PIECE', color: '#059669' };
-  }
 }
 
 function isSafeImageDataUrl(dataUrl?: string): boolean {
@@ -100,20 +87,18 @@ export function buildBillingPrintHtml(
 
   const rowsHtml =
     lines.length === 0
-      ? `<tr><td colspan="9" class="empty-row">Aucune ligne enregistrée</td></tr>`
+      ? `<tr><td colspan="7" class="empty-row">Aucune ligne enregistrée</td></tr>`
       : lines
           .map((line) => {
-            const meta = getLineTypeMeta(line.type);
             const unitTtc = computeUnitTtcFromHt(line.unitPriceHt, line.vatRate);
+            const displayDesc = normalizeBillingLineDesignation(line.designation);
             return `
               <tr>
-                <td class="col-type" style="color:${meta.color}">${escapeHtml(meta.label)}</td>
                 <td class="col-ref">${escapeHtml(line.ref || '')}</td>
-                <td class="col-desc">${escapeHtml(line.designation || 'Prestation')}</td>
+                <td class="col-desc">${escapeHtml(displayDesc)}</td>
                 <td class="num">${escapeHtml(formatFrNumber(line.qty))}</td>
                 <td class="num">${escapeHtml(formatFrNumber(line.unitPriceHt))}</td>
                 <td class="num">${escapeHtml(formatFrNumber(unitTtc))}</td>
-                <td class="num muted">${line.discountPercent > 0 ? `${escapeHtml(String(line.discountPercent))}%` : '0%'}</td>
                 <td class="num strong">${escapeHtml(formatEuro(line.totalHt))}</td>
                 <td class="num ttc">${escapeHtml(formatEuro(line.totalTtc))}</td>
               </tr>
@@ -249,7 +234,6 @@ export function buildBillingPrintHtml(
     th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     tbody tr { border-bottom: 1px solid #e2e8f0; }
     td { padding: 9px 7px; font-size: 11px; vertical-align: middle; }
-    td.col-type { font-size: 10px; font-weight: 700; text-transform: uppercase; white-space: nowrap; }
     td.col-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #64748b; white-space: nowrap; }
     td.col-desc { color: #1e293b; font-weight: 500; }
     td.muted { color: #64748b; }
@@ -315,18 +299,7 @@ export function buildBillingPrintHtml(
         ${sellerCityLine ? `<div class="muted-line">${escapeHtml(sellerCityLine)}</div>` : ''}
         ${sellerPhone ? `<div class="muted-line">Tel : ${escapeHtml(sellerPhone)}</div>` : ''}
         ${sellerEmail ? `<div class="muted-line">${escapeHtml(sellerEmail)}</div>` : ''}
-        ${
-          sellerSiret || sellerVat
-            ? `<div class="muted-line">${escapeHtml(
-                [
-                  sellerSiret ? `SIRET : ${sellerSiret}` : '',
-                  sellerVat ? `TVA : ${sellerVat}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-              )}</div>`
-            : ''
-        }
+        ${sellerSiret ? `<div class="muted-line">${escapeHtml(`SIRET : ${sellerSiret}`)}</div>` : ''}
       </div>
       <div class="doc-meta">
         <div class="doc-title">${escapeHtml(docHeading)}</div>
@@ -362,13 +335,11 @@ export function buildBillingPrintHtml(
     <table>
       <thead>
         <tr>
-          <th>TYPE</th>
           <th>RÉF</th>
           <th>DÉSIGNATION</th>
           <th class="num">QTÉ</th>
           <th class="num">PU HT</th>
           <th class="num">PU TTC</th>
-          <th class="num">REM%</th>
           <th class="num">TOTAL HT</th>
           <th class="num">TOTAL TTC</th>
         </tr>

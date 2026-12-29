@@ -35,19 +35,23 @@ service cloud.firestore {
     }
 
     function optStr(d, k, m) {
-      return d.get(k, '') is string && d.get(k, '').size() <= m;
+      let v = d.get(k, '');
+      return v is string && v.size() <= m;
     }
 
     function reqStr(d, k, m) {
-      return d.get(k, '') is string && d.get(k, '').size() > 0 && d.get(k, '').size() <= m;
+      let v = d.get(k, '');
+      return v is string && v.size() > 0 && v.size() <= m;
     }
 
     function optNum(d, k, min) {
-      return d.get(k, min) is number && d.get(k, min) >= min;
+      let v = d.get(k, min);
+      return v is number && v >= min;
     }
 
     function optNumRange(d, k, min, max) {
-      return d.get(k, min) is number && d.get(k, min) >= min && d.get(k, min) <= max;
+      let v = d.get(k, min);
+      return v is number && v >= min && v <= max;
     }
 
     function optBool(d, k) {
@@ -790,10 +794,11 @@ service cloud.firestore {
 
     match /billing_documents/{documentId} {
       function isValidBillingDocument(data) {
-        return data.userId is string &&
+        return data.size() <= 60 &&
+               data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
                data.type in ['devis', 'facture', 'odr'] &&
                data.status in ['draft', 'sent', 'accepted', 'refused', 'converted', 'signed', 'issued', 'pending', 'paid'] &&
-               reqStr(data, 'issueDate', 30) &&
+               data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 30 &&
                data.clientType in ['individual', 'company'] &&
                data.clientName is string && data.clientName.size() <= 160 &&
                data.lines is list && data.lines.size() <= 100 &&
@@ -804,69 +809,32 @@ service cloud.firestore {
                data.totalHt is number && data.totalHt >= 0 &&
                data.totalTva is number && data.totalTva >= 0 &&
                data.totalTtc is number && data.totalTtc >= 0 &&
-               optStr(data, 'garageId', 128) &&
-               optStr(data, 'emitterGarageId', 128) &&
-               optStr(data, 'emitterProfileId', 128) &&
-               (!('emitterSnapshot' in data) || (
-                 data.emitterSnapshot is map &&
-                 optStr(data.emitterSnapshot, 'garageId', 128) &&
-                 optStr(data.emitterSnapshot, 'profileId', 128) &&
-                 optStr(data.emitterSnapshot, 'name', 160) &&
-                 optStr(data.emitterSnapshot, 'street', 240) &&
-                 optStr(data.emitterSnapshot, 'postalCode', 20) &&
-                 optStr(data.emitterSnapshot, 'city', 100) &&
-                 optStr(data.emitterSnapshot, 'country', 80) &&
-                 optStr(data.emitterSnapshot, 'phone', 40) &&
-                 optStr(data.emitterSnapshot, 'email', 160) &&
-                 optStr(data.emitterSnapshot, 'siret', 40) &&
-                 optStr(data.emitterSnapshot, 'vatNumber', 60) &&
-                 optStr(data.emitterSnapshot, 'tvaMention', 200)
-               )) &&
-               optStr(data, 'docNumber', 40) &&
-               optStr(data, 'dueDate', 30) &&
-               optStr(data, 'vehicleId', 128) &&
-               optStr(data, 'vehicleLabel', 160) &&
-               optStr(data, 'vehicleMake', 80) &&
-               optStr(data, 'vehicleModel', 80) &&
-               optStr(data, 'vehiclePlate', 30) &&
-               optStr(data, 'vehicleVin', 40) &&
-               optNum(data, 'vehicleMileage', 0) &&
-               optStr(data, 'clientId', 128) &&
-               optStr(data, 'clientLastName', 80) &&
-               optStr(data, 'clientFirstName', 80) &&
-               optStr(data, 'clientCompanyName', 140) &&
-               optStr(data, 'clientSiret', 30) &&
-               optStr(data, 'clientPhone', 40) &&
-               optStr(data, 'clientEmail', 160) &&
-               optStr(data, 'clientAddress', 240) &&
-               optStr(data, 'clientPostalCode', 20) &&
-               optStr(data, 'clientCity', 100) &&
-               optStr(data, 'clientCountry', 80) &&
+               (!('emitterSnapshot' in data) || (data.emitterSnapshot is map && data.emitterSnapshot.size() <= 16)) &&
+               (!('vehicleMileage' in data) || (data.vehicleMileage is number && data.vehicleMileage >= 0)) &&
+               (!('appliedLaborRateHt' in data) || (data.appliedLaborRateHt is number && data.appliedLaborRateHt >= 0)) &&
                (!('selectedLaborTier' in data) || data.selectedLaborTier in ['T1', 'T2', 'T3']) &&
-               optNum(data, 'appliedLaborRateHt', 0) &&
                (!('paymentMethod' in data) || data.paymentMethod in ['bank_transfer', 'card', 'cash', 'check', 'financing', 'other', '']) &&
-               optStr(data, 'paymentReference', 120) &&
                (!('paymentStatus' in data) || data.paymentStatus in ['unpaid', 'partial', 'paid']) &&
-               optStr(data, 'notes', 2000) &&
-               optStr(data, 'convertedFromId', 128) &&
-               optStr(data, 'convertedFromNumber', 40) &&
-               optStr(data, 'convertedToId', 128) &&
-               optStr(data, 'convertedToNumber', 40) &&
-               optBool(data, 'isDemo');
+               (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+               (!('isDemo' in data) || data.isDemo is bool);
       }
 
       allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isActiveFinanceEmployeeOf(resource.data.userId));
-      allow create, update: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming()) && (
-        resource == null || incoming().userId == existing().userId
-      ) && (
+      allow create: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming()) && (
+        isSuperAdmin() ||
         incoming().userId == request.auth.uid ||
-        (isActiveFinanceEmployeeOf(incoming().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-        isSuperAdmin()
+        (isActiveFinanceEmployeeOf(incoming().userId) && empDoc().get('permissions', {}).get('canCreateDocsAndWarranty', false) == true)
+      );
+      allow update: if isSignedIn() && isValidId(documentId) && isValidBillingDocument(incoming()) &&
+        incoming().userId == existing().userId && (
+        isSuperAdmin() ||
+        incoming().userId == request.auth.uid ||
+        (isActiveFinanceEmployeeOf(incoming().userId) && empDoc().get('permissions', {}).get('canCreateDocsAndWarranty', false) == true)
       );
       allow delete: if isSignedIn() && isValidId(documentId) && (
+        isSuperAdmin() ||
         existing().userId == request.auth.uid ||
-        (isActiveFinanceEmployeeOf(existing().userId) && employeePermissions().canCreateDocsAndWarranty == true) ||
-        isSuperAdmin()
+        (isActiveFinanceEmployeeOf(existing().userId) && empDoc().get('permissions', {}).get('canCreateDocsAndWarranty', false) == true)
       );
     }
 

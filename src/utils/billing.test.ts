@@ -15,9 +15,11 @@ import {
   filterBillingDocuments,
   filterCatalogItems,
   generateNextBillingNumber,
+  normalizeBillingLineDesignation,
   parseBillingDecimal,
   resolveBillingEmitter,
   resolveBillingEmitterForVehicle,
+  toPdfSafeText,
 } from './billing';
 import { buildBillingPrintHtml } from './billingPrintHtml';
 import { buildBillingDocumentPdfBlob } from './billingPdf';
@@ -365,7 +367,7 @@ test('filterCatalogItems filters by type and search term', () => {
   assert.equal(filterCatalogItems(items, { searchQuery: 'liquide' }).length, 1);
 });
 
-test('buildBillingPrintHtml renders clean 9-column A4 HTML, escapes unsafe text, and includes auto-print', () => {
+test('buildBillingPrintHtml renders clean 7-column A4 HTML without TYPE/REM% or top TVA, escapes unsafe text, and includes auto-print', () => {
   const doc: BillingDocument = {
     id: 'f_print_1',
     userId: 'u1',
@@ -385,7 +387,7 @@ test('buildBillingPrintHtml renders clean 9-column A4 HTML, escapes unsafe text,
         id: 'l1',
         type: 'labor',
         ref: 'MO-T3',
-        designation: 'Intervention mécanique (T3)',
+        designation: 'Работы сервиса (T1)',
         qty: 1.5,
         unitPriceHt: 85,
         vatRate: 20,
@@ -403,19 +405,39 @@ test('buildBillingPrintHtml renders clean 9-column A4 HTML, escapes unsafe text,
     updatedAt: '2026-12-04T10:00:00Z',
   };
 
-  const html = buildBillingPrintHtml(doc);
+  const settingsWithVat: GarageSettings = {
+    ...DEFAULT_GARAGE_SETTINGS,
+    siret: '952 929 768 00010',
+    vatNumber: 'FR78952929768',
+  };
+  const html = buildBillingPrintHtml(doc, settingsWithVat);
   assert.ok(html.includes('FACTURE'));
   assert.ok(html.includes('N° 20260015'));
   assert.ok(html.includes('Jean &lt;script&gt;alert(1)&lt;/script&gt; Dupont'));
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.ok(html.includes('209 000'));
   assert.ok(html.includes('<th class="num">PU TTC</th>'));
-  assert.ok(html.includes('<th class="num">REM%</th>'));
+  assert.ok(!html.includes('<th>TYPE</th>'));
+  assert.ok(!html.includes('<th class="num">REM%</th>'));
+  assert.ok(!html.includes('TVA : FR78952929768'));
+  assert.ok(html.includes('SIRET : 952 929 768 00010'));
+  assert.ok(html.includes("Main d&#39;oeuvre atelier (T1)"));
+  assert.ok(!html.includes('Работы сервиса'));
   assert.ok(!html.includes('TEMPS'));
   assert.ok(html.includes('1,50'));
   assert.ok(html.includes('102,00'));
   assert.ok(html.includes('window.print()'));
   assert.ok(html.includes('@media print'));
+});
+
+test('normalizeBillingLineDesignation and toPdfSafeText prevent mojibake in PDF output', () => {
+  assert.equal(normalizeBillingLineDesignation('Работы сервиса (T1)'), "Main d'oeuvre atelier (T1)");
+  assert.equal(normalizeBillingLineDesignation('Main d’œuvre atelier (T2)'), "Main d'oeuvre atelier (T2)");
+  assert.equal(normalizeBillingLineDesignation('Արհեստանոցային աշխատանք (T3)'), "Main d'oeuvre atelier (T3)");
+  assert.equal(normalizeBillingLineDesignation('Filtre à huile'), 'Filtre à huile');
+  assert.equal(normalizeBillingLineDesignation(''), 'Prestation');
+  assert.equal(toPdfSafeText('Работы сервиса (T1)'), 'Raboty servisa (T1)');
+  assert.equal(toPdfSafeText('Main d’œuvre'), "Main d'oeuvre");
 });
 
 test('resolveBillingEmitter uses default/selected business profile, skips empty proProfile strings, and isolates per-document emitterGarageId', () => {

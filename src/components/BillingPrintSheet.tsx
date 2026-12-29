@@ -2,7 +2,11 @@ import React from 'react';
 import { BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro } from '../utils/finance';
-import { computeUnitTtcFromHt, resolveBillingEmitter } from '../utils/billing';
+import {
+  computeUnitTtcFromHt,
+  normalizeBillingLineDesignation,
+  resolveBillingEmitter,
+} from '../utils/billing';
 
 interface BillingPrintSheetProps {
   billingDoc: BillingDocument;
@@ -21,23 +25,6 @@ function formatFrDate(dateStr?: string): string {
 
 function formatFrNumber(num: number): string {
   return Number(num || 0).toFixed(2).replace('.', ',');
-}
-
-function getLineTypeDisplay(type: BillingDocument['lines'][number]['type']): {
-  label: string;
-  colorClass: string;
-} {
-  switch (type) {
-    case 'labor':
-      return { label: 'MO', colorClass: 'text-blue-600' };
-    case 'forfait':
-      return { label: 'FORFAIT', colorClass: 'text-violet-600' };
-    case 'tax_siv':
-      return { label: 'TAXE CG', colorClass: 'text-amber-600' };
-    case 'piece':
-    default:
-      return { label: 'PIECE', colorClass: 'text-emerald-600' };
-  }
 }
 
 export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
@@ -114,15 +101,8 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
             {sellerCityLine && <div className="text-[11px] text-slate-500">{sellerCityLine}</div>}
             {sellerPhone && <div className="text-[11px] text-slate-500">Tel : {sellerPhone}</div>}
             {sellerEmail && <div className="text-[11px] text-slate-500">{sellerEmail}</div>}
-            {(sellerSiret || sellerVat) && (
-              <div className="text-[11px] text-slate-500">
-                {[
-                  sellerSiret ? `SIRET : ${sellerSiret}` : '',
-                  sellerVat ? `TVA : ${sellerVat}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>
+            {sellerSiret && (
+              <div className="text-[11px] text-slate-500">SIRET : {sellerSiret}</div>
             )}
           </div>
         </div>
@@ -200,13 +180,11 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="bg-slate-900 text-white text-[10px] font-bold uppercase tracking-wider whitespace-nowrap">
-              <th className="py-2.5 px-2">TYPE</th>
               <th className="py-2.5 px-2">RÉF</th>
               <th className="py-2.5 px-2">DÉSIGNATION</th>
               <th className="py-2.5 px-2 text-right">QTÉ</th>
               <th className="py-2.5 px-2 text-right">PU HT</th>
               <th className="py-2.5 px-2 text-right">PU TTC</th>
-              <th className="py-2.5 px-2 text-right">REM%</th>
               <th className="py-2.5 px-2 text-right">TOTAL HT</th>
               <th className="py-2.5 px-2 text-right">TOTAL TTC</th>
             </tr>
@@ -214,24 +192,21 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
           <tbody className="divide-y divide-slate-200 text-[11px]">
             {lines.length === 0 ? (
               <tr>
-                <td colSpan={9} className="py-5 text-center text-slate-400 italic">
+                <td colSpan={7} className="py-5 text-center text-slate-400 italic">
                   Aucune ligne enregistrée
                 </td>
               </tr>
             ) : (
               lines.map((line) => {
-                const badge = getLineTypeDisplay(line.type);
                 const unitTtc = computeUnitTtcFromHt(line.unitPriceHt, line.vatRate);
+                const displayDesc = normalizeBillingLineDesignation(line.designation);
                 return (
                   <tr key={line.id}>
-                    <td className={`py-2.5 px-2 font-bold uppercase text-[10px] whitespace-nowrap ${badge.colorClass}`}>
-                      {badge.label}
-                    </td>
                     <td className="py-2.5 px-2 font-mono text-slate-500 whitespace-nowrap">
                       {line.ref || ''}
                     </td>
                     <td className="py-2.5 px-2 text-slate-800 font-medium min-w-[150px]">
-                      {line.designation || 'Prestation'}
+                      {displayDesc}
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums text-slate-700 whitespace-nowrap">
                       {formatFrNumber(line.qty)}
@@ -241,9 +216,6 @@ export const BillingPrintSheet: React.FC<BillingPrintSheetProps> = ({
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums text-slate-600 whitespace-nowrap">
                       {formatFrNumber(unitTtc)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums text-slate-500 whitespace-nowrap">
-                      {line.discountPercent > 0 ? `${line.discountPercent}%` : '0%'}
                     </td>
                     <td className="py-2.5 px-2 text-right tabular-nums text-slate-800 font-medium whitespace-nowrap">
                       {formatEuro(line.totalHt)}

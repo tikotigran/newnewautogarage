@@ -2,7 +2,12 @@ import jsPDF from 'jspdf';
 import { BillingDocument, GarageSettings, GarageWorkspace } from '../types/garage';
 import { DEFAULT_GARAGE_SETTINGS } from '../services/garageService';
 import { formatEuro, formatDate } from './finance';
-import { computeUnitTtcFromHt, resolveBillingEmitter } from './billing';
+import {
+  computeUnitTtcFromHt,
+  normalizeBillingLineDesignation,
+  resolveBillingEmitter,
+  toPdfSafeText,
+} from './billing';
 
 function detectImageKind(dataUrl?: string): 'png' | 'jpg' | null {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
@@ -44,7 +49,7 @@ function fmtNum(n: number): string {
 }
 
 function pdfSafe(text: string): string {
-  return text.replace(/[\u202f\u00a0]/g, ' ');
+  return toPdfSafeText(text);
 }
 
 function formatEuroPdf(amount: number): string {
@@ -125,36 +130,30 @@ export function buildBillingDocumentPdfBlob(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(...darkInk);
-  doc.text(sellerName.toUpperCase(), 16, leftY, { maxWidth: 110 });
+  doc.text(pdfSafe(sellerName.toUpperCase()), 16, leftY, { maxWidth: 110 });
   leftY += 5;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);
   doc.setTextColor(...mutedInk);
   if (sellerStreet) {
-    doc.text(sellerStreet, 16, leftY, { maxWidth: 110 });
+    doc.text(pdfSafe(sellerStreet), 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
   if (sellerCity) {
-    doc.text(sellerCity, 16, leftY, { maxWidth: 110 });
+    doc.text(pdfSafe(sellerCity), 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
   if (sellerPhone) {
-    doc.text(`Tel : ${sellerPhone}`, 16, leftY, { maxWidth: 110 });
+    doc.text(pdfSafe(`Tel : ${sellerPhone}`), 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
   if (sellerEmail) {
-    doc.text(sellerEmail, 16, leftY, { maxWidth: 110 });
+    doc.text(pdfSafe(sellerEmail), 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
-  if (sellerSiret || sellerVat) {
-    const fiscalLine = [
-      sellerSiret ? `SIRET : ${sellerSiret}` : '',
-      sellerVat ? `TVA : ${sellerVat}` : '',
-    ]
-      .filter(Boolean)
-      .join('  ·  ');
-    doc.text(fiscalLine, 16, leftY, { maxWidth: 110 });
+  if (sellerSiret) {
+    doc.text(pdfSafe(`SIRET : ${sellerSiret}`), 16, leftY, { maxWidth: 110 });
     leftY += 4.2;
   }
 
@@ -175,33 +174,33 @@ export function buildBillingDocumentPdfBlob(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(...darkInk);
-  doc.text((billingDoc.clientName || 'Client').toUpperCase(), 16, infoStartY + 5, { maxWidth: 88 });
+  doc.text(pdfSafe((billingDoc.clientName || 'Client').toUpperCase()), 16, infoStartY + 5, { maxWidth: 88 });
 
   const vehicleTitle =
     billingDoc.vehicleLabel ||
     [billingDoc.vehicleMake, billingDoc.vehicleModel].filter(Boolean).join(' ') ||
-    '—';
-  doc.text(vehicleTitle.toUpperCase(), 110, infoStartY + 5, { maxWidth: 84 });
+    '-';
+  doc.text(pdfSafe(vehicleTitle.toUpperCase()), 110, infoStartY + 5, { maxWidth: 84 });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.2);
   doc.setTextColor(...mutedInk);
   let cy = infoStartY + 10;
   if (billingDoc.clientAddress) {
-    doc.text(billingDoc.clientAddress, 16, cy, { maxWidth: 88 });
+    doc.text(pdfSafe(billingDoc.clientAddress), 16, cy, { maxWidth: 88 });
     cy += 4.2;
   }
   const clientCityLine = [billingDoc.clientPostalCode, billingDoc.clientCity].filter(Boolean).join(' ');
   if (clientCityLine) {
-    doc.text(clientCityLine, 16, cy, { maxWidth: 88 });
+    doc.text(pdfSafe(clientCityLine), 16, cy, { maxWidth: 88 });
     cy += 4.2;
   }
   if (billingDoc.clientSiret) {
-    doc.text(`SIRET : ${billingDoc.clientSiret}`, 16, cy, { maxWidth: 88 });
+    doc.text(pdfSafe(`SIRET : ${billingDoc.clientSiret}`), 16, cy, { maxWidth: 88 });
     cy += 4.2;
   }
   if (billingDoc.clientPhone || billingDoc.clientEmail) {
-    doc.text([billingDoc.clientPhone, billingDoc.clientEmail].filter(Boolean).join(' · '), 16, cy, {
+    doc.text(pdfSafe([billingDoc.clientPhone, billingDoc.clientEmail].filter(Boolean).join(' · ')), 16, cy, {
       maxWidth: 88,
     });
     cy += 4.2;
@@ -223,21 +222,19 @@ export function buildBillingDocumentPdfBlob(
 
   currentY = Math.max(cy, vy) + 6;
 
-  // Table Header: TYPE | RÉF | DÉSIGNATION | QTÉ | PU HT | PU TTC | REM% | TOTAL HT | TOTAL TTC
+  // Table Header: RÉF | DÉSIGNATION | QTÉ | PU HT | PU TTC | TOTAL HT | TOTAL TTC
   const drawTableHeader = (y: number) => {
     doc.setFillColor(...darkInk);
     doc.rect(16, y, 178, 7.5, 'F');
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.8);
-    doc.text('TYPE', 18, y + 5);
-    doc.text('RÉF', 33, y + 5);
-    doc.text('DÉSIGNATION', 49, y + 5);
-    doc.text('QTÉ', 106, y + 5, { align: 'right' });
-    doc.text('PU HT', 123, y + 5, { align: 'right' });
-    doc.text('PU TTC', 140, y + 5, { align: 'right' });
-    doc.text('REM%', 153, y + 5, { align: 'right' });
-    doc.text('TOTAL HT', 172, y + 5, { align: 'right' });
+    doc.text('RÉF', 18, y + 5);
+    doc.text('DÉSIGNATION', 36, y + 5);
+    doc.text('QTÉ', 112, y + 5, { align: 'right' });
+    doc.text('PU HT', 130, y + 5, { align: 'right' });
+    doc.text('PU TTC', 148, y + 5, { align: 'right' });
+    doc.text('TOTAL HT', 170, y + 5, { align: 'right' });
     doc.text('TOTAL TTC', 192, y + 5, { align: 'right' });
   };
 
@@ -256,9 +253,10 @@ export function buildBillingDocumentPdfBlob(
   } else {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      const safeDesignation = pdfSafe(normalizeBillingLineDesignation(line.designation));
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7.5);
-      const wrappedDesc = doc.splitTextToSize(line.designation || 'Prestation', 44) as string[];
+      doc.setFontSize(7.8);
+      const wrappedDesc = doc.splitTextToSize(safeDesignation, 64) as string[];
       const rowH = Math.max(8, wrappedDesc.length * 3.8 + 4);
 
       if (currentY + rowH > 235) {
@@ -271,48 +269,23 @@ export function buildBillingDocumentPdfBlob(
       doc.setDrawColor(226, 232, 240);
       doc.line(16, currentY + rowH, 194, currentY + rowH);
 
-      const typeLabel =
-        line.type === 'labor'
-          ? 'MO'
-          : line.type === 'forfait'
-          ? 'FORFAIT'
-          : line.type === 'tax_siv'
-          ? 'TAXE CG'
-          : 'PIECE';
-      const typeColor: [number, number, number] =
-        line.type === 'labor'
-          ? [37, 99, 235]
-          : line.type === 'forfait'
-          ? [124, 58, 237]
-          : line.type === 'tax_siv'
-          ? [217, 119, 6]
-          : [5, 150, 105];
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.8);
-      doc.setTextColor(...typeColor);
-      doc.text(typeLabel, 18, currentY + 5.2);
-
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(7);
+      doc.setFontSize(7.2);
       doc.setTextColor(...mutedInk);
-      doc.text((line.ref || '').slice(0, 8), 33, currentY + 5.2);
+      doc.text(pdfSafe((line.ref || '').slice(0, 10)), 18, currentY + 5.2);
 
-      doc.setFontSize(7.5);
+      doc.setFontSize(7.8);
       doc.setTextColor(...darkInk);
-      doc.text(wrappedDesc, 49, currentY + 5.2);
+      doc.text(wrappedDesc, 36, currentY + 5.2);
 
       const unitTtc = computeUnitTtcFromHt(line.unitPriceHt, line.vatRate);
       doc.setTextColor(...mutedInk);
-      doc.text(fmtNum(line.qty), 106, currentY + 5.2, { align: 'right' });
-      doc.text(fmtNum(line.unitPriceHt), 123, currentY + 5.2, { align: 'right' });
-      doc.text(fmtNum(unitTtc), 140, currentY + 5.2, { align: 'right' });
-      doc.text(line.discountPercent > 0 ? `${line.discountPercent}%` : '0%', 153, currentY + 5.2, {
-        align: 'right',
-      });
+      doc.text(fmtNum(line.qty), 112, currentY + 5.2, { align: 'right' });
+      doc.text(fmtNum(line.unitPriceHt), 130, currentY + 5.2, { align: 'right' });
+      doc.text(fmtNum(unitTtc), 148, currentY + 5.2, { align: 'right' });
 
       doc.setTextColor(...darkInk);
-      doc.text(formatEuroPdf(line.totalHt), 172, currentY + 5.2, { align: 'right' });
+      doc.text(formatEuroPdf(line.totalHt), 170, currentY + 5.2, { align: 'right' });
 
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(...accentBlue);
@@ -404,7 +377,7 @@ export function buildBillingDocumentPdfBlob(
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(...mutedInk);
-    doc.text(billingDoc.notes.slice(0, 240), 16, currentY + 4.5, { maxWidth: 115 });
+    doc.text(pdfSafe(billingDoc.notes.slice(0, 240)), 16, currentY + 4.5, { maxWidth: 115 });
   }
   if (emitter.signatureDataUrl && currentY < 258) {
     drawImageFit(doc, emitter.signatureDataUrl, 146, currentY, 48, 18, true);
@@ -427,8 +400,8 @@ export function buildBillingDocumentPdfBlob(
     'Document généré par AutoGarage Manager',
   ]
     .filter(Boolean)
-    .join(' — ');
-  doc.text(footerLine, 105, 286, { align: 'center', maxWidth: 180 });
+    .join(' - ');
+  doc.text(pdfSafe(footerLine), 105, 286, { align: 'center', maxWidth: 180 });
 
   const safeNum = displayNum.replace(/[^a-zA-Z0-9_-]/g, '_');
   const fileName = `${billingDoc.type.toUpperCase()}_${safeNum}.pdf`;

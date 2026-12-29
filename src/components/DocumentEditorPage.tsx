@@ -785,12 +785,7 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
         : laborRates[tier.toLowerCase() as 't1' | 't2' | 't3'];
     addLine('labor', {
       ref: `MO-${tier}`,
-      designation: L(
-        `Main d’œuvre atelier (${tier})`,
-        `Работы сервиса (${tier})`,
-        `Արհեստանոցային աշխատանք (${tier})`,
-        `სახელოსნო სამუშაო (${tier})`
-      ),
+      designation: `Main d'oeuvre atelier (${tier})`,
       unitPriceHt: rate,
       vatRate: defaultVatRate,
       laborTier: tier,
@@ -1001,14 +996,32 @@ export const DocumentEditorPage: React.FC<DocumentEditorPageProps> = ({
       onSaved(saved);
     } catch (err) {
       console.error('saveBillingDocument error:', err);
-      setValidationError(
-        L(
-          'Impossible d’enregistrer le document.',
-          'Не удалось сохранить документ.',
-          'Հնարավոր չեղավ պահպանել փաստաթուղթը։',
-          'დოკუმენტის შენახვა ვერ მოხერխდა.'
-        )
+      let detail = '';
+      if (err instanceof Error && err.message) {
+        try {
+          const parsed = JSON.parse(err.message) as {
+            error?: string;
+            operationType?: string;
+            path?: string;
+          };
+          const parts = [
+            parsed?.error || err.message,
+            parsed?.operationType && parsed?.path
+              ? `${parsed.operationType} ${parsed.path}`
+              : parsed?.path || '',
+          ].filter(Boolean);
+          detail = parts.join(' · ');
+        } catch {
+          detail = err.message;
+        }
+      }
+      const baseMsg = L(
+        'Impossible d’enregistrer le document.',
+        'Не удалось сохранить документ.',
+        'Հնարավոր չեղավ պահպանել փաստաթուղթը։',
+        'დოკუმენტის შენახვა ვერ მოხერխდა.'
       );
+      setValidationError(detail ? `${baseMsg} (${detail})` : baseMsg);
     } finally {
       setIsSaving(false);
     }

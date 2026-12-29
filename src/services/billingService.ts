@@ -274,9 +274,41 @@ export async function saveBillingDocument(
       })
     : undefined;
 
+  const safeIssueDate = (input.issueDate || '').trim().slice(0, 30) || now.split('T')[0];
+  const safeClientType: ClientType = input.clientType === 'company' ? 'company' : 'individual';
+  const safeLaborTier: BillingLaborRateTier | undefined =
+    input.selectedLaborTier === 'T1' ||
+    input.selectedLaborTier === 'T2' ||
+    input.selectedLaborTier === 'T3'
+      ? input.selectedLaborTier
+      : undefined;
+  const safePaymentMethod: PurchasePaymentMethod | '' | undefined =
+    input.paymentMethod === undefined
+      ? undefined
+      : input.paymentMethod === '' ||
+          input.paymentMethod === 'bank_transfer' ||
+          input.paymentMethod === 'card' ||
+          input.paymentMethod === 'cash' ||
+          input.paymentMethod === 'check' ||
+          input.paymentMethod === 'financing' ||
+          input.paymentMethod === 'other'
+        ? input.paymentMethod
+        : '';
+  const safePaymentStatus: 'unpaid' | 'partial' | 'paid' | undefined =
+    input.paymentStatus === 'unpaid' ||
+    input.paymentStatus === 'partial' ||
+    input.paymentStatus === 'paid'
+      ? input.paymentStatus
+      : undefined;
+
+  const safeUserId =
+    auth.currentUser && (!input.userId || input.userId === 'garage_pro_dealer')
+      ? auth.currentUser.uid
+      : (input.userId || '').trim();
+
   const docRecord: BillingDocument = stripUndefined({
     id,
-    userId: input.userId,
+    userId: safeUserId,
     garageId: clampString(input.garageId, 128) || DEFAULT_GARAGE_ID,
     emitterGarageId: clampString(input.emitterGarageId, 128),
     emitterProfileId: clampString(input.emitterProfileId, 128),
@@ -287,7 +319,7 @@ export async function saveBillingDocument(
     docNumber: resolvedDocNumber.slice(0, 40),
     type: input.type,
     status: input.status,
-    issueDate: input.issueDate.trim().slice(0, 30),
+    issueDate: safeIssueDate,
     dueDate: clampString(input.dueDate, 30),
     vehicleId: clampString(input.vehicleId, 128),
     vehicleLabel: clampString(input.vehicleLabel, 160),
@@ -300,7 +332,7 @@ export async function saveBillingDocument(
         ? Math.max(0, Math.round(Number(input.vehicleMileage)))
         : undefined,
     clientId: clampString(input.clientId, 128),
-    clientType: input.clientType,
+    clientType: safeClientType,
     clientName: (input.clientName || 'Client').trim().slice(0, 160),
     clientLastName: clampString(input.clientLastName, 80),
     clientFirstName: clampString(input.clientFirstName, 80),
@@ -312,7 +344,7 @@ export async function saveBillingDocument(
     clientPostalCode: clampString(input.clientPostalCode, 20),
     clientCity: clampString(input.clientCity, 100),
     clientCountry: clampString(input.clientCountry, 80),
-    selectedLaborTier: input.selectedLaborTier,
+    selectedLaborTier: safeLaborTier,
     appliedLaborRateHt:
       input.appliedLaborRateHt !== undefined
         ? Math.max(0, Number(input.appliedLaborRateHt) || 0)
@@ -325,9 +357,9 @@ export async function saveBillingDocument(
     totalHt: totals.totalHt,
     totalTva: totals.totalTva,
     totalTtc: totals.totalTtc,
-    paymentMethod: input.paymentMethod !== undefined ? input.paymentMethod : undefined,
+    paymentMethod: safePaymentMethod,
     paymentReference: clampString(input.paymentReference, 120),
-    paymentStatus: input.paymentStatus,
+    paymentStatus: safePaymentStatus,
     notes: clampString(input.notes, 2000),
     convertedFromId: clampString(input.convertedFromId, 128),
     convertedFromNumber: clampString(input.convertedFromNumber, 40),
