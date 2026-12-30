@@ -531,7 +531,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                   value: 'micro',
                   label: L(
                     'Pro (Micro-entreprise)',
-                    'Фирма (Micro-entreprise)',
+                    'ПРО (Micro-entreprise)',
                     'Ընկերություն (Micro-entreprise)',
                     'ფირმა (Micro-entreprise)'
                   ),
@@ -873,18 +873,18 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                 </div>
                               )}
                               <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-center gap-1 flex-nowrap min-w-0">
-                                  <span className="font-bold text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors truncate">
+                                <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
+                                  <span className="font-bold leading-[18px] text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors truncate">
                                     {vehicleTitle}
                                   </span>
-                                  <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)] font-mono text-[10px] font-bold tabular-nums shrink-0">
+                                  <span className="inline-flex items-center h-[18px] px-1.5 rounded bg-[var(--background)] text-[var(--muted-foreground)] font-mono text-[10.5px] font-medium leading-none tabular-nums shrink-0">
                                     {v.year}
                                   </span>
                                   <span
                                     data-testid={`list-row-tx-inline-badge-${v.id}`}
-                                    className={`text-[10px] leading-none font-medium px-1.5 py-0.5 rounded border shrink-0 ${
+                                    className={`inline-flex items-center h-[18px] text-[10px] leading-none font-medium px-1.5 rounded border shrink-0 ${
                                       txBadge.mode === 'micro'
-                                        ? 'bg-[var(--primary)]/12 text-[var(--primary)] border-[var(--primary)]/30'
+                                        ? 'bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/25'
                                         : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border-[var(--border)]'
                                     }`}
                                   >
@@ -900,7 +900,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                       }}
                                       aria-label={`${t('editVehicleTitle')}: ${vehicleTitle}`}
                                       title={t('editVehicleTitle')}
-                                      className="p-0.5 rounded-md text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--surface-muted)] transition opacity-70 group-hover:opacity-100 shrink-0"
+                                      className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-md text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--surface-muted)] transition opacity-70 group-hover:opacity-100 shrink-0"
                                     >
                                       <Edit className="w-3 h-3" />
                                     </button>
@@ -910,7 +910,7 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                                   <div className="flex items-center min-w-0">
                                     <span
                                       data-testid={`list-row-plate-${v.id}`}
-                                      className="font-mono text-xs font-bold px-1.5 py-0.5 rounded bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] leading-none shrink-0"
+                                      className="inline-flex items-center font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[var(--background)] text-[var(--secondary-foreground)] border border-[var(--border)] leading-none tabular-nums shrink-0"
                                     >
                                       {v.registrationNumber}
                                     </span>
@@ -1097,16 +1097,16 @@ export const VehicleList: React.FC<VehicleListProps> = ({
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-bold text-sm text-[var(--foreground)] truncate">
+                          <span className="font-bold text-sm leading-[18px] text-[var(--foreground)] truncate">
                             {vehicleTitle}
                           </span>
-                          <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--primary)] border border-[var(--border)] font-mono text-[10px] font-bold">
+                          <span className="inline-flex items-center h-[18px] px-1.5 rounded bg-[var(--background)] text-[var(--muted-foreground)] font-mono text-[10.5px] font-medium leading-none tabular-nums shrink-0">
                             {v.year}
                           </span>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono text-[var(--muted-foreground)] tabular-nums">
                           {v.registrationNumber && (
-                            <span className="px-1.5 py-0.5 rounded bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] font-bold">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[var(--background)] text-[var(--secondary-foreground)] border border-[var(--border)] leading-none font-semibold tabular-nums">
                               {v.registrationNumber}
                             </span>
                           )}

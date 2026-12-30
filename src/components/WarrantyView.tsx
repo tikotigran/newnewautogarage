@@ -7,12 +7,16 @@ import {
   Car,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Edit3,
   ExternalLink,
+  Eye,
   FileCheck2,
   History,
   Loader2,
+  Maximize2,
   Plus,
   Printer,
   RotateCcw,
@@ -22,6 +26,8 @@ import {
   Trash2,
   User,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   ActiveTeamSession,
@@ -114,9 +120,25 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     message: string;
   } | null>(null);
 
+  // Track buyer fields manually edited by the user so vehicle selection never overwrites them
+  const manualBuyerFieldsRef = useRef<Set<'buyerName' | 'buyerPhone' | 'buyerEmail' | 'buyerAddress'>>(
+    new Set()
+  );
+
+  // Live A4 preview scaling state & observers
+  const previewSectionRef = useRef<HTMLDivElement | null>(null);
+  const previewViewportRef = useRef<HTMLDivElement | null>(null);
+  const previewSheetMeasureRef = useRef<HTMLDivElement | null>(null);
+  const [previewFitScale, setPreviewFitScale] = useState<number>(1);
+  const [previewSheetHeight, setPreviewSheetHeight] = useState<number>(1123);
+  const [previewZoomMode, setPreviewZoomMode] = useState<'fit' | 'custom'>('fit');
+  const [previewCustomZoom, setPreviewCustomZoom] = useState<number>(1);
+  const effectivePreviewScale = previewZoomMode === 'fit' ? previewFitScale : previewCustomZoom;
+
   // Apply prefill when navigated from VehicleDetail "Гарантия" button
   useEffect(() => {
     if (!prefillVehicle || !prefillNonce) return;
+    manualBuyerFieldsRef.current.clear();
     setDraft(buildWarrantyDraftFromVehicle(prefillVehicle, warranties));
     setActiveTab('editor');
     setPrintFallbackNotice(null);
@@ -237,6 +259,40 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     [resolveSellerForContext, selectedVehicle, activeGarageId]
   );
 
+  useEffect(() => {
+    if (activeTab !== 'editor') return;
+    const viewport = previewViewportRef.current;
+    if (!viewport || typeof ResizeObserver === 'undefined') return;
+    const updateScale = () => {
+      const styles = window.getComputedStyle(viewport);
+      const padX =
+        (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+      const available = viewport.clientWidth - padX - 8;
+      if (available <= 0) return;
+      const nextFit = Math.min(1, Math.max(0.38, available / 794));
+      setPreviewFitScale(nextFit);
+    };
+    updateScale();
+    const ro = new ResizeObserver(updateScale);
+    ro.observe(viewport);
+    return () => ro.disconnect();
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab !== 'editor') return;
+    const sheetEl = previewSheetMeasureRef.current;
+    if (!sheetEl || typeof ResizeObserver === 'undefined') return;
+    const updateHeight = () => {
+      if (sheetEl.offsetHeight > 0) {
+        setPreviewSheetHeight(sheetEl.offsetHeight);
+      }
+    };
+    updateHeight();
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(sheetEl);
+    return () => ro.disconnect();
+  }, [activeTab, draft, sellerDetails]);
+
   const vehicleSelectOptions: ThemedSelectOption<string>[] = useMemo(() => {
     const sorted = [...vehicles].sort((a, b) =>
       (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || '')
@@ -319,6 +375,18 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     }
   };
 
+  const handleBuyerFieldChange = (
+    field: 'buyerName' | 'buyerPhone' | 'buyerEmail' | 'buyerAddress',
+    value: string
+  ) => {
+    if (value.trim() !== '') {
+      manualBuyerFieldsRef.current.add(field);
+    } else {
+      manualBuyerFieldsRef.current.delete(field);
+    }
+    setDraft((prev) => ({ ...prev, [field]: value }));
+  };
+
   const handleSelectVehicleFromList = (vehicleId: string) => {
     if (!vehicleId) {
       setDraft((prev) => ({ ...prev, vehicleId: '' }));
@@ -326,16 +394,24 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
     }
     const found = vehicles.find((v) => v.id === vehicleId);
     if (!found) return;
-    setDraft((prev) =>
-      buildWarrantyDraftFromVehicle(found, warranties, {
+    setDraft((prev) => {
+      const next = buildWarrantyDraftFromVehicle(found, warranties, {
         id: prev.id,
         docNumber: prev.docNumber,
         durationMonths: prev.durationMonths,
         mileageLimitKm: prev.mileageLimitKm,
         coveredComponents: prev.coveredComponents,
         conditionsText: prev.conditionsText,
-      })
-    );
+      });
+      const manual = manualBuyerFieldsRef.current;
+      return {
+        ...next,
+        buyerName: manual.has('buyerName') && prev.buyerName.trim() !== '' ? prev.buyerName : next.buyerName,
+        buyerPhone: manual.has('buyerPhone') && prev.buyerPhone.trim() !== '' ? prev.buyerPhone : next.buyerPhone,
+        buyerEmail: manual.has('buyerEmail') && prev.buyerEmail.trim() !== '' ? prev.buyerEmail : next.buyerEmail,
+        buyerAddress: manual.has('buyerAddress') && prev.buyerAddress.trim() !== '' ? prev.buyerAddress : next.buyerAddress,
+      };
+    });
   };
 
   const handleStartDateChange = (nextStartDate: string) => {
@@ -387,6 +463,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
   }, [draft.coveredComponents]);
 
   const handleNewWarranty = () => {
+    manualBuyerFieldsRef.current.clear();
     setDraft(
       createEmptyWarrantyDraft(warranties, vehicles.length > 0 ? 'from_vehicle' : 'manual')
     );
@@ -644,7 +721,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
   };
 
   const inputCls =
-    'w-full px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--border)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)] transition';
+    'w-full px-3 py-2 rounded-[var(--ag-button-radius)] bg-[var(--background)] border border-[var(--border)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)] transition';
   const labelCls =
     'block text-xs font-semibold text-[var(--secondary-foreground)] mb-1';
 
@@ -669,9 +746,11 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                   'ავტომობილის გარანტია'
                 )}
               </h1>
-              <span className="px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-mono font-bold text-[var(--primary)]">
-                N° {draft.docNumber || '—'}
-              </span>
+              {activeTab === 'history' && draft.docNumber && (
+                <span className="px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border)] text-xs font-mono font-bold text-[var(--primary)] tabular-nums">
+                  N° {draft.docNumber}
+                </span>
+              )}
               {draft.id && (
                 <span className="px-2 py-0.5 rounded-md bg-[var(--success)]/15 border border-[var(--success)]/30 text-[11px] font-bold text-[var(--success)]">
                   {L('Enregistrée', 'Сохранена', 'Պահպանված է', 'შენახულია')}
@@ -689,18 +768,18 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="warranty-tab-editor-btn"
             onClick={() => setActiveTab('editor')}
-            className={`px-3 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-2.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold whitespace-nowrap border transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'editor'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
                 : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
             }`}
           >
-            <FileCheck2 className="w-3.5 h-3.5" />
+            <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
             <span>{L('Éditeur', 'Оформление', 'Ձևակերպում', 'გაფორმება')}</span>
           </button>
 
@@ -708,13 +787,13 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
             type="button"
             data-testid="warranty-tab-history-btn"
             onClick={() => setActiveTab('history')}
-            className={`px-3 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold border transition flex items-center gap-1.5 cursor-pointer ${
+            className={`px-2.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold whitespace-nowrap border transition flex items-center gap-1.5 cursor-pointer ${
               activeTab === 'history'
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
                 : 'bg-[var(--surface-muted)] text-[var(--secondary-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
             }`}
           >
-            <History className="w-3.5 h-3.5" />
+            <History className="w-3.5 h-3.5 shrink-0" />
             <span>
               {L('Garanties émises', 'Выданные гарантии', 'Տրված երաշխիքներ', 'გაცემული გარანტიები')}
             </span>
@@ -727,9 +806,9 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
             type="button"
             data-testid="warranty-new-btn"
             onClick={handleNewWarranty}
-            className="px-3 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold whitespace-nowrap bg-[var(--surface-muted)] hover:bg-[var(--surface-muted)]/80 text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <Plus className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
             <span>{L('Nouvelle', 'Новая', 'Նոր', 'ახალი')}</span>
           </button>
 
@@ -737,37 +816,29 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
             <>
               <button
                 type="button"
+                data-testid="warranty-scroll-preview-btn"
+                onClick={() =>
+                  previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="px-2.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold whitespace-nowrap bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5 text-[var(--primary)] shrink-0" />
+                <span>{L('Aperçu A4', 'Предпросмотр A4', 'A4 նախադիտում', 'A4 გადახედვა')}</span>
+              </button>
+
+              <button
+                type="button"
                 data-testid="warranty-save-btn"
                 disabled={isSaving}
                 onClick={() => handleSave()}
-                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold whitespace-nowrap bg-[var(--primary)] hover:opacity-90 disabled:opacity-60 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
               >
                 {isSaving ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
                 ) : (
-                  <Save className="w-3.5 h-3.5" />
+                  <Save className="w-3.5 h-3.5 shrink-0" />
                 )}
                 <span>{L('Enregistrer', 'Сохранить', 'Պահպանել', 'შენახვა')}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="warranty-print-btn"
-                onClick={() => triggerCleanPrint(previewData)}
-                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
-                <span>{L('Imprimer', 'Печать', 'Տպել', 'ბეჭდვა')}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="warranty-download-pdf-btn"
-                onClick={() => generateWarrantyPDF(previewData, garageSettings, { sellerDetails })}
-                className="px-3.5 py-2 rounded-[var(--ag-button-radius)] text-xs font-bold bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] shadow-sm transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>{L('PDF', 'Скачать PDF', 'PDF', 'PDF')}</span>
               </button>
             </>
           )}
@@ -915,6 +986,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                           <button
                             type="button"
                             onClick={() => {
+                              manualBuyerFieldsRef.current.clear();
                               setDraft(warrantyRecordToDraft(item));
                               setActiveTab('editor');
                             }}
@@ -1000,10 +1072,10 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
           )}
         </div>
       ) : (
-        /* Dedicated Full-Page Editor + Live A4 Preview */
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* LEFT COLUMN: Structured Warranty Form */}
-          <form onSubmit={handleSave} className="xl:col-span-6 space-y-5">
+        /* Single Vertical Column: Full-Width Form Above, Full-Width Live A4 Preview Below */
+        <div className="space-y-6">
+          {/* Structured Warranty Form */}
+          <form onSubmit={handleSave} className="space-y-5">
             {/* 1. Data Source Switcher */}
             <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1165,7 +1237,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                     type="text"
                     data-testid="warranty-buyer-name"
                     value={draft.buyerName}
-                    onChange={(e) => setDraft((p) => ({ ...p, buyerName: e.target.value }))}
+                    onChange={(e) => handleBuyerFieldChange('buyerName', e.target.value)}
                     placeholder="Ex: Jean Dupont ou SARL Auto"
                     maxLength={160}
                     className={inputCls}
@@ -1181,7 +1253,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                     type="text"
                     data-testid="warranty-buyer-phone"
                     value={draft.buyerPhone}
-                    onChange={(e) => setDraft((p) => ({ ...p, buyerPhone: e.target.value }))}
+                    onChange={(e) => handleBuyerFieldChange('buyerPhone', e.target.value)}
                     placeholder="06 12 34 56 78"
                     maxLength={40}
                     className={inputCls}
@@ -1197,7 +1269,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                     type="email"
                     data-testid="warranty-buyer-email"
                     value={draft.buyerEmail}
-                    onChange={(e) => setDraft((p) => ({ ...p, buyerEmail: e.target.value }))}
+                    onChange={(e) => handleBuyerFieldChange('buyerEmail', e.target.value)}
                     placeholder="client@exemple.fr"
                     maxLength={160}
                     className={inputCls}
@@ -1213,7 +1285,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                     type="text"
                     data-testid="warranty-buyer-address"
                     value={draft.buyerAddress}
-                    onChange={(e) => setDraft((p) => ({ ...p, buyerAddress: e.target.value }))}
+                    onChange={(e) => handleBuyerFieldChange('buyerAddress', e.target.value)}
                     placeholder="12 Rue de la République, 75001 Paris"
                     maxLength={240}
                     className={inputCls}
@@ -1410,7 +1482,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
               </div>
 
               {/* Start Date, Quick Duration Buttons (3, 6, 12 months), End Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div className="grid grid-cols-1 sm:grid-cols-[1fr_1.35fr_1fr] gap-2.5 items-end">
                 <div>
                   <label className={labelCls}>
                     <span className="inline-flex items-center gap-1">
@@ -1431,7 +1503,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                   <label className={labelCls}>
                     {L('Durée rapide', 'Срок гарантии', 'Ժամկետ', 'ხანგრძლივობა')}
                   </label>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1">
                     {WARRANTY_DURATION_OPTIONS.map((months) => {
                       const active = draft.durationMonths === months;
                       return (
@@ -1440,7 +1512,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                           type="button"
                           data-testid={`warranty-duration-${months}`}
                           onClick={() => handleSelectDuration(months)}
-                          className={`py-2 px-1.5 rounded-[var(--ag-button-radius)] text-xs font-bold border transition cursor-pointer ${
+                          className={`py-2 px-1 rounded-[var(--ag-button-radius)] text-[11px] font-bold whitespace-nowrap tabular-nums border transition cursor-pointer ${
                             active
                               ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
                               : 'bg-[var(--background)] text-[var(--secondary-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
@@ -1477,7 +1549,7 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                     'დაფარული აგრეგატები'
                   )}
                 </label>
-                <div className="flex flex-wrap gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {WARRANTY_COVERED_COMPONENTS.map((comp) => {
                     const checked = draft.coveredComponents.includes(comp.id);
                     return (
@@ -1486,14 +1558,14 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                         type="button"
                         data-testid={`warranty-component-${comp.id}`}
                         onClick={() => handleToggleComponent(comp.id)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                        className={`w-full px-2.5 py-2 rounded-lg text-xs font-semibold border transition flex items-center gap-2 text-left cursor-pointer ${
                           checked
-                            ? 'bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)]'
+                            ? 'bg-[var(--primary)]/12 border-[var(--primary)] text-[var(--primary)]'
                             : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
                         }`}
                       >
                         <span
-                          className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                          className={`w-3.5 h-3.5 rounded flex items-center justify-center border shrink-0 ${
                             checked
                               ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)]'
                               : 'border-[var(--border)]'
@@ -1501,24 +1573,28 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                         >
                           {checked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                         </span>
-                        <span>{getWarrantyComponentLabel(comp.id, lang)}</span>
+                        <span className="leading-snug">{getWarrantyComponentLabel(comp.id, lang)}</span>
                       </button>
                     );
                   })}
-
-                  {customSelectedComponents.map((custom) => (
-                    <button
-                      key={custom}
-                      type="button"
-                      onClick={() => handleToggleComponent(custom)}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border bg-[var(--primary)]/15 border-[var(--primary)] text-[var(--primary)] inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Check className="w-3 h-3" />
-                      <span>{custom}</span>
-                      <X className="w-3 h-3 opacity-70" />
-                    </button>
-                  ))}
                 </div>
+
+                {customSelectedComponents.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {customSelectedComponents.map((custom) => (
+                      <button
+                        key={custom}
+                        type="button"
+                        onClick={() => handleToggleComponent(custom)}
+                        className="px-2.5 py-1 rounded-lg text-xs font-semibold border bg-[var(--primary)]/12 border-[var(--primary)] text-[var(--primary)] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Check className="w-3 h-3 shrink-0" />
+                        <span>{custom}</span>
+                        <X className="w-3 h-3 opacity-70 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex gap-2 pt-1">
                   <input
@@ -1574,59 +1650,185 @@ export const WarrantyView: React.FC<WarrantyViewProps> = ({
                   </button>
                 </div>
                 <textarea
-                  rows={6}
+                  rows={10}
                   data-testid="warranty-conditions-textarea"
                   value={draft.conditionsText}
                   onChange={(e) => setDraft((p) => ({ ...p, conditionsText: e.target.value }))}
                   maxLength={4000}
-                  className={`${inputCls} text-xs leading-relaxed`}
+                  className={`${inputCls} min-h-[210px] resize-y text-xs leading-relaxed`}
                 />
               </div>
             </div>
           </form>
 
-          {/* RIGHT COLUMN: Live A4 Document Preview */}
-          <div className="xl:col-span-6 xl:sticky xl:top-20 space-y-3">
-            <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-3 sm:p-4 space-y-3">
+          {/* FULL-WIDTH BOTTOM BLOCK: Live A4 Document Preview */}
+          <div
+            ref={previewSectionRef}
+            id="warranty-preview-section"
+            data-testid="warranty-preview-section"
+            className="scroll-mt-20 space-y-3 min-w-0"
+          >
+            <div className="bg-[var(--card)] border border-[var(--border)] rounded-[var(--ag-card-radius)] p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[var(--success)]" />
-                  <span className="text-xs font-bold text-[var(--foreground)] uppercase tracking-wider">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-[var(--success)] shrink-0" />
+                  <span className="text-xs font-bold text-[var(--foreground)] uppercase tracking-wider truncate">
                     {L(
                       'Aperçu en direct A4',
-                      'Живой предпросмотр документа А4',
+                      'Живой предпросмотр документа A4',
                       'A4 ուղիղ նախադիտում',
                       'A4 ცოცხალი გადახედვა'
                     )}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    data-testid="warranty-print-btn"
                     onClick={() => triggerCleanPrint(previewData)}
-                    className="px-2.5 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Printer className="w-3.5 h-3.5 text-[var(--ag-info-color)]" />
-                    <span>{L('Imprimer A4', 'Печать А4', 'Տպել A4', 'ბეჭდვა A4')}</span>
+                    <span>{L('Imprimer A4', 'Печать A4', 'Տպել A4', 'ბეჭდვა A4')}</span>
                   </button>
                   <button
                     type="button"
+                    data-testid="warranty-download-pdf-btn"
                     onClick={() => generateWarrantyPDF(previewData, garageSettings, { sellerDetails })}
-                    className="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-[var(--primary)] hover:opacity-90 text-[var(--primary-foreground)] text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>PDF</span>
+                    <span>{L('Télécharger PDF', 'Скачать PDF', 'Ներբեռնել PDF', 'PDF ჩამოტვირთვა')}</span>
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-lg bg-[var(--background)]/70 p-2 sm:p-4 overflow-x-auto border border-[var(--border)]/60">
-                <WarrantyPrintSheet
-                  warranty={previewData}
-                  garageSettings={garageSettings}
-                  sellerDetails={sellerDetails}
-                  variant="preview"
-                />
+              <div
+                ref={previewViewportRef}
+                data-testid="warranty-preview-viewport"
+                className="rounded-xl bg-[var(--background)]/80 p-3 sm:p-8 overflow-x-auto border border-[var(--border)]/70"
+              >
+                <div
+                  className="mx-auto"
+                  style={{
+                    width: `${Math.round(794 * effectivePreviewScale)}px`,
+                    height: `${Math.round(previewSheetHeight * effectivePreviewScale)}px`,
+                  }}
+                >
+                  <div
+                    ref={previewSheetMeasureRef}
+                    style={{
+                      width: '794px',
+                      transform: `scale(${effectivePreviewScale})`,
+                      transformOrigin: 'top left',
+                    }}
+                  >
+                    <WarrantyPrintSheet
+                      warranty={previewData}
+                      garageSettings={garageSettings}
+                      sellerDetails={sellerDetails}
+                      variant="preview"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Bottom Preview Navigation & Zoom Controls */}
+              <div
+                data-testid="warranty-preview-controls"
+                className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border)]/70 text-[11px] text-[var(--muted-foreground)]"
+              >
+                <div className="inline-flex items-center gap-2">
+                  <span className="font-semibold text-[var(--secondary-foreground)] tabular-nums">
+                    {L('Page 1 / 1', 'Стр. 1 / 1', 'Էջ 1 / 1', 'გვ. 1 / 1')}
+                  </span>
+                  <span className="hidden sm:inline text-[var(--muted-foreground)]/70">A4 · 210 × 297 mm</span>
+                  <div className="inline-flex items-center gap-0.5 ml-1">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                      }
+                      className="p-1 rounded hover:bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
+                      title={L('Haut du document', 'В начало', 'Վերև', 'ზემოთ')}
+                    >
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
+                      }
+                      className="p-1 rounded hover:bg-[var(--surface-muted)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] transition cursor-pointer"
+                      title={L('Bas du document', 'Вниз', 'Ներքև', 'ქვემოთ')}
+                    >
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    data-testid="warranty-zoom-out"
+                    onClick={() => {
+                      const next = Math.max(0.4, Math.round((effectivePreviewScale - 0.1) * 100) / 100);
+                      setPreviewZoomMode('custom');
+                      setPreviewCustomZoom(next);
+                    }}
+                    className="p-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                    title={L('Réduire', 'Уменьшить', 'Փոքրացնել', 'შემცირება')}
+                  >
+                    <ZoomOut className="w-3.5 h-3.5" />
+                  </button>
+                  <span
+                    data-testid="warranty-zoom-value"
+                    className="min-w-[44px] text-center font-mono font-bold text-[var(--foreground)] tabular-nums"
+                  >
+                    {Math.round(effectivePreviewScale * 100)}%
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="warranty-zoom-in"
+                    onClick={() => {
+                      const next = Math.min(1.25, Math.round((effectivePreviewScale + 0.1) * 100) / 100);
+                      setPreviewZoomMode('custom');
+                      setPreviewCustomZoom(next);
+                    }}
+                    className="p-1.5 rounded-md bg-[var(--background)] border border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--surface-muted)] transition cursor-pointer"
+                    title={L('Agrandir', 'Увеличить', 'Մեծացնել', 'გადიდება')}
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="warranty-zoom-fit"
+                    onClick={() => setPreviewZoomMode('fit')}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                      previewZoomMode === 'fit'
+                        ? 'bg-[var(--primary)]/12 border-[var(--primary)] text-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    <Maximize2 className="w-3 h-3" />
+                    <span>{L('Ajuster', 'По ширине', 'Հարմարեցնել', 'მორგება')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="warranty-zoom-100"
+                    onClick={() => {
+                      setPreviewZoomMode('custom');
+                      setPreviewCustomZoom(1);
+                    }}
+                    className={`px-2 py-1 rounded-md border text-[11px] font-mono font-semibold transition cursor-pointer tabular-nums ${
+                      previewZoomMode === 'custom' && Math.abs(previewCustomZoom - 1) < 0.01
+                        ? 'bg-[var(--primary)]/12 border-[var(--primary)] text-[var(--primary)]'
+                        : 'bg-[var(--background)] border-[var(--border)] text-[var(--secondary-foreground)] hover:text-[var(--foreground)]'
+                    }`}
+                  >
+                    100%
+                  </button>
+                </div>
               </div>
             </div>
           </div>

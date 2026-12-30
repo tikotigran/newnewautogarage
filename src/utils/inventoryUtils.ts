@@ -480,7 +480,7 @@ export function getVehicleTransactionBadgeInfo(
     mode === 'micro'
       ? pickLocalized(lang, {
           fr: 'PRO',
-          ru: 'ФИРМА',
+          ru: 'ПРО',
           hy: 'ԸՆԿ.',
           ka: 'ფირმა',
         })

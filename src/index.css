@@ -43,6 +43,48 @@
 
 html.theme-light {
   color-scheme: light;
+  --background: #f4f6fa !important;
+  --card: #ffffff !important;
+  --surface-muted: #eaf1fa !important;
+  --primary: #315d9b !important;
+  --primary-foreground: #ffffff !important;
+  --foreground: #17243b !important;
+  --secondary-foreground: #46556c !important;
+  --muted-foreground: #7a879b !important;
+  --border: #e5eaf1 !important;
+  --success: #287b59 !important;
+  --warning: #a86416 !important;
+  --ag-accent: #315d9b !important;
+  --ag-header-bg: #ffffff !important;
+  --ag-header-text: #17243b !important;
+  --ag-header-border: #e5eaf1 !important;
+  --ag-sidebar-bg: #0d152a !important;
+  --ag-sidebar-text: #f8fafc !important;
+  --ag-sidebar-border: #1e2c4f !important;
+  --ag-sidebar-accent: #90b4e8 !important;
+  --ag-info-color: #315d9b !important;
+  --ag-nav-active-bg: #eaf1fa !important;
+  --ag-nav-active-text: #17243b !important;
+  --ag-detail-bg: #ffffff !important;
+  --ag-metric-bg: #eaf1fa !important;
+  --ag-receipt-bg: #f4f6fa !important;
+  --ag-detail-heading: #17243b !important;
+  --ag-profit-color: #287b59 !important;
+  --ag-expense-color: #b43c3c !important;
+  --ag-table-header-bg: #f4f6fa !important;
+  --ag-table-row-hover: #eaf1fa !important;
+  --ag-chart-accent: #315d9b !important;
+  --ag-modal-bg: #ffffff !important;
+  --ag-success-bg: #ddf3e9;
+  --ag-warning-bg: #fff0d9;
+  --ag-error-bg: #fce8e8;
+  --ag-info-bg: #eaf1fa;
+  --shadow-xs: 0 1px 2px rgba(23, 36, 59, 0.04);
+  --shadow-sm: 0 1px 3px rgba(23, 36, 59, 0.05), 0 1px 2px rgba(23, 36, 59, 0.03);
+  --shadow: 0 2px 6px rgba(23, 36, 59, 0.06), 0 1px 2px rgba(23, 36, 59, 0.03);
+  --shadow-md: 0 4px 12px rgba(23, 36, 59, 0.06), 0 2px 4px rgba(23, 36, 59, 0.03);
+  --shadow-lg: 0 10px 24px rgba(23, 36, 59, 0.08), 0 4px 8px rgba(23, 36, 59, 0.03);
+  --shadow-xl: 0 16px 36px rgba(23, 36, 59, 0.1), 0 6px 12px rgba(23, 36, 59, 0.04);
 }
 
 body {
@@ -144,6 +186,7 @@ select option:checked {
   position: relative;
   background-color: var(--background);
   color: var(--foreground);
+  border-radius: 9999px 0 0 9999px;
 }
 
 .ag-sidebar-tab-active > svg {
@@ -185,6 +228,7 @@ select option:checked {
   .ag-admin-tab-active {
     position: relative;
     z-index: 10;
+    border-radius: 9999px 0 0 9999px;
   }
 
   .ag-admin-tab-active::before,
@@ -333,7 +377,7 @@ select option:checked {
 
 /* Light-mode safety fallback for dark-surface pastel text utilities inside internal views */
 html.theme-light .text-amber-200:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
-  color: #b45309 !important;
+  color: #9a5b13 !important;
 }
 html.theme-light .text-red-300:not(.public-storefront-root *):not([data-branding-preview="true"] *),
 html.theme-light .text-red-200:not(.public-storefront-root *):not([data-branding-preview="true"] *),
@@ -343,6 +387,131 @@ html.theme-light .text-rose-300:not(.public-storefront-root *):not([data-brandin
 html.theme-light .text-sky-300:not(.public-storefront-root *):not([data-branding-preview="true"] *),
 html.theme-light .text-blue-300:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
   color: var(--ag-info-color) !important;
+}
+
+/* Modern Minimalism semantic status pills, soft badges, tables, and calm interactive states */
+html.theme-light .bg-\[var\(--success\)\]\/10:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--success\)\]\/12:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--success\)\]\/15:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--success\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-emerald-50:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-emerald-100:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-emerald-500\/10:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-emerald-500\/15:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-emerald-500\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: var(--ag-success-bg) !important;
+}
+
+html.theme-light .text-emerald-600:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-emerald-700:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-emerald-800:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-emerald-900:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  color: #287b59 !important;
+}
+
+html.theme-light .border-\[var\(--success\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--success\)\]\/25:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--success\)\]\/30:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--success\)\]\/35:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--success\)\]\/40:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-emerald-200:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-emerald-300:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  border-color: rgba(40, 123, 89, 0.22) !important;
+}
+
+html.theme-light .bg-\[var\(--warning\)\]\/10:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--warning\)\]\/12:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--warning\)\]\/15:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--warning\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-amber-50:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-amber-100:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: var(--ag-warning-bg) !important;
+}
+
+html.theme-light .border-\[var\(--warning\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--warning\)\]\/25:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--warning\)\]\/30:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--warning\)\]\/35:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--warning\)\]\/40:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  border-color: rgba(168, 100, 22, 0.24) !important;
+}
+
+html.theme-light .bg-\[var\(--ag-expense-color\)\]\/10:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-expense-color\)\]\/12:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-expense-color\)\]\/15:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-expense-color\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-expense-color\)\]\/25:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-red-50:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-red-500\/10:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-red-500\/15:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: var(--ag-error-bg) !important;
+}
+
+html.theme-light .text-red-600:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .text-red-700:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  color: #b43c3c !important;
+}
+
+html.theme-light .border-\[var\(--ag-expense-color\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-expense-color\)\]\/25:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-expense-color\)\]\/30:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-expense-color\)\]\/35:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-expense-color\)\]\/40:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-expense-color\)\]\/45:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-red-200:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-red-300:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  border-color: rgba(180, 60, 60, 0.22) !important;
+}
+
+html.theme-light .bg-\[var\(--ag-info-color\)\]\/10:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-info-color\)\]\/12:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-info-color\)\]\/15:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-\[var\(--ag-info-color\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-sky-50:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-sky-100:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: var(--ag-info-bg) !important;
+}
+
+html.theme-light .border-\[var\(--ag-info-color\)\]\/20:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-info-color\)\]\/25:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-info-color\)\]\/30:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-\[var\(--ag-info-color\)\]\/35:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .border-sky-200:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  border-color: rgba(49, 93, 155, 0.2) !important;
+}
+
+/* Calm solid semantic buttons without neon saturation or bright gradients */
+html.theme-light .bg-blue-600:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-sky-600:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-indigo-600:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: #315d9b !important;
+}
+
+html.theme-light .bg-emerald-600:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: #287b59 !important;
+}
+
+html.theme-light .bg-red-600:not(.public-storefront-root *):not([data-branding-preview="true"] *),
+html.theme-light .bg-rose-600:not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: #b43c3c !important;
+}
+
+html.theme-light .bg-gradient-to-r:not(.public-storefront-root *):not([data-branding-preview="true"] *):not([class*="from-black"]),
+html.theme-light .bg-gradient-to-br:not(.public-storefront-root *):not([data-branding-preview="true"] *):not([class*="from-black"]) {
+  background-image: none !important;
+}
+
+/* Subtle table separation and gentle hover across all data tables */
+html.theme-light table thead tr:not(.ag-billing-print-sheet *):not(.ag-warranty-print-sheet *):not(.public-storefront-root *) {
+  background-color: #f4f6fa;
+}
+
+html.theme-light table tbody tr:not(.ag-billing-print-sheet *):not(.ag-warranty-print-sheet *):not(.public-storefront-root *):hover {
+  background-color: #eaf1fa;
+}
+
+html.theme-light .bg-\[var\(--primary\)\]:hover:not(:disabled):not(.public-storefront-root *):not([data-branding-preview="true"] *) {
+  background-color: #284d82 !important;
 }
 
 /* Preserve white text on solid semantic CTA buttons & overlays */

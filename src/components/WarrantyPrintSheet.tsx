@@ -58,15 +58,25 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
       ? `${parsedLimitNum.toLocaleString('fr-FR')} km`
       : 'Kilométrage illimité';
 
+  const isPreview = variant === 'preview';
+
   return (
     <div
-      id={variant === 'preview' ? 'warranty-print-sheet' : 'warranty-print-portal-sheet'}
-      data-testid={variant === 'preview' ? 'warranty-print-sheet' : 'warranty-print-portal-sheet'}
-      className="ag-warranty-print-sheet bg-white text-slate-900 w-full max-w-[820px] mx-auto rounded-lg shadow-lg border border-slate-200 p-6 sm:p-9 font-sans text-[12px] leading-relaxed"
+      id={isPreview ? 'warranty-print-sheet' : 'warranty-print-portal-sheet'}
+      data-testid={isPreview ? 'warranty-print-sheet' : 'warranty-print-portal-sheet'}
+      className={`ag-warranty-print-sheet bg-white text-slate-900 rounded-lg shadow-lg border border-slate-200 font-sans text-[12px] leading-relaxed ${
+        isPreview
+          ? 'w-[794px] min-h-[1123px] p-9 flex flex-col'
+          : 'w-full max-w-[820px] mx-auto p-6 sm:p-9'
+      }`}
     >
       {/* Top Header: Seller Details + Logo Left | Title & Document Number Right */}
-      <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pb-5 border-b-2 border-slate-900">
-        <div className="space-y-2 max-w-md">
+      <div
+        className={`flex justify-between items-start gap-6 pb-5 border-b-2 border-slate-900 ${
+          isPreview ? 'flex-row' : 'flex-col sm:flex-row'
+        }`}
+      >
+        <div className="space-y-2 min-w-0 flex-1 pr-2">
           {seller.logoDataUrl ? (
             <img
               src={seller.logoDataUrl}
@@ -80,13 +90,13 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
           ) : null}
 
           <div className="pt-0.5 space-y-0.5">
-            <div className="text-base font-extrabold uppercase tracking-tight text-slate-900">
+            <div className="text-base font-extrabold uppercase tracking-tight text-slate-900 break-words">
               {seller.name}
             </div>
             {seller.street && <div className="text-[11px] text-slate-600">{seller.street}</div>}
             {seller.cityLine && <div className="text-[11px] text-slate-600">{seller.cityLine}</div>}
             {seller.phone && <div className="text-[11px] text-slate-600">Tél : {seller.phone}</div>}
-            {seller.email && <div className="text-[11px] text-slate-600">{seller.email}</div>}
+            {seller.email && <div className="text-[11px] text-slate-600 break-all">{seller.email}</div>}
             {seller.siret && (
               <div className="text-[11px] text-slate-600">
                 SIRET : {seller.siret}
@@ -96,69 +106,73 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
           </div>
         </div>
 
-        <div className="sm:text-right space-y-1 shrink-0">
-          <div className="text-lg sm:text-xl font-black uppercase tracking-tight text-blue-700">
+        <div className={`space-y-1 shrink-0 ${isPreview ? 'text-right' : 'sm:text-right'}`}>
+          <div className="text-[20px] leading-tight font-black uppercase tracking-tight text-blue-700 whitespace-nowrap">
             CERTIFICAT DE GARANTIE
           </div>
-          <div className="text-sm font-extrabold text-slate-900">
-            N° <span className="font-mono">{displayNum}</span>
+          <div className="text-sm font-extrabold text-slate-900 whitespace-nowrap">
+            N° <span className="font-mono tabular-nums">{displayNum}</span>
           </div>
-          <div className="text-xs font-medium text-slate-600">
+          <div className="text-xs font-medium text-slate-600 whitespace-nowrap tabular-nums">
             Établi le {formatWarrantyFrDate(warranty.startDate)}
           </div>
         </div>
       </div>
 
       {/* Buyer & Vehicle two side-by-side cards (Vehicle specs STRICTLY one per line) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-b border-slate-200">
-        <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 space-y-1">
+      <div
+        className={`grid gap-4 py-5 border-b border-slate-200 ${
+          isPreview ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
+        }`}
+      >
+        <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 space-y-1 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
             ACHETEUR / BÉNÉFICIAIRE
           </div>
-          <div className="text-sm font-extrabold uppercase text-slate-900 pt-0.5">
+          <div className="text-sm font-extrabold uppercase text-slate-900 pt-0.5 break-words">
             {warranty.buyerName?.trim() || '—'}
           </div>
           {warranty.buyerAddress && (
-            <div className="text-[11px] text-slate-700">{warranty.buyerAddress}</div>
+            <div className="text-[11px] text-slate-700 break-words">{warranty.buyerAddress}</div>
           )}
           {warranty.buyerPhone && (
-            <div className="text-[11px] text-slate-700">Tél : {warranty.buyerPhone}</div>
+            <div className="text-[11px] text-slate-700 tabular-nums">Tél : {warranty.buyerPhone}</div>
           )}
           {warranty.buyerEmail && (
-            <div className="text-[11px] text-slate-700">Email : {warranty.buyerEmail}</div>
+            <div className="text-[11px] text-slate-700 break-all">Email : {warranty.buyerEmail}</div>
           )}
         </div>
 
-        <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5">
+        <div className="rounded-md border border-slate-200 bg-slate-50 p-3.5 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
             VÉHICULE COUVERT
           </div>
           <div className="space-y-1 text-[11px]">
             <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-0.5">
-              <span className="text-slate-500">Immatriculation :</span>
-              <span className="font-mono font-bold text-slate-900">
+              <span className="text-slate-500 shrink-0">Immatriculation :</span>
+              <span className="font-mono font-bold text-slate-900 tabular-nums">
                 {warranty.vehiclePlate?.trim() || '—'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-0.5">
-              <span className="text-slate-500">Marque :</span>
-              <span className="font-bold text-slate-900">
+              <span className="text-slate-500 shrink-0">Marque :</span>
+              <span className="font-bold text-slate-900 text-right break-words">
                 {warranty.vehicleMake?.trim() || '—'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-0.5">
-              <span className="text-slate-500">Modèle :</span>
-              <span className="font-bold text-slate-900">
+              <span className="text-slate-500 shrink-0">Modèle :</span>
+              <span className="font-bold text-slate-900 text-right break-words">
                 {warranty.vehicleModel?.trim() || '—'}
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-0.5">
-              <span className="text-slate-500">Kilométrage :</span>
+              <span className="text-slate-500 shrink-0">Kilométrage :</span>
               <span className="font-bold text-slate-900 tabular-nums">{parsedMileage}</span>
             </div>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">VIN :</span>
-              <span className="font-mono font-bold text-slate-900 break-all text-right">
+              <span className="text-slate-500 shrink-0">VIN :</span>
+              <span className="font-mono font-bold text-slate-900 break-all text-right tabular-nums">
                 {warranty.vehicleVin?.trim() || '—'}
               </span>
             </div>
@@ -167,36 +181,42 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
       </div>
 
       {/* Warranty Period & Mileage Limit */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 py-4 border-b border-slate-200">
-        <div className="rounded border border-slate-200 px-3 py-2">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+      <div
+        className={`grid gap-2.5 py-4 border-b border-slate-200 ${
+          isPreview ? 'grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'
+        }`}
+      >
+        <div className="rounded border border-slate-200 px-3 py-2.5 min-w-0 flex flex-col justify-between">
+          <div className="text-[9px] leading-tight font-extrabold uppercase tracking-wide text-slate-500">
             DATE DE DÉBUT
           </div>
-          <div className="text-xs font-bold text-slate-900 mt-0.5">
+          <div className="text-xs font-bold text-slate-900 mt-1 tabular-nums">
             {formatWarrantyFrDate(warranty.startDate)}
           </div>
         </div>
-        <div className="rounded border border-slate-200 px-3 py-2">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+        <div className="rounded border border-slate-200 px-3 py-2.5 min-w-0 flex flex-col justify-between">
+          <div className="text-[9px] leading-tight font-extrabold uppercase tracking-wide text-slate-500">
             DURÉE
           </div>
-          <div className="text-xs font-bold text-slate-900 mt-0.5">
+          <div className="text-xs font-bold text-slate-900 mt-1 tabular-nums">
             {warranty.durationMonths || 0} mois
           </div>
         </div>
-        <div className="rounded border border-slate-200 px-3 py-2">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+        <div className="rounded border border-slate-200 px-3 py-2.5 min-w-0 flex flex-col justify-between">
+          <div className="text-[9px] leading-tight font-extrabold uppercase tracking-wide text-slate-500">
             DATE DE FIN
           </div>
-          <div className="text-xs font-bold text-slate-900 mt-0.5">
+          <div className="text-xs font-bold text-slate-900 mt-1 tabular-nums">
             {formatWarrantyFrDate(warranty.endDate)}
           </div>
         </div>
-        <div className="rounded border border-slate-200 px-3 py-2">
-          <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">
+        <div className="rounded border border-slate-200 px-3 py-2.5 min-w-0 flex flex-col justify-between">
+          <div className="text-[9px] leading-tight font-extrabold uppercase tracking-wide text-slate-500 whitespace-nowrap">
             PLAFOND KILOMÉTRIQUE
           </div>
-          <div className="text-xs font-bold text-slate-900 mt-0.5">{mileageLimitLabel}</div>
+          <div className="text-xs font-bold text-slate-900 mt-1 tabular-nums">
+            {mileageLimitLabel}
+          </div>
         </div>
       </div>
 
@@ -233,7 +253,11 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
       </div>
 
       {/* Seller & Buyer Signature Blocks */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-5">
+      <div
+        className={`grid gap-5 pt-5 ${
+          isPreview ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'
+        }`}
+      >
         <div className="rounded-md border border-slate-300 p-3.5 min-h-[112px] flex flex-col justify-between">
           <div>
             <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-600">
@@ -264,6 +288,8 @@ export const WarrantyPrintSheet: React.FC<WarrantyPrintSheetProps> = ({
           <div className="h-12" />
         </div>
       </div>
+
+      {isPreview && <div className="flex-1" />}
 
       {/* Footer */}
       <div className="mt-6 pt-3 border-t border-slate-200 text-center text-[10px] text-slate-400">

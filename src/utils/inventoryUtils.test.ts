@@ -310,7 +310,7 @@ test('getVehicleTransactionBadgeInfo returns concise localized PRO/PERSO badges'
   const unset = createVehicle({ purchaseStatus: undefined });
 
   assert.deepEqual(getVehicleTransactionBadgeInfo(pro, 'fr'), { mode: 'micro', label: 'PRO' });
-  assert.deepEqual(getVehicleTransactionBadgeInfo(pro, 'ru'), { mode: 'micro', label: 'ФИРМА' });
+  assert.deepEqual(getVehicleTransactionBadgeInfo(pro, 'ru'), { mode: 'micro', label: 'ПРО' });
   assert.deepEqual(getVehicleTransactionBadgeInfo(perso, 'fr'), { mode: 'particulier', label: 'PERSO' });
   assert.deepEqual(getVehicleTransactionBadgeInfo(perso, 'ru'), { mode: 'particulier', label: 'ЧАСТ.' });
   assert.deepEqual(getVehicleTransactionBadgeInfo(unset, 'fr', 'particulier'), {

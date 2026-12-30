@@ -56,7 +56,7 @@ function readInitialThemeMode(): ThemeMode {
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return 'light';
 }
 
 function isSameSystemConfigContent(a: SystemThemeConfig, b: SystemThemeConfig): boolean {
