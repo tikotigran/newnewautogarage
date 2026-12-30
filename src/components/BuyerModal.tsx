@@ -264,8 +264,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
     });
     return {
       sex: (merged.sex === 'M' || merged.sex === 'F' ? merged.sex : '') as 'M' | 'F' | '',
-      lastName: merged.lastName || '',
-      firstName: merged.firstName || '',
+      fullName:
+        [merged.lastName, merged.firstName].filter(Boolean).join(' ').trim() ||
+        (merged.name || '').trim(),
       companyName:
         targetMode === 'particulier'
           ? ''
@@ -288,8 +289,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
     vehicle?.status === 'sold' ? vehicle?.buyerInfo?.sellerOverride : undefined
   );
   const [sellerSex, setSellerSex] = useState<'M' | 'F' | ''>(initialSellerDraft.sex);
-  const [sellerLastName, setSellerLastName] = useState(initialSellerDraft.lastName);
-  const [sellerFirstName, setSellerFirstName] = useState(initialSellerDraft.firstName);
+  const [sellerFullName, setSellerFullName] = useState(initialSellerDraft.fullName);
   const [sellerCompanyName, setSellerCompanyName] = useState(initialSellerDraft.companyName);
   const [sellerSiret, setSellerSiret] = useState(initialSellerDraft.siret);
   const [sellerStreetNumber, setSellerStreetNumber] = useState(initialSellerDraft.streetNumber);
@@ -309,8 +309,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
   ) => {
     const draft = buildInitialSellerDraft(targetMode, targetProfileId, settings, existingOverride);
     setSellerSex(draft.sex);
-    setSellerLastName(draft.lastName);
-    setSellerFirstName(draft.firstName);
+    setSellerFullName(draft.fullName);
     setSellerCompanyName(draft.companyName);
     setSellerSiret(draft.siret);
     setSellerStreetNumber(draft.streetNumber);
@@ -816,12 +815,23 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
         }
       }
 
+      const trimmedSellerFullName = sellerFullName.trim();
+      const sellerNameSpaceIdx = trimmedSellerFullName.indexOf(' ');
+      const parsedSellerLastName =
+        sellerNameSpaceIdx === -1
+          ? trimmedSellerFullName
+          : trimmedSellerFullName.slice(0, sellerNameSpaceIdx).trim();
+      const parsedSellerFirstName =
+        sellerNameSpaceIdx === -1
+          ? ''
+          : trimmedSellerFullName.slice(sellerNameSpaceIdx + 1).trim();
+
       const sellerOverride: Partial<StatusProfileData> = isParticulierSeller
         ? {
             sex: sellerSex,
-            lastName: sellerLastName.trim(),
-            firstName: sellerFirstName.trim(),
-            name: [sellerLastName.trim(), sellerFirstName.trim()].filter(Boolean).join(' '),
+            lastName: parsedSellerLastName,
+            firstName: parsedSellerFirstName,
+            name: trimmedSellerFullName,
             streetNumber: sellerStreetNumber.trim(),
             streetExtension: sellerStreetExtension.trim(),
             streetType: matchCanonicalStreetType(sellerStreetType.trim()),
@@ -1658,8 +1668,37 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {isParticulierSeller ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                    <div className="sm:col-span-3">
+                  <div className="grid grid-cols-12 gap-2.5 items-end">
+                    <div className="col-span-12 sm:col-span-9">
+                      <label
+                        htmlFor="sale-step2-seller-fullname"
+                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
+                      >
+                        {L('NOM et PRÉNOM', 'ФИО продавца', 'ԱՆՈՒՆ, ԱԶԳԱՆՈՒՆ', 'სახელი და გვარი')}
+                      </label>
+                      <div className="relative">
+                        <User className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--muted-foreground)]" />
+                        <input
+                          id="sale-step2-seller-fullname"
+                          data-testid="sale-step2-seller-fullname"
+                          type="text"
+                          {...getNoAutofillProps('sale-step2-seller-fullname', 'sensitive')}
+                          value={sellerFullName}
+                          onChange={(e) => setSellerFullName(e.target.value)}
+                          placeholder={
+                            [
+                              resolvedSellerInfo.profile.lastName,
+                              resolvedSellerInfo.profile.firstName,
+                            ]
+                              .filter(Boolean)
+                              .join(' ')
+                              .trim() || 'DUPONT Jean'
+                          }
+                          className="w-full h-[34px] pl-8 pr-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
+                        />
+                      </div>
+                    </div>
+                    <div className="col-span-5 sm:col-span-3">
                       <span className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1">
                         {L('Sexe', 'Пол (Sexe)', 'Սեռ (Sexe)', 'სქესი (Sexe)')}
                       </span>
@@ -1686,42 +1725,6 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           </button>
                         ))}
                       </div>
-                    </div>
-                    <div className="sm:col-span-5">
-                      <label
-                        htmlFor="sale-step2-seller-lastname"
-                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
-                      >
-                        {L('Nom', 'Фамилия', 'Ազգանուն', 'გვარი')}
-                      </label>
-                      <input
-                        id="sale-step2-seller-lastname"
-                        data-testid="sale-step2-seller-lastname"
-                        type="text"
-                        {...getNoAutofillProps('sale-step2-seller-lastname', 'sensitive')}
-                        value={sellerLastName}
-                        onChange={(e) => setSellerLastName(e.target.value)}
-                        placeholder={resolvedSellerInfo.profile.lastName || 'DUPONT'}
-                        className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                      />
-                    </div>
-                    <div className="sm:col-span-4">
-                      <label
-                        htmlFor="sale-step2-seller-firstname"
-                        className="text-[10px] font-semibold text-[var(--muted-foreground)] block mb-1"
-                      >
-                        {L('Prénom', 'Имя', 'Անուն', 'სახელი')}
-                      </label>
-                      <input
-                        id="sale-step2-seller-firstname"
-                        data-testid="sale-step2-seller-firstname"
-                        type="text"
-                        {...getNoAutofillProps('sale-step2-seller-firstname', 'sensitive')}
-                        value={sellerFirstName}
-                        onChange={(e) => setSellerFirstName(e.target.value)}
-                        placeholder={resolvedSellerInfo.profile.firstName || 'Jean'}
-                        className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs font-semibold text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
-                      />
                     </div>
                   </div>
                 ) : (
