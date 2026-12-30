@@ -1836,7 +1836,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       {...getNoAutofillProps('sale-step2-seller-street-name', 'sensitive')}
                       value={sellerStreetName}
                       onChange={(e) => setSellerStreetName(e.target.value)}
-                      placeholder={L('ex. des Lilas', 'напр. Сиреневая', 'օր.՝ Աբովյան', 'მაგ. რუსთაველის')}
+                      placeholder={L('ex. des Lilas', 'напр. des Lilas', 'օր.՝ Աբովյան', 'მაგ. რუსთაველის')}
                       className="w-full h-[34px] px-2.5 bg-[var(--card)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
@@ -2167,57 +2167,45 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                 </div>
 
                 {/* Buyer Name, Sex (if Particulier), & SIRET / Birth */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3 items-end">
-                  <div>
-                    <label htmlFor="buyer-full-name" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
-                      {isCompany
-                        ? L(
-                            'Raison sociale *',
-                            'Название компании *',
-                            'Կազմակերպության անվանում *',
-                            'კომპანიის დასახელება *'
-                          )
-                        : L(
-                            'NOM et PRÉNOM *',
-                            'ФИО покупателя *',
-                            'ԱՆՈՒՆ, ԱԶԳԱՆՈՒՆ *',
-                            'სახელი და გვარი *'
+                {isCompany ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 mb-3 items-end">
+                    <div className="sm:col-span-7">
+                      <label htmlFor="buyer-full-name" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                        {L(
+                          'Raison sociale *',
+                          'Название компании *',
+                          'Կազմակերպության անվանում *',
+                          'კომპანიის დასახელება *'
+                        )}
+                      </label>
+                      <div className="relative">
+                        <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
+                        <input
+                          id="buyer-full-name"
+                          type="text"
+                          required
+                          data-testid="buyer-full-name"
+                          {...getNoAutofillProps('buyer-full-name', 'sensitive')}
+                          value={fullName}
+                          onChange={(e) => {
+                            setFullName(e.target.value);
+                            setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                          }}
+                          placeholder={L(
+                            'ex. Entreprise Transport Express',
+                            'напр. SARL Auto Express',
+                            'օր.՝ Transport Express SARL',
+                            'მაგ. Transport Express SARL'
                           )}
-                    </label>
-                    <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
-                      <input
-                        id="buyer-full-name"
-                        type="text"
-                        required
-                        data-testid="buyer-full-name"
-                        {...getNoAutofillProps('buyer-full-name', 'sensitive')}
-                        value={fullName}
-                        onChange={(e) => {
-                          setFullName(e.target.value);
-                          setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
-                        }}
-                        placeholder={
-                          isCompany
-                            ? L(
-                                'ex. Entreprise Transport Express',
-                                'напр. SARL Auto Express',
-                                'օր.՝ Transport Express SARL',
-                                'მაგ. Transport Express SARL'
-                              )
-                            : t('buyerFullNamePlaceholder')
-                        }
-                        className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
-                          fieldErrors.fullName
-                            ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
-                            : 'border-[var(--border)] focus:border-[var(--primary)]'
-                        }`}
-                      />
+                          className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none ${
+                            fieldErrors.fullName
+                              ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
+                              : 'border-[var(--border)] focus:border-[var(--primary)]'
+                          }`}
+                        />
+                      </div>
                     </div>
-                  </div>
-
-                  {isCompany ? (
-                    <div>
+                    <div className="sm:col-span-5">
                       <label htmlFor="buyer-siret" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                         {t('buyerSiretLabel')}
                       </label>
@@ -2236,17 +2224,50 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                             'օր.՝ 912 345 678 00019',
                             'მაგ. 912 345 678 00019'
                           )}
-                          className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                          className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                     </div>
-                  ) : (
-                    <div className="grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-3">
+                  </div>
+                ) : (
+                  <div className="space-y-3 mb-3">
+                    <div className="grid grid-cols-12 gap-3 items-end">
+                      <div className="col-span-12 sm:col-span-9">
+                        <label htmlFor="buyer-full-name" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
+                          {L(
+                            'NOM et PRÉNOM *',
+                            'ФИО покупателя *',
+                            'ԱՆՈՒՆ, ԱԶԳԱՆՈՒՆ *',
+                            'სახელი და გვარი *'
+                          )}
+                        </label>
+                        <div className="relative">
+                          <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
+                          <input
+                            id="buyer-full-name"
+                            type="text"
+                            required
+                            data-testid="buyer-full-name"
+                            {...getNoAutofillProps('buyer-full-name', 'sensitive')}
+                            value={fullName}
+                            onChange={(e) => {
+                              setFullName(e.target.value);
+                              setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                            }}
+                            placeholder={t('buyerFullNamePlaceholder')}
+                            className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none ${
+                              fieldErrors.fullName
+                                ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
+                                : 'border-[var(--border)] focus:border-[var(--primary)]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                      <div className="col-span-5 sm:col-span-3">
                         <span className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                           {L('Sexe', 'Пол', 'Սեռ', 'სქესი')}
                         </span>
-                        <div className="grid grid-cols-2 gap-1" role="group" aria-label={L('Sexe', 'Пол', 'Սեռ', 'სქესი')}>
+                        <div className="grid grid-cols-2 gap-1.5" role="group" aria-label={L('Sexe', 'Пол', 'Սեռ', 'სქესი')}>
                           {(['M', 'F'] as const).map((sx) => (
                             <button
                               key={sx}
@@ -2265,7 +2286,10 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           ))}
                         </div>
                       </div>
-                      <div className="col-span-5">
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-5">
                         <label htmlFor="buyer-birth-date" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                           {L('Né(e) le', 'Дата рожд.', 'Ծննդ. ամսաթիվ', 'დაბად. თარიღი')}
                         </label>
@@ -2276,10 +2300,12 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           {...getNoAutofillProps('buyer-birth-date', 'sensitive')}
                           value={birthDate}
                           onChange={(e) => setBirthDate(e.target.value)}
-                          className="w-full h-[38px] px-2 bg-[var(--background)] border border-[var(--border)] rounded-xl text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                          className={`w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm focus:outline-none focus:border-[var(--primary)] ${
+                            birthDate ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]/60'
+                          }`}
                         />
                       </div>
-                      <div className="col-span-4">
+                      <div className="sm:col-span-7">
                         <label htmlFor="buyer-birth-place" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                           {L('À (Lieu)', 'Место рожд.', 'Ծննդավայր', 'დაბ. ადგილი')}
                         </label>
@@ -2291,12 +2317,12 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           value={birthPlace}
                           onChange={(e) => setBirthPlace(e.target.value)}
                           placeholder={L('ex. Lyon', 'напр. Lyon', 'օր.՝ Lyon', 'მაგ. Lyon')}
-                          className="w-full h-[38px] px-2.5 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                          className="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Split Address fields matching Cerfa 15776*02 */}
                 <div className="grid grid-cols-2 sm:grid-cols-12 gap-2.5 mb-3 items-end">
@@ -2316,7 +2342,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setFieldErrors((prev) => ({ ...prev, streetNumber: undefined }));
                       }}
                       placeholder="14"
-                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none ${
                         fieldErrors.streetNumber
                           ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
@@ -2335,7 +2361,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                       value={streetExtension}
                       onChange={(e) => setStreetExtension(e.target.value)}
                       placeholder="bis"
-                      className="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                      className="w-full h-[38px] px-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                     />
                   </div>
                   <div className="sm:col-span-3">
@@ -2374,11 +2400,11 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         }}
                         placeholder={L(
                           'ex. des Lilas',
-                          'напр. Сиреневая',
+                          'напр. des Lilas',
                           'օր.՝ Աբովյան',
                           'მაგ. რუსთაველის'
                         )}
-                        className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
+                        className={`w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none ${
                           fieldErrors.streetName
                             ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                             : 'border-[var(--border)] focus:border-[var(--primary)]'
@@ -2388,8 +2414,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                  <div>
+                <div className="flex flex-col sm:flex-row gap-3 mb-3">
+                  <div className="w-full sm:w-32 shrink-0">
                     <label htmlFor="buyer-postal-code" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Code postal *', 'Почтовый индекс *', 'Փոստային ինդեքս *', 'საფოსტო ინდექსი *')}
                     </label>
@@ -2405,14 +2431,14 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setFieldErrors((prev) => ({ ...prev, postalCode: undefined }));
                       }}
                       placeholder="69003"
-                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm font-mono tabular-nums text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none ${
                         fieldErrors.postalCode
                           ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
                       }`}
                     />
                   </div>
-                  <div>
+                  <div className="flex-1 min-w-0">
                     <label htmlFor="buyer-city" className="block text-xs font-semibold text-[var(--secondary-foreground)] mb-1">
                       {L('Commune *', 'Город (Commune) *', 'Քաղաք (Commune) *', 'ქალაქი (Commune) *')}
                     </label>
@@ -2427,8 +2453,8 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         setCity(e.target.value);
                         setFieldErrors((prev) => ({ ...prev, city: undefined }));
                       }}
-                      placeholder={L('ex. Lyon', 'напр. Лион', 'օր.՝ Երևան', 'მაგ. თბილისი')}
-                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none ${
+                      placeholder={L('ex. Lyon', 'напр. Lyon', 'օր.՝ Երևան', 'მაგ. თბილისი')}
+                      className={`w-full h-[38px] px-3 bg-[var(--background)] border rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none ${
                         fieldErrors.city
                           ? 'border-[var(--ag-expense-color)] ring-2 ring-[var(--ag-expense-color)]/20 focus:border-[var(--ag-expense-color)]'
                           : 'border-[var(--border)] focus:border-[var(--primary)]'
@@ -2453,7 +2479,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         value={buyerPhone}
                         onChange={(e) => setBuyerPhone(e.target.value)}
                         placeholder="+33 6 12 34 56 78"
-                        className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   </div>
@@ -2471,7 +2497,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                         value={buyerEmail}
                         onChange={(e) => setBuyerEmail(e.target.value)}
                         placeholder="client@example.fr"
-                        className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                        className="w-full h-[38px] pl-9 pr-3 bg-[var(--background)] border border-[var(--border)] rounded-xl text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                       />
                     </div>
                   </div>
@@ -2570,7 +2596,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           value={buyerIdDocNumber}
                           onChange={(e) => setBuyerIdDocNumber(e.target.value)}
                           placeholder="ex. 200469..."
-                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs font-mono text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                       <div>
@@ -2584,7 +2610,9 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           {...getNoAutofillProps('buyer-id-doc-date', 'sensitive')}
                           value={buyerIdDocIssueDate}
                           onChange={(e) => setBuyerIdDocIssueDate(e.target.value)}
-                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]"
+                          className={`w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs focus:outline-none focus:border-[var(--primary)] ${
+                            buyerIdDocIssueDate ? 'text-[var(--foreground)]' : 'text-[var(--muted-foreground)]/60'
+                          }`}
                         />
                       </div>
                       <div>
@@ -2599,7 +2627,7 @@ export const BuyerModal: React.FC<BuyerModalProps> = ({
                           value={buyerIdDocIssuer}
                           onChange={(e) => setBuyerIdDocIssuer(e.target.value)}
                           placeholder={L('ex. Préfecture du Rhône', 'напр. Préfecture...', 'օր.՝ Préfecture...', 'მაგ. Préfecture...')}
-                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:border-[var(--primary)]"
+                          className="w-full px-2.5 py-1.5 bg-[var(--card)] border border-[var(--border)] rounded-lg text-xs text-[var(--foreground)] placeholder:text-[var(--muted-foreground)]/45 placeholder:font-normal focus:outline-none focus:border-[var(--primary)]"
                         />
                       </div>
                     </div>
